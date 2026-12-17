@@ -1,0 +1,10 @@
+# Research clones and build/test output (not part of the project)
+/_research/
+/logs/
+/build/
+/build-*/
+/bin/
+*.o
+*.obj
+*.pdb
+*.log
