@@ -1,0 +1,4 @@
+x86_64: 73 of 73 files compile for Linux
+  /workspace/chats/4011b9aa2d635502b131049a/logs/build/linux-out/LegacySFServer  (2.9 MB)
+  /workspace/chats/4011b9aa2d635502b131049a/logs/build/linux-out/lsfpack  (2.0 MB)
+EXIT=0
