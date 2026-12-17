@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.4",
+	"Category": "",
+	"Description": "Frontborne - original tactical multiplayer FPS (Unreal Engine 5 C++ skeleton).",
+	"Modules": [
+		{
+			"Name": "Frontborne",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}
