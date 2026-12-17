@@ -1,0 +1,102 @@
+
+== Build constants ==
+protocol=25 build=1 default_port=27240 max_room_players=16 team_slots=8
+[PASS] protocol version is 25 (matches README)
+[PASS] build number is 1 (matches README)
+[PASS] default UDP port is 27240 (matches README)
+
+== Weapon roster (Rules.cpp / SfWeapons.inl) ==
+total=82 issued=4 scoped=15 automatic=44
+  class Rifle      29
+  class SMG        11
+  class Sniper     10
+  class Machine Gun 4
+  class Shotgun    5
+  class Pistol     7
+  class Melee      11
+  class Throwing   5
+[PASS] base weapon count is 82 (README claim)
+[PASS] no duplicate ids/models; every firearm has rpm and magazine > 0; every non-grenade weapon has damage > 0
+[PASS] M4A1 exists
+  M4A1: id=10 code=A006 dmg=32.0 rpm=780 mag=30 speed=0.95
+[PASS] AWP exists, is scoped and has double zoom
+
+== Forces, ranks, modes ==
+forces=12: ARTC Delta Force ROKMC KSF SAS GSG-9 GIGN Spetsnaz SRG Force Recon PSU Mulan
+[PASS] base force count is 12 (README claim)
+ranks=75 first=Private last=General of the Army
+[PASS] rank count is 75 (SF_ClassPoint.txt, Rules.hpp comment)
+[PASS] rank_for_xp(rank_xp(10)) == 10
+  mode 0  Team Battle          (TB) teams=1 rounds=1 respawn=0 goal=Rounds to win
+  mode 1  Team Deathmatch      (TDM) teams=1 rounds=0 respawn=1 goal=Points
+  mode 2  Single Battle        (SB) teams=0 rounds=0 respawn=1 goal=Kills
+  mode 3  Sniper Mode          (SNP) teams=1 rounds=0 respawn=1 goal=Kills
+  mode 4  Capture the Captain  (CTC) teams=1 rounds=1 respawn=1 goal=Rounds to win
+  mode 5  Captain Mode         (CPT) teams=1 rounds=1 respawn=1 goal=Rounds to win
+  mode 6  Horror Mode          (HOR) teams=1 rounds=1 respawn=0 goal=Rounds
+  mode 7  Training             (TRN) teams=0 rounds=0 respawn=1 goal=
+  mode 8  Team Slayer          (TS) teams=1 rounds=0 respawn=1 goal=Points
+  mode 9  Occupy               (OCC) teams=1 rounds=1 respawn=0 goal=Rounds to win
+  mode 10 Horror Mode 2        (HR2) teams=1 rounds=1 respawn=0 goal=Rounds
+  mode 11 Pirate Mode          (PIR) teams=1 rounds=0 respawn=1 goal=Points
+[PASS] 12 game modes are defined
+sanitize(bad room) -> ok=1 players=16 goal=1 minutes=1 title_len=32
+[PASS] sanitize clamps an out-of-range room
+starter kit: M4A1 Glock23 M9 Knife M67 Grenade - -
+
+== Protocol round-trip (proto::encode / decode) ==
+[PASS] Hello encodes and decodes (id byte + fields)
+  Hello bytes=14 first_byte=1 (Msg::Hello=1)
+[PASS] ServerInfo encodes and decodes
+  ServerInfo bytes=116
+[PASS] ChangeRoom (with RoomSettings) encodes and decodes
+  ChangeRoom bytes=43
+[PASS] Snapshot with one player encodes and decodes
+  Snapshot(1 player) bytes=48
+[PASS] truncated ServerInfo is rejected
+
+== Ballistics helpers ==
+  m4a1     M4A1         class=Rifle      pen=40 cm pellets=1
+  mp5      MP5          class=SMG        pen=24 cm pellets=1
+  awp      AWP          class=Sniper     pen=60 cm pellets=1
+  m249     M249         class=Machine Gun pen=48 cm pellets=1
+  m1014    (not found)
+  colt45   Colt45       class=Pistol     pen=20 cm pellets=1
+  knife    (not found)
+  m67      M67 Grenade  class=Throwing   pen=0 cm pellets=1
+[PASS] wall_damage_scale(0 cm, 40) == 1.0
+[PASS] wall_damage_scale(40 cm, 40) == 0.4
+  ray_soldier from z=+300 at y=150 -> hit=1 t=280.0 zone=Chest
+[PASS] ray_soldier hits the chest of a standing soldier 300 cm away
+  ray_soldier from z=+300 at y=172 -> hit=1 t=290.0 zone=Head
+[PASS] ray_soldier at y=172 hits the head of a standing soldier
+[PASS] ray_soldier at y=300 (above the head) misses
+[PASS] fall_damage(600 cm, no parts) is 39-40
+  fall_damage(600,0)=40 fall_damage(600,-50)=20
+
+== Collision mesh (synthetic flat floor) ==
+triangles=2 bounds_y=[0.0, 0.0]
+[PASS] floor mesh has 2 triangles
+ray down from y=100: hit=1 fraction=0.500 y=0.00
+[PASS] ray from y=100 to y=-100 hits the floor at fraction 0.5
+box sweep down: hit=1 fraction=0.108
+[PASS] box sweep from y=100 to y=0 hits the floor
+
+== Movement simulation (flat floor, 128 Hz) ==
+settle_spawn({0,50,0}) -> (0.00, 0.25, 0.00)
+[PASS] settle_spawn rests the feet one skin (0.25 cm) above the floor
+run 2 s: distance=1389.7 cm top_speed=708.0 cm/s final=(694.8, 0.2, 1203.5) on_ground=1
+[PASS] run reaches MovementDef::run_speed (708 cm/s)
+[PASS] runner stays on the floor (y ~ spawn height)
+standing jump: apex=118.6 cm expected=118.3 cm left_ground=1 landed=1
+[PASS] jump leaves the ground and lands
+[PASS] jump apex matches v^2/(2g) within 3 cm
+crouch-jump: apex=178.6 cm (standing 118.6, difference 60.0)
+[PASS] crouch-jump adds about 60 cm (tuck height 118 vs 178)
+walk speed=389.4 cm/s (expected run*0.55=389.4)
+[PASS] walk speed is run_speed * walk_multiplier
+run with speed_scale 0.95: 672.6 cm/s (expected 672.6)
+[PASS] speed_scale scales run speed linearly
+OBSERVATION: run along the shared diagonal edge (yaw=0): distance=1389.7 cm on_ground=1
+
+SUMMARY: 34 passed, 0 failed
