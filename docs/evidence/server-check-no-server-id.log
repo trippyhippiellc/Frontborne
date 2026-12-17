@@ -1,0 +1,6 @@
+Made this server's key: server.key. Never share it or send it anywhere; it is this server's identity.
+
+The server did not start: server.cfg has no server_id. Register the server on the UCP (teamvanilla.dev), then run
+  ./legacysf-server --register CODE
+with the code it gives, or paste this public key into the registration:
+  16390b46b345e9d758b60c56d0399dd8eefb207085b5ab9b90067836d863a239
