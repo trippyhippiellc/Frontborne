@@ -169,3 +169,122 @@ Harness fixes made during the round (harness only, no community code changed):
 | `.gitignore` | New: ignores `_research/`, `logs/`, build output |
 
 No commits were pushed. No GitHub Actions were added. No paid services were used.
+
+---
+
+# Round 2 — Foundation (2026-12-17)
+
+All commands were run in `/workspace/chats/4011b9aa2d635502b131049a` on the same Ubuntu 24.04
+VM (2 vCPU, 3 GB RAM, no GPU, no display, no Windows, no Wine). Raw logs:
+`docs/evidence/foundation-*`.
+
+## 1. What was added
+
+| Path | Content |
+|---|---|
+| `CMakeLists.txt` | C++20 project: `frontborne_common`, `frontborne_server`, `frontborne-server`, `frontborne-client`, `frontborne-bot`, `frontborne_test_core`, `frontborne_test_match`; SDL3 3.4.22 fetched from GitHub or given with `-DSDL3_DIR` / `-DFRONTBORNE_SDL3_SOURCE` |
+| `src/common/` | math, original map "Relay", AABB collision, movement, hit detection, wire protocol, UDP socket + reliability layer |
+| `src/server/` | authoritative server (60 Hz ticks, 30 Hz snapshots) |
+| `src/client/` | SDL3 + OpenGL 3.3 client: renderer (boxes + 5x7 font), GL loader, network client, prediction, HUD |
+| `src/bot/` | headless bot client |
+| `tests/test_core.cpp` | unit tests |
+| `tests/test_match.cpp` | two real UDP clients + real server thread on localhost |
+| `docs/FOUNDATION.md` | requirements, build, run, rules, limits |
+| `README.md` | updated project entry point |
+
+No OpenSF code, art, maps, UI or names were used. No GitHub Actions were added.
+
+## 2. SDL3 source
+
+SDL3 3.4.22 (`https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz`)
+was downloaded to `/tmp/sdl3` (15.7 MB) and built from source inside the CMake build as a
+static library. For this headless machine `-DFRONTBORNE_SDL_HEADLESS=ON` was used, which sets
+SDL's `SDL_UNIX_CONSOLE_BUILD=ON` (no X11/Wayland drivers). On a normal Windows PC this
+option is not needed and must stay OFF.
+
+## 3. Configure and build (Linux, GCC 13.3.0, CMake 4.5.1)
+
+```
+cmake -S . -B build -DFRONTBORNE_SDL3_SOURCE=/tmp/sdl3/SDL3-3.4.22 -DFRONTBORNE_SDL_HEADLESS=ON
+cmake --build build -j2 --clean-first
+```
+
+- Configure: exit 0 (`docs/evidence/foundation-cmake-configure.log`).
+- Clean build: exit 0, SDL3-static plus all Frontborne targets, **0 warnings** (`docs/evidence/foundation-cmake-build.log`).
+- Outputs: `build/frontborne-server` (114 KB), `build/frontborne-bot` (71 KB),
+  `build/frontborne-client` (3.9 MB, includes static SDL3).
+- Earlier incremental iterations hit three compile errors (missing typedef usings in
+  `renderer.hpp`, a swapped argument in a HUD text call); all were fixed and the clean build
+  above is after the fixes. One later change (aim sent with the fire message) was rebuilt
+  incrementally with 0 warnings and all tests re-run.
+
+## 4. Unit tests — `frontborne_test_core`
+
+```
+./build/frontborne_test_core
+```
+
+Result: **40 passed, 0 failed** (`docs/evidence/foundation-test-core.txt`).
+
+Coverage: protocol round-trips (Hello, Welcome, InputMsg, Snapshot with 2 players, Event),
+rejection of truncated/short messages; PeerLink reliable delivery, duplicate suppression,
+header-only ack, no resend before 100 ms, resend after 100 ms, dedupe of resent frame, bad
+magic rejected; map ray casts (floor t=2, central stack t=13.5, far wall t=35, pass over 4 m
+walls); player hit boxes (body t=4.65, head zone, miss above/side, wall blocks shot);
+movement at 60 Hz: run 5.60 m/s, 2 s distance ~11.2 m, walk 2.80 m/s, diagonal <= run speed,
+jump apex 1.034 m (theory 1.089 m) and lands, wall stop at z=19.650, steps up to the 1.2 m
+platform, all 8 spawns free and on the floor.
+
+## 5. Integration test — `frontborne_test_match`
+
+```
+./build/frontborne_test_match
+```
+
+Result: **22 passed, 0 failed**, about 10-11 s (`docs/evidence/foundation-test-match.txt`).
+
+Starts the server in a thread on UDP port 39555, opens two real UDP clients (Alpha, Bravo):
+
+- both connect, receive ids 1 and 2, see each other's names, spawn alive with 100 HP and 30 rounds;
+- Alpha walks forward 1 s, strafes right 2 s: server moves it to (11.33, 0.00, 10.12); Bravo stays at spawn and sees the movement;
+- Alpha fires once into the air: shots=1, ammo=29; reload starts (flag set, 2.1 s); reload finishes: ammo=30, reserve=89;
+- Alpha aims at Bravo from the live snapshot positions (yaw -156.45, pitch -1.25, 28.5 m, clear line) and fires: Hit event 25 damage, 75 HP left, received by both clients;
+- three more body hits: Kill event on both clients, Bravo dead, Alpha score 1, server hits=4, kills=1, ammo=26;
+- Bravo respawns after 3 s at (16, 0, 0) with 30/90, Respawn event delivered.
+
+Also run through CTest: `ctest` -> 2/2 passed (`docs/evidence/foundation-ctest.txt`).
+
+## 6. Live run — server + two bots
+
+```
+./build/frontborne-server --port 39003
+./build/frontborne-bot --port 39003 --name Rook --seconds 10
+./build/frontborne-bot --port 39003 --name Vale --seconds 10
+```
+
+Server logged both joins (2 in game), bots ran 10 s with no errors and no timeouts
+(`docs/evidence/foundation-live-run.txt`). No kills happened in 10 s: the bots walk a fixed
+pattern from their spawns and cover blocks their line of fire. The bot is a simple target
+drone, not a pathfinder.
+
+CLI checks: `frontborne-server --help`, `frontborne-client --help`, `frontborne-bot --help`
+all print usage and exit 0.
+
+## 7. What could NOT be tested here
+
+- `frontborne-client` compiles and links against SDL3 (static) and OpenGL 3.3 code paths,
+  but on this VM it exits at `SDL_Init failed: No available video device`
+  (`docs/evidence/foundation-client-headless.txt`). **No window was opened, no OpenGL
+  context was created, no shader was compiled, nothing was rendered.** The renderer, HUD,
+  font, mouse capture, view model and prediction feel are unverified.
+- No Windows build was run: MSVC and MinGW are not available in this VM. `docs/FOUNDATION.md`
+  gives the intended commands (VS 2022 17.8+ or MinGW-w64, CMake 3.20+).
+- No LAN test through Windows Firewall; no test with >2 players; no long soak test.
+
+## 8. Known limits of this foundation
+
+- Free-for-all only, no teams/rounds/timer/lobby/accounts; one weapon; no crouch, recoil,
+  spread, sounds, textures, models or menus.
+- Server validates fire rate, ammo, reload, range and walls, but does not yet limit
+  movement speed per client (it simulates every received input state at its own 60 Hz).
+- Remote player interpolation and prediction snap threshold (0.75 m) are untested under real latency.
