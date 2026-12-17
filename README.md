@@ -3,6 +3,13 @@
 An original, modern, stylized tactical multiplayer FPS inspired by the early Soldier Front
 (Special Force 1) era.
 
+## Play Soldier Front tonight
+
+To play the real **Soldier Front Legacy** solo against bots on your Windows PC, use the
+play kit: [play-soldier-front/README.md](play-soldier-front/README.md). Double-click
+`play-soldier-front/Play Soldier Front.cmd`. The first run downloads the game and its
+data (about 1.3 GB) to your PC. No game data or `.exe` is stored in this repo.
+
 ## Current project: Unreal Engine 5
 
 **Frontborne is now a UE 5.4 C++ project.** Start here:
