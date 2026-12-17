@@ -1,0 +1,7 @@
+Accounts: 0 server staff, 0 reports, 0 soldiers with a record here (/workspace/chats/4011b9aa2d635502b131049a/logs/runtime/srvtest2/accounts)
+Shop: 0 things changed from the catalog, 12 capsules
+Recordings: 0 kept in /workspace/chats/4011b9aa2d635502b131049a/logs/runtime/srvtest2/recordings
+Server: /workspace/chats/4011b9aa2d635502b131049a/logs/runtime/srvtest2/data is not a Soldier Front data folder: no bots, everyone sent to everyone
+Server: /workspace/chats/4011b9aa2d635502b131049a/logs/runtime/srvtest2/data is not a Soldier Front data folder: copy Soldier Front's data folder into this server's folder, or name it as client_data in server.cfg.
+
+The server did not start: /workspace/chats/4011b9aa2d635502b131049a/logs/runtime/srvtest2/data is not a Soldier Front data folder: copy Soldier Front's data folder into this server's folder, or name it as client_data in server.cfg.
