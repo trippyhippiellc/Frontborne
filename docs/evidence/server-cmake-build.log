@@ -1,0 +1,11 @@
+[  1%] Building CXX object CMakeFiles/lsf_shared.dir/Shared/Engine/Core/Log.cpp.o
+[  2%] Building CXX object CMakeFiles/lsf_shared.dir/Shared/Engine/Core/Time.cpp.o
+c++: fatal error: cannot specify ‘-o’ with ‘-c’, ‘-S’ or ‘-E’ with multiple files
+compilation terminated.
+gmake[2]: *** [CMakeFiles/lsf_shared.dir/build.make:93: CMakeFiles/lsf_shared.dir/Shared/Engine/Core/Time.cpp.o] Error 1
+gmake[2]: *** Waiting for unfinished jobs....
+c++: fatal error: cannot specify ‘-o’ with ‘-c’, ‘-S’ or ‘-E’ with multiple files
+compilation terminated.
+gmake[2]: *** [CMakeFiles/lsf_shared.dir/build.make:79: CMakeFiles/lsf_shared.dir/Shared/Engine/Core/Log.cpp.o] Error 1
+gmake[1]: *** [CMakeFiles/Makefile2:96: CMakeFiles/lsf_shared.dir/all] Error 2
+gmake: *** [Makefile:91: all] Error 2
