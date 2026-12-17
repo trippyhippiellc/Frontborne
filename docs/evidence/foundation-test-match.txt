@@ -1,0 +1,29 @@
+[PASS] both clients connect and see one other player
+  ids: Alpha=1 Bravo=2, server players=2
+[PASS] server assigns different player ids
+[PASS] server reports 2 players
+[PASS] names are exchanged
+[PASS] both players spawn alive with full health and a full magazine
+[PASS] Joined events are delivered reliably (A sees B join, B sees its own join)
+  Alpha: (0.00, 0.00, 16.00) -> (11.33, 0.00, 10.12); Bravo: (0.00, 0.00, -16.00)
+[PASS] server moved Alpha forward then to the right
+[PASS] Bravo stays at the spawn
+[PASS] Bravo sees Alpha's movement in snapshots
+[PASS] server accepts one shot and removes one round
+[PASS] reload starts and blocks firing
+[PASS] reload finishes: magazine full, one round taken from reserve
+  aim: yaw=-156.45 pitch=-1.25 dist=28.50 wall_blocked=0
+[PASS] line of fire from Alpha to Bravo is clear
+[PASS] Hit event (25 damage, 75 health left) reaches both clients
+[PASS] Bravo's health is 75 on both views
+  after 4 body hits: Bravo health=0 alive=0, Alpha score=1, shots=5 hits=4 kills=1
+[PASS] Kill event reaches both clients
+[PASS] Bravo is dead
+[PASS] Alpha's score is 1
+[PASS] server counted 4 hits, 1 kill, 4 rounds used
+  Bravo respawned at (16.00, 0.00, 0.00), ammo=30, reserve=90, event=1
+[PASS] Bravo respawns after 3 seconds and clients get the Respawn event
+[PASS] respawn refills the magazine and reserve
+[PASS] Bravo respawns on a spawn point
+
+SUMMARY: 22 passed, 0 failed

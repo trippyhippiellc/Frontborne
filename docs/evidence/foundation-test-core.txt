@@ -1,0 +1,56 @@
+
+== Protocol round-trips ==
+[PASS] Hello round-trips
+[PASS] Welcome round-trips
+[PASS] InputMsg round-trips
+[PASS] Snapshot with two players round-trips
+[PASS] Event round-trips
+[PASS] truncated Snapshot is rejected
+[PASS] short InputMsg is rejected
+
+== PeerLink: reliable delivery, dedupe, resend ==
+[PASS] packet with reliable + unreliable frame is built
+[PASS] packet carries both frames
+[PASS] packet is accepted
+[PASS] both frames are delivered in order
+[PASS] duplicate packet: reliable frame is dropped, unreliable delivered again
+[PASS] header-only ack packet is built
+[PASS] A still waits before the ack
+[PASS] A clears the reliable frame after the ack
+[PASS] first send carries the reliable frame
+[PASS] no resend before kResendDelay
+[PASS] resend after kResendDelay
+[PASS] resent frame arrives once
+[PASS] duplicate resend is deduplicated
+[PASS] bad magic is rejected
+
+== Map 'Relay' and ray casts ==
+[PASS] map Relay has boxes and 8 spawns
+[PASS] downward ray hits the floor at t=2
+[PASS] ray at height 1.5 from z=15 hits the central stack at t=13.5
+[PASS] ray at 3.5 m clears the cover and hits the far wall at t=35
+[PASS] ray at 5 m passes over the 4 m walls
+[PASS] chest ray (y=1.0) hits the body box at t=4.65 (zone body)
+[PASS] high ray (y=1.7) hits the head zone
+[PASS] ray above the head misses
+[PASS] ray 2 m to the side misses
+[PASS] wall blocks the shot before the target behind it (wall t < player t)
+
+== Movement (60 Hz) ==
+  run 2 s: pos=(-0.00, 0.00, 5.12) speed=5.60 m/s on_ground=1
+[PASS] run speed reaches 5.6 m/s
+[PASS] run covers about 11.2 m in 2 s
+  walk 2 s: speed=2.80 m/s
+[PASS] walk speed is 2.8 m/s
+  diagonal run: speed=5.15 m/s
+[PASS] diagonal movement does not exceed run speed
+  jump: apex=1.034 m expected=1.089 m left=1 landed=1
+[PASS] jump apex matches v^2/(2g) and lands
+  into wall: z=19.650
+[PASS] player stops at the wall
+  steps: pos=(6.00, 1.20, -15.15) on_ground=1
+[PASS] player walks up the steps onto the 1.2 m platform
+[PASS] player is grounded on the platform
+[PASS] all 8 spawn points are free and stand on the floor
+
+SUMMARY: 40 passed, 0 failed

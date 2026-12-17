@@ -1,0 +1,9 @@
+Test project /workspace/chats/4011b9aa2d635502b131049a/build
+    Start 1: core
+1/2 Test #1: core .............................   Passed    0.00 sec
+    Start 2: match
+2/2 Test #2: match ............................   Passed   10.33 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =  10.34 sec

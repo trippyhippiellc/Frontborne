@@ -1,0 +1,2 @@
+[client] SDL_Init failed: No available video device
+exit=1

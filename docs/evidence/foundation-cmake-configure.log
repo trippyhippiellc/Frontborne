@@ -1,0 +1,13 @@
+# cmake configure (last lines)
+--   GPU drivers: vulkan
+--   Audio drivers: disk dummy
+--   Joystick drivers: hidapi linux virtual
+--   Camera drivers: dummy v4l2
+-- 
+-- If something was not detected, although the libraries
+-- were installed, then make sure you have set the
+-- CMAKE_C_FLAGS and CMAKE_PREFIX_PATH CMake variables correctly.
+-- 
+-- Configuring done (10.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /workspace/chats/4011b9aa2d635502b131049a/build

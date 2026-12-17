@@ -1,0 +1,30 @@
+# SDL3 3.4.22 built from source inside build/_deps/sdl3-build as a static library.
+# SDL object compile lines omitted; lines for Frontborne targets follow.
+[  1%] Building CXX object CMakeFiles/frontborne_common.dir/src/common/map.cpp.o
+[  1%] Building CXX object CMakeFiles/frontborne_common.dir/src/common/net.cpp.o
+[  1%] Building CXX object CMakeFiles/frontborne_common.dir/src/common/game.cpp.o
+[  2%] Building CXX object CMakeFiles/frontborne_common.dir/src/client/net_client.cpp.o
+[  2%] Linking CXX static library libfrontborne_common.a
+[  2%] Built target frontborne_common
+[  3%] Building CXX object CMakeFiles/frontborne_server.dir/src/server/server.cpp.o
+[ 10%] Linking CXX static library libfrontborne_server.a
+[ 10%] Built target frontborne_server
+[ 12%] Building CXX object CMakeFiles/frontborne-bot.dir/src/bot/main.cpp.o
+[ 13%] Linking CXX executable frontborne-bot
+[ 13%] Built target frontborne-bot
+[ 13%] Building CXX object CMakeFiles/frontborne_test_core.dir/tests/test_core.cpp.o
+[ 18%] Linking CXX executable frontborne_test_core
+[ 18%] Built target frontborne_test_core
+[ 19%] Building CXX object CMakeFiles/frontborne_test_match.dir/tests/test_match.cpp.o
+[ 23%] Linking CXX executable frontborne_test_match
+[ 23%] Built target frontborne_test_match
+[ 23%] Building CXX object CMakeFiles/frontborne-server.dir/src/server/main.cpp.o
+[ 26%] Linking CXX executable frontborne-server
+[ 26%] Built target frontborne-server
+[ 98%] Linking C static library libSDL3.a
+[ 98%] Built target SDL3-static
+[ 99%] Building CXX object CMakeFiles/frontborne-client.dir/src/client/renderer.cpp.o
+[ 99%] Building CXX object CMakeFiles/frontborne-client.dir/src/client/main.cpp.o
+[ 99%] Building CXX object CMakeFiles/frontborne-client.dir/src/client/gl33.cpp.o
+[100%] Linking CXX executable frontborne-client
+[100%] Built target frontborne-client

@@ -1,0 +1,9 @@
+=== server ===
+[server] listening on UDP port 39003 (map: Relay)
+[server] Frontborne server running. Press Ctrl+C to stop.
+[server] player 1 'Vale' joined from 127.0.0.1:35540 (1 in game)
+[server] player 2 'Rook' joined from 127.0.0.1:58786 (2 in game)
+=== bot Rook ===
+[bot] connecting to 127.0.0.1:39003 as 'Rook'
+=== bot Vale ===
+[bot] connecting to 127.0.0.1:39003 as 'Vale'
