@@ -2,7 +2,8 @@
 -- Detecting CXX compiler ABI info
 -- Detecting CXX compiler ABI info - done
 -- Check for working CXX compiler: /usr/bin/c++ - skipped
--- Detecting CXX compiler features - done
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
 CMake Error at cmake/Client.cmake:3 (enable_language):
   No CMAKE_RC_COMPILER could be found.
 
