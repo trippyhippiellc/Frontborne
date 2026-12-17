@@ -18,7 +18,7 @@ function Stop-WithMessage {
 }
 
 function Invoke-Curl {
-    param([string]$Arguments)
+    param([string[]]$Arguments)
     & curl.exe @Arguments
     if ($LASTEXITCODE -ne 0) {
         throw "curl.exe failed with exit code $LASTEXITCODE."
