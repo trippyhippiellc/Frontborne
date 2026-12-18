@@ -26,7 +26,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import ed25519  # noqa: E402
+import ed25519
+import ranked_handlers
+  # noqa: E402
 from store import (  # noqa: E402
     CLAN_RE,
     HEARTBEAT_SECONDS,
@@ -178,6 +180,19 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.handle_server(path, body)
             return
+        if path.startswith("/v1/ranked/") and method in ("GET", "POST"):
+            acc = self.require_account()
+            if acc is None:
+                return
+            if path == "/v1/ranked/profile" and method == "GET":
+                ranked_handlers.handle_ranked_profile(self, acc)
+            elif path == "/v1/ranked/leaderboard" and method == "GET":
+                ranked_handlers.handle_ranked_leaderboard(self)
+            elif path == "/v1/ranked/queue" and method == "POST":
+                ranked_handlers.handle_ranked_queue(self, acc, body)
+            else:
+                self.fail(404, "That ranked action is not known.")
+            return
         if path in ("/v1/thispc", "/v1/ticket") and method == "POST":
             acc = self.require_account()
             if acc is None:
@@ -222,6 +237,7 @@ class Handler(BaseHTTPRequestHandler):
             "news": "Frontborne online service is running.",
             "time": now(),
             "poll_intervals": {"chat": 2, "menu": 4, "match": 10},
+            "ranked_dev_bots": bool(getattr(s, "ranked_dev_bots", False)),
             "keys": {str(s.key_id): s.pub.hex()},
         })
 
@@ -1150,7 +1166,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, s.me(acc))
             return
         if path == "/v1/server/report":
-            self.send_json(200, {"ok": True})
+            ranked_handlers.handle_ranked_report(self, body, sid)
             return
         if path == "/v1/server/tvshop":
             self.send_json(404, {"error": "The Frontborne service has no shop configuration."})
@@ -1279,8 +1295,9 @@ class Service(ThreadingHTTPServer):
         super().__init__(address, Handler)
 
 
-def make_service(host, port, data_dir, register_code="frontborne", registration_open=True, verbose=False):
+def make_service(host, port, data_dir, register_code="frontborne", registration_open=True, verbose=False, ranked_dev_bots=False):
     store = Store(data_dir, register_code=register_code, registration_open=registration_open)
+    store.ranked_dev_bots = bool(ranked_dev_bots)
     return Service((host, port), store, verbose=verbose)
 
 
@@ -1292,13 +1309,18 @@ def main(argv=None):
     parser.add_argument("--register-code", default=os.environ.get("FRONTBORNE_REGISTER_CODE", "frontborne"))
     parser.add_argument("--open-registration", action="store_true", default=True)
     parser.add_argument("--closed-registration", dest="open_registration", action="store_false")
+    parser.add_argument("--ranked-dev-bots", action="store_true",
+                        default=os.environ.get("FRONTBORNE_RANKED_DEV_BOTS", "").strip().lower() in ("1", "true", "yes", "on"),
+                        help="Allow ranked solo queue to fill the opponent with a dev bot (testing only)")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
     store = Store(args.data, register_code=args.register_code, registration_open=args.open_registration)
+    store.ranked_dev_bots = bool(args.ranked_dev_bots)
     httpd = Service((args.host, args.port), store, verbose=not args.quiet)
     print("Frontborne service on http://%s:%d/ (data: %s)" % (args.host, httpd.server_address[1], store.dir), flush=True)
     print("Signing key id %d: %s" % (store.key_id, store.pub.hex()), flush=True)
     print("Dedicated server register code: %s" % (args.register_code or "(off)"), flush=True)
+    print("Ranked dev bot fill: %s" % ("on" if store.ranked_dev_bots else "off"), flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
