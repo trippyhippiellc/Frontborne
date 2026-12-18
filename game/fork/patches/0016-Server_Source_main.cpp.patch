@@ -1,0 +1,59 @@
+--- a/Server/Source/main.cpp
++++ b/Server/Source/main.cpp
+@@ -1,6 +1,8 @@
+ // LegacySFServer: the Soldier Front Legacy game server (Docs/UniversalServerDeploy.md §12).
+ //
+ //   LegacySFServer.exe                     runs the server from server.cfg beside it
++//   LegacySFServer.exe --offline           Frontborne dev bypass: run with no Team Vanilla
++//                                          registration and no account service (local players only)
+ //   LegacySFServer.exe --register CODE     the one-time code from the UCP: registers this server's
+ //                                          key with Team Vanilla and writes its id in server.cfg
+ //   LegacySFServer.exe --key               prints this server's public key (made on the first run)
+@@ -461,7 +463,7 @@
+ int main(int argc, char** argv) {
+     g_dir = eng::fs::executable_directory();
+     std::string tvas = lsf::tvas::kTvasAddress, register_code;
+-    bool check_only = false, print_key = false, firewall = false, loopback = false, defaults = false;
++    bool check_only = false, print_key = false, firewall = false, loopback = false, defaults = false, offline = false;
+     fs::path config = g_dir / "server.cfg";
+     for (int i = 1; i < argc; ++i) {
+         const std::string a = argv[i];
+@@ -475,8 +477,9 @@
+         else if (a == "--dir") g_dir = fs::path(eng::str::widen(next())), config = g_dir / "server.cfg";
+         else if (a == "--tvas") tvas = next();   // tests: a TVAS on this machine
+         else if (a == "--loopback") loopback = true;
++        else if (a == "--offline" || a == "--dev") offline = true;   // Frontborne dev bypass
+         else if (a == "--help" || a == "-h") {
+-            std::printf("%s [--register CODE] [--key] [--check] [--firewall] [--defaults]\n"
++            std::printf("%s [--offline] [--register CODE] [--key] [--check] [--firewall] [--defaults]\n"
+                         "Settings are in server.cfg beside the server; README.txt explains each.\n",
+                         exe_name());
+             return 0;
+@@ -561,13 +564,24 @@
+     int log_days = 14;
+     if (!read_config(config, opts, log_days, &why)) return refuse(why);
+     prune_logs(g_dir / "logs", log_days);
+-    if (!opts.server_id) {
++    if (offline) {
++        // Frontborne dev bypass: no registration, no Team Vanilla identity, local only.
++        opts.dev_mode = true;
++        opts.require_identity = false;
++        opts.server_id = 1;
++        opts.key = {};
++        opts.tvas.clear();
++        opts.listed = false;
++        opts.no_progress = true;
++        loopback = true;
++        say("Offline dev mode: no Team Vanilla registration, no Team Vanilla account service. Local players only.");
++    } else if (!opts.server_id) {
+         return refuse("server.cfg has no server_id. Register the server on the UCP (teamvanilla.dev), then run\n  " + std::string(exe_name()) +
+                       " --register CODE\nwith the code it gives, or paste this public key into the registration:\n  " + public_hex(key));
+     }
+     opts.tvas = tvas;
+-    opts.key = key;
+-    opts.loopback_only = loopback;
++    if (!offline) opts.key = key;
++    opts.loopback_only = loopback || offline;
+     if (opts.data.empty()) opts.data = g_dir / "data";
+     opts.accounts_dir = g_dir / "accounts";
+     opts.staff_file = g_dir / "staff.cfg";

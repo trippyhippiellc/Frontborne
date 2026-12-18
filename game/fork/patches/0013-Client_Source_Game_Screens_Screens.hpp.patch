@@ -1,0 +1,31 @@
+--- a/Client/Source/Game/Screens/Screens.hpp
++++ b/Client/Source/Game/Screens/Screens.hpp
+@@ -22,6 +22,11 @@
+ }
+ 
+ struct ScreenState {
++    // Frontborne Home menu: the mode picked on a tile, and the automatic This PC flow.
++    Mode home_mode = Mode::TeamDeathmatch;
++    bool home_auto_join = false;   // join a channel that plays home_mode when channels arrive
++    bool home_auto_room = false;   // open New Room with home_mode when the lobby opens
++    int home_social = 0;           // 0 closed, 1 friends, 2 clan
+     // Servers and signing in.
+     int server_sel = 0;
+     bool login_open = false;
+@@ -244,7 +249,7 @@
+ 
+ // Chrome every signed-in screen shares: the SF mark, the player card and the nav plates across
+ // the top; the marquee, where you are and the ping along the bottom. Returns what was clicked.
+-enum class Nav { None, CharShop, WeaponShop, ItemShop, Inventory, Recordings, Clan, Options, Exit };
++enum class Nav { None, Home, CharShop, WeaponShop, ItemShop, Inventory, Recordings, Clan, Options, Exit };
+ Nav top_bar(App& app, bool allow_shop = true);
+ // The top bar's slot for a screen's back plate (out_1, 59x44): between Options and the card.
+ inline constexpr float kBackPlateX = 1012, kBackPlateY = 21;
+@@ -366,6 +371,7 @@
+ void vote_banner(App& app);
+ 
+ void draw_boot(App& app);
++void draw_home(App& app);
+ void draw_servers(App& app);
+ void draw_code_name(App& app);
+ void draw_channels(App& app);

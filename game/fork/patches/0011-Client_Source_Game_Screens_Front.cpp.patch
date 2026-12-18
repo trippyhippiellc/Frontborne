@@ -1,0 +1,17 @@
+--- a/Client/Source/Game/Screens/Front.cpp
++++ b/Client/Source/Game/Screens/Front.cpp
+@@ -26,11 +26,12 @@
+     VanDrawList* dl = VanGui::GetForegroundDrawList();
+     const float f = follow("bootbar", app.boot_progress(), 0.35f);
+     panel(dl, 500, 760, 600, 70);
+-    text(dl, font_heading(), 18, 520, 770, col(p.gold_bright), "SOLDIER FRONT LEGACY");
++    text(dl, font_heading(), 18, 520, 770, col(p.gold_bright), "FRONTBORNE");
+     text(dl, font_body(), 14, 1080, 772, col(p.text_dim), app.boot_status(), Align::Right);
+     progress(dl, f, 520, 800, 560, 14);
+     spinner("##bootspin", 1060, 780, 9, p.gold);
+-    if (app.data_ready() && app.atlas().ready() && app.screen_time() > 1.0) app.go(Screen::Servers);
++    if (app.data_ready() && app.atlas().ready() && app.screen_time() > 1.0)
++        app.go(app.options().autotest.empty() ? Screen::Home : Screen::Servers);
+ }
+ 
+ // ── Signing in: a Team Vanilla account, by username and password (ID-11) ───────

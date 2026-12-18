@@ -1,0 +1,10 @@
+--- a/cmake/Sources.cmake
++++ b/cmake/Sources.cmake
+@@ -141,6 +141,7 @@
+     ${LSF_ROOT}/Client/Source/Game/Screens/Capsule.cpp
+     ${LSF_ROOT}/Client/Source/Game/World/Radar.cpp
+     ${LSF_ROOT}/Client/Source/Game/World/MatchAudio.cpp
++    ${LSF_ROOT}/Client/Source/Game/Screens/Home.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Common.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Options.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Credits.cpp

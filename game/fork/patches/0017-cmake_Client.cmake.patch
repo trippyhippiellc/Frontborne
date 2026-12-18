@@ -1,0 +1,35 @@
+--- a/cmake/Client.cmake
++++ b/cmake/Client.cmake
+@@ -1,4 +1,4 @@
+-# legacysf.exe: the game for Windows (Client/PC/main.cpp over Client/Source), with the server's
++# Frontborne.exe: the game for Windows (Client/PC/main.cpp over Client/Source), with the server's
+ # core linked in so a player can host on their own machine. Included by the top CMakeLists.txt.
+ enable_language(RC)
+ 
+@@ -34,12 +34,12 @@
+ target_compile_definitions(lsf_engine_client PRIVATE ENG_GLES_ON_WINDOWS)
+ 
+ # --- The game --------------------------------------------------------------------------
+-add_executable(legacysf WIN32 Client/PC/main.cpp ${LSF_CLIENT_SOURCES})
+-target_link_libraries(legacysf PRIVATE lsf_engine_client lsf_server_core delayimp)
++add_executable(Frontborne WIN32 Client/PC/main.cpp ${LSF_CLIENT_SOURCES})
++target_link_libraries(Frontborne PRIVATE lsf_engine_client lsf_server_core delayimp)
+ # The game's own server ("This PC", SL-9): on Windows and Linux only (PF-1, PF-2).
+-target_compile_definitions(legacysf PRIVATE LSF_WITH_SERVER=1)
++target_compile_definitions(Frontborne PRIVATE LSF_WITH_SERVER=1)
+ include(cmake/Shaders.cmake)
+-lsf_embed_shaders(legacysf)
++lsf_embed_shaders(Frontborne)
+ # ANGLE's two DLLs ride inside the exe, packed, for the OpenGL renderer.
+ set(LSF_ANGLE_DLLS "${CMAKE_SOURCE_DIR}/vendor/ANGLE/bin/libEGL.dll" "${CMAKE_SOURCE_DIR}/vendor/ANGLE/bin/libGLESv2.dll")
+ set(LSF_ANGLE_PACK "${CMAKE_BINARY_DIR}/angle.pack")
+@@ -49,7 +49,7 @@
+     COMMENT "Packing ANGLE (OpenGL) for the exe")
+ set(LSF_ICON "${CMAKE_SOURCE_DIR}/Client/PC/legacysf.ico")
+ configure_file(Client/PC/legacysf.rc.in "${CMAKE_BINARY_DIR}/legacysf.rc" @ONLY)
+-target_sources(legacysf PRIVATE "${CMAKE_BINARY_DIR}/legacysf.rc")
++target_sources(Frontborne PRIVATE "${CMAKE_BINARY_DIR}/legacysf.rc")
+ set_source_files_properties("${CMAKE_BINARY_DIR}/legacysf.rc" PROPERTIES OBJECT_DEPENDS "${LSF_ANGLE_PACK};${LSF_ICON}")
+ add_custom_target(lsf_packs DEPENDS "${LSF_ANGLE_PACK}")
+-add_dependencies(legacysf lsf_packs)
++add_dependencies(Frontborne lsf_packs)

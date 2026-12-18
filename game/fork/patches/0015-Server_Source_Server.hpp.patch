@@ -1,0 +1,12 @@
+--- a/Server/Source/Server.hpp
++++ b/Server/Source/Server.hpp
+@@ -53,6 +53,9 @@
+     lsf::tvas::ServerKey key;
+     // DS-1: a dedicated server refuses to start without an identity; a test may run without TVAS.
+     bool require_identity = true;
++    // Frontborne dev bypass: no Team Vanilla registration, no TVAS calls, local ticket string.
++    // This is a temporary development path; replace it with Frontborne accounts later.
++    bool dev_mode = false;
+     std::string name = "Soldier Front Legacy";
+     std::string motd = "Welcome to Soldier Front Legacy!";
+     // ML-8: the F9 panel's edit, kept where the server reads it at start (server.cfg): unset, it

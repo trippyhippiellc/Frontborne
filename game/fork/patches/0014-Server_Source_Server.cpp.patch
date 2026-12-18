@@ -1,0 +1,66 @@
+--- a/Server/Source/Server.cpp
++++ b/Server/Source/Server.cpp
+@@ -60,9 +60,10 @@
+     };
+     options_ = options;
+     // DS-1: no identity, no server. A test (or "This PC" before it has its id) says it needs none.
+-    if (options_.require_identity && (!options_.server_id || !options_.key.valid))
++    // Frontborne dev_mode skips the Team Vanilla registration completely.
++    if (!options_.dev_mode && options_.require_identity && (!options_.server_id || !options_.key.valid))
+         return refuse("This server has no identity: run it once with --register <code> (from the UCP) to make its key and get its id.");
+-    if (!options_.tvas.empty()) {
++    if (!options_.dev_mode && !options_.tvas.empty()) {
+         std::string bad;
+         if (!eng::net::url_allowed(options_.tvas, &bad)) return refuse("Team Vanilla's address in server.cfg is not usable: " + bad);
+     }
+@@ -93,7 +94,7 @@
+         return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options_.port)));
+     net_.on_foreign = [this](const eng::net::Address& from, std::span<const u8> d) { on_foreign(from, d); };
+     started_ = eng::time::now();
+-    if (options_.server_id && options_.key.valid) {
++    if (!options_.dev_mode && options_.server_id && options_.key.valid) {
+         tvas_.configure(options_.tvas, options_.server_id, options_.key, options_.recordings.empty() ? std::filesystem::path("reports") : options_.recordings / "pending");
+         // A test's TVAS on this machine: its keys are trusted for this run (Game/Tvas.hpp).
+         if (lsf::tvas::loopback(options_.tvas)) {
+@@ -359,6 +360,41 @@
+ }
+ 
+ void Server::handle_join(Peer& p, const Join& m) {
++    // Frontborne dev bypass: This PC and the offline dedicated server accept a local ticket
++    // string ("frontborne-dev:<code name>") and make a local Owner account. No Team Vanilla
++    // registration, ticket key or profile fetch is used. Replace with Frontborne accounts later.
++    if (options_.dev_mode) {
++        static constexpr std::string_view kPrefix = "frontborne-dev:";
++        std::string name = m.ticket.starts_with(kPrefix) ? eng::str::sanitize_line(m.ticket.substr(kPrefix.size()), kNameMax) : std::string();
++        if (name.size() < 2) return disconnect(p.id, "This offline dev server needs a local profile name.");
++        if (!options_.password.empty() && m.password != options_.password)
++            return disconnect(p.id, m.password.empty() ? "This server is private: it needs its password." : "That is not this server's password.");
++        Value me = Value::object();
++        me["id"] = 1;
++        me["code_name"] = name;
++        me["rev"] = 0;
++        me["global_role"] = 0;
++        me["xp"] = 0;
++        me["sp"] = u32(kStartingSp);
++        me["coins"] = 0;
++        Account& a = accounts_.apply_profile(me);
++        a.global_role = proto::GlobalRole::Player;
++        a.server_role = proto::Role::Owner;   // local host: may make rooms and use every panel
++        std::vector<u32> older;
++        for (auto& [oid, other] : peers_)
++            if (oid != p.id && other.account && other.account->id == a.id) older.push_back(oid);
++        for (u32 oid : older) {
++            notice(oid, NoticeKind::Bad, "Your local profile joined this server somewhere else.");
++            net_.disconnect(oid, "signed in elsewhere");
++        }
++        p.ticket = lsf::tvas::Ticket{};
++        p.ticket.account = a.id;
++        p.ticket.code_name = a.code_name;
++        p.ticket.server = options_.server_id;
++        p.step = JoinStep::Ticket;
++        p.account = &a;
++        return finish_join(p);
++    }
+     lsf::tvas::Ticket t;
+     std::string why;
+     if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not Team Vanilla's (" + why + ").");

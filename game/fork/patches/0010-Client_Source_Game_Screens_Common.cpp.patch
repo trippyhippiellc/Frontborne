@@ -1,0 +1,22 @@
+--- a/Client/Source/Game/Screens/Common.cpp
++++ b/Client/Source/Game/Screens/Common.cpp
+@@ -35,6 +35,8 @@
+     sprite(dl, app.atlas().sprite("sf_mark_1"), 14 - (1 - in) * 40, 7, 258, 64, col(VanVec4(1, 1, 1, in)));
+ 
+     Nav nav = Nav::None;
++    // Frontborne: back to the modern Home menu from the older lobby screens.
++    if (button_at("##home_menu", "HOME", 280, 24, 92, 40, Style::Normal)) nav = Nav::Home;
+     // The nav plates (the kit's four-state buttons), sliding in one after another.
+     struct Plate {
+         const char* sprite;
+@@ -146,6 +148,10 @@
+ void handle_nav(App& app, Nav nav) {
+     ScreenState& st = app.state();
+     switch (nav) {
++        case Nav::Home:
++            if (app.session().state() != Session::State::Offline) app.session().disconnect("left");
++            app.go(Screen::Home);
++            break;
+         case Nav::CharShop:
+         case Nav::WeaponShop:
+         case Nav::ItemShop:

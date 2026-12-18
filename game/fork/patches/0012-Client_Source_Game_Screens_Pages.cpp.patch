@@ -1,0 +1,62 @@
+--- a/Client/Source/Game/Screens/Pages.cpp
++++ b/Client/Source/Game/Screens/Pages.cpp
+@@ -289,7 +289,9 @@
+     // no plate for them on this page, so plates of the kit's beside Refresh.
+     if (ui::text_button(9001, 211, 127, 284, 165, "Options", true, "Screen, graphics, sound and controls")) open_settings(app, -1, -1);
+     if (ui::text_button(9002, 290, 127, 363, 165, st.server_recent ? "Recent *" : "Recent", true, "Only the servers you joined lately")) st.server_recent = !st.server_recent;
+-    if (s.tv.signed_in) {
++    if (s.dev_profile()) {
++        (void)ui::text_button(9003, 369, 127, 462, 165, "Offline profile", false, "Local Frontborne dev profile: no Team Vanilla account is used");
++    } else if (s.tv.signed_in) {
+         if (ui::text_button(9003, 369, 127, 462, 165, "Sign out", true, "Sign out of your Team Vanilla account")) s.tv_sign_out();
+     } else if (ui::text_button(9003, 369, 127, 462, 165, "Sign in", !s.tv.busy, "Sign in to your Team Vanilla account")) {
+         open_sign_in();
+@@ -390,6 +392,25 @@
+     const Nav nav = common_chrome(app);
+     ui::draw_static(p.channel);
+ 
++    // Frontborne Home tile: enter the first allowed channel that plays the chosen mode.
++    if (st.home_auto_join && !s.channels.empty()) {
++        st.home_auto_join = false;
++        int pick = -1;
++        for (int i = 0; i < int(s.channels.size()); ++i) {
++            const proto::ChannelInfo& c = s.channels[size_t(i)];
++            if (c.allowed && (!c.modes || (c.modes & (1u << unsigned(st.home_mode))))) { pick = i; break; }
++        }
++        if (pick < 0)
++            for (int i = 0; i < int(s.channels.size()); ++i)
++                if (s.channels[size_t(i)].allowed) { pick = i; break; }
++        if (pick >= 0) {
++            st.channel_sel = pick;
++            s.join_channel(s.channels[size_t(pick)].id);
++        } else {
++            st.home_auto_room = false;
++        }
++    }
++
+     // The channels, filtered by the search box.
+     static std::string search;
+     std::vector<ui::Row> rows;
+@@ -482,6 +503,22 @@
+ void draw_lobby(App& app) {
+     ScreenState& st = app.state();
+     Session& s = app.session();
++    // Frontborne Home tile: open New Room at once, already set to the chosen game type.
++    if (st.home_auto_room && !st.create_open) {
++        st.home_auto_room = false;
++        const Mode mode = Mode(u8(std::min<int>(int(st.home_mode), int(Mode::Count) - 1)));
++        st.create.mode = mode;
++        st.create.no_snipers = false;
++        st.create.goal = mode_info(mode).goal_default;
++        st.create.minutes = mode_info(mode).minutes_default;
++        st.create.title = s.profile.code_name + "'s room";
++        st.create.password.clear();
++        st.create.clan_battle = false;
++        st.create.map.clear();
++        st.create_hour_set = false;
++        st.create_open = true;
++        st.room_sel = -1;
++    }
+     const Pages p = pages(app);
+     ui::page_begin("##page_lobby");
+     const Nav nav = common_chrome(app);
