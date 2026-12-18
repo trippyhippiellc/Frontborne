@@ -1,0 +1,19 @@
+--- a/Client/Source/Game/Screens/Shop.cpp
++++ b/Client/Source/Game/Screens/Shop.cpp
+@@ -144,7 +144,15 @@
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+     dl->PushClipRect(ui::pg(x0, y0), ui::pg(x1, y1), true);
+     if (pic.valid()) ui::picture_at(pic, x0, y0, x1, y1, 0xFFFFFFFF, true);
+-    else if (app.stage().loading(force_id, parts)) ui::text_at(x0, y0, x1, y1, "Loading...", kDim, Align::Center, true);
++    else {
++        // Never a blank box: say what is happening, or that the 3D model could not be loaded.
++        ui::fill_at(x0, y0, x1, y1, VAN_COL32(10, 14, 18, 225));
++        ui::fill_at(x0, y0, x1, y0 + 1, VAN_COL32(48, 62, 76, 255));
++        ui::fill_at(x0, y1 - 1, x1, y1, VAN_COL32(48, 62, 76, 255));
++        ui::fill_at(x0, y0, x0 + 1, y1, VAN_COL32(48, 62, 76, 255));
++        ui::fill_at(x1 - 1, y0, x1, y1, VAN_COL32(48, 62, 76, 255));
++        ui::text_at(x0, y0, x1, y1, app.stage().loading(force_id, parts) ? "LOADING 3D..." : "3D PREVIEW UNAVAILABLE", kDim, Align::Center, true);
++    }
+     dl->PopClipRect();
+ }
+ 
