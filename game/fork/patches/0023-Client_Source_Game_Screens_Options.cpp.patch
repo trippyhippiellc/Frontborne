@@ -30,7 +30,17 @@
  }
  
  void label(float x, float y, std::string_view s, bool enabled = true) {
-@@ -449,7 +449,7 @@
+@@ -425,9 +425,6 @@
+     if (choice_row(9254, L0, ly, L1, "Scope", hold, {"Press in, press out", "Hold to look"})) e.scope_hold = hold == 1;
+     hint(L0, ly, L1, "Press in, press out: the original's (a sniper rifle's goes in two steps). Hold to look: scoped while the key is held, at full power.");
+     ly += kRow;
+-    slider_row(9255, L0, ly, L1, "Scope speed", e.scope_speed, 0.2f, 3.0f, "%.2f");
+-    hint(L0, ly, L1, "How fast the aim turns through a scope, against the weapon's own (1.00). The mouse's speed outside a scope is on Controls.");
+-    ly += kRow;
+     slider_row(9256, L0, ly, L1, "Weapon view", e.viewmodel_fov, 40.0f, 80.0f, "%.0f deg");
+     hint(L0, ly, L1, "The lens the weapon in your hands is drawn through: larger shows it smaller and further off. The world keeps its own field of view.");
+ 
+@@ -449,7 +446,7 @@
      ry = privacy_rows(app, R0, ry + 24, R1, true);
      if (app.session().tv.signed_in) {
          note(R0, ry, R1, "Kept with your account, the same on every server.");
@@ -39,7 +49,46 @@
      } else {
          note(R0, ry, R1, "Sign in to choose these: they are kept with your account.");
      }
-@@ -904,24 +904,20 @@
+@@ -776,14 +773,24 @@
+         bind_row(app, L0, ly, L1, a), ly += 19;
+     note(L0, ly + 4, L1, "The wheel also changes weapon. Backspace: no key.");
+ 
+-    option_heading("view_text", R0, y, R1);
++    ui::heading(R0, y, R1, "SENSITIVITY");
+     float ry = y + 22;
+-    ui::text_at(R0, ry, R0 + 100, ry + 18, "Mouse speed", kOptLabel, ui::Align::Left, true);
+-    (void)ui::trackbar(9310, R0 + 104, ry, R1, ry + 18, e.sensitivity, 0.1f, 5.0f, "%.2f");
+-    hint(R0, ry, R1, "How far the aim turns for the mouse's travel. Raw input: Windows' pointer speed has no say.");
++    slider_row(9390, R0, ry, R1, "Hip-fire", e.sensitivity, 0.1f, 5.0f, "%.2f");
++    hint(R0, ry, R1, "How far the aim turns for the mouse's travel, gun at the hip. Raw input: Windows' pointer speed has no say.");
++    ry += 22;
++    slider_row(9391, R0, ry, R1, "ADS", e.ads_sensitivity, 0.1f, 3.0f, "%.2f");
++    hint(R0, ry, R1, "Aiming down a gun's sight: times the hip-fire speed (1.00 keeps the same feel, lower turns less).");
++    ry += 22;
++    slider_row(9392, R0, ry, R1, "Scope", e.scope_speed, 0.2f, 3.0f, "%.2f");
++    hint(R0, ry, R1, "A sniper rifle's scope: times the weapon's own scope speed (1.00). The Scope key is on Game.");
++    ry += 22;
++    slider_row(9393, R0, ry, R1, "ADS field of view", e.ads_fov, 40.0f, 80.0f, "%.0f deg");
++    hint(R0, ry, R1, "The world's field of view at full aim; the room's own FOV is the limit. Lower zooms in more.");
+     ry += 22;
+     (void)ui::check(9311, R0, ry, "Invert the mouse", e.invert_mouse, true, "The mouse forward looks down.");
+     ry += 24;
++    option_heading("view_text", R0, ry, R1);
++    ry += 22;
+     for (Action a : {Action::Weapon1, Action::Weapon2, Action::Weapon3, Action::Weapon4, Action::CameraMode, Action::ScoreView, Action::RadioCommand,
+                      Action::RadioGeneral, Action::RadioReply})
+         bind_row(app, R0, ry, R1, a), ry += 19;
+@@ -847,7 +854,8 @@
+         e.lobby_music = d.lobby_music, e.show_fps = d.show_fps, e.show_netgraph = d.show_netgraph, e.damage_numbers = d.damage_numbers, e.sharp_ui = d.sharp_ui;
+         e.radio_voice = d.radio_voice;
+     } else if (tab == 1) {
+-        e.binds = d.binds, e.sensitivity = d.sensitivity, e.invert_mouse = d.invert_mouse, e.pad = d.pad, e.touch = d.touch;
++        e.binds = d.binds, e.sensitivity = d.sensitivity, e.ads_sensitivity = d.ads_sensitivity, e.scope_speed = d.scope_speed;
++        e.ads_fov = d.ads_fov, e.invert_mouse = d.invert_mouse, e.pad = d.pad, e.touch = d.touch;
+     } else {
+         e.macros = d.macros;
+         e.global_chat = d.global_chat;
+@@ -904,24 +912,20 @@
          return;
      }
      Settings& e = st.edit;
@@ -63,12 +112,12 @@
              st.binding = st.pad_binding = -1;
 -            ui::click_sound();
          }
--        ui::sprite_at(tab_sprites[t], st.settings_tab == t ? 1 : 0, 2, tx, ty, tx + 82, ty + 30,
+-        ui::sprite_at(tab_sprites[t], st.settings_tab == t ? 1 : 2, tx, ty, tx + 82, ty + 30,
 -                      st.settings_tab == t || hovered ? 0xFFFFFFFF : VAN_COL32(255, 255, 255, 190));
      }
      ui::fill_at(X0 + 10, Y0 + 63, X1 - 10, Y0 + 64, kRule);
  
-@@ -1024,8 +1020,8 @@
+@@ -1024,8 +1028,8 @@
      const bool cancel = ui::kit_button(9502, "cancel_1", X1 - 87, BY, X1 - 14, BY + 41);
      {
          const float ax0 = X0 + 182, ax1 = X1 - 182;

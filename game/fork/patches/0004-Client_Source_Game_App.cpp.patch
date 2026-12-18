@@ -239,3 +239,12 @@
      }
      if (!pending_shot_.empty()) {
          const std::string dir = !opts_.autotest.empty() ? opts_.autotest : ".";
+@@ -4130,7 +4181,7 @@
+                 rs.map = opts_.map.empty() ? "killhouse" : opts_.map;
+                 rs.minutes = 5;
+                 rs.bots = 0;
+-                rs.third_person = true;
++                rs.view_mode = ViewMode::ThirdPerson;
+                 session_.create_room(rs);
+                 next(1303);
+             } else if (since > 20.0) {

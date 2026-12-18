@@ -85,7 +85,27 @@
      const Pages p = pages(app);
      ui::page_begin("##page_lobby");
      const Nav nav = common_chrome(app);
-@@ -669,7 +706,8 @@
+@@ -510,7 +547,8 @@
+         ui::Row row;
+         row.key = int(id);
+         row.cells.push_back({std::to_string(id), base});
+-        row.cells.push_back({upper(game_type_name(Mode(std::min<u8>(r.mode, u8(Mode::Count) - 1)), r.no_snipers, r.clan_battle)), base});
++        row.cells.push_back({upper(game_type_name(Mode(std::min<u8>(r.mode, u8(Mode::Count) - 1)), r.no_snipers, r.clan_battle)) + " [" +
++                                view_mode_short(view_mode_of(r.view_mode)) + "]", base});
+         const std::string title = r.clan_battle ? r.red_clan + " vs " + (r.blue_clan.empty() ? std::string("any clan") : r.blue_clan) : r.title;
+         row.cells.push_back({title, waiting ? kWhite : kDim, Align::Center, true});
+         row.cells.push_back({r.host, waiting ? kWhite : kDim, Align::Left});
+@@ -600,7 +638,8 @@
+     } else if (st.user_tab == 2) {
+         if (selected) {
+             ui::picture(p.lobby, 42, app.atlas().map_picture(selected->map));
+-            ui::text(p.lobby, 44, mode_name(Mode(std::min<u8>(selected->mode, u8(Mode::Count) - 1))), kWhite, Align::Center);
++            ui::text(p.lobby, 44, std::string(mode_name(Mode(std::min<u8>(selected->mode, u8(Mode::Count) - 1)))) + " / " +
++                                           view_mode_name(view_mode_of(selected->view_mode)), kWhite, Align::Center);
+             ui::text(p.lobby, 45, eng::str::format("%u / %u", unsigned(selected->players), unsigned(selected->max_players)), kWhite, Align::Center);
+             const bool night = selected->time_of_day == u8(TimeOfDay::Night);
+             ui::text(p.lobby, 46, app.map_title(selected->map) + (night ? " (Night)" : ""), kWhite, Align::Center);
+@@ -669,7 +708,8 @@
      ui::fill_at(x0, y0, x1, y1, VAN_COL32(0, 0, 0, 170));
      ui::picture_at(app.atlas().map_picture(room.settings.map), x0, y0, x1, y1, tint);
      const float head = 22;
@@ -95,3 +115,14 @@
      const float cols[] = {52, 46, 150};
      const char* titles[] = {"Nation", "Level", "Codename", "Clan name"};
      float cx = x0;
+@@ -931,8 +971,8 @@
+         edit.minutes = u8(std::clamp(int(room.settings.minutes) + d, 1, 30));
+         s.change_room(edit);
+     }
+-    if (ui::selector(p.room, 48, room.settings.third_person ? "3rd Person ON" : "3rd Person OFF", can_edit) != 0) {
+-        edit.third_person = !room.settings.third_person;
++    if (ui::selector(p.room, 48, eng::str::format("View: %s", view_mode_name(room.settings.view_mode)), can_edit) != 0) {
++        edit.view_mode = room.settings.view_mode == ViewMode::ThirdPerson ? ViewMode::FirstPerson : ViewMode::ThirdPerson;
+         s.change_room(edit);
+     }
+     if (ui::selector(p.room, 75, room.settings.free_join ? "Free Join ON" : "Free Join OFF", can_edit) != 0) {

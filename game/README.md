@@ -8,7 +8,9 @@ prebuilt game and the original game data to your PC.
 **Status: code changed and statically checked here, but not compiled yet.** This machine has no
 Windows or Visual Studio, so the owner must run the build on their PC. Read "Build on your PC"
 below. Round 2 adds Frontborne's own online service in `game\service\` (Python 3, tested here)
-and wires the launcher, game and dedicated server to it. The game and launcher still wait for
+and wires the launcher, game and dedicated server to it. Round 3 adds aiming down sights (right
+mouse on guns with sights), separate hip-fire, ADS and scope sensitivity settings, and First
+Person / Third Person as server-enforced room view modes. The game and launcher still wait for
 the first Windows build.
 
 ## Where it came from
@@ -20,10 +22,11 @@ the first Windows build.
 
 The two upstream trees have identical `Shared/` and `Server/Source/` files, so this fork keeps one
 copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same core. The
-upstream protocol is 25. The exact pins are also in `game\fork\UPSTREAM.txt`.
+upstream protocol is 25; Frontborne's protocol version is 26 (room view mode and the aiming flag).
+The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(36 small unified diffs against the pinned upstream base), the new
+(44 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `CMakeLists.txt`, the launcher, build/setup scripts
 and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
 repo; `Get-Source.ps1` downloads the pinned archive above, extracts the complete source tree
@@ -54,14 +57,24 @@ this repo.
    local ticket string `frontborne-dev:<name>` and makes a local Owner account. The dedicated
    server has the same path with `--offline`. Online This PC registers with the Frontborne
    service and uses a signed ticket and profile from it.
-4. **Frontborne launcher.** `Play Frontborne.cmd` opens `launcher\FrontborneLauncher.ps1`, a WPF
+4. **Aiming down sights and room view modes.** Guns with iron sights (everything but sniper
+   rifles' scopes, blades and throwables) aim down the right mouse button: the view eases in,
+   movement slows slightly, the reticle tightens, and spread/recoil settle faster and kick less.
+   Sniper rifles keep their existing scope. Options > Controls has a SENSITIVITY section: Hip-fire,
+   ADS, Scope and ADS field of view, saved in `settings.cfg` (`sensitivity`, `ads_sensitivity`,
+   `scope_speed`, `ads_fov`) and applied live. A room now has a View choice on Make Room and in
+   the waiting room: First Person forces first-person for everyone, Third Person forces the
+   shoulder camera for everyone. The server sends the room's view in MatchLoad and clients cannot
+   switch it locally; the room list and preview show `[1P]`/`[3P]` and the waiting room shows
+   `View: First Person` / `View: Third Person`.
+5. **Frontborne launcher.** `Play Frontborne.cmd` opens `launcher\FrontborneLauncher.ps1`, a WPF
    sign-in window. Set SERVICE URL to the Frontborne service (default
    `http://127.0.0.1:8787/`, or env `FRONTBORNE_SERVICE`). Register or sign in: the launcher calls
    the service, saves the token in `%LOCALAPPDATA%\Frontborne\session.json`, and starts
    `bin\Frontborne.exe --service URL --profile NAME --token TOKEN`. If the service cannot be
    reached, it falls back to local profiles (`%LOCALAPPDATA%\Frontborne\accounts.json`, PBKDF2
    hash) and starts `--offline --profile NAME`. **Continue as guest** starts offline `Recruit`.
-5. **New Home menu.** After boot you land on a clean dark/gold deployment menu (`Screens/Home.cpp`):
+6. **New Home menu.** After boot you land on a clean dark/gold deployment menu (`Screens/Home.cpp`):
    large tiles for Team Deathmatch, Single Battle, Team Battle, Sniper Mode and Training, plus
    Settings and a Social / Friends / Clan area. A play tile starts This PC, enters a channel that
    plays that mode, opens New Room with the mode already set, then you confirm and play. The old
@@ -171,7 +184,7 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 ```
 game/
   service/                      Frontborne online service (Python 3, tests, README)
-  fork/patches/                 36 unified diffs against the pinned upstream base
+  fork/patches/                 44 unified diffs against the pinned upstream base
   fork/Apply-Fork.py            applies the patches with py -3
   fork/UPSTREAM.txt             upstream URLs and commit SHAs
   launcher/                     FrontborneLauncher.ps1 (service sign-in + offline fallback)
@@ -191,7 +204,7 @@ game/
 
 ## Checks done here and known risks for the first compile
 
-- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 36 patches
+- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 44 patches
   applied, and the result matched the edited tree byte-for-byte (including `Home.cpp` and
   `service/`).
 - Every changed C++ file that can be checked on Linux (`Home.cpp`, `App.cpp`, `App.hpp`,
@@ -199,7 +212,8 @@ game/
   `Pages.cpp`, `Common.cpp`, `Front.cpp`, `Screens.hpp`, `TvasClient.cpp/.hpp`, `Ui.hpp`,
   `Ui.cpp`, `Page.cpp`, `Kit.cpp`, `Options.cpp`, `Credits.cpp`, `Social.cpp`, `Staff.cpp`,
   `ShopEditor.cpp`, `Match.cpp`, `Hud.cpp`, `Session.cpp`, `Server.hpp`, `Server/Shop.cpp`,
-  `Server/Staff.cpp`, `Server/TvasLink.cpp`, server `main.cpp`) passed
+  `Server/Staff.cpp`, `Server/TvasLink.cpp`, server `main.cpp`, `Rules.hpp/.cpp`,
+  `Protocol.hpp`, `Settings.hpp/.cpp`, `Lobby.cpp`, `GameWorld.hpp/.cpp`) passed
   `g++ -std=c++23 -fsyntax-only` with the dev-bypass define. `Client/PC/main.cpp` includes
   `windows.h` and was not re-checked here (only `--service` and `--token` parsing lines changed).
   This checks C++ syntax and types, not MSVC linking or runtime.

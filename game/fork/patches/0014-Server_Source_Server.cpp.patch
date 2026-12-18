@@ -27,7 +27,7 @@
              eng::net::HttpRequest r;
              r.url = lsf::tvas::url(options_.tvas, "/v1/status");
              r.timeout = 5;
-@@ -359,9 +360,44 @@
+@@ -359,8 +360,44 @@
  }
  
  void Server::handle_join(Peer& p, const Join& m) {
@@ -91,7 +91,15 @@
              return;
          }
          if (r.body["id"].as_uint() != account) return;
-@@ -1517,7 +1553,7 @@
+@@ -1177,6 +1213,7 @@
+     s.free_join = r.settings.free_join;
+     s.observers = r.settings.observers;
+     s.time_of_day = u8(r.settings.time_of_day);
++    s.view_mode = u8(r.settings.view_mode);
+     s.no_snipers = r.settings.no_snipers;
+     s.clan_battle = r.settings.clan_battle;
+     s.red_clan = r.settings.red_clan, s.blue_clan = r.settings.blue_clan;
+@@ -1517,7 +1554,7 @@
      line.role = u8(p.account->effective_role());
      const ChatScope scope = ChatScope(m.scope);
      // Whispers and clan chat are the game's with TVAS (SO-1): a server never carries them.
@@ -100,7 +108,7 @@
      if (scope == ChatScope::Global) return global_chat(p, std::move(line), now);
      Room* r = find_room(p.room);
      if (r) {
-@@ -1797,9 +1833,9 @@
+@@ -1797,9 +1834,9 @@
              fetch_profile(p->id, account, false);
          }
      } else if (r.down()) {
