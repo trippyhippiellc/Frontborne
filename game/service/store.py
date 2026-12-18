@@ -64,10 +64,10 @@ def default_record():
 
 def default_stats():
     return {
-        "kills": 0, "deaths": 0, "wins": 0, "losses": 0,
+        "kills": 0, "deaths": 0, "wins": 0, "losses": 0, "draws": 0,
         "headshots": 0, "matches": 0, "forfeits": 0, "team_kills": 0,
         "missions": 0, "attended": 0, "rounds": 0, "survived": 0,
-        "shots": 0, "hits": 0,
+        "shots": 0, "hits": 0, "play_seconds": 0,
     }
 
 
@@ -105,6 +105,10 @@ class Store:
             "report": (120, 60),
             "server": (600, 60),
             "redeem": (20, 60),
+            "reset": (10, 60),
+            "shop": (60, 60),
+            "loadout": (60, 60),
+            "reward": (60, 60),
         }
         self._rate_buckets = {}
         self._nonces = {}
@@ -163,6 +167,7 @@ class Store:
         db.setdefault("ranked_queue", [])
         db.setdefault("ranked_matches", {})
         db.setdefault("ranked_next_match", 1)
+        db.setdefault("match_reports", {})
         return db
 
     def save(self):
@@ -259,6 +264,8 @@ class Store:
                 self.add_event(int(other), "friends", {})
 
     def me(self, account):
+        import progression
+        progression.ensure_account(account)
         aid = account["id"]
         clan_obj = None
         cid, clan = self.account_clan(aid)
@@ -289,6 +296,9 @@ class Store:
             "now": now(),
             "rev": account.get("rev", 1),
             "stats": account.get("stats", default_stats()),
+            "owned": list(account.get("owned", [])),
+            "loadout": list(account.get("loadout", ["", "", "", "", "", ""])),
+            "daily": progression.daily_payload(account),
             "clan": clan_obj,
             "blocks": account.get("blocks", []),
             "record": account.get("record", default_record()),
@@ -419,5 +429,4 @@ class Store:
             if skip is not None and int(uid) == int(skip):
                 continue
             self.add_event(int(uid), kind, data)
-
 
