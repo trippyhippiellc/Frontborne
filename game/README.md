@@ -23,7 +23,10 @@ missing weapon models, swaps to Ctrl crouch / Shift sprint, rebuilds the launche
 mode flow, and adds D-pad menu input. Round 9 fixes the Home VanGUI `Missing End()` error,
 widens the hitboxes to the drawn soldier and tightens server hit checks, fixes first-person
 ADS placement and FOV, fixes the 3D preview renderer and adds weapon previews, and gives the
-menus and HUD the Frontborne gunmetal/slate/orange look.
+menus and HUD the Frontborne gunmetal/slate/orange look. Round 10 adds the Frontborne Dev
+Console (`game/devconsole/`, `game/Dev Console.cmd`): bulk export and import of assets, one
+JSON registry, a dev layer and in-game placement mode, Blender scripts, and a build script that
+finds Visual Studio 2022 or 2026.
 
 ## Where it came from
 
@@ -39,9 +42,10 @@ upstream protocol is 25; Frontborne's protocol version is 28 (Battle Royale's zo
 The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(74 small unified diffs against the pinned upstream base), the new
-`Client/Source/Game/Screens/Home.cpp`, `CMakeLists.txt`, the launcher, build/setup scripts
-and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
+(83 small unified diffs against the pinned upstream base), the new
+`Client/Source/Game/Screens/Home.cpp`, `fork/devcontent/DevContent.hpp/.cpp` (copied to
+`Shared/Game/` by `Get-Source.ps1`), `devconsole/`, `CMakeLists.txt`, the launcher, build/setup
+scripts and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
 repo; `Get-Source.ps1` downloads the pinned archive above, extracts the complete source tree
 into `game\`, then applies `fork\patches`. This keeps the fork reviewable and avoids storing
 upstream's SDKs and art. After the first setup, `game\` contains the full working source.
@@ -162,8 +166,8 @@ Client and server both use `kProtocolVersion = 28`.
 one **PLAY** button that starts a bot-filled match on This PC. Ranked and the non-Solo squads are
 shown disabled for now. The old room-based path is still available through
 **Custom / Private room** in Quick Play: Make Room keeps the game type `Battle Royale`, the `Bots`
-selector (0 to 15), normal maps that offer Battle Royale, and First or Third Person view.
-BR rooms show `BATTLE ROYALE` in the lobby Type column and `Battle Royale / First Person` (or
+selector (0 to 15), normal maps that offer Battle Royale, and First or Third Person view. BR rooms
+show `BATTLE ROYALE` in the lobby Type column and `Battle Royale / First Person` (or
 Third Person) with `players/max` in the room preview. No Team Vanilla wording is added.
 
 **Rules:** Every soldier (human or bot) starts with only a knife, 100 HP and no armour, medkits
@@ -335,10 +339,14 @@ Throw; 8 items per page).
 
 Tools to install once:
 
-- **Visual Studio 2022** (17.10 or newer) with the **Desktop development with C++** workload
-  (MSVC C++23 tools and the Windows SDK). The CMake generator is `Visual Studio 17 2022`.
+- **Visual Studio 2022** (17.10 or newer) or **Visual Studio 2026** with the **Desktop
+  development with C++** workload (MSVC C++23 tools and the Windows SDK). `Build-Frontborne.ps1`
+  finds either one with `vswhere` and uses the matching CMake generator (`Visual Studio 17 2022`
+  or `Visual Studio 18 2026`). If `build\` was configured by the other generator, the script
+  removes it first and configures again.
 - **CMake 3.28 or newer** (add it to PATH).
-- **Python 3** with the `py` launcher on PATH (it embeds the shaders at build time).
+- **Python 3** with the `py` launcher on PATH (it embeds the shaders at build time, and runs
+  the Dev Console and the service).
 
 Steps:
 
@@ -349,9 +357,12 @@ Steps:
    Team Vanilla's sign-in window; the data is already on disk).
 3. Double-click **`game\Build Frontborne.cmd`**. It:
    - runs `Get-Source.ps1`: downloads the pinned OpenSF source archive, extracts the full source
-     tree into `game\`, applies the Frontborne fork patches and new files, and installs
-     `vendor/` and `Client/Content` (first run only, about 130 MB);
-   - configures with `-G "Visual Studio 17 2022" -A x64 -DFRONTBORNE_DEV_BYPASS=ON`;
+     tree into `game\`, applies the Frontborne fork patches and new files (including
+     `Shared\Game\DevContent.hpp/.cpp`), and installs `vendor/` and `Client/Content` (first
+     run only, about 130 MB);
+   - picks the generator for the installed Visual Studio (2022 or 2026, found with vswhere),
+     drops `build\` when its cached generator does not match, then configures with
+     `-G "<generator>" -A x64 -DFRONTBORNE_DEV_BYPASS=ON`;
    - builds `bin\Frontborne.exe` and `bin\FrontborneServer.exe` in Release;
    - links `bin\data` to `play-soldier-front\data` with a folder junction (no second 1.3 GB copy).
 4. Start the Frontborne service in a terminal (keep it open):
@@ -403,13 +414,15 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 ```
 game/
   service/                      Frontborne online service (Python 3, tests, README)
-  fork/patches/                 74 unified diffs against the pinned upstream base
+  devconsole/                   Frontborne Dev Console (Python 3 stdlib tool, tests, Blender scripts)
+  fork/patches/                 83 unified diffs against the pinned upstream base
+  fork/devcontent/              DevContent.hpp/.cpp copied to Shared/Game by Get-Source.ps1
   fork/Apply-Fork.py            applies the patches with py -3
   fork/hitbox_selftest.cpp      standalone hitbox check (Round 9, not part of the build)
   fork/UPSTREAM.txt             upstream URLs and commit SHAs
   launcher/                     FrontborneLauncher.ps1 (service sign-in + offline fallback)
   Get-Source.ps1                fetches pinned base + vendor, applies the fork
-  Build-Frontborne.ps1, *.cmd    build and play entry points
+  Build-Frontborne.ps1, *.cmd    build, play and Dev Console entry points
   README.md, .gitignore          fork docs
   --- filled in by Get-Source.ps1 (ignored by git) ---
   CMakeLists.txt, cmake/        build files (Frontborne.exe + FrontborneServer.exe targets)
@@ -424,14 +437,18 @@ game/
 
 ## Checks done here and known risks for the first compile
 
-- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 74 patches
-  applied (Round 9 added patches 0061-0074 on top of the Round 8 set), and the result matched
-  the edited tree byte-for-byte (including `Home.cpp` and `service/`).
+- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 83 patches
+  applied (Round 10 added patches 0075-0083 on top of the Round 9 set), and the result matched
+  the edited tree byte-for-byte (including `Home.cpp`, `DevContent.*` and `service/`).
 - Every changed C++ file that can be checked on Linux passed `g++ -std=c++23 -fsyntax-only`
-  (Round 9 changed files: `Ballistics.cpp`, `Match.cpp`, `GameWorld.cpp`, `GameWorld.hpp`,
-  `ModelStage.cpp`, `ModelStage.hpp`, `Shop.cpp`, `Screens.hpp`, `Ui.cpp`, `Ui.hpp`, `Kit.cpp`,
-  `Page.cpp`, `Hud.cpp`, `Radar.cpp`, `Home.cpp`). This checks C++ syntax and types, not MSVC
-  linking or runtime.
+  (Round 10 changed files: `DevContent.cpp`, `Shared/Game/*` and `Server/Source/*` patch
+  targets, `Client/Source/Game/App.cpp`, `World.cpp`, `Screens.hpp`, `Ui.cpp`; the
+  Windows-only `Client/PC/main.cpp` was not checked here). This checks C++ syntax and types,
+  not MSVC linking or runtime.
+- Round 10 Python tests in `game\devconsole\tests` (31 tests: OBJ/MTL/glTF export, OBJ and
+  glTF import, LMA/FXA/FXM writers, texture decode, registry, server endpoints; 1 optional
+  real-data round trip is skipped unless `FRONTBORNE_DATA` points at shipped data). A C++
+  harness linked with the game's own `Shared/SF/Lma.cpp` loaded the console's imported LMA.
 - Round 9 hitbox self-test (`fork/hitbox_selftest.cpp`, built with `Ballistics.cpp`,
   `Movement.cpp` and `CollisionMesh.cpp`): 21 checks pass on Linux - center-mass hits at 20 m
   and 50 m, head, legs, shoulder edges at +/-24 cm and leg stance at 20 cm, the top of the head
@@ -441,11 +458,18 @@ game/
   queue/match, rating, leaderboard, duplicate/invalid report rejection, nonce replay rejection,
   rate limits, match stats/coins/report dedupe, daily reward claim, shop balance/ownership and
   racing buys, loadout save/load/ownership validation, signed password reset and account
-  deletion). Round 9 did not change the service.
+  deletion). Round 10 did not change the service.
 - The launcher script is ASCII-only and its XAML parses as XML; it was not run in WPF.
   PowerShell scripts were brace/paren checked but not run on Windows.
 - Nothing here was compiled with MSVC or run on Windows. Watch for MSVC-only warnings/errors,
-  especially in `Home.cpp`, `App.cpp`, `Pages.cpp` and the scripts.
+  especially in `Home.cpp`, `App.cpp`, `Pages.cpp`, `DevContent.cpp` and the scripts.
+- The Dev Console page was fetched headless and its script passed `node --check`, but the page
+  was not viewed in a real browser here. The Blender scripts were not run inside Blender.
+- Round 10 in-game checks for Windows: start the game with `--dev`, import a weapon in the
+  console, confirm it replaces the slot (or appears as a new slot); open a map, press F8, F10,
+  move/rotate/scale with the keys above, press Enter, restart and confirm the prop reloads from
+  `bin\dev_registry.json`. Then start the game without `--dev` and confirm it behaves exactly as
+  before (registry ignored).
 - The launcher's WPF window and the Home menu layout have not been viewed on Windows yet.
 - Round 9 Home: check no red VanGUI error box appears on Home, and open/close every Home panel
   (Profile, Loadout, Shop, Ranked, Social, Settings, Servers, Exit, all mode screens) and the
@@ -569,3 +593,47 @@ match HUD was restyled to match: match header (slate bar, orange cap, team colou
 scores), vitals plate (health number, silhouette, HP bar), ammo plate (round counts, weapon
 name/art), kill-feed rows, and a dark slate radar with an orange sweep. Long description text
 was removed from Home.
+
+
+## Round 10: Frontborne Dev Console (export, import, registry, placement)
+
+A separate tool outside the game exe, in `game\devconsole\`, started by double-clicking
+`game\Dev Console.cmd` (`py -3 devconsole\app.py`). Python 3.12 standard library only, local
+web page at `http://127.0.0.1:8790/` (single inline HTML, gunmetal and orange).
+
+- **Browse and export**: lists weapon models, soldier models, animations, textures, sounds and
+  maps from the data folder (`bin\data` or `..\play-soldier-front\data`). Multi-select or
+  select all; exports OBJ + MTL + PNG textures + glTF + GLB + a sidecar JSON (source key,
+  scale, bones, textures) per model. TGA/BMP/DDS (DXT1/3/5) decode to PNG with the stdlib;
+  JPEG stays JPEG. One bad file never stops a batch: the job lists each failure.
+- **Import**: OBJ or glTF/GLB (+ texture) back to LMA geometry, using a template weapon's rig,
+  hands and clips (or a template character's rig and other pieces, or a free prop model).
+  Writes into `game\bin\devdata\<pack>\x001.sff` in the game's own archive format and into
+  `game\bin\dev_registry.json` (name, type, slot, stats, sounds, label, placement).
+  Round trip: export `bhw/sf_a_ak74/sf_a_g_ak74.lma`, import it as a new weapon on template
+  `ak74`, replace code `A013` (AK-74), and the game loads the imported LMA via the dev layer.
+- **Game side** (patches 0075-0083 and new `Shared/Game/DevContent.hpp/.cpp`): reads the
+  registry and mounts the dev layer only with `--dev` (client), `--dev-console` (dedicated
+  server) or `FRONTBORNE_DEV=1`. A weapon entry with `replace` overrides that base weapon's
+  model, name and stats (empty = a new slot with code `x:dev:<name>`); a character entry adds
+  a soldier skin (`x:dev:<name>`); props are drawn on their map at x/y/z/yaw/scale. With the
+  flag off, or no registry, nothing is read and the game is unchanged.
+- **Placement mode** (with `--dev`): in a map press F8, F10 spawns a prop, F9 selects the next,
+  arrows move, PgUp/PgDn height, Z/X rotate, -/+ scale, B cycles behaviour
+  (static/pickup/weapon_spawn), Enter saves to `dev_registry.json`, Backspace deletes. Labels
+  and coordinates can also be edited in the console's Registry and Props tabs. Props are
+  visual placements saved with their behaviour; pickup/weapon_spawn gameplay is not executed
+  by the server yet.
+- **Blender scripts**: `devconsole/blender/fb_import.py` and `fb_export.py` (with
+  `fb_common.py`) add File > Import / Export entries and keep the sidecar's export scale so a
+  round trip through Blender returns at native game size. Exact steps: `devconsole/README.md`.
+- **Build fix**: `Build-Frontborne.ps1` no longer hardcodes Visual Studio 18 2026; it uses
+  `vswhere`, accepts VS 2022 or 2026 and removes a mismatched `build\` folder.
+
+Checks run in the Linux workspace: 31 Python tests (`py -3 -m unittest discover -s
+devconsole/tests`; 1 optional real-data test skipped because no shipped data pack is in the
+workspace), headless server API tests, `g++ -std=c++23 -fsyntax-only` on the changed C++
+files, a C++ harness linked with the game's own `Shared/SF/Lma.cpp` reading the console's
+imported LMA, the clean-upstream Apply-Fork simulation (83 files written, all changed files
+byte-match), and the service tests. Not run here: the MSVC build, a real-data round trip and
+in-game placement (no Windows, no shipped data pack, no GPU).
