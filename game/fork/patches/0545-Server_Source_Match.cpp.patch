@@ -1,0 +1,290 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -127,6 +127,7 @@
+     }
+     id_ = server.new_match_id();
+     add_bots();
++    if (settings_.mode == Mode::BattleRoyale) br_assign_squads();
+     for (auto& [id, p] : players_)
+         if (Peer* peer = server.peer(id)) peer->last_match = id_;
+ }
+@@ -205,6 +206,7 @@
+         mp.parts = p.parts;
+         mp.spray = p.spray;
+         mp.marks = p.marks;
++        mp.squad = p.squad;
+         m.players.push_back(std::move(mp));
+     }
+     return m;
+@@ -255,6 +257,7 @@
+     // Past a Team Battle's half the room's sides are the other way round in the match.
+     if (sides_changed_) p.team = p.team == Team::Red ? Team::Blue : p.team == Team::Blue ? Team::Red : p.team;
+     players_[peer_id] = std::move(p);
++    if (settings_.mode == Mode::BattleRoyale) br_assign_squads();
+     peer->last_match = id_;
+     seat->state = SlotState::Loading;
+     // Everyone learns of the newcomer through the load list the newcomer gets and the next
+@@ -333,7 +336,11 @@
+ 
+ bool Match::enemies(const Player& a, const Player& b) const {
+     if (a.id == b.id) return false;
+-    if (!mode_.teams) return true;
++    if (!mode_.teams) {
++        // Battle Royale squads: teammates are not enemies; everyone else is.
++        if (battle_royale() && a.squad && b.squad) return a.squad != b.squad;
++        return true;
++    }
+     return a.team != b.team;
+ }
+ 
+@@ -836,16 +843,47 @@
+     u32 best = 0;
+     int best_kills = -1;
+     if (battle_royale()) {
+-        // The last soldier standing wins; everyone else's place was set when they fell. If the
+-        // match clock ran out with several still alive, the healthiest (then most kills, then
+-        // most damage) takes first place and the rest place after him.
+-        std::vector<BrAliveRank> alive;
+-        for (auto& [id, p] : players_)
+-            if (!p.left && p.loaded && p.team != Team::Observer && p.alive) alive.push_back({p.id, p.health, p.kills, p.damage_dealt});
+-        const std::vector<u32> order = br_rank_alive(std::move(alive));
+-        for (size_t k = 0; k < order.size(); ++k)
+-            if (Player* p = player(order[k])) p->br_placement = u16(k + 1);
+-        if (!order.empty()) best = order[0];
++        // Squads share one placement and one victory. Group the soldiers still in the match by
++        // squad (a solo soldier is his own group), rank the groups by the health left, then kills,
++        // then damage, and give every member of a group its place.
++        struct BrGroup {
++            u8 squad = 0;
++            std::vector<u32> ids;
++            int health = 0;
++            u16 kills = 0;
++            u32 damage = 0;
++        };
++        std::map<u32, BrGroup> groups;
++        for (auto& [id, p] : players_) {
++            if (p.left || !p.loaded || p.team == Team::Observer || !p.alive) continue;
++            const u32 key = p.squad ? u32(p.squad) : u32(0x10000u + id);
++            BrGroup& g = groups[key];
++            g.squad = p.squad;
++            g.ids.push_back(id);
++            g.health += std::max(0, p.health);
++            g.kills = u16(std::min<int>(65535, int(g.kills) + int(p.kills)));
++            g.damage += p.damage_dealt;
++        }
++        std::vector<BrGroup*> rank;
++        for (auto& [key, g] : groups) rank.push_back(&g);
++        std::sort(rank.begin(), rank.end(), [](const BrGroup* a, const BrGroup* b) {
++            if (a->health != b->health) return a->health > b->health;
++            if (a->kills != b->kills) return a->kills > b->kills;
++            if (a->damage != b->damage) return a->damage > b->damage;
++            return a->ids.front() < b->ids.front();
++        });
++        br_winning_squad_ = 0;
++        for (size_t k = 0; k < rank.size(); ++k) {
++            const u16 place = u16(k + 1);
++            for (u32 id : rank[k]->ids)
++                if (Player* p = player(id)) p->br_placement = place;
++            if (k == 0 && rank[k]->squad) br_winning_squad_ = rank[k]->squad;
++            // A squad's earlier fallen members share the squad's final place.
++            if (rank[k]->squad)
++                for (auto& [id, p] : players_)
++                    if (!p.left && p.squad == rank[k]->squad) p.br_placement = place;
++        }
++        if (!rank.empty()) best = rank[0]->ids.front();
+         if (!best) {
+             u16 place = 0xFFFF;
+             for (auto& [id, p] : players_) {
+@@ -883,7 +921,9 @@
+         Reward rw;
+         rw.id = id;
+         rw.pending = true;
+-        rw.won = mode_.goal == GoalKind::RoundsPlayed ? p.round_wins * 2 >= std::max<int>(1, round_) : mode_.teams ? p.team == winner : id == best;
++        rw.won = mode_.goal == GoalKind::RoundsPlayed ? p.round_wins * 2 >= std::max<int>(1, round_)
++                  : mode_.teams ? p.team == winner
++                                : (id == best || (battle_royale() && p.squad && p.squad == br_winning_squad_));
+         over.rewards.push_back(rw);
+     }
+     to_all(encode(over));
+@@ -943,7 +983,9 @@
+         Value e;
+         e["account"] = p.account;
+         e["team"] = unsigned(p.team);
+-        e["won"] = mode_.goal == GoalKind::RoundsPlayed ? p.round_wins * 2 >= std::max<int>(1, round_) : mode_.teams ? p.team == winner_ : winner_account_ == p.account;
++        e["won"] = mode_.goal == GoalKind::RoundsPlayed ? p.round_wins * 2 >= std::max<int>(1, round_)
++                   : mode_.teams ? p.team == winner_
++                                 : (winner_account_ == p.account || (battle_royale() && p.squad && p.squad == br_winning_squad_));
+         e["kills"] = unsigned(p.kills - std::min<u16>(p.kills, p.bot_kills));
+         e["bot_kills"] = unsigned(std::min<u16>(p.kills, p.bot_kills));
+         e["deaths"] = unsigned(p.deaths - std::min<u16>(p.deaths, p.bot_deaths));
+@@ -1003,12 +1045,47 @@
+     if (settings_.mode == Mode::TeamSlayer && now < attacker.rage_until && attacker.id != victim.id) flags |= kKillRage;
+     if ((flags & kKillWall) && attacker.id != victim.id) ++attacker.wall_kills;
+     if (battle_royale()) {
+-        // Place is how many were still standing when this soldier fell (the last of them is 1).
++        victim.medkit_using = false;
++        victim.heal_kind = 0;
++        // Squad with a teammate still standing: downed, not out. A teammate can revive him; the
++        // bleed-out finishes him later (br_bleed_out).
++        if (victim.squad && !victim.downed && !victim.finishing) {
++            bool mate = false;
++            for (const auto& [id, o] : players_)
++                if (id != victim.id && !o.left && o.loaded && o.alive && !o.downed && o.squad == victim.squad) {
++                    mate = true;
++                    break;
++                }
++            if (br_should_down(victim.squad, mate ? 1 : 0)) {
++                br_down(victim, attacker, weapon_id, flags, now);
++                return;
++            }
++        }
++        // Out for good. Solo: place is how many were still standing when he fell (last is 1).
++        // Squad: the whole squad leaves together with the place of the squads still alive.
+         int standing = 0;
+         for (const auto& [id, o] : players_)
+-            if (!o.left && o.loaded && o.alive) ++standing;
+-        victim.br_placement = u16(std::max(1, standing));
+-        victim.medkit_using = false;
++            if (id != victim.id && !o.left && o.loaded && o.alive) ++standing;
++        if (victim.squad) {
++            bool mate_left = false;
++            for (const auto& [id, o] : players_)
++                if (id != victim.id && !o.left && o.loaded && o.alive && o.squad == victim.squad) mate_left = true;
++            if (mate_left) {
++                if (!victim.br_placement) victim.br_placement = 2;
++            } else {
++                std::vector<u8> squads;
++                for (const auto& [id, o] : players_) {
++                    if (id == victim.id || o.left || !o.loaded || !o.alive || !o.squad) continue;
++                    if (std::find(squads.begin(), squads.end(), o.squad) == squads.end()) squads.push_back(o.squad);
++                }
++                const u16 place = u16(squads.size() + 1);
++                for (auto& [id, o] : players_)
++                    if (!o.left && o.loaded && o.squad == victim.squad) o.br_placement = place;
++            }
++        } else {
++            victim.br_placement = u16(std::max(1, standing + 1));
++        }
++        victim.downed = false;
+     }
+     victim.alive = false;
+     victim.health = 0;
+@@ -1101,15 +1178,43 @@
+ void Match::apply_damage(Player& attacker, Player& victim, int amount, HitZone zone, u16 weapon_id, bool grenade, double now, u16 how) {
+     if (!victim.alive || amount <= 0) return;
+     if (now - victim.spawned_at < kSpawnProtection && &attacker != &victim) return;
++    // Battle Royale squad: a downed soldier has no health left. Hits shorten his bleed-out; the
++    // blow that runs the timer out finishes him.
++    if (victim.downed) {
++        if (&attacker == &victim || br_in_drop(now)) return;
++        amount = mode_damage(attacker, victim, amount, weapon_id, grenade, now);
++        if (amount <= 0) return;
++        if (!(how & kKillFall)) {
++            if (const ForceDef* f = force(victim.force)) {
++                const bool upper = zone == HitZone::Head || zone == HitZone::Chest || zone == HitZone::Arms;
++                amount = std::max(1, int(std::lround(float(amount) * (1.0f - (upper ? f->upper_defense : f->lower_defense)))));
++            }
++            victim.bleed_until -= double(amount) * 0.25;
++        }
++        if (attacker.team != Team::Observer) attacker.damage_dealt += u32(std::max(0, amount));
++        if (victim.bleed_until <= now) {
++            victim.downed_by = attacker.id;
++            br_bleed_out(victim, now);
++        }
++        return;
++    }
+     // A fall's is the ground's: no armour stops it (the parts' own share came off in track_fall).
+     if (!(how & kKillFall)) {
+         // The game type's say (protection, rage, an undead's claws, a supply's power).
+         amount = mode_damage(attacker, victim, amount, weapon_id, grenade, now);
+         if (amount <= 0) return;
+         if (battle_royale()) {
+-            if (&attacker != &victim) victim.medkit_using = false;   // a hit interrupts a medkit
++            if (&attacker != &victim) victim.medkit_using = false, victim.heal_kind = 0;   // a hit interrupts a heal
++            // Loot quality: an attacker's gun tier scales the hit; armour of a tier absorbs more.
++            if (&attacker != &victim && !grenade) {
++                for (size_t s = 0; s < 2; ++s)
++                    if (attacker.loadout[s] == weapon_id && attacker.gun_tier[s]) {
++                        amount = std::max(1, int(std::lround(float(amount) * br_tier_mult(attacker.gun_tier[s]))));
++                        break;
++                    }
++            }
+             if (victim.armor > 0 && &attacker != &victim) {
+-                const int absorbed = std::min<int>(victim.armor, std::max(1, amount / 2));
++                const int absorbed = std::min<int>(victim.armor, std::max(1, int(std::lround(float(amount) * br_tier_armour_absorb(victim.armor_tier)))));
+                 victim.armor = u16(victim.armor - u16(absorbed));
+                 amount = std::max(1, amount - absorbed);
+             }
+@@ -1251,9 +1356,10 @@
+                 ++me->bad_actions;
+                 break;
+             }
+-            // A soldier cannot outrun kMaxSpeed: an impossible velocity report is ignored (and the
+-            // next honest packet carries on).
+-            if (eng::length(Vec3{in.velocity.x, 0, in.velocity.z}) > kMaxSpeed || std::fabs(in.velocity.y) > 2600.0f) {
++            // A soldier cannot outrun kMaxSpeed (a downed one crawls): an impossible velocity report
++            // is ignored (and the next honest packet carries on).
++            const float move_cap = me->downed ? kBrCrawlSpeed : kMaxSpeed;
++            if (eng::length(Vec3{in.velocity.x, 0, in.velocity.z}) > move_cap || std::fabs(in.velocity.y) > 2600.0f) {
+                 ++me->bad_actions;
+                 break;
+             }
+@@ -1264,8 +1370,8 @@
+             if (me->alive) {
+                 const bool first = me->last_input_at <= 0;
+                 const double gap = std::clamp(first ? now - me->spawned_at : now - me->last_input_at, 0.0, 0.75);
+-                const float allow_h = kMaxSpeed * 1.15f * float(gap) + (first ? 250.0f : 0.0f);
+-                const float allow_v = kMaxSpeed * 1.6f * float(gap) + (first ? 180.0f : 60.0f);
++                const float allow_h = move_cap * 1.15f * float(gap) + (first ? 250.0f : 0.0f);
++                const float allow_v = move_cap * 1.6f * float(gap) + (first ? 180.0f : 60.0f);
+                 Vec3 delta = in.position - me->position;
+                 const float dh = std::sqrt(delta.x * delta.x + delta.z * delta.z);
+                 bool bad = false;
+@@ -1344,17 +1450,17 @@
+         }
+         case Msg::BrAction: {
+             BrAction m;
+-            if (decode(data, m) && me->alive && phase_ == Phase::Live && battle_royale()) on_br_action(*me, m, now);
++            if (decode(data, m) && me->alive && !me->downed && phase_ == Phase::Live && battle_royale()) on_br_action(*me, m, now);
+             break;
+         }
+         case Msg::DropWeapon: {
+             DropWeapon m;
+-            if (decode(data, m) && me->alive && phase_ == Phase::Live && m.slot <= 1 && !undead(*me)) drop_weapon(*me, m.slot, m.clip, m.reserve, me->position, now);
++            if (decode(data, m) && me->alive && !me->downed && phase_ == Phase::Live && m.slot <= 1 && !undead(*me)) drop_weapon(*me, m.slot, m.clip, m.reserve, me->position, now);
+             break;
+         }
+         case Msg::PickUpWeapon: {
+             PickUpWeapon m;
+-            if (decode(data, m) && me->alive && phase_ == Phase::Live && !undead(*me)) pick_up(*me, m, now);
++            if (decode(data, m) && me->alive && !me->downed && phase_ == Phase::Live && !undead(*me)) pick_up(*me, m, now);
+             break;
+         }
+         case Msg::Shoot: {
+@@ -1392,7 +1498,7 @@
+                 grenade_blast(*me, *w, s.end, now);
+                 break;
+             }
+-            if (!me->alive) break;
++            if (!me->alive || me->downed) break;
+             int carried_slot = -1;
+             for (size_t c = 0; c < kLoadoutSlots; ++c)
+                 if (me->loadout[c] == s.weapon) {
+@@ -1536,7 +1642,7 @@
+         }
+         case Msg::Throw: {
+             Throw t;
+-            if (!decode(data, t) || !me->alive) break;
++            if (!decode(data, t) || !me->alive || me->downed) break;
+             const auto okf = [](float v) { return std::isfinite(v); };
+             if (!okf(t.origin.x) || !okf(t.origin.y) || !okf(t.origin.z) || !okf(t.velocity.x) || !okf(t.velocity.y) || !okf(t.velocity.z)) break;
+             // Remembered until it goes off (Msg::Shoot with a grenade): a blast is believed for these.
+@@ -1701,7 +1807,7 @@
+         ps.velocity = p.velocity;
+         ps.yaw = p.yaw;
+         ps.pitch = p.pitch;
+-        ps.flags = u16((p.flags & ~(kFlagAlive | kFlagHidden)) | (p.alive ? kFlagAlive : 0));
++        ps.flags = u16((p.flags & ~(kFlagAlive | kFlagHidden | kFlagDowned)) | (p.alive ? kFlagAlive : 0) | (p.downed ? kFlagDowned : 0));
+         ps.health = u16(std::clamp(p.health, 0, 65535));
+         ps.weapon = p.loadout[std::min<size_t>(p.hand, kLoadoutSlots - 1)];
+         snap.players.push_back(ps);

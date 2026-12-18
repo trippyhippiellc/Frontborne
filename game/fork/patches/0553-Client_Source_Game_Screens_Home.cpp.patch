@@ -1,0 +1,36 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -443,10 +443,10 @@
+     if (chip("##br_ranked", x + 268, y + 164, 220, 62, "RANKED", "SOON", st.home_br_ranked == 1, !s.dev_profile() && s.tv.signed_in && st.home_br_ranked == 1)) st.home_br_ranked = 1;
+ 
+     text(dl, font_bold(), 12, x + 32, y + 256, col(p.text_dim), "SQUAD");
+-    if (chip("##br_solo", x + 32, y + 280, 164, 62, "SOLO", nullptr, st.home_br_squad == 0)) st.home_br_squad = 0;
+-    if (chip("##br_duo", x + 208, y + 280, 164, 62, "DUO", "SOON", false, false)) st.home_br_squad = 1;
+-    if (chip("##br_trio", x + 384, y + 280, 164, 62, "TRIO", "SOON", false, false)) st.home_br_squad = 2;
+-    if (chip("##br_squad", x + 560, y + 280, 164, 62, "SQUAD", "SOON", false, false)) st.home_br_squad = 3;
++    if (chip("##br_solo", x + 32, y + 280, 164, 62, "SOLO", "1", st.home_br_squad == 0)) st.home_br_squad = 0;
++    if (chip("##br_duo", x + 208, y + 280, 164, 62, "DUO", "2", st.home_br_squad == 1)) st.home_br_squad = 1;
++    if (chip("##br_trio", x + 384, y + 280, 164, 62, "TRIO", "3", st.home_br_squad == 2)) st.home_br_squad = 2;
++    if (chip("##br_squad", x + 560, y + 280, 164, 62, "SQUAD", "4", st.home_br_squad == 3)) st.home_br_squad = 3;
+ 
+     // Participants and match length come from the map's BR config (br_maps.cfg).
+     const BrConfig brc = br_load_config("");
+@@ -456,7 +456,8 @@
+     dl->AddRect(stage(x + 32, y + 396), stage(x + 32 + 560, y + 396 + 62), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+     text(dl, font_bold(), 15, x + 52, y + 416, col(p.text), info);
+     if (st.home_br_ranked == 1) text(dl, font_body(), 13, x + 32, y + 500, col(p.warn), "Ranked BR opens soon. Pick Unranked.");
+-    else text(dl, font_body(), 13, x + 32, y + 500, col(p.text_dim), "Land with nothing. Loot, survive the storm, last one standing wins.");
++    else if (st.home_br_squad == 0) text(dl, font_body(), 13, x + 32, y + 500, col(p.text_dim), "Land with nothing. Loot, survive the storm, last one standing wins.");
++    else text(dl, font_body(), 13, x + 32, y + 500, col(p.text_dim), "Team drop, revive downed squadmates, shared victory, one squad placement.");
+     if (chip("##br_back", x + 32, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_br = false;
+ 
+     // Right card: the zone mark and the play button.
+@@ -467,7 +468,7 @@
+     icon(dl, 1, qx + qw * 0.5f, qy + 140, 82.0f, col(p.text, 0.9f), 2.8f);
+     text(dl, font_display(), 40, qx + qw * 0.5f, qy + 248, col(p.text), "LAST ONE STANDING", Align::Center);
+     text(dl, font_bold(), 13, qx + qw * 0.5f, qy + 304, col(p.gold_bright),
+-         eng::str::format("SOLO  /  %d PLAYERS  /  BOTS FILL", brc.participants).c_str(), Align::Center);
++         eng::str::format("%s  /  %d PLAYERS  /  BOTS FILL", br_squad_mode_name(u8(std::clamp(st.home_br_squad, 0, 3))), brc.participants).c_str(), Align::Center);
+     if (play_button("##br_play", qx + qw - 292, qy + qh - 104, 260, 76, "PLAY", st.home_br_ranked == 0)) {
+         start_quick_play(app, Mode::BattleRoyale, 16, 1, 0);
+     }
