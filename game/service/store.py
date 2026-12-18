@@ -69,7 +69,7 @@ def default_stats():
         "kills": 0, "deaths": 0, "wins": 0, "losses": 0, "draws": 0,
         "headshots": 0, "matches": 0, "forfeits": 0, "team_kills": 0,
         "missions": 0, "attended": 0, "rounds": 0, "survived": 0,
-        "shots": 0, "hits": 0, "play_seconds": 0,
+        "shots": 0, "hits": 0, "play_seconds": 0, "assists": 0,
     }
 
 
@@ -170,6 +170,9 @@ class Store:
         db.setdefault("ranked_matches", {})
         db.setdefault("ranked_next_match", 1)
         db.setdefault("match_reports", {})
+        db.setdefault("quick_queue", [])
+        db.setdefault("quick_matches", {})
+        db.setdefault("quick_next_match", 1)
         return db
 
     def save(self):
@@ -288,6 +291,11 @@ class Store:
             "xp": account.get("xp", 0),
             "sp": account.get("sp", 0),
             "coins": account.get("coins", 0),
+            "crates": account.get("crates", 0),
+            "level": progression.xp_level(account.get("xp", 0)),
+            "rank": progression.XP_RANK_SHORT[progression.xp_level(account.get("xp", 0))],
+            "rank_name": progression.XP_RANK_NAME[progression.xp_level(account.get("xp", 0))],
+            "xp_next": progression.xp_level_ceiling(progression.xp_level(account.get("xp", 0))),
             "sp_charge": 100,
             "muted_until": account.get("muted_until", 0),
             "must_change": False,
@@ -307,6 +315,7 @@ class Store:
             "owned_attachments": list(account.get("owned_attachments", [])),
             "attachments": account.get("record", default_record()).get("attachments", {}),
             "daily": progression.daily_payload(account),
+            "challenges": progression.challenges_payload(account),
             "clan": clan_obj,
             "blocks": account.get("blocks", []),
             "record": account.get("record", default_record()),
