@@ -1,0 +1,35 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -12,6 +12,7 @@
+ // weapon/ + point/), and flashes and tracers from that gun's muzzle in its flare/ art.
+ #pragma once
+ 
++#include "Game/DevContent.hpp"
+ #include "Game/Modes.hpp"
+ #include "Game/Movement.hpp"
+ #include "Game/Protocol.hpp"
+@@ -558,6 +559,24 @@
+     std::map<std::string, std::shared_ptr<sf::Model>> force_models_;   // by look_of
+     std::map<std::string, std::shared_ptr<sf::ModelAnimation>> motions_;   // "clip|look"
+     std::map<std::string, std::unique_ptr<ModelGpu>> force_gpu_;
++
++    // Dev Console props and placement mode (Round 10): loaded only with --dev.
++    struct DevModel {
++        std::string key;
++        std::shared_ptr<sf::Model> model;
++        std::unique_ptr<ModelGpu> gpu;
++    };
++    struct DevPropView {
++        dev::Prop prop;
++        std::shared_ptr<sf::Model> model;
++        std::unique_ptr<ModelGpu> gpu;
++    };
++    std::vector<DevModel> dev_models_;
++    std::vector<DevPropView> dev_props_;
++    int dev_sel_ = -1;
++    bool dev_place_ = false;
++    void dev_update(float dt, double now);
++    void dev_draw(double now);
+     std::map<std::string, std::shared_ptr<sf::CarriedModel>> carried_models_;   // by weapon.kst OBJECT stem
+     std::map<std::string, Carried> carried_;
+     // The flare/ art: front flashes (4, 5, 6), the side flame sheet, the third-person flash, the tracer.
