@@ -38,7 +38,6 @@
 +            rs.team_balance = true;
 +            rs.bots = u8(std::max(0, int(rs.max_players) - 1));
 +            if (mode == Mode::BattleRoyale) rs.goal = rs.bots;
-+            rs.view_mode = ViewMode(st.home_view_mode);
 +            rs.bot_skill = st.home_bot_skill;
 +            sanitize(rs);
 +            st.create = rs;
