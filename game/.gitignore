@@ -17,6 +17,8 @@
 *.ilk
 *.log
 
+/fork/.ready
+
 # Online service runtime data and Python caches
 /service/data/
 __pycache__/
