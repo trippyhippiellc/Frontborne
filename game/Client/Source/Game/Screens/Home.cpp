@@ -3,9 +3,9 @@
 // lobby, rooms, bots, shops and matches) without changing them.
 //
 // Tiles: the game types this build really supports (Team Deathmatch, Single Battle, Team Battle,
-// Sniper Mode, Training), Settings, and a Social area for Friends and Clans. Battle Royale and
-// Ranked are not game modes in OpenSF's protocol yet, so they are named as not present rather
-// than shown as fake buttons. The Social area is honest about being offline in the dev profile.
+// Sniper Mode, Training, Battle Royale), Settings, and a Social area for Friends and Clans.
+// Battle Royale opens its own panel to create a BR room or join one from the list; Ranked sits in
+// the status box. The Social area is honest about being offline in the dev profile.
 #include "Game/Screens/Screens.hpp"
 
 #include "Game/Ui/Ui.hpp"
@@ -27,8 +27,8 @@ namespace {
 constexpr float kLeftX = 64.0f;
 constexpr float kColX = 600.0f;
 constexpr float kTileW = 456.0f;
-constexpr float kTileH = 150.0f;
-constexpr float kGap = 20.0f;
+constexpr float kTileH = 132.0f;
+constexpr float kGap = 14.0f;
 
 bool home_tile(const char* id, float x, float y, float w, float h, const char* kicker, const char* title, const char* desc, const char* action,
                bool primary) {
@@ -81,6 +81,7 @@ bool home_chip(const char* id, float x, float y, float w, float h, const char* l
 void start_mode(App& app, Mode mode) {
     ScreenState& st = app.state();
     st.home_social = 0;
+    st.home_br = false;
     st.home_mode = mode;
     st.home_auto_join = true;
     st.home_auto_room = true;
@@ -250,6 +251,49 @@ void draw_ranked(App& app, VanDrawList* dl) {
     if (home_chip("##ranked_back", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_ranked = false;
 }
 
+void draw_br_panel(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 520.0f;
+    dl->AddRectFilled(stage(x + 4, y + 5), stage(x + w + 4, y + h + 5), VAN_COL32(0, 0, 0, 120));
+    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)),
+                                col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)), col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)));
+    dl->AddRectFilled(stage(x + 1, y + 1), stage(x + w - 1, y + 4), col(p.gold));
+    dl->AddRect(stage(x, y), stage(x + w, y + h), col(p.bevel), 0.0f, 0, px(1.5f));
+    text(dl, font_bold(), 13, x + 28, y + 24, col(p.gold), "BATTLE ROYALE / LAST ONE STANDING");
+    text(dl, font_heading(), 34, x + 28, y + 48, col(p.text), "Battle Royale");
+    dl->AddLine(stage(x + 28, y + 104), stage(x + w - 28, y + 104), col(p.gold, 0.35f), px(1.0f));
+    text(dl, font_body(), 18, x + 28, y + 128, col(p.text), "Start with only a knife. Loot crates for guns, ammo, armor and medkits.");
+    text(dl, font_body(), 18, x + 28, y + 158, col(p.text), "The zone shrinks in phases and hurts anyone outside it. No respawn.");
+    text(dl, font_body(), 18, x + 28, y + 188, col(p.text), "The last soldier standing wins. Bots fill the room on This PC.");
+    text(dl, font_body(), 15, x + 28, y + 230, col(p.text_dim), "First Person or Third Person is chosen per room, like any other mode.");
+    text(dl, font_body(), 15, x + 28, y + 256, col(p.text_dim), "Create: This PC fills the room with bots; set the bot count, map and view in the room card.");
+    text(dl, font_body(), 15, x + 28, y + 282, col(p.text_dim), "Join: browse the room list (all servers use the same Battle Royale rooms).");
+    if (home_chip("##br_create", x + 28, y + 340, 410, 84, "CREATE A BR ROOM", "This PC: pick map, bots, view", false)) {
+        start_mode(app, Mode::BattleRoyale);
+    }
+    if (home_chip("##br_join", x + 490, y + 340, 410, 84, "JOIN A BR ROOM", "Open the room list on This PC", false)) {
+        st.home_br = false;
+        st.home_social = 0;
+        st.home_mode = Mode::BattleRoyale;
+        st.home_auto_join = true;
+        st.home_auto_room = false;
+        bool ok = false;
+        for (const App::ServerRow& row : app.servers())
+            if (row.local) {
+                app.connect(row);
+                ok = true;
+                break;
+            }
+        if (!ok) {
+            st.home_auto_join = false;
+            toast(Toast::Bad, "This build cannot start a local This PC server.");
+        }
+    }
+    if (home_chip("##br_back", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_br = false;
+}
+
 void draw_social(App& app, VanDrawList* dl) {
     ScreenState& st = app.state();
     Session& s = app.session();
@@ -395,6 +439,8 @@ void draw_home(App& app) {
         draw_ranked(app, dl);
     } else if (st.home_social != 0) {
         draw_social(app, dl);
+    } else if (st.home_br) {
+        draw_br_panel(app, dl);
     } else {
         // Deploy tiles: 2 columns x 3 rows, the game types this build supports + Settings.
         const float x0 = kColX, y0 = 140.0f;
@@ -417,9 +463,33 @@ void draw_home(App& app) {
         if (home_tile("##tile_settings", x1, y0 + 2 * (kTileH + kGap), kTileW, kTileH, "SYSTEM", "Settings",
                       "Display, graphics, sound, controls and controller.", "OPEN >", false))
             open_settings(app, 0, 0);
+        const float by = y0 + 3 * (kTileH + kGap);
+        if (home_tile("##tile_br", x0, by, kTileW, kTileH, "LAST ONE STANDING  /  SOLO", "Battle Royale",
+                      "Shrinking zone, loot crates, no respawn.", "OPEN >", true)) {
+            st.home_social = 0;
+            st.home_ranked = false;
+            st.home_br = true;
+        }
+        if (home_tile("##tile_br_join", x1, by, kTileW, kTileH, "BATTLE ROYALE  /  ROOMS", "Join a BR room",
+                      "Open the room list on This PC.", "JOIN >", false)) {
+            st.home_social = 0;
+            st.home_ranked = false;
+            st.home_br = false;
+            st.home_mode = Mode::BattleRoyale;
+            st.home_auto_join = true;
+            st.home_auto_room = false;
+            bool ok = false;
+            for (const App::ServerRow& row : app.servers())
+                if (row.local) {
+                    app.connect(row);
+                    ok = true;
+                    break;
+                }
+            if (!ok) st.home_auto_join = false, toast(Toast::Bad, "This build cannot start a local This PC server.");
+        }
 
         // Social / Friends / Clan area.
-        const float soc_y = y0 + 3 * (kTileH + kGap) + 8;
+        const float soc_y = y0 + 4 * (kTileH + kGap) + 12;
         dl->AddRectFilled(stage(kColX, soc_y), stage(kColX + 2 * kTileW + kGap, soc_y + 128), VAN_COL32(9, 13, 11, 185));
         dl->AddRect(stage(kColX, soc_y), stage(kColX + 2 * kTileW + kGap, soc_y + 128), col(p.bevel, 0.8f), 0.0f, 0, px(1.5f));
         text(dl, font_bold(), 13, kColX + 22, soc_y + 18, col(p.gold), "SOCIAL");
