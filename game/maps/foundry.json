@@ -312,7 +312,7 @@
   {"name": "horrorbox_01", "x": -80, "z": 6, "yaw": 0},
   {"name": "horrorbox_01", "x": 80, "z": 6, "yaw": 0},
   {"name": "bench_01", "x": -40, "z": -30, "yaw": 0},
-  {"name": "bench_01", "x": 40, "z": 30, "yaw": 0},
+  {"name": "bench_01", "x": 40, "z": -30, "yaw": 0},
   {"name": "bench_01", "x": -28, "z": 12, "yaw": 0},
   {"name": "bench_01", "x": 28, "z": 12, "yaw": 0},
   {"name": "bench_01", "x": -84, "z": -8, "yaw": 0},
