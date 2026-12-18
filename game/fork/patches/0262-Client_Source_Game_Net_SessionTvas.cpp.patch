@@ -1,0 +1,28 @@
+--- a/Client/Source/Game/Net/SessionTvas.cpp
++++ b/Client/Source/Game/Net/SessionTvas.cpp
+@@ -52,6 +52,8 @@
+     o.manifest = s["manifest"].str();
+     o.pack_bytes = u32_of(s["pack_bytes"]);
+     o.build = u32_of(s["build"]);
++    o.map = eng::str::sanitize_line(s["map"].str(), 32);
++    o.mode = eng::str::sanitize_line(s["mode"].str(), 24);
+     return o;
+ }
+ 
+@@ -735,7 +737,15 @@
+             // (by address: SL-8) after the list.
+             std::stable_sort(out.begin(), out.end(), [](const ListedServer& a, const ListedServer& b) { return a.official > b.official; });
+             for (const ListedServer& old : servers)
+-                if (old.direct) out.push_back(old);
++                if (old.direct) {
++                    // The same server listed by the service and found on the LAN is shown once.
++                    const bool dup = std::any_of(out.begin(), out.end(), [&](const ListedServer& n) { return n.endpoint() == old.endpoint(); });
++                    if (dup)
++                        for (ListedServer& n : out)
++                            if (n.endpoint() == old.endpoint()) n.lan = n.lan || old.lan;
++                    else
++                        out.push_back(old);
++                }
+             servers = std::move(out);
+             if (r.body["time"].as_uint()) tv.clock_skew = eng::i64(r.body["time"].as_uint()) - eng::i64(std::time(nullptr));
+             ping_servers(now_);

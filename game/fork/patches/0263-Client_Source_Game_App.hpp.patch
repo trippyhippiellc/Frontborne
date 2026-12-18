@@ -1,0 +1,32 @@
+--- a/Client/Source/Game/App.hpp
++++ b/Client/Source/Game/App.hpp
+@@ -13,6 +13,7 @@
+ #include "Engine/UI/UiLayer.hpp"
+ #include "Game/Audio/Sounds.hpp"
+ #include "Game/Modes.hpp"
++#include "Game/Net/Hosting.hpp"
+ #include "Game/Net/Session.hpp"
+ #include "Game/PackMount.hpp"
+ #include "Game/Render/FramePipe.hpp"
+@@ -208,6 +209,13 @@
+     // FR-2: this server left cleanly, the other joined like any other.
+     void switch_server(const ServerRow& row);
+     void add_direct_server(const ServerEntry& e);
++    // Online hosting (Round 12): starts this PC's FrontborneServer.exe on the match port, registers
++    // the match with the service so other PCs see it, and stop unlists it and stops the server.
++    bool start_hosting(const Hosting::Request& r, std::string* why);
++    void stop_hosting();
++    bool hosting_online() const { return hosting_ && hosting_->active(); }
++    Hosting& hosting_handle() { return *hosting_; }
++    const Hosting::Info* host_info() const { return hosting_ && hosting_->active() ? &hosting_->info() : nullptr; }
+     // Signs in to Team Vanilla (ID-11) from the sign-in window.
+     void sign_in(bool create);
+ 
+@@ -293,6 +301,7 @@
+     // server code at all.
+     std::unique_ptr<lsfs::Server> local_server_;
+ #endif
++    std::unique_ptr<Hosting> hosting_;   // an online match hosted on this PC (Round 12)
+     unsigned long long local_id_ = 0;   // this PC's own server, as Team Vanilla numbered it
+     bool local_pending_ = false;
+     LaunchOptions opts_;

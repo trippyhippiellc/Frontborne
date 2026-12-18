@@ -1,0 +1,90 @@
+--- a/Client/Source/Game/Net/Session.cpp
++++ b/Client/Source/Game/Net/Session.cpp
+@@ -6,6 +6,7 @@
+ #include "Engine/Core/FileSystem.hpp"
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
++#include "Game/LanDiscovery.hpp"
+ #include "Game/Pack.hpp"
+ 
+ #include <algorithm>
+@@ -186,6 +187,7 @@
+         }
+         std::erase_if(queries_, [&](const Query& q) { return now - q.sent > kQueryTimeout; });
+     }
++    poll_lan(now);
+ 
+     if (state_ == State::Offline || state_ == State::Failed) return;
+     std::vector<eng::net::NetEvent> events;
+@@ -266,6 +268,71 @@
+     for (ListedServer& s : servers) ping(s, now);
+ }
+ 
++// ── LAN discovery (Round 12) ────────────────────────────────────────────────────
++
++void Session::send_lan_query(double now) {
++    if (!lan_socket_.is_open()) {
++        if (!lan_socket_.open(0)) return;
++        lan_socket_.enable_broadcast();
++    }
++    u64 nonce = 0;
++    eng::crypto::random_bytes(std::span<u8>(reinterpret_cast<u8*>(&nonce), sizeof nonce));
++    const std::vector<u8> q = lan::build_query(nonce);
++    lan_socket_.send({eng::net::Address::kBroadcast, lan::kPort}, q.data(), q.size());
++    for (u32 ip : eng::net::local_addresses()) {
++        if (eng::net::is_loopback(ip)) continue;
++        lan_socket_.send({ip | 0xFFu, lan::kPort}, q.data(), q.size());   // this subnet's broadcast
++    }
++    lan_socket_.send({0x7F000001u, lan::kPort}, q.data(), q.size());
++    lan_next_ = now + 2.0;
++}
++
++void Session::poll_lan(double now) {
++    if (now >= lan_next_) send_lan_query(now);
++    if (!lan_socket_.is_open()) return;
++    u8 buffer[lan::kMaxReply + 64];
++    eng::net::Address from;
++    for (int n = lan_socket_.receive(from, buffer, sizeof buffer); n >= 0; n = lan_socket_.receive(from, buffer, sizeof buffer)) {
++        lan::Reply rep;
++        if (!lan::parse_reply(buffer, size_t(n), rep) || rep.protocol != kProtocolVersion) continue;
++        const std::string ep = from.ip_string() + ":" + std::to_string(unsigned(rep.port));
++        bool merged = false;
++        for (ListedServer& s : servers) {
++            if (s.endpoint() != ep) continue;
++            s.lan = true;
++            s.lan_seen = now;
++            if (s.direct) {
++                // Our own entry from the LAN: refresh what the server told us.
++                if (!rep.name.empty()) s.name = eng::str::sanitize_line(rep.name, 48);
++                if (!rep.map.empty()) s.map = eng::str::sanitize_line(rep.map, 32);
++                if (!rep.mode.empty()) s.mode = eng::str::sanitize_line(rep.mode, 24);
++                s.players = rep.players, s.slots = rep.slots, s.locked = rep.locked, s.build = rep.build;
++                if (rep.server_id) s.id = rep.server_id;
++                s.answered = true;
++            }
++            merged = true;
++            break;
++        }
++        if (merged) continue;
++        ListedServer s;
++        s.direct = true;
++        s.lan = true;
++        s.id = rep.server_id;
++        s.name = eng::str::sanitize_line(rep.name.empty() ? from.ip_string() : rep.name, 48);
++        s.address = from.ip_string();
++        s.port = rep.port;
++        s.players = rep.players, s.slots = rep.slots, s.locked = rep.locked, s.build = rep.build;
++        s.answered = true;
++        s.ping_ms = 0;
++        s.map = eng::str::sanitize_line(rep.map, 32);
++        s.mode = eng::str::sanitize_line(rep.mode, 24);
++        s.lan_seen = now;
++        servers.push_back(std::move(s));
++    }
++    // A LAN server that stopped answering leaves the list.
++    std::erase_if(servers, [&](const ListedServer& s) { return s.lan && s.direct && now - s.lan_seen > 8.0; });
++}
++
+ // ── Requests the server itself answers ─────────────────────────────────────────
+ 
+ void Session::list_channels() { send(ListChannels{}); }

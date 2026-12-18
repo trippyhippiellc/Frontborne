@@ -1,0 +1,33 @@
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -38,6 +38,8 @@
+     bool locked = false;
+     bool local = false;        // "This PC" (SL-9)
+     bool direct = false;       // the player's own entry, by address
++    bool lan = false;          // found by LAN broadcast (Round 12): shown on the list by itself
++    double lan_seen = -1000;   // when this server last answered a LAN query
+     u16 players = 0, slots = 0;
+     u8 min_rank = 0;
+     std::string manifest;      // hex SHA-256 of its manifest (empty: no packs)
+@@ -47,6 +49,7 @@
+     int ping_ms = -1;
+     bool answered = false;
+     std::string map;           // its busiest room's
++    std::string mode;          // its busiest room's game type (Round 12, from the service or LAN)
+     std::string endpoint() const { return address + ":" + std::to_string(unsigned(port)); }
+ };
+ 
+@@ -581,6 +584,13 @@
+     void apply_mailbox(const Json& box);
+     void approve_then(const Json& what, u32 amount, u8 currency, std::function<void(const std::string& approval)> then, std::function<void(std::string why)> refused);
+ 
++    // LAN discovery (Round 12): broadcasts a small query on UDP 27241 and adds the servers that
++    // answer to `servers` with lan = true and direct = true; ones not heard for 8 s are dropped.
++    void poll_lan(double now);
++    void send_lan_query(double now);
++    eng::net::UdpSocket lan_socket_;
++    double lan_next_ = 0;
++
+     // Packs (§11.6 to §11.9).
+     void manifest_part(const proto::ManifestPart& m, double now);
+     void manifest_ready(double now);
