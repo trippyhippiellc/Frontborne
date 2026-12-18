@@ -108,7 +108,7 @@ try {
     $KeepTop = @(
         'README.md', '.gitignore', '.gitattributes',
         'Build Frontborne.cmd', 'Play Frontborne.cmd', 'Build-Frontborne.ps1',
-        'Get-Source.ps1', 'fork', 'launcher', 'service'
+        'Get-Source.ps1', 'fork', 'launcher', 'service', 'devconsole', 'Dev Console.cmd'
     )
     $SkipDirs = @('vendor', 'Client/Content')
     $copied = 0
@@ -156,6 +156,15 @@ try {
     if (-not (Test-Path -LiteralPath $homeDir)) { New-Item -ItemType Directory -Path $homeDir -Force | Out-Null }
     [System.IO.File]::WriteAllText($homeDest, $homeText, (New-Object System.Text.UTF8Encoding($false)))
     Write-Host '  wrote Client\Source\Game\Screens\Home.cpp from fork\home parts.'
+
+    # New C++ sources kept with the fork layer (Round 10): copied into the tree before the patches.
+    foreach ($f in @('DevContent.hpp', 'DevContent.cpp')) {
+        $src = Join-Path $Root ('fork\devcontent\' + $f)
+        if (Test-Path -LiteralPath $src) {
+            Copy-Item -LiteralPath $src -Destination (Join-Path $Root ('Shared\Game\' + $f)) -Force
+            Write-Host "  wrote Shared\Game\$f from fork\devcontent."
+        }
+    }
 
     # Apply the Frontborne fork layer (patches against the pinned base).
     Write-Host 'Applying the Frontborne fork (dev bypass, launcher hooks, Home menu, server mode)...'
