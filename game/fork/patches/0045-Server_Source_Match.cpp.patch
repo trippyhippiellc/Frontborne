@@ -1,6 +1,23 @@
 --- a/Server/Source/Match.cpp
 +++ b/Server/Source/Match.cpp
-@@ -88,7 +88,7 @@
+@@ -45,6 +45,16 @@
+     const u64 now = server_.reward_now();
+     // A broken gun stays at home: the starter's takes its slot (Game/Wear.hpp).
+     const auto starter = starter_loadout();
++    // Server-side ownership: a slot the account does not own (or a weapon in the wrong cell)
++    // falls back to the issued starter kit, whatever the profile claimed.
++    for (size_t s = 0; s < kLoadoutSlots; ++s) {
++        const u16 wid = p.loadout[s];
++        if (wid == kNoWeapon) continue;
++        const WeaponDef* w = weapon(wid);
++        if (!w || !fits_cell(w->slot, s) || (!issued(wid) && !a.owns_weapon(wid))) p.loadout[s] = starter[s];
++    }
++    sanitize_loadout(p.loadout);
++    p.own_loadout = p.loadout;
+     for (size_t s = 0; s < 2; ++s)
+         if (a.broken(p.own_loadout[s])) p.own_loadout[s] = p.loadout[s] = starter[s];
+     // A "(no sniper)" room: a sniper rifle stays at home too (gametext 87-89).
+@@ -88,7 +98,7 @@
          p.id = s.peer;
          p.account = peer->account->id;
          p.name = peer->account->code_name;
@@ -9,7 +26,7 @@
          p.slot = s.slot;
          p.force = peer->account->force;
          p.loadout = p.own_loadout = peer->account->loadout;
-@@ -215,7 +215,7 @@
+@@ -215,7 +225,7 @@
      p.id = peer_id;
      p.account = peer->account->id;
      p.name = peer->account->code_name;
@@ -18,12 +35,10 @@
      p.slot = seat->slot;
      p.force = peer->account->force;
      p.loadout = p.own_loadout = peer->account->loadout;
-@@ -305,6 +305,39 @@
-     if (a.id == b.id) return false;
-     if (!mode_.teams) return true;
+@@ -307,6 +317,39 @@
      return a.team != b.team;
-+}
-+
+ }
+ 
 +void Match::reset_ammo(Player& p) {
 +    for (size_t s = 0; s < kLoadoutSlots; ++s) {
 +        const WeaponDef* w = weapon(p.loadout[s]);
@@ -55,10 +70,12 @@
 +        p.reload_done[s] = 0;
 +        p.reload_seen[s] = 0;
 +    }
- }
- 
++}
++
  void Match::spawn(Player& p, double now) {
-@@ -331,6 +364,8 @@
+     if (p.team == Team::Observer) return;
+     p.alive = true;
+@@ -331,6 +374,8 @@
      p.health = s.health;
      p.health_max = std::max<int>(s.health, kMaxHealth);
      p.loadout = s.loadout;
@@ -67,7 +84,7 @@
      if (p.bot) {
          // Its soldier is the server's to place: where the Spawn's index puts it on the client.
          p.move = MoveState{};
-@@ -342,7 +377,7 @@
+@@ -342,7 +387,7 @@
          if (const WeaponDef* w = weapon(p.loadout[0])) p.bot->clip = w->magazine, p.bot->reload_until = 0;
          p.bot->yaw = s.here ? s.yaw : float(p.bot->rng.next() % 360);
      }
@@ -76,7 +93,7 @@
      to_all(encode(s));
  }
  
-@@ -447,6 +482,10 @@
+@@ -447,6 +492,10 @@
  }
  
  void Match::check_round(double now) {
@@ -87,7 +104,7 @@
      if (!mode_.rounds) {
          // Point and kill goals.
          if (settings_.goal > 0) {
-@@ -553,9 +592,25 @@
+@@ -553,9 +602,25 @@
      over.winner = u8(winner);
      u32 best = 0;
      int best_kills = -1;
@@ -116,7 +133,7 @@
      }
      over.winner_player = mode_.teams ? 0 : best;
      over.match = recording_.is_open() ? id_ : 0;
-@@ -569,8 +624,9 @@
+@@ -569,8 +634,9 @@
          if (p.left) continue;
          ScoreRow r;
          r.id = id;
@@ -127,7 +144,7 @@
          r.headshots = p.headshots;
          over.rows.push_back(r);
          if (p.bot || !p.account || settings_.mode == Mode::Training || p.team == Team::Observer || over.no_progress) continue;
-@@ -585,7 +641,7 @@
+@@ -585,7 +651,7 @@
      recording_.close();
      report_waiting_ = true;
      recording_info(false);
@@ -136,7 +153,7 @@
      LOG_INFO("Match in room %u over: red %u, blue %u", unsigned(room_.id), unsigned(red_), unsigned(blue_));
  }
  
-@@ -606,6 +662,7 @@
+@@ -606,6 +672,7 @@
      rep["rounds"] = std::max<int>(1, round_);
      rep["teams"] = mode_.teams;
      rep["winner"] = unsigned(winner_);
@@ -144,7 +161,7 @@
      int bots = 0;
      for (auto& [id, p] : players_) bots += p.bot ? 1 : 0;
      rep["bots"] = bots;
-@@ -696,6 +753,14 @@
+@@ -696,6 +763,14 @@
      if (victim.role == MatchRole::Captain && attacker.id != victim.id) flags |= kKillCaptain;
      if (settings_.mode == Mode::TeamSlayer && now < attacker.rage_until && attacker.id != victim.id) flags |= kKillRage;
      if ((flags & kKillWall) && attacker.id != victim.id) ++attacker.wall_kills;
@@ -159,7 +176,7 @@
      victim.alive = false;
      victim.health = 0;
      victim.died_at = victim.position;
-@@ -792,6 +857,14 @@
+@@ -792,6 +867,14 @@
          // The game type's say (protection, rage, an undead's claws, a supply's power).
          amount = mode_damage(attacker, victim, amount, weapon_id, grenade, now);
          if (amount <= 0) return;
@@ -174,7 +191,7 @@
          // The force's armour (an undead has none).
          if (const ForceDef* f = undead(victim) ? nullptr : force(victim.force)) {
              const bool upper = zone == HitZone::Head || zone == HitZone::Chest || zone == HitZone::Arms;
-@@ -922,27 +995,79 @@
+@@ -922,27 +1005,79 @@
          case Msg::Input: {
              Input in;
              if (!decode(data, in)) break;
@@ -265,7 +282,7 @@
              if (!(in.buttons & kButtonUse)) me->use_from = 0;
              else if (me->use_from == 0) me->use_from = now;
              break;
-@@ -967,6 +1092,11 @@
+@@ -967,6 +1102,11 @@
              if (decode(data, m) && me->alive && phase_ == Phase::Live) on_horror_item(*me, m.item, now);
              break;
          }
@@ -277,7 +294,7 @@
          case Msg::DropWeapon: {
              DropWeapon m;
              if (decode(data, m) && me->alive && phase_ == Phase::Live && m.slot <= 1 && !undead(*me)) drop_weapon(*me, m.slot, m.clip, m.reserve, me->position, now);
-@@ -980,29 +1110,75 @@
+@@ -980,29 +1120,75 @@
          case Msg::Shoot: {
              Shoot s;
              if (!decode(data, s) || phase_ != Phase::Live) break;
@@ -361,7 +378,7 @@
              me->last_shot[slot] = now;
              me->protected_until = 0;   // Team Slayer: the first shot ends being unbeatable
              // Everyone else who could see or hear it sees the shot (tracer, flash, sound).
-@@ -1021,7 +1197,6 @@
+@@ -1021,7 +1207,6 @@
              send_shot(*me, fx);
              // Damage, pellet by pellet, each hit checked.
              const float limit = penetration_cm(*w);
@@ -369,7 +386,7 @@
              struct Hurt {
                  int amount = 0;
                  HitZone zone = HitZone::None;
-@@ -1036,8 +1211,38 @@
+@@ -1036,8 +1221,38 @@
                  Player* victim = player(h.victim);
                  if (!victim || !victim->alive || !enemies(*me, *victim)) continue;
                  const float dist = eng::length(victim->position - me->position);
@@ -410,7 +427,7 @@
                  // In sight (or seen a moment ago: the lag's benefit), a plain hit. Through a wall the
                  // bullet can pass (Game/Ballistics.hpp: measured here, to where the shooter's game put
                  // the hit when that is on the victim), a wall shot: the wall takes its share. Through
-@@ -1045,9 +1250,7 @@
+@@ -1045,9 +1260,7 @@
                  float scale = 1.0f;
                  u16 how = 0;
                  if (map_) {
@@ -421,7 +438,7 @@
                      const bool told = me->sees.contains(victim->id) && me->sees[victim->id] > now;
                      const bool open = !h.wall && (line_of_sight(*me, *victim) || told);
                      if (!open) {
-@@ -1065,12 +1268,12 @@
+@@ -1065,12 +1278,12 @@
                  }
                  ++me->hits;
                  // A head shot a moment after a swing of thirty degrees or more: a flick.
@@ -436,7 +453,7 @@
                  Hurt& t = total[h.victim];
                  t.amount += std::max(1, int(std::lround(hit_damage(*w, dist, zone) * scale)));
                  if (t.zone == HitZone::None || zone == HitZone::Head) t.zone = zone;
-@@ -1086,11 +1289,32 @@
+@@ -1086,11 +1299,32 @@
          case Msg::Throw: {
              Throw t;
              if (!decode(data, t) || !me->alive) break;
@@ -472,7 +489,7 @@
                  std::erase_if(me->thrown, [&](const Player::Thrown& o) { return now - o.at > 10.0; });
                  if (me->thrown.size() >= 4) me->thrown.erase(me->thrown.begin());
                  me->thrown.push_back({t.weapon, now, t.origin});
-@@ -1288,6 +1512,8 @@
+@@ -1288,6 +1522,8 @@
      if (p.flicks >= o.outlier_flicks) add(eng::str::format("%u head shots a moment after a 30-degree swing", p.flicks));
      if (p.teleports >= o.outlier_teleports) add(eng::str::format("moved further than possible %u times", p.teleports));
      if (p.blocked >= o.outlier_blocked) add(eng::str::format("%u hits on soldiers out of sight", p.blocked));
@@ -481,7 +498,7 @@
      if (why.empty()) return;
      Account& a = *peer->account;
      server_.accounts().add_report(nullptr, a, ReportReason::Cheating, "Automatic: " + why, id_);
-@@ -1298,6 +1524,11 @@
+@@ -1298,6 +1534,11 @@
  // ── Guns on the floor ─────────────────────────────────────────────────────────
  
  void Match::drop_weapon(Player& p, int slot, u16 clip, u16 reserve, const Vec3& at, double now) {
@@ -493,7 +510,7 @@
      const u16 id = p.loadout[size_t(slot)];
      const WeaponDef* w = weapon(id);
      if (!w || (w->slot != Slot::Primary && w->slot != Slot::Secondary)) return;
-@@ -1321,6 +1552,10 @@
+@@ -1321,6 +1562,10 @@
      if (lying > kWeaponsLyingMax)
          if (auto it = std::find_if(objs_.begin(), objs_.end(), [](const Obj& x) { return x.kind == Objective::Weapon; }); it != objs_.end()) objs_.erase(it);
      p.loadout[size_t(slot)] = kNoWeapon;
@@ -504,7 +521,7 @@
      Rearm r;
      r.player = p.id;
      r.slot = u8(slot);
-@@ -1340,15 +1575,20 @@
+@@ -1340,15 +1585,20 @@
      const WeaponDef* w = weapon(u16(taken.who));
      objs_.erase(best);
      if (!w) return;
