@@ -1,0 +1,154 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -677,7 +677,7 @@
+             // A new life starts where it starts: nothing to draw him sliding from.
+             p.position = at;
+             p.samples.clear();
+-            p.death_clip.clear();
++            p.pose.death_clip.clear();
+             if (m.player == me_ && ready_) spawn_local(m);
+             break;
+         }
+@@ -893,9 +893,9 @@
+             tracers_.push_back(t);
+             if (auto it = players_.find(m.shooter); it != players_.end()) {
+                 PlayerView& p = it->second;
+-                if (now - p.fired_at > 0.35) p.burst_from = now;
+-                p.fired_at = now;
+-                if (m.shooter != me_) ++p.swings;   // one's own are counted where they are made
++                if (now - p.pose.fired_at > 0.35) p.pose.burst_from = now;
++                p.pose.fired_at = now;
++                if (m.shooter != me_) ++p.pose.swings;   // one's own are counted where they are made
+                 // His spent case, from his gun's port as last drawn.
+                 if (p.has_eject && now - p.muzzle_at < 0.25) {
+                     const Vec3 fwd = eng::angles_to_forward(p.yaw, p.pitch), right = eng::yaw_to_right(p.yaw);
+@@ -942,7 +942,7 @@
+                 const WeaponDef* w = weapon(m.weapon);
+                 grenades_.push_back({m.origin, m.velocity, w ? w->fuse : 2.0f, m.weapon, false});
+                 audio_->fire(m.thrower, m.weapon, &m.origin);
+-                if (auto it = players_.find(m.thrower); it != players_.end()) it->second.fired_at = it->second.burst_from = now;
++                if (auto it = players_.find(m.thrower); it != players_.end()) it->second.pose.fired_at = it->second.pose.burst_from = now;
+             }
+             break;
+         }
+@@ -1536,7 +1536,7 @@
+     const PlayerView& p = it->second;
+     const WeaponDef* w = weapon(p.weapon);
+     return eng::str::format("%s plays %s + %s at %d cm/s, legs %d degrees off his aim, %s in hand%s, %zu snapshots buffered, %.0f cm away",
+-                            p.name.c_str(), p.lower_clip.c_str(), p.upper_clip.c_str(), int(flat_speed(p.velocity)), int(p.leg_yaw),
++                            p.name.c_str(), p.pose.lower_clip.c_str(), p.pose.upper_clip.c_str(), int(flat_speed(p.velocity)), int(p.pose.leg_yaw),
+                             w ? w->name.c_str() : "nothing", app_.now() - p.muzzle_at < 0.25 ? " (drawn)" : " (NOT drawn)", p.samples.size(),
+                             double(eng::length(p.position - move_.origin)));
+ }
+@@ -1726,17 +1726,53 @@
+     else if (!held || reload_left_ > 0 || (gun && clip_[size_t(slot_)] <= 0)) firing_ = false;
+ }
+ 
++const SoldierHitMesh* GameWorld::hit_mesh_for(const std::string& look) const {
++    auto it = hit_meshes_.find(look);
++    if (it != hit_meshes_.end()) return it->second.valid() ? &it->second : nullptr;
++    auto f = force_models_.find(look);
++    if (f == force_models_.end() || !f->second) return nullptr;
++    auto ins = hit_meshes_.emplace(look, build_hit_mesh(*f->second)).first;
++    return ins->second.valid() ? &ins->second : nullptr;
++}
++
++// The nearest soldier along a ray. Each soldier's hit volume is his own drawn body in his current
++// pose (Game/SoldierHit.hpp): the very triangles and skin matrices the renderer draws, in the very
++// pose the player sees, for first-person and third-person shots alike. No boxes, no padding.
+ bool GameWorld::trace_players(const Vec3& from, const Vec3& dir, float max_dist, u32& victim, HitZone& zone, float& dist) const {
+-    // Each soldier is three shapes: a head box, a torso box and a legs box (Game/Ballistics.hpp: the
+-    // server traces the same ones).
+     float best = max_dist;
+     bool hit = false;
+     for (const auto& [id, p] : players_) {
+         if (id == me_ || !p.alive || p.hidden) continue;
+         if (mode_info(settings_.mode).teams && p.team == team_) continue;
++        const SoldierHitMesh* mesh = hit_mesh_for(p.look);
++        if (!mesh || p.body.skin.empty()) continue;
++        float t = 0;
++        HitZone z = HitZone::None;
++        if (ray_soldier_mesh(*mesh, p.body.skin, p.position, p.yaw, from, dir, best, t, z)) {
++            best = t;
++            victim = id;
++            zone = z;
++            hit = true;
++        }
++    }
++    dist = best;
++    return hit;
++}
++
++// The knife's arm arc (Game/SoldierHit.hpp): any part of a soldier within `reach` of the attacker's
++// own eye and inside the cone around his aim. Nothing behind him, nothing on the ground, no
++// third-person camera reach: the server checks the same arc from the same eye.
++bool GameWorld::trace_knife_players(const Vec3& eye, const Vec3& dir, float reach, u32& victim, HitZone& zone, float& dist) const {
++    float best = reach;
++    bool hit = false;
++    for (const auto& [id, p] : players_) {
++        if (id == me_ || !p.alive || p.hidden) continue;
++        if (mode_info(settings_.mode).teams && p.team == team_) continue;
++        const SoldierHitMesh* mesh = hit_mesh_for(p.look);
++        if (!mesh || p.body.skin.empty()) continue;
+         float t = 0;
+         HitZone z = HitZone::None;
+-        if (ray_soldier(from, dir, p.position, p.flags, move_def_, best, t, z)) {
++        if (knife_soldier_mesh(*mesh, p.body.skin, p.position, p.yaw, eye, dir, best, t, z)) {
+             best = t;
+             victim = id;
+             zone = z;
+@@ -1813,21 +1813,28 @@
+     ++shots_fired_;
+     if (players_.contains(me_)) {
+         auto& p = players_[me_];
+-        if (now - p.fired_at > 0.35) p.burst_from = now;
+-        p.fired_at = now;
+-        ++p.swings;
++        if (now - p.pose.fired_at > 0.35) p.pose.burst_from = now;
++        p.pose.fired_at = now;
++        ++p.pose.swings;
+     }
+     // The cone the shot leaves in (the crosshair shows the same).
+     const float cone = current_cone();
+     Shoot s;
+     s.tick = tick_;
+     s.weapon = w->id;
+-    s.origin = camera_.eye;
++    // A blade's reach is measured from the soldier's own eye, not from the third-person camera: his
++    // swing is his arm's arc around him. Bullets leave from the view's eye as before.
++    Vec3 shot_eye = camera_.eye;
++    if (melee)
++        if (auto it = players_.find(me_); it != players_.end())
++            shot_eye = it->second.position + Vec3{0, eye_height_by_flags(move_def_, it->second.flags), 0};
++    s.origin = shot_eye;
+     const Vec3 fwd = eng::angles_to_forward(yaw_ + kick_yaw_, pitch_ + kick_pitch_);
+     s.direction = fwd;
+     // In third person the view sits behind the soldier: the bullet still starts at the eye on the
+-    // drawn line, so the trace reaches the extra distance the camera stands back.
+-    const float range = (melee ? w->melee_range : w->range) + (third_person_ && !scoped_ ? 240.0f : 0.0f);
++    // drawn line, so the trace reaches the extra distance the camera stands back. A blade does not
++    // reach further in third person: its reach is its own.
++    const float range = melee ? w->melee_range : w->range + (third_person_ && !scoped_ ? 240.0f : 0.0f);
+     const int pellets = std::max<int>(1, w->pellets);
+     const float wall_limit = penetration_cm(*w);   // the wall this bullet goes through (0: none)
+     for (int k = 0; k < pellets; ++k) {
+@@ -1843,16 +1843,16 @@
+         const float a = frand(g_rng, 0, 6.2831853f), r = frand(g_rng, 0, 1) * cone * eng::kDegToRad;
+         const Vec3 right = eng::yaw_to_right(yaw_);
+         const Vec3 up = eng::cross(fwd, right);
+-        const Vec3 dir = eng::normalize(fwd + right * (std::cos(a) * std::tan(r)) + up * (std::sin(a) * std::tan(r)));
++        const Vec3 dir = melee ? fwd : eng::normalize(fwd + right * (std::cos(a) * std::tan(r)) + up * (std::sin(a) * std::tan(r)));
+         if (shot_offsets_.size() < 4096)
+             shot_offsets_.push_back({std::acos(std::clamp(eng::dot(dir, eng::angles_to_forward(yaw_, pitch_)), -1.0f, 1.0f)) * eng::kRadToDeg,
+                                      std::acos(std::clamp(eng::dot(dir, fwd), -1.0f, 1.0f)) * eng::kRadToDeg});
+         float wall = range;
+-        Vec3 end = camera_.eye + dir * range;
++        Vec3 end = shot_eye + dir * range;
+         bool struck_map = false;
+         Vec3 normal{0, 1, 0};
+         if (collision_) {
+-            const eng::TraceResult tr = collision_->trace_ray(camera_.eye, end);
++            const eng::TraceResult tr = collision_->trace_ray(shot_eye, end);
+             if (tr.hit()) {
+                 wall = range * tr.fraction;
+                 end = tr.end;
