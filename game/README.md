@@ -11,8 +11,9 @@ below. Round 2 adds Frontborne's own online service in `game\service\` (Python 3
 and wires the launcher, game and dedicated server to it. Round 3 adds aiming down sights (right
 mouse on guns with sights), separate hip-fire, ADS and scope sensitivity settings, and First
 Person / Third Person as server-enforced room view modes. Round 4 makes Ranked real: solo queue,
-Elo rating and visible tiers, a leaderboard, server-reported results and ranked history. The
-game and launcher still wait for the first Windows build.
+Elo rating and visible tiers, a leaderboard, server-reported results and ranked history. Round 5
+adds solo Battle Royale: server-owned shrinking zone, loot crates, timed medkits, bot fill and
+placement results. The game and launcher still wait for the first Windows build.
 
 ## Where it came from
 
@@ -23,12 +24,12 @@ game and launcher still wait for the first Windows build.
 
 The two upstream trees have identical `Shared/` and `Server/Source/` files, so this fork keeps one
 copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same core. The
-upstream protocol is 25; Frontborne's protocol version is 27 (Ranked match id in room settings;
-26 added the room view mode and the aiming flag).
+upstream protocol is 25; Frontborne's protocol version is 28 (Battle Royale's zone/item state and
+`BrAction`; 27 added the Ranked match id, and 26 added the room view mode and the aiming flag).
 The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(45 small unified diffs against the pinned upstream base), the new
+(52 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `CMakeLists.txt`, the launcher, build/setup scripts
 and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
 repo; `Get-Source.ps1` downloads the pinned archive above, extracts the complete source tree
@@ -77,15 +78,16 @@ this repo.
    reached, it falls back to local profiles (`%LOCALAPPDATA%\Frontborne\accounts.json`, PBKDF2
    hash) and starts `--offline --profile NAME`. **Continue as guest** starts offline `Recruit`.
 6. **New Home menu.** After boot you land on a clean dark/gold deployment menu (`Screens/Home.cpp`):
-   large tiles for Team Deathmatch, Single Battle, Team Battle, Sniper Mode and Training, plus
-   Settings, a Ranked panel and a Social / Friends / Clan area. A play tile starts This PC, enters
-   a channel that plays that mode, opens New Room with the mode already set, then you confirm and
-   play. The old channels, lobby, room, bots, shops and matches still run behind it. A HOME button
-   on the old top bar returns to the new menu. The Home profile chip and status panel show the
-   player's ranked tier, rating and win/loss/draw record while signed in to the Frontborne service.
+   large tiles for Team Deathmatch, Single Battle, Team Battle, Sniper Mode, Training and Battle
+   Royale, plus Settings, a Ranked panel and a Social / Friends / Clan area. A play tile starts
+   This PC, enters a channel that plays that mode, opens New Room with the mode already set, then
+   you confirm and play. The old channels, lobby, room, bots, shops and matches still run behind
+   it. A HOME button on the old top bar returns to the new menu. The Home profile chip and status
+   panel show the player's ranked tier, rating and win/loss/draw record while signed in to the
+   Frontborne service.
 
-Battle Royale is not a game mode here yet and is not offered. Ranked is real: the Home Ranked
-panel is the entry point (see "Ranked mode" below).
+Battle Royale has its own Home tile and panel (see "Battle Royale mode" below). Ranked is real:
+the Home Ranked panel is the entry point (see "Ranked mode" below).
 
 ## Ranked mode (Round 4)
 
@@ -130,6 +132,73 @@ queue keeps waiting and says so; the player is not dropped.
   players on the same server in arrival order), placement matches, seasonal resets, rank decay,
   leaver/abandon penalties, a separate ranked server pool, and any UI beyond the Home Ranked
   panel plus the result/HUD/Home rank lines.
+
+## Battle Royale mode (Round 5)
+
+Battle Royale is solo (last player standing). Squads/teams are not implemented and are cut rather
+than stubbed. It is a normal game type on the dedicated server (`FrontborneServer`) and This PC;
+room settings, MatchLoad and MatchOver flow through the same server-authoritative game host.
+Room view is chosen per room like any other mode (First Person or Third Person; no new camera).
+The wire protocol is **28**: `Mode::BattleRoyale`, `Objective::Crate`, the zone/armour/medkit fields
+at the end of `ModeState`, and the client-to-server `BrAction` message (crate pickup / medkit use).
+Client and server both use `kProtocolVersion = 28`.
+
+**Starting a match:** From Home open **Battle Royale**. The panel offers **CREATE A BR ROOM**
+(This PC: enters a channel and opens Make Room with Battle Royale preset) and **JOIN A BR ROOM**
+(opens the same room list on This PC). In Make Room the game type is `Battle Royale`; the `Bots`
+selector (0 to 15) fills the room up to `max players - humans`, the map list uses normal maps that
+offer Battle Royale, and View chooses First or Third Person. Make the room, ready/start as usual.
+To play solo against bots immediately, keep the default (7 bots in an 8-seat room) and start.
+Humans can join the same BR room from the lobby room list; BR conversations are ordinary rooms
+and show `BATTLE ROYALE` in the lobby Type column and `Battle Royale / First Person` (or Third
+Person) with `players/max` in the room preview. No Team Vanilla wording is added.
+
+**Rules:** Every soldier (human or bot) starts with only a knife, 100 HP and no armour, medkits
+or guns. There is no respawn: a dead player is eliminated and spectates until the match ends.
+The last living soldier wins; a time limit ends the match with the last soldier alive as winner.
+Kills go to the usual score/kill feed. When a soldier dies their place is recorded as the number
+of soldiers still standing at that moment (last of N is N, winner is 1).
+
+**Zone:** The server owns one circle (centre, radius, phase, damage) and sends it to every client
+in `ModeState`; clients only draw it. The starting circle is centred on the map's walkable nav
+mesh (average walkable cell, snapped to a node) with radius 95% of the greatest distance to a
+walkable node in that component. Four server phases run in order, each a wait followed by a
+shrink: (wait 45 s, shrink 30 s, to 65%, 2 dmg/s), (35 s, 25 s, 42%, 4/s), (30 s, 20 s, 22%, 7/s),
+(20 s, 18 s, 8%, 10/s). Outside the current radius a living soldier takes that phase's damage once
+a second (bots too; armour does not stop zone damage). After the fourth shrink the final circle
+stays and damage continues. The HUD shows alive count, kills, zone phase and seconds to the next
+shrink/shrink end, outside warning, armour/medkits and the crate/medkit prompts; the world draws
+the boundary as an orange wall (ground ring, tall pillars and upper rings) in both first and third
+person plus the next circle on the ground; the radar dial draws the current and next circles.
+
+**Loot crates:** At match start the server places up to 24 crates on walkable nav nodes (soldier-
+fits cells, typically not crouch-only) inside the starting circle, spaced apart and never inside
+geometry. Each crate is a server `Objective::Crate` with a fixed cycling table: Gun, Ammo, Gun,
+Armor, Medkit, Ammo, Gun, Medkit (repeated). Gun crates pick from the base primary weapons
+(Rifle/SMG/Shotgun/Sniper, non-admin) and give that gun with a full magazine and its reserve;
+Ammo refills all carried guns; Armor adds 50 armour up to 100 and absorbs half of incoming
+combat damage up to its remaining value; Medkit adds one medkit up to 3. Crates show as gold boxes in the
+world and on the radar; `Use` (E) takes the nearest crate within reach. The server validates the
+crate exists, the player is alive and within reach before applying it (`BrAction`). Guns already on
+the floor from dead players use the existing drop/pickup system. Medkits are the timed variant:
+`Item1` starts a 4-second use that heals 75 HP; taking a hit from another soldier interrupts it and
+it is not consumed. HUD shows the medkit bar. Existing inventory/ammo rules apply to guns.
+
+**Bots:** `Bots` in Make Room sets the fill (default 7, up to one short of the room cap, up to 15).
+Bots spawn like players with only a knife, run to crates when unarmed, pick up crates they walk
+onto, fight with the existing server bot aiming/firing logic once armed, take zone damage and
+stay inside the circle when the zone pushes them. They have no special BR-only cheats; their
+normal Easy/Normal/Hard skill applies.
+
+**Map:** Any map that offers the standard modes (`mode_offers`: not the horror-only or Pirate
+Ship maps); maps are listed normally in Make Room and All/Hot Random works.
+
+**Cut / not included:** squads and team scoring, multiple item tiers or attachments, crate
+opening animations, a custom crate model (drawn as a simple gold line box), revive/bleed-out,
+knockdowns, vehicles, loot dropping on zone death beyond the existing gun drop, and map-specific
+hand-authored loot tables (crates come from each map's nav data). Bots cannot use medkits (they
+still carry/gain armour/ammo and only auto-pick crates they walk onto). No service changes were
+needed: rooms already list mode, player count and view mode.
 
 ## Look and wording
 
@@ -236,7 +305,7 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 ```
 game/
   service/                      Frontborne online service (Python 3, tests, README)
-  fork/patches/                 45 unified diffs against the pinned upstream base
+  fork/patches/                 52 unified diffs against the pinned upstream base
   fork/Apply-Fork.py            applies the patches with py -3
   fork/UPSTREAM.txt             upstream URLs and commit SHAs
   launcher/                     FrontborneLauncher.ps1 (service sign-in + offline fallback)
@@ -256,9 +325,9 @@ game/
 
 ## Checks done here and known risks for the first compile
 
-- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 45 patches
+- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 52 patches
   applied, and the result matched the edited tree byte-for-byte (including `Home.cpp` and
-  `service/`). Re-run after Round 4: all 45 patches apply cleanly with the Ranked changes.
+  `service/`). Re-run after Round 5: all 52 patches apply cleanly with the Battle Royale changes.
 - Every changed C++ file that can be checked on Linux (`Home.cpp`, `App.cpp`, `App.hpp`,
   `SessionTvas.cpp`, `Session.hpp`, `Tvas.hpp`, `Tvas.cpp`, `Https.cpp`, `Server.cpp`,
   `Pages.cpp`, `Common.cpp`, `Front.cpp`, `Screens.hpp`, `TvasClient.cpp/.hpp`, `Ui.hpp`,
@@ -266,9 +335,12 @@ game/
   `ShopEditor.cpp`, `Match.cpp`, `Hud.cpp`, `Session.cpp`, `Server.hpp`, `Server/Shop.cpp`,
   `Server/Staff.cpp`, `Server/TvasLink.cpp`, server `main.cpp`, `Rules.hpp/.cpp`,
   `Protocol.hpp`, `Settings.hpp/.cpp`, `Lobby.cpp`, `GameWorld.hpp/.cpp`) passed
-  `g++ -std=c++23 -fsyntax-only` with the dev-bypass define. `Client/PC/main.cpp` includes
-  `windows.h` and was not re-checked here (only `--service` and `--token` parsing lines changed).
-  This checks C++ syntax and types, not MSVC linking or runtime.
+  `g++ -std=c++23 -fsyntax-only` with the dev-bypass define. Round 5 added syntax-only passes for
+  `Shared/Game/Modes.hpp/.cpp`, `Shared/Game/Protocol.cpp`, `Server/Source/Match.hpp`,
+  `Server/Source/Modes.cpp`, `Client/Source/Game/World/Objectives.cpp` and `Radar.cpp` (along with
+  the earlier changed files). `Client/PC/main.cpp` includes `windows.h` and was not re-checked
+  here (only `--service` and `--token` parsing lines changed). This checks C++ syntax and types,
+  not MSVC linking or runtime.
 - The service's own tests pass on Linux (`python3 -m unittest test_service`, 9 tests including
   Ranked queue/match, win/loss/draw rating, leaderboard, duplicate/invalid report rejection and
   restart persistence), and the service's Ed25519 signatures were checked against the game's C++
@@ -286,3 +358,11 @@ game/
   `Ranked #` title/password; guest auto-ready and host auto-start; dev-bot fill with
   `--ranked-dev-bots`; rank line in Home/profile/in-game HUD/result screen; leaderboard tab;
   and that the service receives one signed ranked report per match.
+- Battle Royale has not been compiled, linked, viewed or played on Windows either. Check on
+  Windows: Home Battle Royale tile/panel layout (new 4th tile row and moved Social panel); create
+  BR room with presets and `Bots` count; join from the room list; start on This PC with default
+  bots; bots loot/fight/take zone damage; crate models/markers/pickup prompt and Use pickup; ammo,
+  armor and medkit pickup and HUD values; timed medkit plus hit interruption; zone wall in first
+  and third person, radar circles and crate marks; HUD alive/zone/kills/outside warning; no respawn
+  and spectating after death; result screen placement and winner; dedicated-server BR room with
+  two clients and protocol 28 handshake; and that Ranked/other modes still start as before.
