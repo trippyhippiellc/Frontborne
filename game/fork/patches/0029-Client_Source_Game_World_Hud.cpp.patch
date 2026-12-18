@@ -84,12 +84,12 @@
 +    dl->AddRectFilled(ui::stage(x0 + 1, y0 + b.top * s), ui::stage(x0 + kBoardW * s - 1, y0 + b.top * s + ui::px(1.5f)), ui::col(pal.gold, 0.55f));
 +    dl->AddRectFilled(ui::stage(x0 + 1, y0 + 1), ui::stage(x0 + kBoardW * s - 1, y0 + ui::px(4)), ui::col(pal.gold, 0.85f));
 +    ui::text(dl, ui::font_heading(), 17 * s, X(12), y0 + 7 * s, ui::col(pal.gold_bright), "SCOREBOARD");
-+    ui::text(dl, ui::font_bold(), 12 * s, X(b.name_x), y0 + 8 * s, ui::col(pal.text_dim), "CODE NAME");
++    ui::text(dl, ui::font_bold(), 12 * s, X(b.name_x), y0 + 10 * s, ui::col(pal.text_dim), "CODE NAME");
 +    for (int i = 0; i < b.n; ++i) {
 +        const TabColumn& c = b.cols[i];
 +        const char* label = c.what == TabCol::Kill ? "KILL" : c.what == TabCol::Death ? "DEATH" : c.what == TabCol::Assist ? "ASSIST"
 +                          : c.what == TabCol::Score ? "SCORE" : c.what == TabCol::Headshot ? "HS" : c.what == TabCol::Ping ? "PING" : "STAT";
-+        ui::text(dl, ui::font_bold(), 11 * s, X(c.x), y0 + 10 * s, ui::col(pal.text_dim), label, ui::Align::Center);
++        ui::text(dl, ui::font_bold(), 11 * s, X(c.x), y0 + 11 * s, ui::col(pal.text_dim), label, ui::Align::Center);
 +    }
  
      // Who goes where: by side into the halves (a one-panel board: everyone, the best first).

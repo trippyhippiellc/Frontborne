@@ -14,7 +14,7 @@
          if (!eng::net::url_allowed(options_.tvas, &bad)) return refuse("Team Vanilla's address in server.cfg is not usable: " + bad);
      }
 @@ -93,7 +94,7 @@
-         return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options_.port)));
+         return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options.port)));
      net_.on_foreign = [this](const eng::net::Address& from, std::span<const u8> d) { on_foreign(from, d); };
      started_ = eng::time::now();
 -    if (options_.server_id && options_.key.valid) {
@@ -63,8 +63,8 @@
 +    }
      lsf::tvas::Ticket t;
      std::string why;
--    if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not Team Vanilla's (" + why + ").");
-+    if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not from the online service (" + why + ").");
+-    if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not Team Vanilla's (" + why + ")");
++    if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not from the online service (" + why + ")");
      // ID-4: for this server only, not run out, never seen before.
      const double now = double(wall_now());
      if (t.server != options_.server_id) return disconnect(p.id, "That ticket is for another server.");
