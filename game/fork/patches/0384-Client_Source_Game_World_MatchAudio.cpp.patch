@@ -1,0 +1,299 @@
+--- a/Client/Source/Game/World/MatchAudio.cpp
++++ b/Client/Source/Game/World/MatchAudio.cpp
+@@ -20,6 +20,28 @@
+ 
+ const char* material(u8 id) { return sf::SoundTables::material_name(id); }
+ 
++// The original stand-in for a weapon the sound archives have no row for, by its class.
++Sounds::Cue fire_cue(WeaponClass k) {
++    switch (k) {
++        case WeaponClass::Smg: return Sounds::Cue::ShotSmg;
++        case WeaponClass::Sniper: return Sounds::Cue::ShotSniper;
++        case WeaponClass::Shotgun: return Sounds::Cue::ShotShotgun;
++        case WeaponClass::Pistol: return Sounds::Cue::ShotPistol;
++        case WeaponClass::Knife: return Sounds::Cue::KnifeSwing;
++        case WeaponClass::Grenade: return Sounds::Cue::Bolt;
++        default: return Sounds::Cue::ShotRifle;   // Rifle, MachineGun
++    }
++}
++
++// The original stand-in for a footstep on a sound material (SF/Level.hpp kSound*).
++Sounds::Cue step_cue(u8 id) {
++    switch (id) {
++        case 1: return Sounds::Cue::StepMetal;                                                // metal
++        case 0: case 2: case 3: case 6: case 7: case 11: case 12: return Sounds::Cue::StepDirt; // soil, grass, water, snow, mud, fabric, sand
++        default: return Sounds::Cue::StepConcrete;                                            // concrete, rock, wood, glass
++    }
++}
++
+ }  // namespace
+ 
+ float MatchAudio::jitter() {
+@@ -67,10 +89,25 @@
+ }
+ 
+ void MatchAudio::fire(u32 who, u16 weapon, const Vec3* at) {
++    const WeaponDef* w = lsf::weapon(weapon);
++    if (!w) return;
+     const sf::WeaponSounds* ws = sounds_.weapon_sounds(weapon);
+-    if (!ws || !ws->fire.valid()) return;
+-    const sf::WeaponSound& f = ws->fire;
+-    const eng::audio::VoiceId v = at ? sounds_.play_at(f.file, *at, f.min, f.max, f.volume * 0.8f) : sounds_.play_2d(f.file, f.volume * 0.5f);
++    const sf::WeaponSound* f = ws && ws->fire.valid() ? &ws->fire : nullptr;
++    eng::audio::VoiceId v = 0;
++    if (f && sounds_.get(f->file)) {
++        // The shipped sound from the client's own sound archives.
++        v = at ? sounds_.play_at(f->file, *at, f->min, f->max, f->volume * 0.8f) : sounds_.play_2d(f->file, f->volume * 0.5f);
++    } else {
++        // No archive row for this weapon: the original cue for its class, placed the same way.
++        const Sounds::Cue cue = fire_cue(w->klass);
++        if (at) {
++            const float min = w->klass == WeaponClass::Knife ? 1.5f : w->klass == WeaponClass::Grenade ? 2.0f : 5.0f;
++            const float max = w->klass == WeaponClass::Knife ? 16.0f : w->klass == WeaponClass::Grenade ? 20.0f : 48.0f;
++            v = sounds_.play_cue_at(cue, *at, min, max, 0.85f);
++        } else {
++            v = sounds_.play_cue(cue, w->klass == WeaponClass::Knife || w->klass == WeaponClass::Grenade ? 0.6f : 0.55f);
++        }
++    }
+     if (!v) return;
+     // A burst keeps the shot before ringing under the new one; older tails go, or an automatic's
+     // overlapping reports pile up past anything the original sounded like.
+@@ -82,56 +119,92 @@
+     }
+ }
+ 
+-void MatchAudio::empty_click() { (void)sounds_.play_named("Operation", "FireEmptyGun", nullptr); }
++void MatchAudio::empty_click() {
++    if (!sounds_.play_named("Operation", "FireEmptyGun", nullptr)) (void)sounds_.play_cue(Sounds::Cue::EmptyClick, 0.8f);
++}
+ 
+ void MatchAudio::reload(u32 who, u16 weapon, float seconds, const Vec3* at) {
+-    const sf::WeaponSounds* ws = sounds_.weapon_sounds(weapon);
+     std::erase_if(pending_, [&](const Pending& p) { return p.who == who; });
+-    if (!ws || ws->reload.empty()) return;
+-    // One file is the whole reload; several are its stages, spread over it.
+-    const size_t n = ws->reload.size();
+-    for (size_t k = 0; k < n; ++k) {
+-        const sf::WeaponSound& r = ws->reload[k];
++    if (seconds <= 0.0f) return;
++    const sf::WeaponSounds* ws = sounds_.weapon_sounds(weapon);
++    auto add = [&](double at_time, const std::string& file, Sounds::Cue cue, bool use_cue, float min, float max, float volume) {
+         Pending p;
+-        p.at = now_ + double(seconds) * 0.85 * double(k) / double(n);
+-        p.file = r.file;
+-        p.min = r.min, p.max = r.max, p.volume = r.volume;
++        p.at = now_ + at_time;
++        p.file = file;
++        p.cue = cue;
++        p.use_cue = use_cue;
++        p.min = min, p.max = max, p.volume = volume;
+         p.who = who;
+         p.positional = at != nullptr;
+         if (at) p.where = *at;
+         pending_.push_back(std::move(p));
++    };
++    // The shipped reload stages, when the archives hold them.
++    if (ws && !ws->reload.empty() && sounds_.get(ws->reload[0].file)) {
++        // One file is the whole reload; several are its stages, spread over it.
++        const size_t n = ws->reload.size();
++        for (size_t k = 0; k < n; ++k) {
++            const sf::WeaponSound& r = ws->reload[k];
++            add(double(seconds) * 0.85 * double(k) / double(n), r.file, Sounds::Cue::Reload, false, r.min, r.max, r.volume);
++        }
++    } else {
++        // Original stand-ins: magazine out and in, then the bolt home.
++        add(double(seconds) * 0.18, {}, Sounds::Cue::Reload, true, 2.0f, 24.0f, at ? 0.8f : 0.7f);
++        add(double(seconds) * 0.72, {}, Sounds::Cue::Bolt, true, 2.0f, 24.0f, at ? 0.75f : 0.65f);
+     }
+     update(now_);
+ }
+ 
+ void MatchAudio::draw(u32 who, u16 weapon, const Vec3* at) {
+     if (auto it = draws_.find(who); it != draws_.end()) sounds_.stop(it->second, 0.04f);
++    draws_.erase(who);
+     const sf::WeaponSounds* ws = sounds_.weapon_sounds(weapon);
+-    if (!ws || !ws->draw.valid()) {
+-        draws_.erase(who);
++    if (ws && ws->draw.valid() && sounds_.get(ws->draw.file)) {
++        const sf::WeaponSound& d = ws->draw;
++        draws_[who] = at ? sounds_.play_at(d.file, *at, d.min, d.max, d.volume * 0.7f) : sounds_.play_2d(d.file, d.volume * 0.7f);
+         return;
+     }
+-    const sf::WeaponSound& d = ws->draw;
+-    draws_[who] = at ? sounds_.play_at(d.file, *at, d.min, d.max, d.volume * 0.7f) : sounds_.play_2d(d.file, d.volume * 0.7f);
++    // Missing draw sound: the original bolt and sling click.
++    if (at) draws_[who] = sounds_.play_cue_at(Sounds::Cue::Bolt, *at, 2.0f, 22.0f, 0.6f);
++    else (void)sounds_.play_cue(Sounds::Cue::Bolt, 0.55f);
+ }
+ 
+ void MatchAudio::impact(const Vec3& point, const Vec3& dir, bool blade) {
+-    (void)sounds_.play_named(blade ? "KnifeImpact" : "Impact", material(material_at(point, dir)), &point, 1.0f, jitter());
++    const u8 mat = material_at(point, dir);
++    const char* name = blade ? "KnifeImpact" : "Impact";
++    const char* key = material(mat);
++    if (have_named(name, key)) {
++        (void)sounds_.play_named(name, key, &point, 1.0f, jitter());
++        return;
++    }
++    // No archive impact: a short surface tick from the original steps.
++    (void)sounds_.play_cue_at(step_cue(mat), point, 2.0f, 22.0f, blade ? 0.6f : 0.45f, jitter() * 1.15f);
+ }
+ 
+ void MatchAudio::body_hit(const Vec3& at, proto::HitZone zone, bool you, bool woman, bool blade) {
+     const Vec3* where = you ? nullptr : &at;
+     if (zone == proto::HitZone::Head && !blade) {
++        // The archives' ricochet, else the original head shot ping (Sounds::get's fallback).
+         if (you) (void)sounds_.play_2d("general/sf_h_ric_head.mp3", 0.9f, jitter());
+         else (void)sounds_.play_at("general/sf_h_ric_head.mp3", at, 0, 50, 1.0f, jitter());
+     } else {
+-        (void)sounds_.play_named(blade ? "KnifeImpact" : "BodyCenter", blade ? "Fabric" : "Default", where, 1.0f, jitter());
++        const char* name = blade ? "KnifeImpact" : "BodyCenter";
++        const char* key = blade ? "Fabric" : "Default";
++        if (have_named(name, key)) {
++            (void)sounds_.play_named(name, key, where, 1.0f, jitter());
++        } else if (where) {
++            (void)sounds_.play_cue_at(Sounds::Cue::Hurt, *where, 2.0f, 24.0f, 0.55f, jitter());
++        } else {
++            (void)sounds_.play_cue(Sounds::Cue::Hurt, 0.6f, jitter());
++        }
+     }
+-    (void)sounds_.play_named("BodyVoice", woman ? "Woman" : "Man", where, 0.9f);
++    if (have_named("BodyVoice", woman ? "Woman" : "Man")) (void)sounds_.play_named("BodyVoice", woman ? "Woman" : "Man", where, 0.9f);
+ }
+ 
+ void MatchAudio::grenade_bounce(const Vec3& at, const Vec3& dir) {
+-    (void)sounds_.play_named("GrenadeImpact", material(material_at(at, dir)), &at, 1.0f, jitter());
++    const u8 mat = material_at(at, dir);
++    if (have_named("GrenadeImpact", material(mat))) (void)sounds_.play_named("GrenadeImpact", material(mat), &at, 1.0f, jitter());
++    else (void)sounds_.play_cue_at(step_cue(mat), at, 2.0f, 20.0f, 0.4f, jitter() * 1.25f);
+ }
+ 
+ void MatchAudio::explosion(u16 weapon, const Vec3& at) {
+@@ -141,11 +214,15 @@
+         case GrenadeKind::Flash: (void)sounds_.play_named("FlashBang", "Default", &at); break;
+         case GrenadeKind::Smoke:
+         case GrenadeKind::Gas: (void)sounds_.play_named("SmokeGrenadeImpact", "Default", &at); break;
+-        default:
+-            (void)sounds_.play_named("Explosion", w->model == "rgd5" ? "RGD5" : "M69", &at);
++        default: {
++            const char* key = w->model == "rgd5" ? "RGD5" : "M69";
++            if (have_named("Explosion", key)) (void)sounds_.play_named("Explosion", key, &at);
++            else (void)sounds_.play_cue_at(Sounds::Cue::ShotShotgun, at, 4.0f, 50.0f, 1.0f, 0.8f);
+             // And what it threw up: glass, earth, stone, splinters (where the table has one).
+-            (void)sounds_.play_named("Explosion", material(material_under(at + Vec3{0, 30, 0})), &at, 0.6f);
++            if (have_named("Explosion", material(material_under(at + Vec3{0, 30, 0}))))
++                (void)sounds_.play_named("Explosion", material(material_under(at + Vec3{0, 30, 0})), &at, 0.6f);
+             break;
++        }
+     }
+ }
+ 
+@@ -166,6 +243,30 @@
+ 
+ void MatchAudio::special_point() { (void)sounds_.play_named("Kill", "SpecialPoint", nullptr); }
+ 
++void MatchAudio::hit_confirm(bool headshot, bool kill) {
++    // The tick is yours alone (Sfx bus, 2D): a little higher for a head shot or the kill shot.
++    (void)sounds_.play_cue(Sounds::Cue::Hitmarker, kill ? 0.9f : 0.75f, headshot ? 1.12f : kill ? 1.2f : 1.0f);
++    if (headshot) (void)sounds_.play_cue(Sounds::Cue::Headshot, 0.75f);
++}
++
++void MatchAudio::hurt(bool dead) {
++    if (dead) (void)sounds_.play_cue(Sounds::Cue::Death, 0.8f, jitter());
++    else (void)sounds_.play_cue(Sounds::Cue::Hurt, 0.75f, jitter());
++}
++
++void MatchAudio::death_at(const Vec3& at, bool you) {
++    if (you) (void)sounds_.play_cue(Sounds::Cue::Death, 0.8f, jitter());
++    else (void)sounds_.play_cue_at(Sounds::Cue::Death, at, 2.0f, 28.0f, 0.8f, jitter());
++}
++
++void MatchAudio::round_start(bool match_begin) {
++    (void)sounds_.play_cue(match_begin ? Sounds::Cue::MatchStart : Sounds::Cue::RoundStart, 0.85f);
++}
++
++void MatchAudio::round_end() { (void)sounds_.play_cue(Sounds::Cue::RoundEnd, 0.8f); }
++
++void MatchAudio::storm_warning(float volume) { (void)sounds_.play_cue(Sounds::Cue::StormWarning, volume); }
++
+ std::string MatchAudio::voiced(const std::string& file) const {
+     if (radio_folder_ == "eng" || !file.starts_with("radio_eng")) return file;
+     return "radio_" + radio_folder_ + file.substr(9);
+@@ -197,6 +298,17 @@
+     w.last = feet;
+     const float moved = std::sqrt(delta.x * delta.x + delta.z * delta.z);
+     const Vec3* where = you ? nullptr : &feet;
++    // One footstep on a sound material: the archives' Walk sound, else the original step cue.
++    auto step_sound = [&](u8 mat, float vol_you, float vol_other, float pitch) {
++        const char* key = material(mat);
++        if (have_named("Walk", key)) {
++            (void)sounds_.play_named("Walk", key, where, where ? vol_other : vol_you, pitch);
++        } else if (where) {
++            (void)sounds_.play_cue_at(step_cue(mat), *where, 1.5f, 22.0f, vol_other * 0.95f, pitch);
++        } else {
++            (void)sounds_.play_cue(step_cue(mat), vol_you * 0.95f, pitch);
++        }
++    };
+     // A ladder: a rung every so far climbed, in metal (walking up it is as quiet as walking).
+     if (on_ladder) {
+         w.grounded = true;
+@@ -205,16 +317,30 @@
+         if (w.stride < kRung) return out;
+         w.stride -= kRung;
+         w.left_foot = !w.left_foot;
+-        (void)sounds_.play_named("Walk", material(sf::kSoundMetal), where, you ? 0.4f : 0.9f, w.left_foot ? 0.95f : 1.05f);
++        step_sound(sf::kSoundMetal, 0.4f, 0.9f, w.left_foot ? 0.95f : 1.05f);
+         out.rung = true, out.material = sf::kSoundMetal;
+         return out;
+     }
+     // Down again after a jump or a fall: the landing, on what is underfoot.
+     if (on_ground && !w.grounded && now - w.left_ground > 0.3) {
+         out.landing = true, out.material = material_under(feet);
+-        (void)sounds_.play_named("Jump", material(out.material), where, you ? 0.6f : 1.0f, jitter());
++        const char* key = material(out.material);
++        if (have_named("Jump", key)) {
++            (void)sounds_.play_named("Jump", key, where, you ? 0.6f : 1.0f, jitter());
++        } else if (where) {
++            (void)sounds_.play_cue_at(Sounds::Cue::Land, *where, 1.5f, 20.0f, 0.85f, jitter());
++        } else {
++            (void)sounds_.play_cue(Sounds::Cue::Land, 0.65f, jitter());
++        }
++    }
++    if (!on_ground && w.grounded) {
++        w.left_ground = now;
++        // Leaving the ground on a jump (not stepping off a ledge): the push-off.
++        if (velocity.y > 80.0f) {
++            if (where) (void)sounds_.play_cue_at(Sounds::Cue::Jump, *where, 1.5f, 14.0f, 0.55f, jitter());
++            else (void)sounds_.play_cue(Sounds::Cue::Jump, 0.42f, jitter());
++        }
+     }
+-    if (!on_ground && w.grounded) w.left_ground = now;
+     w.grounded = on_ground;
+     if (!on_ground) return out;
+     const float speed = std::sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
+@@ -228,7 +354,7 @@
+     w.stride -= kStride;
+     w.left_foot = !w.left_foot;
+     out.step = true, out.material = material_under(feet);
+-    (void)sounds_.play_named("Walk", material(out.material), where, you ? 0.45f : 1.0f, w.left_foot ? 0.97f : 1.03f);
++    step_sound(out.material, 0.45f, 1.0f, w.left_foot ? 0.97f : 1.03f);
+     return out;
+ }
+ 
+@@ -240,8 +366,14 @@
+             ++i;
+             continue;
+         }
+-        if (p.positional) (void)sounds_.play_at(p.file, p.where, p.min, p.max, p.volume);
+-        else (void)sounds_.play_2d(p.file, p.volume * 0.85f);
++        if (p.use_cue) {
++            if (p.positional) (void)sounds_.play_cue_at(p.cue, p.where, p.min, p.max, p.volume);
++            else (void)sounds_.play_cue(p.cue, p.volume);
++        } else if (p.positional) {
++            (void)sounds_.play_at(p.file, p.where, p.min, p.max, p.volume);
++        } else {
++            (void)sounds_.play_2d(p.file, p.volume * 0.85f);
++        }
+         pending_.erase(pending_.begin() + std::ptrdiff_t(i));
+     }
+ }
