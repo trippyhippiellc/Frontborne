@@ -63,8 +63,8 @@
 +    }
      lsf::tvas::Ticket t;
      std::string why;
--    if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not Team Vanilla's (" + why + ".");
-+    if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not from the online service (" + why + ".");
+-    if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not Team Vanilla's (" + why + ").");
++    if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not from the online service (" + why + ").");
      // ID-4: for this server only, not run out, never seen before.
      const double now = double(wall_now());
      if (t.server != options_.server_id) return disconnect(p.id, "That ticket is for another server.");
