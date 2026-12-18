@@ -1,6 +1,25 @@
 --- a/Server/Source/Match.hpp
 +++ b/Server/Source/Match.hpp
-@@ -163,6 +163,13 @@
+@@ -84,6 +84,10 @@
+         double respawn_at = -1;
+         double last_input = 0;
+         double last_shot[4] = {-10, -10, -10, -10};
++        // Server-side ammunition mirror: rounds in and spare for each carried slot, and reloads
++        // seen from Input's kFlagReloading. A client cannot spend rounds it does not have.
++        std::array<u16, kLoadoutSlots> clip{}, reserve{};
++        std::array<double, kLoadoutSlots> reload_done{}, reload_seen{};
+         double spawned_at = 0;
+         double last_kill_at = -10;
+         int streak = 0;
+@@ -150,6 +154,7 @@
+         };
+         std::deque<Aim> aims;
+         u32 shots = 0, hits = 0, flicks = 0, teleports = 0, blocked = 0;
++        u32 rejected_shots = 0, bad_actions = 0;
+         u16 wall_kills = 0;
+         // Grenades in the air: thrown, not yet gone off (a blast is believed only for one of these,
+         // and still counts when its thrower has died since).
+@@ -163,6 +168,13 @@
          bool reviewed = false;
          // Horror Mode's items spent here: taken from the universal record by TVAS, with the report.
          std::array<u16, kHorrorItems> horror_used{};
@@ -14,7 +33,19 @@
      };
      // Someone who left before the end (PR-3: the report names them too): their forfeit and their guns'
      // penalty wear (Docs/Gaps.md), or nothing when they were put out.
-@@ -229,6 +236,12 @@
+@@ -202,6 +214,11 @@
+     // A soldier's feet as he reports them (or a bot's as moved here): a landing from higher than
+     // kFallSafe hurts, less with parts that take falling damage off (Game/Items.hpp fall_damage).
+     void track_fall(Player& p, const eng::Vec3& feet, bool on_ground, bool on_ladder, double now);
++    // Server-side ammunition mirror (Match.cpp): full on spawn, reserves topped up by an ammo
++    // pick-up, and reloads completed from the client's own reload time.
++    void reset_ammo(Player& p);
++    void refill_ammo(Player& p);
++    void finish_reloads(Player& p, double now);
+     // A gun's wear for this match (Game/Wear.hpp): a point, for every kWearRounds fired, and
+     // `extra` for leaving early -- told to TVAS with the report (PR-9), by the gun's code.
+     std::map<std::string, int> wear_points(Player& p, int extra) const;
+@@ -229,6 +246,12 @@
      };
      bool undead(const Player& p) const { return p.role == MatchRole::Host || p.role == MatchRole::Zombie; }
      bool horror() const { return settings_.mode == Mode::Horror || settings_.mode == Mode::Horror2; }
@@ -27,9 +58,21 @@
      void mode_begin(double now);                  // the match's first round is about to start
      void mode_round_start(double now);            // before anyone spawns into a round
      void mode_spawn(Player& p, proto::Spawn& s, double now);
-@@ -328,6 +341,11 @@
+@@ -273,8 +296,9 @@
+     void pick_up(Player& p, const proto::PickUpWeapon& m, double now);
+ 
+     // Anti-cheat (TacticalFPS's Phase 5): each soldier is sent an enemy only while it could see or
+-    // hear them; a hit on somebody the shooter could not see is not believed; and on the way out a
+-    // soldier's match is read for numbers no player makes (a "System" report).
++    // hear them; a hit on somebody the shooter could not see is not believed; movement, fire rate,
++    // reloads, ammunition and weapon ownership are checked here; and on the way out a soldier's
++    // match is read for numbers no player makes (a "System" report).
+     void update_vision(double now);
+     bool tells(const Player& viewer, const Player& target, double now) const;
+     bool line_of_sight(const Player& from, const Player& to) const;
+@@ -328,6 +352,11 @@
      bool mode_ready_ = false;            // the map's pieces are laid out (map_ was read)
-     std::vector<char> walked_;           // the map's cells walked to from an attacker's spawn (NavGraph::reachable_from)
+     std::vector<char> walked_;           // the map's cells walked to from an attacker's spawn (NavMesh::reachable_from)
      double next_treasure_ = 0, next_tick_ = 0;
 +    // Battle Royale's zone (Server/Modes.cpp): centre, current/next radius, phase (0..7), damage.
 +    eng::Vec3 br_center_{};

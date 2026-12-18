@@ -100,7 +100,16 @@
                  m.settings.password.clear();
                  notice(id, NoticeKind::Warning, "Only staff can lock a room with a password; your room is open.");
              }
-@@ -1177,6 +1213,7 @@
+@@ -610,6 +646,8 @@
+             if (!decode(data, m) || !r || r->host != id || r->phase != RoomPhase::Waiting) break;
+             m.settings.clan_battle = r->settings.clan_battle;
+             m.settings.red_clan = r->settings.red_clan, m.settings.blue_clan = r->settings.blue_clan;
++            // A ranked room's match id belongs to the server's assignment: the host cannot clear or replace it.
++            m.settings.ranked_match = r->settings.ranked_match;
+             if (!sanitize(m.settings)) break;
+             if (!games_.takes_mode(m.settings.mode) && m.settings.mode != r->settings.mode) {
+                 notice(id, NoticeKind::Warning, std::string(mode_name(m.settings.mode)) + " is switched off on this server.");
+@@ -1177,6 +1215,7 @@
      s.free_join = r.settings.free_join;
      s.observers = r.settings.observers;
      s.time_of_day = u8(r.settings.time_of_day);
@@ -108,7 +117,26 @@
      s.no_snipers = r.settings.no_snipers;
      s.clan_battle = r.settings.clan_battle;
      s.red_clan = r.settings.red_clan, s.blue_clan = r.settings.blue_clan;
-@@ -1517,7 +1554,7 @@
+@@ -1335,9 +1374,15 @@
+         *why = "That room is full.";
+         return false;
+     }
+-    if (r.phase != RoomPhase::Waiting && !r.settings.free_join && !staff_pass) {
+-        *why = "That game is in progress and the host does not allow joining mid-game.";
+-        return false;
++    if (r.phase != RoomPhase::Waiting) {
++        if (r.settings.mode == Mode::BattleRoyale) {
++            *why = "That Battle Royale match is in progress: nobody can join it.";
++            return false;
++        }
++        if (!r.settings.free_join && !staff_pass) {
++            *why = "That game is in progress and the host does not allow joining mid-game.";
++            return false;
++        }
+     }
+     Seat s;
+     s.peer = p.id;
+@@ -1517,7 +1562,7 @@
      line.role = u8(p.account->effective_role());
      const ChatScope scope = ChatScope(m.scope);
      // Whispers and clan chat are the game's with TVAS (SO-1): a server never carries them.
@@ -117,7 +145,7 @@
      if (scope == ChatScope::Global) return global_chat(p, std::move(line), now);
      Room* r = find_room(p.room);
      if (r) {
-@@ -1797,9 +1834,9 @@
+@@ -1797,9 +1842,9 @@
              fetch_profile(p->id, account, false);
          }
      } else if (r.down()) {

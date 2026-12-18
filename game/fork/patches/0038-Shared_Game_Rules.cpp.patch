@@ -33,7 +33,7 @@
      // A clan battle: a game type clans meet in, soldiers only, nobody in mid-game, the sides as the clans are.
      r.red_clan = eng::str::sanitize_line(r.red_clan, 24), r.blue_clan = eng::str::sanitize_line(r.blue_clan, 24);
      if (r.clan_battle) {
-@@ -145,6 +164,13 @@
+@@ -145,6 +164,14 @@
      r.minutes = u8(std::clamp<int>(r.minutes, 1, 60));
      if (!takes_no_snipers(r.mode)) r.no_snipers = false;
      if (u8(r.time_of_day) >= u8(TimeOfDay::Count)) r.time_of_day = TimeOfDay::Day;
@@ -43,11 +43,12 @@
 +        r.goal = u8(std::clamp<int>(r.goal, 0, r.max_players - 1));
 +        r.bots = r.goal;
 +        r.team_balance = false;
++        r.free_join = false;   // no respawn: nobody joins a Battle Royale match after it starts
 +    }
      // Bots fill at most every seat but one; Training's are always targets, and it has some.
      r.bots = u8(std::min<int>(r.bots, r.max_players - 1));
      r.bot_skill = u8(std::min<int>(r.bot_skill, int(BotSkill::Hard)));
-@@ -246,6 +272,9 @@
+@@ -246,6 +273,9 @@
  }
  
  const char* time_of_day_name(TimeOfDay t) { return t == TimeOfDay::Night ? "Night" : "Day"; }
@@ -57,4 +58,3 @@
  
  bool baked_at_night(std::string_view level_id) {
      // The four horror maps: dark, moonlit or lamp-lit bakes (their lobby pictures, and sfcheck
-     // nights).
