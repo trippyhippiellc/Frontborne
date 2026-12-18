@@ -1,6 +1,6 @@
 --- a/Client/Source/Game/Screens/Screens.hpp
 +++ b/Client/Source/Game/Screens/Screens.hpp
-@@ -22,6 +22,11 @@
+@@ -22,6 +22,22 @@
  }
  
  struct ScreenState {
@@ -9,10 +9,21 @@
 +    bool home_auto_join = false;   // join a channel that plays home_mode when channels arrive
 +    bool home_auto_room = false;   // open New Room with home_mode when the lobby opens
 +    int home_social = 0;           // 0 closed, 1 friends, 2 clan
++    // Ranked panel and automatic flow from a service match into its room.
++    bool home_ranked = false;
++    int home_ranked_tab = 0;       // 0 queue/profile, 1 leaderboard
++    bool home_ranked_dev = false;  // dev-only bot fill opt-in (shown when the service allows it)
++    bool ranked_flow = false;      // auto create/join/ready/start the assigned ranked room
++    bool ranked_host = false;
++    u32 ranked_match = 0;
++    std::string ranked_title, ranked_password, ranked_map;
++    u8 ranked_bots = 0;
++    double ranked_auto_at = 0;
++    double ranked_poll_at = 0;
      // Servers and signing in.
      int server_sel = 0;
      bool login_open = false;
-@@ -244,7 +249,7 @@
+@@ -244,7 +260,7 @@
  
  // Chrome every signed-in screen shares: the SF mark, the player card and the nav plates across
  // the top; the marquee, where you are and the ping along the bottom. Returns what was clicked.
@@ -21,7 +32,7 @@
  Nav top_bar(App& app, bool allow_shop = true);
  // The top bar's slot for a screen's back plate (out_1, 59x44): between Options and the card.
  inline constexpr float kBackPlateX = 1012, kBackPlateY = 21;
-@@ -366,6 +371,7 @@
+@@ -366,6 +382,7 @@
  void vote_banner(App& app);
  
  void draw_boot(App& app);

@@ -1,6 +1,30 @@
 --- a/Shared/Game/Rules.cpp
 +++ b/Shared/Game/Rules.cpp
-@@ -145,6 +145,7 @@
+@@ -127,6 +127,23 @@
+     r.password = eng::str::sanitize_line(r.password, 16);
+     r.map = eng::str::lower(eng::str::sanitize_line(r.map, 32));
+     if (r.map.empty()) return false;
++    // Ranked: standard Team Deathmatch rules, First Person view, two seats, at most one bot.
++    if (r.ranked_match) {
++        r.mode = Mode::TeamDeathmatch;
++        r.clan_battle = false;
++        r.red_clan.clear(), r.blue_clan.clear();
++        r.goal = mode_info(r.mode).goal_default;
++        r.minutes = mode_info(r.mode).minutes_default;
++        r.max_players = 2;
++        r.view_mode = ViewMode::FirstPerson;
++        r.observers = false;
++        r.free_join = false;
++        r.team_balance = false;
++        r.time_of_day = TimeOfDay::Day;
++        r.no_snipers = false;
++        r.bots = u8(std::min<int>(r.bots, 1));
++        r.bot_skill = u8(BotSkill::Normal);
++    }
+     // A clan battle: a game type clans meet in, soldiers only, nobody in mid-game, the sides as the clans are.
+     r.red_clan = eng::str::sanitize_line(r.red_clan, 24), r.blue_clan = eng::str::sanitize_line(r.blue_clan, 24);
+     if (r.clan_battle) {
+@@ -145,6 +162,7 @@
      r.minutes = u8(std::clamp<int>(r.minutes, 1, 60));
      if (!takes_no_snipers(r.mode)) r.no_snipers = false;
      if (u8(r.time_of_day) >= u8(TimeOfDay::Count)) r.time_of_day = TimeOfDay::Day;
@@ -8,13 +32,13 @@
      // Bots fill at most every seat but one; Training's are always targets, and it has some.
      r.bots = u8(std::min<int>(r.bots, r.max_players - 1));
      r.bot_skill = u8(std::min<int>(r.bot_skill, int(BotSkill::Hard)));
-@@ -247,6 +248,9 @@
+@@ -246,6 +264,9 @@
+ }
  
  const char* time_of_day_name(TimeOfDay t) { return t == TimeOfDay::Night ? "Night" : "Day"; }
- 
++
 +const char* view_mode_name(ViewMode v) { return v == ViewMode::ThirdPerson ? "Third Person" : "First Person"; }
 +const char* view_mode_short(ViewMode v) { return v == ViewMode::ThirdPerson ? "3P" : "1P"; }
-+
+ 
  bool baked_at_night(std::string_view level_id) {
      // The four horror maps: dark, moonlit or lamp-lit bakes (their lobby pictures, and sfcheck
-     // lightlevels puts three of them among the five darkest). Nighthawk is named for the aircraft

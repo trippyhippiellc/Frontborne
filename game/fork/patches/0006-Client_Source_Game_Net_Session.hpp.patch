@@ -1,6 +1,58 @@
 --- a/Client/Source/Game/Net/Session.hpp
 +++ b/Client/Source/Game/Net/Session.hpp
-@@ -67,6 +67,11 @@
+@@ -50,6 +50,51 @@
+     std::string endpoint() const { return address + ":" + std::to_string(unsigned(port)); }
+ };
+ 
++// ── Ranked (Frontborne service) ───────────────────────────────────────────────
++struct RankedHistoryEntry {
++    u32 match = 0;
++    std::string result;
++    int delta = 0;
++    int rating = 0;
++    int opponent = 0;
++    u64 time = 0;
++};
++
++struct RankedProfile {
++    bool known = false;
++    bool loading = false;
++    int rating = 1000, best = 1000;
++    int wins = 0, losses = 0, draws = 0, matches = 0;
++    std::string tier, label;
++    std::vector<RankedHistoryEntry> history;
++};
++
++struct RankedBoardRow {
++    int rank = 0;
++    std::string name, label;
++    int rating = 0, wins = 0, losses = 0;
++};
++
++struct RankedQueue {
++    bool searching = false;
++    int position = 0, size = 0;
++    u64 since = 0;
++    std::string message;
++};
++
++struct RankedMatch {
++    bool valid = false;
++    u32 id = 0;
++    bool host = false;
++    std::string room_title, room_password;
++    u64 server_id = 0;
++    std::string server_name, address;
++    u16 port = kDefaultPort;
++    bool local = false;
++    u8 bots = 0;
++    bool dev_bots = false;
++};
++
+ // How often TVAS is asked for news (TV-8): the app says which it is.
+ enum class PollPace : u8 { Chat, Menu, Match };
+ 
+@@ -67,6 +112,11 @@
      ~Session();
  
      // ── Team Vanilla ────────────────────────────────────────────────────────────
@@ -12,7 +64,7 @@
      // TVAS's address (TV-15: a setting), and where the saved sign-in is kept (ID-9).
      void set_tvas(const std::string& address, std::filesystem::path token_file);
      TvasClient& tvas() { return tvas_; }
-@@ -76,6 +81,8 @@
+@@ -76,6 +126,8 @@
      void tv_sign_in(const std::string& username, const std::string& password, bool create, bool remember);
      // The sign-in kept from last time, tried at start ("remember me").
      bool tv_resume();
@@ -21,12 +73,42 @@
      void tv_sign_out();
      void tv_away();
      void tv_change_password(const std::string& old_password, const std::string& new_password);
-@@ -517,6 +524,8 @@
+@@ -97,6 +149,7 @@
+         u8 presence = 0;               // PresenceMode
+         u8 messages_from = 0;          // MessagesFrom
+         bool invites = true;
++        bool ranked_dev_bots = false;   // service allows the dev-only bot fill opt-in
+         // TVAS itself.
+         bool status_known = false;
+         bool down = false;
+@@ -108,6 +161,19 @@
+     } tv;
+     bool ev_tv_signed_in = false, ev_tv_refused = false, ev_tv_signed_out = false, ev_tv_password = false;
+     std::string tv_error;
++    // Ranked state (from the Frontborne service's /v1/ranked endpoints).
++    RankedProfile ranked;
++    std::vector<RankedBoardRow> ranked_board;
++    bool ranked_board_known = false, ranked_board_loading = false;
++    std::string ranked_error;
++    RankedQueue ranked_queue;
++    std::optional<RankedMatch> ranked_match;   // match details waiting for Home to start the flow
++    u32 ranked_active_match = 0;               // the ranked match being played (for the result strip)
++    void request_ranked_profile(bool force = false);
++    void request_ranked_leaderboard();
++    void ranked_queue_join(u64 server_id, bool dev_bots);
++    void ranked_queue_status();
++    void ranked_queue_cancel();
+     // TVAS's clock now (UTC seconds).
+     u64 tv_now() const;
+     int rank() const { return rank_for_xp(tv.xp); }
+@@ -517,6 +583,10 @@
      std::vector<u8> pack_buffer_;
      bool global_chat_ = true;
      bool room_invites_ = true;
 +    bool dev_profile_ = false;
 +    std::string dev_name_;
++    double ranked_profile_asked_ = -1000, ranked_board_asked_ = -1000;
++    bool ranked_queue_busy_ = false;
  };
  
  }  // namespace lsf

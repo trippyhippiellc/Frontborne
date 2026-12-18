@@ -1,6 +1,30 @@
 --- a/Client/Source/Game/Screens/Match.cpp
 +++ b/Client/Source/Game/Screens/Match.cpp
-@@ -98,7 +98,7 @@
+@@ -75,6 +75,23 @@
+     if (over) {
+         // In the scoreboard's own result strip (the client's tab_underbar_result, under the board).
+         float sx0 = stage_w() * 0.5f - 322, sy0 = 657, sx1 = sx0 + 645, sy1 = sy0 + 140;
++        // Ranked result: the service's rating change for this match, once the server's report arrives.
++        if (app.session().ranked_active_match) {
++            const u32 rm = app.session().ranked_active_match;
++            app.session().request_ranked_profile(true);
++            const RankedHistoryEntry* hit = nullptr;
++            for (const auto& h : app.session().ranked.history)
++                if (h.match == rm) { hit = &h; break; }
++            std::string line = "RANKED";
++            if (hit) {
++                std::string d = hit->delta >= 0 ? "+" + std::to_string(hit->delta) : std::to_string(hit->delta);
++                line += "  " + hit->result + "  " + d + "  ->  " + std::to_string(hit->rating);
++                if (!app.session().ranked.label.empty()) line += "  " + app.session().ranked.label;
++            } else {
++                line += "  result pending...";
++            }
++            text(dl, font_heading(), 22, (sx0 + sx1) * 0.5f, sy0 - 34, col(hit ? p.gold_bright : p.text_dim), line, Align::Center);
++        }
+         if (world) (void)world->result_strip(sx0, sy0, sx1, sy1);
+         const float k = (sx1 - sx0) / 576.0f;
+         const float y = sy0 - 4 + slide("result.panel", 30);
+@@ -98,7 +115,7 @@
              if (!extra.empty()) text(dl, font_body(), 14, lx, y + 68, col(p.gold_bright), extra);
              // TVAS works the pay out (PR-3); the day's limit is said plainly (PR-13).
              const float ly = extra.empty() ? y + 68 : y + 88;

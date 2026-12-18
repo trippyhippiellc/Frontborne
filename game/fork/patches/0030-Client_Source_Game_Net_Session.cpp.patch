@@ -27,3 +27,11 @@
              m.name = eng::str::sanitize_line(m.name, 64);
              server_info = m;
              server_name = m.name;
+@@ -1040,6 +1040,7 @@
+         case Msg::MatchLoad: {
+             MatchLoad m;
+             if (!decode(data, m)) break;
++            ranked_active_match = m.settings.ranked_match;
+             match_load = std::move(m);
+             match_events.clear();
+             match_over.reset();

@@ -14,7 +14,7 @@
          if (!eng::net::url_allowed(options_.tvas, &bad)) return refuse("Team Vanilla's address in server.cfg is not usable: " + bad);
      }
 @@ -93,10 +94,10 @@
-         return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options.port)));
+         return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options_.port)));
      net_.on_foreign = [this](const eng::net::Address& from, std::span<const u8> d) { on_foreign(from, d); };
      started_ = eng::time::now();
 -    if (options_.server_id && options_.key.valid) {
@@ -91,6 +91,15 @@
              return;
          }
          if (r.body["id"].as_uint() != account) return;
+@@ -560,7 +596,7 @@
+             }
+             if (ch && !ch->maps.empty() && std::find(ch->maps.begin(), ch->maps.end(), eng::str::lower(m.settings.map)) == ch->maps.end()) m.settings.map = ch->maps.front();
+             if (!games_.takes_map(m.settings.map)) m.settings.map = std::string(kAllRandom);
+-            if (!m.settings.password.empty() && !a.game_master()) {
++            if (!m.settings.password.empty() && !a.game_master() && !m.settings.ranked_match) {
+                 m.settings.password.clear();
+                 notice(id, NoticeKind::Warning, "Only staff can lock a room with a password; your room is open.");
+             }
 @@ -1177,6 +1213,7 @@
      s.free_join = r.settings.free_join;
      s.observers = r.settings.observers;

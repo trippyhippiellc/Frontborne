@@ -13,7 +13,19 @@
      ui::text(dl, ui::font_heading(), 30, cx, 8, ui::col(secs <= 30 ? pal.warn : pal.text), clock, ui::Align::Center);
      if (mode_info(settings_.mode).teams) {
          // The two shields, the score beside each.
-@@ -215,9 +217,10 @@
+@@ -184,6 +186,11 @@
+             ui::text(dl, ui::font_bold(), 13, cx, 44, ui::col(pal.text_dim), eng::str::format("ROUND %u", unsigned(round_)), ui::Align::Center);
+     } else {
+         ui::text(dl, ui::font_bold(), 14, cx, 42, ui::col(pal.text_dim), mode_name(settings_.mode), ui::Align::Center);
++    }
++    const auto& rp = app_.session().ranked;
++    if (rp.known && !rp.label.empty() && app_.session().tv.signed_in) {
++        dl->AddRectFilled(ui::stage(cx - 112, 68), ui::stage(cx + 112, 90), VAN_COL32(10, 15, 12, 185));
++        ui::text(dl, ui::font_bold(), 13, cx, 71, ui::col(pal.gold_bright), rp.label + "   " + std::to_string(rp.rating), ui::Align::Center);
+     }
+ }
+ 
+@@ -215,9 +222,10 @@
          const float mid = (icon_w > 0 ? icon_w : ui::text_size(ui::font_body(), 13, it->weapon).x / ui::scale()) + (headshot ? 26 : 0) + (wall ? 26 : 0) + tkw + 20;
          const float total = kw + mid + vw + 16;
          float x = W - 14 - total + slide;
@@ -26,7 +38,7 @@
          name_text(dl, ui::font_bold(), 15, x, fy + 5, ui::col(ui::team_colour(it->killer_team), a), it->killer, it->killer_colour);
          x += kw + 10;
          if (icon.valid()) {
-@@ -426,8 +429,9 @@
+@@ -426,8 +434,9 @@
      const ui::Palette& pal = ui::pal();
      const float H = ui::stage_h();
      const ForceDef* f = force(players_.contains(me_) ? players_.at(me_).force : 0);
@@ -38,7 +50,7 @@
      if (f) ui::picture(dl, menu_art(silhouette_key(art_model(*f), move_.ducked)), 12, H - 112, 50, 100, 0xFFFFFFFF, false);
      const int hp = std::max(0, health_);
      const float frac = std::clamp(float(hp) / float(kMaxHealth), 0.0f, 1.0f);
-@@ -454,8 +458,9 @@
+@@ -454,8 +463,9 @@
      VanDrawList* dl = VanGui::GetBackgroundDrawList();
      const ui::Palette& pal = ui::pal();
      const float W = ui::stage_w(), H = ui::stage_h();
@@ -50,7 +62,7 @@
      // The magazine and the reserve, or the blade's infinity.
      if (w->klass == WeaponClass::Knife) {
          art_centred(dl, menu_art("inf/infinity.tga"), W - 88, H - 150, 34);
-@@ -510,9 +515,10 @@
+@@ -510,9 +520,10 @@
      // One panel: the cell's weapon, `badge` its key's number (0: none), `lit` the one in hand.
      auto panel = [&](float x, float y, float pw, float ph, int cell, int badge, bool lit) {
          const int fill = 255;
@@ -64,7 +76,7 @@
          float left = x + 8;
          if (badge > 0) {
              const ui::Picture b = menu_art(eng::str::format("inf/weapon/%d.bmp", badge));
-@@ -930,7 +936,28 @@
+@@ -930,7 +941,28 @@
      const float x0 = ui::stage_w() * 0.5f - kBoardW * s * 0.5f, y0 = kBoardTop;
      auto X = [&](float bx) { return x0 + bx * s; };
      auto Y = [&](float by) { return y0 + by * s; };
@@ -94,7 +106,7 @@
  
      // Who goes where: by side into the halves (a one-panel board: everyone, the best first).
      std::vector<const PlayerView*> rows;
-@@ -940,7 +967,7 @@
+@@ -940,7 +972,7 @@
          if (a->score != c->score) return a->score > c->score;
          return a->kills != c->kills ? a->kills > c->kills : a->deaths < c->deaths;
      });
@@ -103,7 +115,7 @@
      const float text_size = 14.5f * s;
      auto value_of = [&](const PlayerView& p, TabCol c) -> std::string {
          switch (c) {
-@@ -997,7 +1024,6 @@
+@@ -997,7 +1029,6 @@
              ui::text(dl, bold, text_size, X(c.x), ry + 6 * s, ink, value_of(p, c.what), ui::Align::Center);
          }
      };
@@ -111,7 +123,7 @@
      if (halves) {
          for (int side = 0; side < 2; ++side) {
              const Team t = side == 0 ? Team::Red : Team::Blue;
-@@ -1018,7 +1044,9 @@
+@@ -1018,7 +1049,9 @@
      // Under the board: [Game Info] while it is played; at the end, the result strip with its plate.
      const float uy = Y(kBoardH);
      if (match_over_) {
@@ -122,7 +134,7 @@
          const char* plate = banner_ == "YOU WIN" ? "inf/tab/icon/win.tga" : banner_ == "YOU LOSE" ? "inf/tab/icon/lose.tga" : banner_ == "DRAW" ? "inf/tab/icon/draw.tga"
                                                                                                                                                    : "inf/tab/icon/wait.tga";
          ui::picture(dl, menu_art(plate), X(12), uy + 8 * s, 128 * s, 64 * s, 0xFFFFFFFF, false);
-@@ -1026,8 +1054,10 @@
+@@ -1026,8 +1059,10 @@
              ui::text(dl, bold, 14.0f * s, X(152), uy + 14 * s, VAN_COL32(236, 236, 230, 255),
                       eng::str::format("%u kills   %u deaths   %u points", unsigned(it->second.kills), unsigned(it->second.deaths), unsigned(it->second.score)));
      } else {

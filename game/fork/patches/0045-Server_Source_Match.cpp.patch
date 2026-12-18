@@ -1,0 +1,19 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -585,7 +585,7 @@
+     recording_.close();
+     report_waiting_ = true;
+     recording_info(false);
+-    if (!over.no_progress && settings_.mode != Mode::Training) send_report(now, minutes);
++    if ((!over.no_progress || settings_.ranked_match) && settings_.mode != Mode::Training) send_report(now, minutes);
+     LOG_INFO("Match in room %u over: red %u, blue %u", unsigned(room_.id), unsigned(red_), unsigned(blue_));
+ }
+ 
+@@ -606,6 +606,7 @@
+     rep["rounds"] = std::max<int>(1, round_);
+     rep["teams"] = mode_.teams;
+     rep["winner"] = unsigned(winner_);
++    if (settings_.ranked_match) rep["ranked_match"] = unsigned(settings_.ranked_match);
+     int bots = 0;
+     for (auto& [id, p] : players_) bots += p.bot ? 1 : 0;
+     rep["bots"] = bots;

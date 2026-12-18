@@ -5,7 +5,7 @@
  // The protocol both sides speak (PT-2): it must match exactly, in the transport's handshake and in
  // Hello. Content is not part of it any more: what a server adds comes in its manifest (§11).
 -inline constexpr u32 kProtocolVersion = 25;   // 25: a run 8 % slower (708), every gun's cone and kick 5 % wider, the PSG-1's magazine of five; 24: a server's game types and maps switched off by its Game Masters (GamesState, GamesEdit); 23: a kit of six (three throwables), the original's crouch (141 cm, the eye at 127; tucked in the air 118), a run of 770, the sniper rifles' weapon.kst DAMAGE; 22: a faster run (840) and a 12 % higher jump (688), one zoom on every sniper rifle but the AWP, the cone closing through a burst and a steadier kick; 21: no weapon upgrades (attachments, enchanting, elements and what they carried); 20: a faster run (700) and a higher jump (650): client and server predict movement alike; 19: Team Vanilla accounts (Join with a ticket, ServerInfo, Ready), a server's manifest and its download, channels a server edits, the server list's query; 18: the faster run, walk and crouch, a ladder caught in the air (Movement.hpp), a shot's hits no more than its pellets; 17: a Team Battle's sides change at the half; 16: guns on the floor, falls, forfeits and team kills on the record, wear, mending, selling back (Docs/Gaps.md); 15: Fire, Cold and Wind's own stats (burning, chilled, the hit's element); 14: the shop's catalog (rentals), attachments, enchanting, capsules, sprays, your own matches' recordings; 13: room invitations, wall shots and the kill marks' flags; 12: friends, messages, global chat, clan ranks, WarRock retired; 11: ladders, the 16-bit soldier flags; 10: game types; 9: rewards and events; 8: a clan's own emblem; 7: staff ranks, reports, votes, match recordings
-+inline constexpr u32 kProtocolVersion = 26;   // 26: a room's view mode (First Person or Third Person) in RoomSettings and RoomSummary, an aiming flag; 25: a run 8 % slower (708), every gun's cone and kick 5 % wider, the PSG-1's magazine of five; 24: a server's game types and maps switched off by its Game Masters (GamesState, GamesEdit); 23: a kit of six (three throwables), the original's crouch (141 cm, the eye at 127; tucked in the air 118), a run of 770, the sniper rifles' weapon.kst DAMAGE; 22: a faster run (840) and a 12 % higher jump (688), one zoom on every sniper rifle but the AWP, the cone closing through a burst and a steadier kick; 21: no weapon upgrades (attachments, enchanting, elements and what they carried); 20: a faster run (700) and a higher jump (650): client and server predict movement alike; 19: Team Vanilla accounts (Join with a ticket, ServerInfo, Ready), a server's manifest and its download, channels a server edits, the server list's query; 18: the faster run, walk and crouch, a ladder caught in the air (Movement.hpp), a shot's hits no more than its pellets; 17: a Team Battle's sides change at the half; 16: guns on the floor, falls, forfeits and team kills on the record, wear, mending, selling back (Docs/Gaps.md); 15: Fire, Cold and Wind's own stats (burning, chilled, the hit's element); 14: the shop's catalog (rentals), attachments, enchanting, capsules, sprays, your own matches' recordings; 13: room invitations, wall shots and the kill marks' flags; 12: friends, messages, global chat, clan ranks, WarRock retired; 11: ladders, the 16-bit soldier flags; 10: game types; 9: rewards and events; 8: a clan's own emblem; 7: staff ranks, reports, votes, match recordings
++inline constexpr u32 kProtocolVersion = 27;   // 27: Ranked match id in RoomSettings (Ranked rooms are First Person Team Deathmatch); 26: a room's view mode (First Person or Third Person) in RoomSettings and RoomSummary, an aiming flag; 25: a run 8 % slower (708), every gun's cone and kick 5 % wider, the PSG-1's magazine of five; 24: a server's game types and maps switched off by its Game Masters (GamesState, GamesEdit); 23: a kit of six (three throwables), the original's crouch (141 cm, the eye at 127; tucked in the air 118), a run of 770, the sniper rifles' weapon.kst DAMAGE; 22: a faster run (840) and a 12 % higher jump (688), one zoom on every sniper rifle but the AWP, the cone closing through a burst and a steadier kick; 21: no weapon upgrades (attachments, enchanting, elements and what they carried); 20: a faster run (700) and a higher jump (650): client and server predict movement alike; 19: Team Vanilla accounts (Join with a ticket, ServerInfo, Ready), a server's manifest and its download, channels a server edits, the server list's query; 18: the faster run, walk and crouch, a ladder caught in the air (Movement.hpp), a shot's hits no more than its pellets; 17: a Team Battle's sides change at the half; 16: guns on the floor, falls, forfeits and team kills on the record, wear, mending, selling back (Docs/Gaps.md); 15: Fire, Cold and Wind's own stats (burning, chilled, the hit's element); 14: the shop's catalog (rentals), attachments, enchanting, capsules, sprays, your own matches' recordings; 13: room invitations, wall shots and the kill marks' flags; 12: friends, messages, global chat, clan ranks, WarRock retired; 11: ladders, the 16-bit soldier flags; 10: game types; 9: rewards and events; 8: a clan's own emblem; 7: staff ranks, reports, votes, match recordings
  // The build: what a release is numbered (DS-5). Client and server of one release share it; TVAS
  // tells servers the lowest it still lists. Packs have a format of their own (Game/Registry.hpp).
  inline constexpr u32 kBuildNumber = 1;
@@ -40,7 +40,16 @@
      bool observers = true;         // spectators may take the observer seats
      bool free_join = true;         // join a game in progress
      bool team_balance = true;
-@@ -149,7 +156,9 @@
+@@ -138,6 +145,8 @@
+     // blue another, and the game is a clan's to win. The server's to say, never the host's.
+     bool clan_battle = false;
+     std::string red_clan, blue_clan;
++    // Ranked match id assigned by the Frontborne service (0: not a ranked room).
++    u32 ranked_match = 0;
+ 
+     template <typename S> void serialize(S& s) {
+         s.str(title, 32);
+@@ -149,7 +158,9 @@
          s.u8(max_players);
          s.u8(goal);
          s.u8(minutes);
@@ -51,3 +60,11 @@
          s.boolean(observers);
          s.boolean(free_join);
          s.boolean(team_balance);
+@@ -159,6 +170,7 @@
+         s.u8(bots), s.u8(bot_skill);
+         s.boolean(no_snipers);
+         s.boolean(clan_battle), s.str(red_clan, 24), s.str(blue_clan, 24);
++        s.u32(ranked_match);
+     }
+ };
+ // Brings a room's settings within what the mode allows. Returns false when nothing could.

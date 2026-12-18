@@ -62,7 +62,7 @@
      // The channels, filtered by the search box.
      static std::string search;
      std::vector<ui::Row> rows;
-@@ -482,6 +503,22 @@
+@@ -482,6 +503,52 @@
  void draw_lobby(App& app) {
      ScreenState& st = app.state();
      Session& s = app.session();
@@ -82,10 +82,40 @@
 +        st.create_open = true;
 +        st.room_sel = -1;
 +    }
++    // Ranked: the host opens the assigned room and the guest joins it by its service title.
++    if (st.ranked_flow && !s.room && app.now() >= st.ranked_auto_at) {
++        if (st.ranked_host) {
++            RoomSettings rs;
++            rs.title = st.ranked_title;
++            rs.password = st.ranked_password;
++            rs.mode = Mode::TeamDeathmatch;
++            rs.map = st.ranked_map.empty() ? std::string("killhouse") : st.ranked_map;
++            rs.goal = mode_info(rs.mode).goal_default;
++            rs.minutes = mode_info(rs.mode).minutes_default;
++            rs.max_players = 2;
++            rs.view_mode = ViewMode::FirstPerson;
++            rs.observers = false;
++            rs.free_join = false;
++            rs.team_balance = false;
++            rs.bots = st.ranked_bots;
++            rs.bot_skill = 1;
++            rs.ranked_match = st.ranked_match;
++            s.create_room(rs);
++            st.ranked_auto_at = app.now() + 1.0;
++        } else {
++            for (const auto& [id, r] : s.rooms) {
++                if (r.title == st.ranked_title) {
++                    s.join_room(id, st.ranked_password);
++                    st.ranked_auto_at = app.now() + 1.0;
++                    break;
++                }
++            }
++        }
++    }
      const Pages p = pages(app);
      ui::page_begin("##page_lobby");
      const Nav nav = common_chrome(app);
-@@ -510,7 +547,8 @@
+@@ -510,7 +577,8 @@
          ui::Row row;
          row.key = int(id);
          row.cells.push_back({std::to_string(id), base});
@@ -95,7 +125,7 @@
          const std::string title = r.clan_battle ? r.red_clan + " vs " + (r.blue_clan.empty() ? std::string("any clan") : r.blue_clan) : r.title;
          row.cells.push_back({title, waiting ? kWhite : kDim, Align::Center, true});
          row.cells.push_back({r.host, waiting ? kWhite : kDim, Align::Left});
-@@ -600,7 +638,8 @@
+@@ -600,7 +668,8 @@
      } else if (st.user_tab == 2) {
          if (selected) {
              ui::picture(p.lobby, 42, app.atlas().map_picture(selected->map));
@@ -105,7 +135,7 @@
              ui::text(p.lobby, 45, eng::str::format("%u / %u", unsigned(selected->players), unsigned(selected->max_players)), kWhite, Align::Center);
              const bool night = selected->time_of_day == u8(TimeOfDay::Night);
              ui::text(p.lobby, 46, app.map_title(selected->map) + (night ? " (Night)" : ""), kWhite, Align::Center);
-@@ -669,7 +708,8 @@
+@@ -669,7 +738,8 @@
      ui::fill_at(x0, y0, x1, y1, VAN_COL32(0, 0, 0, 170));
      ui::picture_at(app.atlas().map_picture(room.settings.map), x0, y0, x1, y1, tint);
      const float head = 22;
@@ -115,7 +145,35 @@
      const float cols[] = {52, 46, 150};
      const char* titles[] = {"Nation", "Level", "Codename", "Clan name"};
      float cx = x0;
-@@ -931,8 +971,8 @@
+@@ -757,7 +827,7 @@
+     const proto::RoomMember* me = s.me_in_room();
+     const bool host = me && me->host;
+     const bool waiting = room.phase == 0;
+-    const bool can_edit = host && waiting;
++    const bool can_edit = host && waiting && !st.ranked_flow;
+     const ModeInfo& mi = mode_info(room.settings.mode);
+     ui::page_begin("##page_room");
+     ui::page_background();
+@@ -850,6 +920,18 @@
+             if (!m.host && m.team != u8(Team::Observer) && m.state != u8(proto::SlotState::Ready)) return false;
+         return true;
+     }();
++    // Ranked: the guest readies up by itself, and the host starts when everyone is ready.
++    if (st.ranked_flow && waiting && app.now() >= st.ranked_auto_at) {
++        if (host) {
++            if (all_ready) {
++                s.start_match();
++                st.ranked_auto_at = app.now() + 0.5;
++            }
++        } else if (me && me->state != u8(proto::SlotState::Ready)) {
++            s.set_ready(true);
++            st.ranked_auto_at = app.now() + 0.5;
++        }
++    }
+     if (host && waiting) {
+         if (ui::button(p.room, 26, true, "start_1", all_ready ? "Start the game" : "Everyone must be READY")) s.start_match();
+     } else if (!waiting) {
+@@ -931,8 +1013,8 @@
          edit.minutes = u8(std::clamp(int(room.settings.minutes) + d, 1, 30));
          s.change_room(edit);
      }
