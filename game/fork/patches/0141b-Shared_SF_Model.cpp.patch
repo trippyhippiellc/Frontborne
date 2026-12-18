@@ -1,0 +1,91 @@
+--- a/Shared/SF/Model.cpp
++++ b/Shared/SF/Model.cpp
+@@ -245,22 +266,81 @@
+             for (size_t i = 0; i < sub.vertices.size(); ++i) {
+                 const LmaVertex& v = sub.vertices[i];
+                 ModelVertex& o = out.vertices[i];
+-                const Vec3 p = place.transform_point(to_engine(v.position) * scale);
++                o = {};
++                Vec3 p = place.transform_point(to_engine(v.position) * scale);
+                 Vec3 n = place.transform_vector(to_engine(v.normal));
+-                const float len = std::sqrt(eng::length_sq(n));
+-                n = len > 1e-6f ? n * (1.0f / len) : Vec3{0, 1, 0};
+-                std::memcpy(o.position, &p.x, 12);
+-                std::memcpy(o.normal, &n.x, 12);
+-                o.uv[0] = v.uv[0];
+-                o.uv[1] = v.uv[1];
+                 if (mesh.skinned() && v.original < mesh.skin.size()) {
+                     fill_skin(mesh.skin[v.original], to_bone, bone, o);
++                    if (have_source) {
++                        const Vec3 p0 = to_engine(v.position) * scale;
++                        const Vec3 n0 = to_engine(v.normal);
++                        Vec3 sp{0, 0, 0}, sn{0, 0, 0};
++                        float total = 0.0f;
++                        for (int k = 0; k < 4; ++k) {
++                            const float w = o.weights[k] / 255.0f;
++                            const int slot = o.bones[k];
++                            if (w <= 0.0f || slot >= int(bone_map.size()) || !bone_mapped[size_t(slot)]) continue;
++                            sp = sp + bone_map[size_t(slot)].transform_point(p0) * w;
++                            sn = sn + bone_map[size_t(slot)].transform_vector(n0) * w;
++                            total += w;
++                        }
++                        if (total > 1e-5f) {
++                            p = sp * (1.0f / total);
++                            n = sn;
++                        }
++                    }
+                 } else {
+                     std::memset(o.bones, 0, 4);
+                     std::memset(o.weights, 0, 4);
+                     o.bones[0] = u8(std::clamp(bone, 0, 255));
+                     o.weights[0] = 255;
+                 }
++                const float len = std::sqrt(eng::length_sq(n));
++                n = len > 1e-6f ? n * (1.0f / len) : Vec3{0, 1, 0};
++                std::memcpy(o.position, &p.x, 12);
++                std::memcpy(o.normal, &n.x, 12);
++                o.uv[0] = v.uv[0];
++                o.uv[1] = v.uv[1];
++                out.bounds.add(p);
++            }
++            out.indices = sub.indices;
++            model.meshes.push_back(std::move(out));
++        }
++    }
++}
++
++// A rigid accessory (hat, glasses, holster, backpack) is authored in the characters' bind-pose
++// model space and its <name>_point file names the bone it hangs from. Draw its vertices where
++// they were authored and bind all of them to that bone, so it follows the pose and animation.
++void add_accessory(const LmaModel& src, int mount, const Mat4& place, float scale, const std::string& folder, Materials& materials, Model& model) {
++    const int bone = std::clamp(mount, 0, 255);
++    for (const LmaMesh& mesh : src.meshes) {
++        if (mesh.node >= src.nodes.size()) continue;
++        const std::string lname = lower(src.nodes[mesh.node].name);
++        if (lname.find("collision") != std::string::npos || lname.ends_with("_point")) continue;
++        for (const LmaSubmesh& sub : mesh.submeshes) {
++            if (sub.indices.empty()) continue;
++            ModelMesh out;
++            out.name = src.nodes[mesh.node].name;
++            const std::string* texture = sub.material < src.materials.size() ? src.materials[sub.material].texture() : nullptr;
++            out.material = materials.index_for(texture ? *texture : std::string(), folder, model);
++            out.vertices.resize(sub.vertices.size());
++            for (size_t i = 0; i < sub.vertices.size(); ++i) {
++                const LmaVertex& v = sub.vertices[i];
++                ModelVertex& o = out.vertices[i];
++                o = {};
++                const Vec3 p = place.transform_point(to_engine(v.position) * scale);
++                Vec3 n = place.transform_vector(to_engine(v.normal));
++                const float len = std::sqrt(eng::length_sq(n));
++                n = len > 1e-6f ? n * (1.0f / len) : Vec3{0, 1, 0};
++                std::memcpy(o.position, &p.x, 12);
++                std::memcpy(o.normal, &n.x, 12);
++                o.uv[0] = v.uv[0];
++                o.uv[1] = v.uv[1];
++                std::memset(o.bones, 0, 4);
++                std::memset(o.weights, 0, 4);
++                o.bones[0] = u8(bone);
++                o.weights[0] = 255;
+                 out.bounds.add(p);
+             }
+             out.indices = sub.indices;

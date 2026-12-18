@@ -1,0 +1,69 @@
+--- a/Shared/SF/Model.cpp
++++ b/Shared/SF/Model.cpp
+@@ -893,7 +1093,7 @@
+         if (piece == by_outfit.end()) continue;
+         add_geometry(*piece->second, parts.rig, kSfToCm, force.folder, materials, nullptr, model);
+     }
+-    for (const LmaModel& acc : accessories) add_geometry(acc, parts.rig, kSfToCm, force.folder, materials, nullptr, model);
++    for (const MountedAccessory& m : mounted) add_accessory(*m.model, m.mount, m.place, kSfToCm, force.folder, materials, model);
+     if (model.meshes.empty()) {
+         if (error) *error = force.id + ": no geometry";
+         return std::nullopt;
+@@ -1005,19 +1205,50 @@
+         if (error) *error = stem + (gun ? ": no point file" : ": no model");
+         return std::nullopt;
+     }
+-    // The gun's place: <stem>_point under the right hand (any *_point node there, failing that name).
++    // The gun's place: its <stem>_point (or the *_point node hung under a body bone; a few
++    // two-handed or back-slung pieces hang under the left hand or the spine). Its model space
++    // position is carried into the right hand's frame, which is the bone the game attaches
++    // carried guns to.
++    auto ancestor_bone = [&](const LmaNode& node) {
++        std::string parent = lower(node.parent);
++        for (int hops = 0; hops < 16 && !parent.empty(); ++hops) {
++            if (parent.starts_with("bip01")) return parent;
++            const LmaNode* up = nullptr;
++            for (const LmaNode& n : point->nodes)
++                if (lower(n.name) == parent) { up = &n; break; }
++            if (!up) break;
++            parent = lower(up->parent);
++        }
++        return std::string();
++    };
+     const LmaNode* at = nullptr;
+-    for (const LmaNode& n : point->nodes) {
+-        const std::string name = lower(n.name);
+-        if (name == stem + "_point") at = &n;
+-        else if (!at && name.ends_with("_point") && lower(n.parent) == "bip01 r hand") at = &n;
+-    }
++    for (const LmaNode& n : point->nodes)
++        if (lower(n.name) == stem + "_point") { at = &n; break; }
++    if (!at)
++        for (const LmaNode& n : point->nodes) {
++            const std::string name = lower(n.name);
++            if (name.ends_with("_point") && ancestor_bone(n) == "bip01 r hand") { at = &n; break; }
++        }
++    if (!at)
++        for (const LmaNode& n : point->nodes) {
++            const std::string name = lower(n.name);
++            if (name.ends_with("_point") && !ancestor_bone(n).empty()) { at = &n; break; }
++        }
+     if (!at) {
+         if (error) *error = stem + ": the point file names no place in the hand";
+         return std::nullopt;
+     }
+     CarriedModel out;
+-    out.attach = Mat4::scale(at->scale) * Mat4::from_quaternion(to_engine(at->rotation)) * Mat4::translation(to_engine(at->position) * kSfToCm);
++    Rig prig;
++    prig.collect(*point);
++    std::string point_why;
++    const int at_slot = prig.finish(kSfToCm, &point_why) ? prig.find(at->name) : -1;
++    const int hand_slot = at_slot >= 0 ? prig.find("Bip01 R Hand") : -1;
++    if (at_slot >= 0 && hand_slot >= 0) {
++        out.attach = prig.world(at_slot) * prig.world(hand_slot).inverse();
++    } else {
++        out.attach = Mat4::scale(at->scale) * Mat4::from_quaternion(to_engine(at->rotation)) * Mat4::translation(to_engine(at->position) * kSfToCm);
++    }
+     // A few hang their mesh on a node called <stem>_point (the Ltd. Beretta), which the geometry
+     // pass passes over as a marker: renamed here so the gun is drawn.
+     for (LmaNode& n : gun->nodes)
