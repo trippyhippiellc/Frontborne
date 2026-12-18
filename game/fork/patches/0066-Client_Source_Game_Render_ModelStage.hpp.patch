@@ -1,0 +1,28 @@
+--- a/Client/Source/Game/Render/ModelStage.hpp
++++ b/Client/Source/Game/Render/ModelStage.hpp
+@@ -38,8 +38,11 @@
+     // The force turning (the shop's details, the room) in the parts `parts`: drawn again on every
+     // call, `yaw` degrees beyond its three-quarters.
+     ui::Picture live(u8 force, float yaw, std::span<const u16> parts = {});
++    // A weapon turning in a viewer: its first-person model (data/weapon), framed whole.
++    ui::Picture weapon_live(u16 weapon_id, float yaw);
+     // Asked for and not here yet.
+     bool loading(u8 force, std::span<const u16> parts = {}) const;
++    bool weapon_loading(u16 weapon_id) const;
+ 
+ private:
+     struct Soldier {
+@@ -79,11 +82,12 @@
+     bool renderer_ok_ = false, renderer_tried_ = false;
+     int samples_ = 1;
+     std::map<std::string, Soldier> soldiers_;       // uploaded (main thread), by look_key
+-    std::map<std::string, Shot> photos_, lives_;
++    std::map<std::string, Shot> photos_, lives_, weapon_shots_;
+     // Loading.
+     struct Loaded {
+         std::shared_ptr<sf::Model> model;
+         std::shared_ptr<sf::ModelAnimation> pose;
++        bool weapon = false;
+     };
+     mutable std::mutex mutex_;
+     std::condition_variable wake_;
