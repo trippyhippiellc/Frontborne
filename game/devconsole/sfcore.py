@@ -31,7 +31,7 @@ import time
 import zlib
 from pathlib import Path
 
-VERSION = "10.0"
+VERSION = "10.1"
 
 # ── The game's numbers ──────────────────────────────────────────────────────────
 WEAPON_CM_PER_UNIT = 0.233      # sf::derive_view_scale's reference for guns (Shared/SF/Model.cpp)
@@ -52,6 +52,32 @@ ALLOWED_IMAGE_EXT = (".dds", ".tga", ".jpg", ".png", ".bmp")
 def sanitise(s: str) -> str:
     out = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in str(s))
     return out or "x"
+
+
+def sanitise_path(name: str) -> str:  # noqa: D401
+    """A safe relative path from an uploaded or zipped file name (no drive, no .., no leading slash)."""
+    raw = str(name or "").replace("\\", "/")
+    parts = []
+    for bit in raw.split("/"):
+        bit = bit.strip()
+        if not bit or bit in (".", ".."):
+            continue
+        if ":" in bit:
+            bit = bit.split(":", 1)[-1]
+        if not bit or bit in (".", ".."):
+            continue
+        # Keep the extension on files; replace anything else that is not safe.
+        head, dot, ext = bit.rpartition(".")
+        if dot and head and len(ext) <= 8:
+            bit = sanitise(head) + "." + sanitise(ext).lower()
+        else:
+            bit = sanitise(bit)
+        parts.append(bit)
+    return "/".join(parts)
+
+
+# Prop behaviours the game knows (DevContent + the in-game placement key B cycles these).
+PROP_BEHAVIOURS = ("static", "pickup", "weapon_spawn", "loot_spawn", "door", "cover")
 
 
 def norm_key(name: str) -> str:
@@ -640,15 +666,17 @@ def write_lma(m: dict) -> bytes:
         struct.pack_into("<4f", payload, 92, *[float(x) for x in rot[:4]])
         struct.pack_into("<3f", payload, 108, *[float(x) for x in n.get("scale", (1, 1, 1))])
         out += _chunk(0, 1, bytes(payload))
-    # MATERIALS first (the engine reads them in file order; meshes name a material by index)
+    # MATERIALS first, each followed by its own layers: the game's loader gives a layer to the
+    # material chunk just before it (Shared/SF/Lma.cpp).
     materials = m.get("materials", [])
     for mat in materials:
         name = encode_name(mat.get("name", "material"))
         out += _chunk(6, 3, name + b"\0")
-    for mat in materials:
         for layer in mat.get("layers", []):
-            name = encode_name(str(layer))
-            out += _chunk(7, 2, name + b"\0")
+            if not str(layer or ""):
+                continue
+            lname = encode_name(str(layer))
+            out += _chunk(7, 2, lname + b"\0")
     # MESH + SKIN
     for mesh in m.get("meshes", []):
         subs = mesh.get("submeshes", [])
@@ -679,7 +707,7 @@ def write_lma(m: dict) -> bytes:
                 body += struct.pack("<3f", *[float(x) for x in nrm])
                 if uv_sets:
                     body += struct.pack("<2f", float(uv[0]), float(uv[1]))
-                if orig > orig_count:
+                if orig >= orig_count:
                     raise FormatError("vertex original index past original_vertices")
             for i in idxs:
                 if i < 0 or i >= len(verts):
