@@ -4,6 +4,7 @@
 import base64
 import hashlib
 import json
+import secrets
 import tempfile
 import threading
 import unittest
@@ -36,9 +37,9 @@ class Client:
             return err.code, json.loads(text.decode("utf-8")), dict(err.headers), err
 
 
-def signed_server_headers(seed, server_id, method, path, raw_body, at=None):
+def signed_server_headers(seed, server_id, method, path, raw_body, at=None, nonce=None):
     t = str(int(at if at is not None else svc.now()))
-    nonce = "a1b2c3d4e5f60718"
+    nonce = nonce or secrets.token_hex(8)
     sha = hashlib.sha256(raw_body).hexdigest()
     message = "\n".join([method, path, t, nonce, sha]).encode("utf-8")
     sig = ed25519.sign(message, seed)
@@ -346,7 +347,11 @@ class ServiceTests(unittest.TestCase):
         self.assertGreater(ap["history"][0]["delta"], 0)
         self.assertEqual(bp["history"][0]["result"], "loss")
         self.assertLess(bp["history"][0]["delta"], 0)
-        # One result per match: a duplicate report is rejected.
+        # The exact same signed request replayed is rejected before it is handled.
+        code, body, _, _ = self.c.call("POST", "/v1/server/report", raw_body=report, headers=h)
+        self.assertEqual(code, 401)
+        # One result per match: a fresh signed duplicate report is rejected by the match record.
+        h = signed_server_headers(seed, dsid, "POST", "/v1/server/report", report)
         code, body, _, _ = self.c.call("POST", "/v1/server/report", raw_body=report, headers=h)
         self.assertEqual(code, 409)
         # Leaderboard orders by rating, highest first.
@@ -467,6 +472,67 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.c.call("POST", "/v1/server/report", raw_body=evil_report, headers=h)[0], 400)
         code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "cancel"}, token=dt)
         self.assertTrue(body["ok"])
+
+    def test_server_request_nonce_replay_is_rejected(self):
+        seed = b"\x21" * 32
+        pub = ed25519.public_key(seed).hex()
+        code, body, _, _ = self.c.call("POST", "/v1/server/redeem", {"code": "secret-code", "pubkey": pub})
+        self.assertEqual(code, 200, body)
+        sid = body["server_id"]
+        raw = json.dumps({"name": "Replay Server", "port": 27240, "players": 0, "slots": 8, "listed": True}).encode("utf-8")
+        h = signed_server_headers(seed, sid, "POST", "/v1/server/heartbeat", raw, nonce="fixed-nonce-1234")
+        code, body, _, _ = self.c.call("POST", "/v1/server/heartbeat", raw_body=raw, headers=h)
+        self.assertEqual(code, 200, body)
+        # The same signed request again is refused as a replay.
+        code, body, _, _ = self.c.call("POST", "/v1/server/heartbeat", raw_body=raw, headers=h)
+        self.assertEqual(code, 401)
+        self.assertIn("nonce", body["error"].lower())
+        # A new nonce from the same server still works.
+        h2 = signed_server_headers(seed, sid, "POST", "/v1/server/heartbeat", raw, nonce="fixed-nonce-5678")
+        code, body, _, _ = self.c.call("POST", "/v1/server/heartbeat", raw_body=raw, headers=h2)
+        self.assertEqual(code, 200, body)
+
+    def test_rate_limits_on_register_login_queue_and_report(self):
+        # A dedicated low-limit service so each endpoint is easy to exhaust.
+        httpd = svc.make_service("127.0.0.1", 0, tempfile.mkdtemp(dir=self.tmp.name), register_code="secret-code",
+                                 rate_limits={"register": (2, 60), "login": (2, 60), "queue": (2, 60), "report": (2, 60), "server": (50, 60)})
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        c = Client("http://127.0.0.1:%d/" % port)
+        try:
+            # Register: two succeed, the third is rate limited.
+            self.assertEqual(c.call("POST", "/v1/account/create", {"username": "alice", "password": "secret1"})[0], 200)
+            self.assertEqual(c.call("POST", "/v1/account/create", {"username": "bob", "password": "secret1"})[0], 200)
+            code, body, _, _ = c.call("POST", "/v1/account/create", {"username": "carol", "password": "secret1"})
+            self.assertEqual(code, 429, body)
+            # Login: two attempts (even failures) are allowed, the third is rate limited.
+            self.assertEqual(c.call("POST", "/v1/session", {"username": "alice", "password": "wrongpw"})[0], 401)
+            code, body, _, _ = c.call("POST", "/v1/session", {"username": "alice", "password": "secret1"})
+            self.assertEqual(code, 200, body)
+            token = body["token"]
+            code, body, _, _ = c.call("POST", "/v1/session", {"username": "nobody", "password": "whatever"})
+            self.assertEqual(code, 429, body)
+            # Queue: two joins allowed, the third is rate limited.
+            self.assertEqual(c.call("POST", "/v1/ranked/queue", {"op": "join", "server_id": 0}, token=token)[0], 200)
+            self.assertEqual(c.call("POST", "/v1/ranked/queue", {"op": "status"}, token=token)[0], 200)
+            code, body, _, _ = c.call("POST", "/v1/ranked/queue", {"op": "status"}, token=token)
+            self.assertEqual(code, 429, body)
+            # Reports: two signed reports allowed, the third is rate limited.
+            seed = b"\x22" * 32
+            pub = ed25519.public_key(seed).hex()
+            code, body, _, _ = c.call("POST", "/v1/server/redeem", {"code": "secret-code", "pubkey": pub})
+            self.assertEqual(code, 200, body)
+            sid = body["server_id"]
+            raw = json.dumps({"ranked_match": 0, "winner": 0, "players": []}).encode("utf-8")
+            for _ in range(2):
+                h = signed_server_headers(seed, sid, "POST", "/v1/server/report", raw)
+                self.assertEqual(c.call("POST", "/v1/server/report", raw_body=raw, headers=h)[0], 200)
+            h = signed_server_headers(seed, sid, "POST", "/v1/server/report", raw)
+            code, body, _, _ = c.call("POST", "/v1/server/report", raw_body=raw, headers=h)
+            self.assertEqual(code, 429, body)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
 
     def test_persistence_across_restart(self):
         a = self.register("carol", "pass9911")
