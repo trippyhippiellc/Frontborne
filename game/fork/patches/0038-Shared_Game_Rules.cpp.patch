@@ -1,6 +1,15 @@
 --- a/Shared/Game/Rules.cpp
 +++ b/Shared/Game/Rules.cpp
-@@ -127,6 +127,23 @@
+@@ -29,6 +29,8 @@
+         {"Occupy", "OCC", true, true, false, 5, 1, 15, 1, "Rounds to win", 4, G::RoundsToWin, {"Capture", "Sample"}},
+         {"Horror Mode 2", "HR2", true, true, false, 5, 1, 15, 1, "Rounds", 5, G::RoundsPlayed, {"Undead Kill", "Human Kill", "Save"}},
+         {"Pirate Mode", "PIR", true, false, true, 150, 50, 250, 25, "Points", 10, G::TeamPoints, {"Point", "Save"}},
++        // Battle Royale: `goal` is the bot fill count (sanitize copies it to bots), not a win score.
++        {"Battle Royale", "BR", false, false, false, 7, 0, 15, 1, "Bots", 15, G::None, {}},
+     };
+     static_assert(std::size(kModes) == size_t(Mode::Count));
+     return kModes[std::min<size_t>(size_t(mode), size_t(Mode::Count) - 1)];
+@@ -127,6 +129,23 @@
      r.password = eng::str::sanitize_line(r.password, 16);
      r.map = eng::str::lower(eng::str::sanitize_line(r.map, 32));
      if (r.map.empty()) return false;
@@ -24,15 +33,21 @@
      // A clan battle: a game type clans meet in, soldiers only, nobody in mid-game, the sides as the clans are.
      r.red_clan = eng::str::sanitize_line(r.red_clan, 24), r.blue_clan = eng::str::sanitize_line(r.blue_clan, 24);
      if (r.clan_battle) {
-@@ -145,6 +162,7 @@
+@@ -145,6 +164,13 @@
      r.minutes = u8(std::clamp<int>(r.minutes, 1, 60));
      if (!takes_no_snipers(r.mode)) r.no_snipers = false;
      if (u8(r.time_of_day) >= u8(TimeOfDay::Count)) r.time_of_day = TimeOfDay::Day;
 +    if (u8(r.view_mode) >= u8(ViewMode::Count)) r.view_mode = ViewMode::FirstPerson;
++    // Battle Royale: the room's goal field chooses how many bots fill the room, up to one short of the cap.
++    if (r.mode == Mode::BattleRoyale) {
++        r.goal = u8(std::clamp<int>(r.goal, 0, r.max_players - 1));
++        r.bots = r.goal;
++        r.team_balance = false;
++    }
      // Bots fill at most every seat but one; Training's are always targets, and it has some.
      r.bots = u8(std::min<int>(r.bots, r.max_players - 1));
      r.bot_skill = u8(std::min<int>(r.bot_skill, int(BotSkill::Hard)));
-@@ -246,6 +264,9 @@
+@@ -246,6 +272,9 @@
  }
  
  const char* time_of_day_name(TimeOfDay t) { return t == TimeOfDay::Night ? "Night" : "Day"; }
@@ -41,4 +56,4 @@
 +const char* view_mode_short(ViewMode v) { return v == ViewMode::ThirdPerson ? "3P" : "1P"; }
  
  bool baked_at_night(std::string_view level_id) {
-     // The four horror maps: dark, moonlit or lamp-lit bakes (their lobby pictures, and sfcheck
+     // The four horror maps: dark, moonlit or lamp-lit bakes (their lobby pictures, and sfcheck nights).

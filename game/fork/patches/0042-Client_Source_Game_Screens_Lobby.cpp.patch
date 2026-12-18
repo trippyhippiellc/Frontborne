@@ -1,6 +1,23 @@
 --- a/Client/Source/Game/Screens/Lobby.cpp
 +++ b/Client/Source/Game/Screens/Lobby.cpp
-@@ -193,10 +193,11 @@
+@@ -83,6 +83,7 @@
+         case Mode::Occupy: return "The Silo: take both missile consoles, or bring the sample to one. The defenders hold until the clock runs out.";
+         case Mode::Horror2: return "A quarter start as undead and pick a class: Boss, Driller, Heavy or Hunter, each with skills of its own. The undead come back; the humans have supplies and a girl to rescue.";
+         case Mode::Pirate: return "Pirates against marines on the Pirate Ship: hold the three strongholds for points, open the treasure when it washes up.";
++        case Mode::BattleRoyale: return "Last one standing wins. Start with only a knife, loot crates for guns, ammo, armor and medkits, and stay inside the shrinking zone. No respawn.";
+         default: return nullptr;
+     }
+ }
+@@ -170,7 +171,7 @@
+     ui::text_at(lx, 228, cx0, 247, "Game type", kLabel, ui::Align::Left, true);
+     // Each game type, then its "(no sniper)" variant where the original had one.
+     if (const int d = ui::arrows(5, cx0, 228, cx1, 247, game_type_name(r)); d != 0) step_game_type(r, d, allowed);
+-    ui::text_at(lx, 252, cx0, 271, mi.goal_max ? mi.goal_label : "Win condition", kLabel, ui::Align::Left, true);
++    ui::text_at(lx, 252, cx0, 271, r.mode == Mode::BattleRoyale ? "Bots" : mi.goal_max ? mi.goal_label : "Win condition", kLabel, ui::Align::Left, true);
+     if (const int d = ui::arrows(6, cx0, 252, cx1, 271, goal_label(r), mi.goal_max > 0); d != 0)
+         r.goal = u8(std::clamp(int(r.goal) + d * std::max<int>(1, mi.goal_step), int(mi.goal_min), int(mi.goal_max)));
+     ui::text_at(lx, 276, cx0, 295, mi.rounds ? "Round time" : "Time", kLabel, ui::Align::Left, true);
+@@ -193,10 +194,11 @@
      }
  
      ui::heading(489, 352, 825, "OPTIONS");

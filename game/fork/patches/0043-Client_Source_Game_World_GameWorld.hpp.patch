@@ -10,7 +10,24 @@
      // Tests: turn to the longest clear line from here (a run that is not into a wall), and swing
      // the third-person camera round the soldier by this many degrees (0: behind him).
      void face_open_space();
-@@ -629,7 +630,8 @@
+@@ -437,6 +438,8 @@
+     bool pose_view_model();
+     void draw_scoreboard();
+ public:
++    bool is_battle_royale() const { return settings_.mode == Mode::BattleRoyale; }
++    std::string name_of(u32 id) const;
+     // Where the scoreboard's result strip is on the stage (the match over: the Result screen puts its
+     // XP, SP and Back to the room in it). False while the board is not up.
+     bool result_strip(float& x0, float& y0, float& x1, float& y1) const;
+@@ -456,6 +459,7 @@
+     bool manning_cannon() const;
+     void draw_cannons(double now);
+     void draw_class_select(double now);   // Horror Mode 2's select window
++    void draw_zone_world();               // Battle Royale: the shrinking zone wall and loot crates in 3D
+     void draw_radar_objectives(VanDrawList* dl, const VanVec2& c, float r, const std::function<VanVec2(const eng::Vec3&)>& to_dial);
+     bool to_screen(const eng::Vec3& at, VanVec2& out) const;   // stage coordinates; false behind you
+     std::string mode_line() const;
+@@ -629,7 +633,8 @@
      std::map<std::string, ScopeArt> scope_art_;
      float zoom_now() const;        // the magnification looked through now (1: none)
      void draw_scope();

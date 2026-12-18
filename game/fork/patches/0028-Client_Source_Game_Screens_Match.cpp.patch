@@ -1,9 +1,21 @@
 --- a/Client/Source/Game/Screens/Match.cpp
 +++ b/Client/Source/Game/Screens/Match.cpp
-@@ -75,6 +75,23 @@
+@@ -75,6 +75,35 @@
      if (over) {
          // In the scoreboard's own result strip (the client's tab_underbar_result, under the board).
          float sx0 = stage_w() * 0.5f - 322, sy0 = 657, sx1 = sx0 + 645, sy1 = sy0 + 140;
++        // Battle Royale: your placement and who won, over the result strip.
++        if (world && world->is_battle_royale()) {
++            u16 place = 0;
++            std::string winner;
++            for (const proto::ScoreRow& r : over->rows) {
++                if (r.id == app.session().session_id) place = r.extra[0];
++            }
++            if (over->winner_player) winner = world->name_of(over->winner_player);
++            const std::string line = place ? eng::str::format("PLACED #%u   /   WINNER: %s", unsigned(place), winner.empty() ? "?" : winner.c_str())
++                                           : std::string("MATCH OVER");
++            text(dl, font_heading(), 26, (sx0 + sx1) * 0.5f, sy0 - 66, col(place == 1 ? p.gold_bright : p.warn), line, Align::Center);
++        }
 +        // Ranked result: the service's rating change for this match, once the server's report arrives.
 +        if (app.session().ranked_active_match) {
 +            const u32 rm = app.session().ranked_active_match;
@@ -24,7 +36,7 @@
          if (world) (void)world->result_strip(sx0, sy0, sx1, sy1);
          const float k = (sx1 - sx0) / 576.0f;
          const float y = sy0 - 4 + slide("result.panel", 30);
-@@ -98,7 +115,7 @@
+@@ -98,7 +127,7 @@
              if (!extra.empty()) text(dl, font_body(), 14, lx, y + 68, col(p.gold_bright), extra);
              // TVAS works the pay out (PR-3); the day's limit is said plainly (PR-13).
              const float ly = extra.empty() ? y + 68 : y + 88;

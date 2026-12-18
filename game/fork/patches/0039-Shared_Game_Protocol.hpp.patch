@@ -1,6 +1,14 @@
 --- a/Shared/Game/Protocol.hpp
 +++ b/Shared/Game/Protocol.hpp
-@@ -597,12 +597,13 @@
+@@ -173,6 +173,7 @@
+     ChannelEdit,         // the Owner or a Server Admin: a channel made, changed, moved or deleted (§10.2)
+     MotdEdit,            // the Owner or a Server Admin: the message of the day (ML-8)
+     GamesEdit,           // a Game Master: the game types and maps switched off on this server
++    BrAction,            // Battle Royale: 0 take the crate at your feet (index), 1 use a medkit
+ };
+ 
+ const char* message_name(Msg id);
+@@ -597,12 +598,13 @@
      bool free_join = true;
      bool observers = true;
      u8 time_of_day = 0;        // TimeOfDay
@@ -15,7 +23,7 @@
          s.boolean(no_snipers), s.boolean(clan_battle), s.str(red_clan, 24), s.str(blue_clan, 24);
      }
  };
-@@ -960,6 +961,7 @@
+@@ -960,6 +962,7 @@
      // server's sight cull): only that they are alive. Not drawn, not hit, not on the radar.
      kFlagHidden = 1 << 7,
      kFlagOnLadder = 1 << 8,   // climbing: the legs walk the rungs, the gun stays in hand
@@ -23,3 +31,40 @@
  };
  
  // The client's own movement, sent every tick. The rewrite trusts a client with its own position
+@@ -1288,10 +1291,21 @@
+     std::array<float, 5> cooldowns{};
+     u8 rage = 0;
+     u8 vs_mine = 0, vs_theirs = 0;
++    // Battle Royale: the zone (center, radius now, radius it shrinks to), its damage a second,
++    // your armour and medkits, how long your medkit has left, alive count and your kills.
++    Vec3 br_center;
++    float br_radius = 0, br_next_radius = 0;
++    u16 br_damage = 0, br_armor = 0, br_alive = 0, br_kills = 0;
++    u8 br_medkits = 0;
++    float br_medkit_left = 0;
+     template <typename S> void serialize(S& s) {
+         s.u8(phase), s.f32(phase_left), s.array(counts), s.array(points), s.list(objectives, 96), s.list(roles, kMaxRoomPlayers + 8);
+         for (float& c : cooldowns) s.f32(c);
+         s.u8(rage), s.u8(vs_mine), s.u8(vs_theirs);
++        s.vec3(br_center);
++        s.f32(br_radius), s.f32(br_next_radius);
++        s.u16(br_damage), s.u16(br_armor), s.u16(br_alive), s.u16(br_kills);
++        s.u8(br_medkits), s.f32(br_medkit_left);
+     }
+ };
+ 
+@@ -1317,6 +1331,14 @@
+     static constexpr Msg kId = Msg::PickClass;
+     u8 undead = 0;             // lsf::Undead
+     template <typename S> void serialize(S& s) { s.u8(undead); }
++};
++
++// Battle Royale's action: 0 take the crate `index`, 1 use a medkit (timed, interrupted by damage).
++struct BrAction {
++    static constexpr Msg kId = Msg::BrAction;
++    u8 op = 0;
++    u16 index = 0;
++    template <typename S> void serialize(S& s) { s.u8(op), s.u16(index); }
+ };
+ 
+ // A gun put down and taken up (config.cfg WEAPON_DROP, ACQUIRE_WEAPON). A primary or a sidearm only;
