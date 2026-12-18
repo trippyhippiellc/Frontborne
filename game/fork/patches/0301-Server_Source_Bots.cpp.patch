@@ -1,0 +1,236 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -21,6 +21,7 @@
+ 
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
++#include "Game/Smoothness.hpp"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -46,9 +47,9 @@
+ };
+ 
+ constexpr SkillProfile kSkills[] = {
+-    {0.60f, 240.0f, 7.0f, 1.4f, 0.00f, 0.05f, 0.25f, 0.45f, 0.4f},   // Easy
+-    {0.34f, 420.0f, 4.0f, 1.0f, 0.45f, 0.15f, 0.35f, 0.30f, 0.8f},   // Normal
+-    {0.20f, 720.0f, 2.2f, 0.7f, 0.80f, 0.35f, 0.50f, 0.18f, 1.0f},   // Hard
++        {0.62f, 240.0f, 7.0f, 1.4f, 0.00f, 0.05f, 0.25f, 0.45f, 0.4f},   // Easy
++    {0.36f, 420.0f, 4.0f, 1.0f, 0.45f, 0.15f, 0.35f, 0.30f, 0.8f},   // Normal
++    {0.24f, 720.0f, 2.4f, 0.7f, 0.80f, 0.35f, 0.50f, 0.18f, 1.0f},   // Hard
+     {1e9f, 120.0f, 0.0f, 1.0f, 0.00f, 0.00f, 0.00f, 1.00f, 0.0f},    // Target: never fires back
+ };
+ 
+@@ -63,6 +64,8 @@
+ 
+ float pitch_to(const Vec3& d) { return std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z)) / eng::kDegToRad; }
+ 
++float flat_dist(const Vec3& a, const Vec3& b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
++
+ }  // namespace
+ 
+ void Match::add_bots() {
+@@ -135,10 +138,52 @@
+             nearest += float(p.bot->rng.next() % 400);   // not every target on the same spot
+             if (nearest > best) best = nearest, pick = s;
+         }
++    } else if (p.bot) {
++        // Round 13: a bot takes the point furthest from the soldiers already standing (the
++        // player first), so bots spread out and never appear next to the player.
++        std::vector<Vec3> cand;
++        cand.reserve(list.size());
++        for (const sf::LevelSpawn* s : list) cand.push_back(settle_spawn(move_def_, map_->collision, s->position));
++        std::vector<Vec3> occupied;
++        for (const auto& [id, o] : players_)
++            if (&o != &p && !o.left && o.alive) occupied.push_back(o.position);
++        const float tie = float(((p.id * 2654435761u) >> 8) & 255u) / 255.0f;
++        const int at = pick_spread_index(cand, occupied, 420.0f, tie);
++        if (at >= 0) pick = list[size_t(at)];
+     }
+     return settle_spawn(move_def_, map_->collision, pick->position);
+ }
+ 
++u8 Match::bot_spawn_index(const Player& p, u8 fallback) const {
++    if (!map_ || map_->spawns.empty() || !p.bot) return fallback;
++    std::vector<const sf::LevelSpawn*> list;
++    if (settings_.mode == Mode::Horror2)
++        for (const sf::LevelSpawn& s : p.team == Team::Red ? map_->zombie_spawns : map_->human_spawns) list.push_back(&s);
++    if (list.empty())
++        for (const sf::LevelSpawn& s : map_->spawns)
++            if (!mode_.teams ? s.team == sf::Team::Any : (p.team == Team::Red ? s.team == sf::Team::Red : s.team == sf::Team::Blue)) list.push_back(&s);
++    if (list.empty())
++        for (const sf::LevelSpawn& s : map_->spawns) list.push_back(&s);
++    if (list.empty()) return fallback;
++    std::vector<Vec3> cand;
++    cand.reserve(list.size());
++    for (const sf::LevelSpawn* s : list) cand.push_back(settle_spawn(move_def_, map_->collision, s->position));
++    std::vector<Vec3> occupied;
++    for (const auto& [id, o] : players_)
++        if (&o != &p && !o.left && o.alive) occupied.push_back(o.position);
++    const float tie = float(((p.id * 2654435761u) >> 8) & 255u) / 255.0f;
++    const int at = pick_spread_index(cand, occupied, 420.0f, tie);
++    return at >= 0 ? u8(at & 0xFF) : fallback;
++}
++
++// Round 13: every soldier's body (model, clips, hit mesh) is read during the loading phase, so no
++// bot or player pays for a lazy file load on the first live tick of a match.
++void Match::warm_soldier_looks() {
++    if (!map_ || !server_.maps().available()) return;
++    for (auto& [id, p] : players_)
++        if (!p.left && p.team != Team::Observer && p.bot) (void)soldier_look(p);
++}
++
+ bool Match::trace_soldiers(const Player& shooter, const Vec3& from, const Vec3& dir, float max_dist, u32& victim, HitZone& zone, float& dist) {
+     // Round 11: a bot's shot traces the same posed bodies the game traces, part by part
+     // (Game/SoldierHit.hpp): the soldier's own mesh in his current pose, no boxes, no padding.
+@@ -156,9 +201,7 @@
+ 
+ void Match::bots_tick(double now) {
+     // Without the map a bot has nowhere to stand: it waits (a second or so, the first time a map is used).
+-    if (!map_ || now - bot_acc_ < kBotStep) return;
+-    const float dt = float(std::clamp(now - bot_acc_, 0.0, 0.1));
+-    bot_acc_ = now;   // the last bot step
++    if (!map_) return;
+     // Every ten seconds, each bot in a line of the log: where, going where, fighting whom (tests read it).
+     static constexpr double kReport = 10.0;
+     const bool report = now - bot_report_ >= kReport;
+@@ -179,8 +222,14 @@
+         }
+         // Back after a fall: a target in a second, any other bot as a soldier would be.
+         if (!p.alive && p.respawn_at > 0 && now >= p.respawn_at && phase_ == Phase::Live) spawn(p, now);
+-        if (p.alive && phase_ == Phase::Live) bot_think(p, dt, now);
+     }
++    // Round 13: a fixed 30 Hz bot step, whatever the server tick rate. The accumulator takes the
++    // whole steps that passed (at most two), so a late tick does not make the bots lurch or think
++    // twice as fast, and every bot step simulates the same dt.
++    const int steps = bot_step_.take(now, 2);
++    for (int s = 0; s < steps; ++s)
++        for (auto& [id, p] : players_)
++            if (p.bot && !p.left && p.alive && phase_ == Phase::Live) bot_think(p, float(kBotStep), now);
+ }
+ 
+ int Match::bot_goal(Player& p, double now) {
+@@ -188,6 +237,9 @@
+     const NavGraph& g = map_->nav;
+     const int here = g.locate(p.move.origin);
+     if (here < 0) return -1;
++    // Falling back to cover (Round 13): at it, it holds it until the fall-back ends.
++    if (now < b.retreat_until && b.cover_cell >= 0) return b.cover_cell;
++    if (b.cover_cell >= 0 && now >= b.retreat_until) b.cover_cell = -1;
+     if (now < b.wander_until || b.skill == BotSkill::Target) return g.random_node(b.rng, here);
+     // The game type's objective, three times in four (the fourth goes hunting).
+     Vec3 objective;
+@@ -321,6 +373,45 @@
+         b.target = 0;
+     }
+     const bool engaging = enemy && b.skill != BotSkill::Target;
++    const bool low_health = p.health > 0 && p.health_max > 0 && p.health * 100 <= p.health_max * 35;
++    const bool sniper = w && w->klass == WeaponClass::Sniper;
++    // Round 13: a hurt bot falls back to cover (a nav cell away from the enemy, out of its sight
++    // when there is one), and a sniper gives ground when a fight closes inside its scope range.
++    // Reconsidered twice a second at most: one small search, no pathfinding.
++    if (engaging && now >= b.tactic_at) {
++        b.tactic_at = now + 0.5 + float(b.rng.next() % 400) / 1000.0f;
++        const bool wants_cover = enemy && enemy_d < 2800.0f && (low_health || (sniper && enemy_d < 1900.0f));
++        if (wants_cover && !map_->nav.empty()) {
++            const NavGraph& ng = map_->nav;
++            const int here = ng.locate(p.move.origin);
++            if (here >= 0) {
++                Vec3 away = p.position - enemy->position;
++                away.y = 0.0f;
++                const float alen = eng::length(away);
++                away = alen > 1.0f ? away * (1.0f / alen) : Vec3{0, 0, 0};
++                const int comp = ng.node(here).component;
++                const std::vector<int> cand = ng.nearest_cells(p.position + away * 700.0f, comp, 1200.0f, 350.0f, 12);
++                const Vec3 enemy_eye = enemy->position + Vec3{0, hull_height_by_flags(move_def_, enemy->flags) * 0.75f, 0};
++                int best = -1;
++                float best_score = -1e30f;
++                for (int c : cand) {
++                    if (c == here) continue;
++                    const Vec3 np = ng.node(c).pos;
++                    const float d_enemy = flat_dist(np, enemy->position);
++                    if (d_enemy <= enemy_d + 120.0f) continue;   // not nearer to the enemy
++                    const Vec3 cover_eye = np + Vec3{0, move_def_.stand_eye * 0.9f, 0};
++                    const bool covered = map_->sight.trace_ray(enemy_eye, cover_eye).hit();
++                    const float score = d_enemy + (covered ? 900.0f : 0.0f) - 0.3f * flat_dist(np, p.position);
++                    if (score > best_score) best_score = score, best = c;
++                }
++                if (best >= 0) {
++                    b.cover_cell = best;
++                    b.retreat_until = now + (low_health ? 4.0 : 2.5);
++                    b.repath_at = 0;
++                }
++            }
++        }
++    }
+ 
+     // ── An undead's claws, and its skills now and then ──
+     if (undead(p)) {
+@@ -417,9 +508,28 @@
+             b.strafe = b.rng.next() % 2 ? -1 : 1;
+             b.strafe_until = now + 0.4 + float(b.rng.next() % 800) / 1000.0f;
+         }
+-        cmd.forward = 0;
+-        cmd.side = float(b.strafe);
++        // Giving ground: a sniper crowded inside its range, or anyone inside arm's reach. The bot
++        // still faces the enemy, so it steps backward and sideways instead of turning away.
++        const bool give_ground = enemy && (enemy_d < 170.0f || (sniper && enemy_d < 1900.0f));
++        const bool falling_back = b.cover_cell >= 0 && now < b.retreat_until;
++        if (!falling_back) {
++            cmd.forward = give_ground ? -1.0f : 0.0f;
++            cmd.side = float(b.strafe);
++        }
+         cmd.buttons &= u16(~kButtonCrouch);
++    } else if (engaging && enemy && !clear) {
++        // Seen but no line yet: step side to side to find an angle (a peek), or give ground when
++        // the enemy is already in arm's reach or the scope needs room.
++        const bool give_ground = enemy_d < 170.0f || (sniper && enemy_d < 1900.0f);
++        const bool falling_back = b.cover_cell >= 0 && now < b.retreat_until;
++        if (!falling_back && (give_ground || enemy_d < 1800.0f)) {
++            if (now >= b.strafe_until) {
++                b.strafe = b.rng.next() % 2 ? -1 : 1;
++                b.strafe_until = now + 0.45 + float(b.rng.next() % 700) / 1000.0f;
++            }
++            cmd.forward = give_ground ? -1.0f : 0.0f;
++            cmd.side = float(b.strafe);
++        }
+     } else if (!engaging) {
+         const float look = now < b.lead_until && !walking ? eng::forward_to_yaw(b.lead - p.position) : walking ? b.follow.heading() : b.yaw + 40.0f * dt;
+         b.yaw = approach(b.yaw, look, k.turn * 0.5f * dt);
+@@ -456,6 +566,36 @@
+         cmd.buttons = b.test_pace == 1 ? u16(kButtonCrouch) : u16(0);
+     }
+ 
++    // ── A quiet moment: top the magazine up before the next fight (Round 13) ──
++    if (!engaging && w && w->magazine > 0 && b.clip > 0 && b.clip <= int(w->magazine) / 3 && now >= b.reload_until &&
++        w->klass != WeaponClass::Knife && w->klass != WeaponClass::Grenade) {
++        b.reload_until = now + w->reload_time;
++        b.clip = w->magazine;
++        b.reload_from = now;
++    }
++
++    // ── Never clump: push away from any soldier standing too close (the player first) ──
++    if (!b.still && b.test_pace == 0 && b.skill != BotSkill::Target) {
++        const Vec3 fwd = eng::angles_to_forward(b.yaw, 0.0f);
++        const Vec3 right = eng::yaw_to_right(b.yaw);
++        Vec3 push{};
++        for (const auto& [oid, o] : players_) {
++            if (oid == p.id || o.left || !o.alive) continue;
++            const Vec3 d = p.position - o.position;
++            const float dsq = d.x * d.x + d.z * d.z;
++            const float near = o.bot ? 130.0f : 190.0f;   // room kept from the player
++            if (dsq < near * near && dsq > 1e-4f) {
++                const float dlen = std::sqrt(dsq);
++                const float wgt = (near - dlen) / near;
++                push = push + Vec3{d.x / dlen * wgt, 0.0f, d.z / dlen * wgt};
++            }
++        }
++        if (eng::length_sq(push) > 1e-6f) {
++            cmd.forward = std::clamp(cmd.forward + eng::dot(push, fwd) * 1.6f, -1.0f, 1.0f);
++            cmd.side = std::clamp(cmd.side + eng::dot(push, right) * 1.6f, -1.0f, 1.0f);
++        }
++    }
++
+     // ── Move, with the code a client moves with ──
+     float speed = (w ? w->move_speed : 0.95f) * (force(p.force) ? force(p.force)->speed : 1.0f);
+     if (undead(p)) speed = undead_def(p.undead).speed * (now < p.speed_until ? 1.5f : 1.0f);
