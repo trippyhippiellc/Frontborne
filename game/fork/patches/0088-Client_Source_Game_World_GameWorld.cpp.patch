@@ -1,0 +1,557 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -37,52 +37,6 @@
+ // and MAC-10 u_12, 7 pump and bolt guns u_04, 8 two pistols u_13, 9 knives u_01, 10 grenades u_08,
+ // 11 the Gatling gun u_11.
+ // A blade's own arm clips (the force archive's motion/u_01_*): how it is held, taken out and swung.
+-// The M9's are the plain ones (u_01_wait, u_01_take; u_01_shoot00 and u_01_shoot01 by turns); the
+-// others' carry a name (u_01_wait_ax_hatchet, u_01_shoot_claw ...). No table in the client says
+-// which blade takes which, so these go by the names, and by the blades that share a model or a
+-// class in weapon.kst: the shovel with the hatchet (class 12), the 7th Anniversary knives with the
+-// Shark M10 (its model, reskinned), a machete swung as the jungle machete is and held as the Shark
+-// M10 (class 11; the hatchet's wait and the Shark's are one file).
+-struct BladeArms {
+-    const char* model;
+-    const char* hold;
+-    const char* swing;
+-};
+-const BladeArms kBladeArms[] = {
+-    {"ax_hatchet", "ax_hatchet", "ax_hatchet"},       {"shovel", "ax_hatchet", "ax_hatchet"},
+-    {"flintlock_sword_m", "ax_hatchet", "ax_hatchet"}, {"flintlock_sword_p", "ax_hatchet", "ax_hatchet"},
+-    {"dragon_claw", "claw", "claw"},                  {"large_scissors", "scissors", "scissors"},
+-    {"shark_m10", "shark_m10", "shark_m10"},          {"7th_knife_2004", "shark_m10", "shark_m10"},
+-    {"7th_knife_2006", "shark_m10", "shark_m10"},     {"jungle_machete", "shark_m10", "jungle_machete"},
+-    {"machete", "shark_m10", "jungle_machete"},
+-};
+-const BladeArms* blade_arms(const WeaponDef* w) {
+-    if (!w || w->klass != WeaponClass::Knife) return nullptr;
+-    for (const BladeArms& b : kBladeArms)
+-        if (art_model(*w) == b.model) return &b;
+-    return nullptr;
+-}
+-// How long the M9's swings take in the hand (its view model's shoot and shoot_01): the soldier's
+-// own clips of them (u_01_shoot00, u_01_shoot01) run two and nearly three times as long, and are
+-// played at the hand's pace.
+-constexpr float kPlainSwing[2] = {1.0f, 0.59f};
+-
+-const char* upper_type(u8 grip) {
+-    switch (grip) {
+-        case 1: return "02";
+-        case 3: return "06";
+-        case 4: return "09";
+-        case 5: return "10";
+-        case 6: return "12";
+-        case 7: return "04";
+-        case 8: return "13";
+-        case 9: return "01";
+-        case 10: return "08";
+-        case 11: return "11";
+-        default: return "05";
+-    }
+-}
+-
+ // The pace each locomotion clip was authored at, in cm/s (the planted foot's speed in it):
+ // played at the soldier's real speed over this, his feet keep their grip on the floor.
+ constexpr float kRunPace = 385, kBackPace = 285, kWalkPace = 115, kCrouchPace = 80;
+@@ -90,7 +44,6 @@
+ // points that way, a walk's planted foot slides the other way), which the (-z, y, x) turn into the
+ // engine's frame makes +X. Drawn at his yaw less this, he faces where he aims; drawn at his yaw
+ // as though he faced +Z (as the match did before), every soldier ran a quarter turn sideways.
+-constexpr float kBodyFacing = 90.0f;
+ // Others are drawn this far behind the newest snapshot (they come twenty times a second).
+ constexpr double kInterpDelay = 0.1;
+ // A bullet's streak: how fast it runs and how long it is (cm).
+@@ -377,47 +330,20 @@
+ 
+     say(0.9f, "Teaching the soldiers to move");
+     std::map<std::string, std::shared_ptr<sf::ModelAnimation>> motions;
+-    // The original's clips (Docs/Research.md §10): l_ the legs (us standing, ud the stand-to-crouch
+-    // change, ds crouched, uwf walking, urf running, urb running back, dwf crouch-walking, uj the
+-    // jump), a_ the whole body (ud standing deaths, dd crouched deaths), u_<nn>_ the arms by weapon.
+-    std::vector<std::string> clips = {"l_us", "l_ud", "l_ds", "l_uwf_01", "l_urf_01", "l_urb_01", "l_dwf_01", "l_uj_00", "l_uj_01"};
+-    for (int i = 0; i <= 6; ++i) clips.push_back(eng::str::format("a_ud_%02d", i));
+-    for (int i = 0; i <= 2; ++i) clips.push_back(eng::str::format("a_dd_%02d", i));
+-    for (const char* t : {"01", "02", "04", "05", "06", "08", "09", "10", "11", "12", "13"})
+-        for (const char* a : {"wait", "take", "shoot00", "shoot00_stop", "shoot", "shoot_stop", "shoot01", "shoot01_stop", "shoot_r",
+-                              "reload00", "reload"})
+-            clips.push_back(std::string("u_") + t + "_" + a);
+-    for (const BladeArms& b : kBladeArms)
+-        for (const std::string& c : {std::string("wait_") + b.hold, std::string("take_") + b.hold, std::string("shoot_") + b.swing})
+-            if (std::find(clips.begin(), clips.end(), "u_01_" + c) == clips.end()) clips.push_back("u_01_" + c);
++    // The clips the shared soldier pose asks for (Game/SoldierHit.hpp), for every body here.
++    const std::vector<std::string>& clips = soldier_pose_clips();
+     for (const auto& [key, model] : force_models)
+         for (const std::string& c : clips)
+             if (auto anim = sf::load_character_motion(app_.data(), *model, c))
+                 motions[c + "|" + key] = std::make_shared<sf::ModelAnimation>(std::move(*anim));
+ 
+     // Horror's and Horror Mode 2's undead (Game/Modes.hpp Undead): each body and its own clips, kept
+-    // under the names a soldier's are (pose_body asks for "l_urf_01", "u_09_wait", "a_ud_03" ...):
++    // under the names a soldier's are (the pose asks for "l_urf_01", "u_09_wait", "a_ud_03" ...):
+     // their legs as theirs, their arms' every grip their claws' (u_01), their deaths theirs.
+     if (settings_.mode == Mode::Horror || settings_.mode == Mode::Horror2) {
+         say(0.92f, "Raising the dead");
+         const std::vector<Undead> bodies = settings_.mode == Mode::Horror ? std::vector<Undead>{Undead::Man, Undead::Woman}
+                                                                          : std::vector<Undead>{Undead::Boss, Undead::Driller, Undead::Heavy, Undead::Hunter};
+-        auto undead_clip = [](const std::string& c) -> std::string {
+-            if (c.starts_with("l_")) {
+-                std::string u = c;
+-                for (const char* s : {"uwf", "urf", "urb", "dwf"})
+-                    if (u == std::string("l_") + s + "_01") return std::string("l_") + s + "01";
+-                return u;
+-            }
+-            if (c.starts_with("a_")) return c;
+-            if (c.starts_with("u_") && c.size() > 5) {
+-                const std::string act = c.substr(5);
+-                if (act == "wait" || act == "take") return "u_01_wait";
+-                if (act == "shoot00" || act == "shoot" || act == "shoot_r") return "u_01_shoot";
+-                if (act == "shoot01") return "u_01_shoot01";
+-            }
+-            return {};
+-        };
+         for (Undead u : bodies) {
+             const UndeadDef& d = undead_def(u);
+             std::string e;
+@@ -429,7 +355,7 @@
+             const std::string key = std::string("undead:") + d.model;
+             auto shared = std::make_shared<sf::Model>(std::move(*model));
+             for (const std::string& c : clips)
+-                if (const std::string uc = undead_clip(c); !uc.empty())
++                if (const std::string uc = undead_pose_clip(c); !uc.empty())
+                     if (auto anim = sf::load_undead_motion(app_.data(), *shared, d.motion, uc))
+                         motions[c + "|" + key] = std::make_shared<sf::ModelAnimation>(std::move(*anim));
+             force_models[key] = shared;
+@@ -443,11 +369,16 @@
+     held.erase(std::unique(held.begin(), held.end()), held.end());
+     audio_->prepare(*level, held);
+ 
++    // The hit body of every look: the same character model's skinned mesh (Round 11).
++    std::map<std::string, SoldierHitMesh> hit_meshes;
++    for (const auto& [key, model] : force_models) hit_meshes[key] = build_hit_mesh(*model);
++
+     {
+         std::lock_guard lock(mutex_);
+         level_ = std::make_unique<sf::Level>(std::move(*level));
+         collision_ = std::move(coll);
+         force_models_ = std::move(force_models);
++        hit_meshes_ = std::move(hit_meshes);
+         weapon_models_ = std::move(weapon_models);
+         carried_models_ = std::move(carried);
+         motions_ = std::move(motions);
+@@ -654,7 +585,7 @@
+     vm_rate_ = 1;
+     if (Animated* vm = view_model_for(loadout_[size_t(slot)]); vm && vm->model && draw_left_ > 0.05f)
+         if (const sf::ModelAnimation* a = vm->model->animation("draw")) vm_rate_ = std::max(0.1f, a->duration / draw_left_);
+-    if (players_.contains(me_)) players_[me_].drew_at = app_.now();
++    if (players_.contains(me_)) players_[me_].pose.drew_at = app_.now();
+ }
+ 
+ void GameWorld::next_throwable() {
+@@ -737,7 +668,7 @@
+                 if (look != p.look || !p.body.model) {
+                     p.look = look;
+                     if (auto it = force_models_.find(p.look); it != force_models_.end()) p.body.model = it->second;
+-                    p.lower_clip.clear(), p.upper_clip.clear();
++                    p.pose.lower_clip.clear(), p.pose.upper_clip.clear();
+                 }
+             }
+             p.escaped = false;
+@@ -746,7 +677,7 @@
+             // A new life starts where it starts: nothing to draw him sliding from.
+             p.position = at;
+             p.samples.clear();
+-            p.death_clip.clear();
++            p.pose.death_clip.clear();
+             if (m.player == me_ && ready_) spawn_local(m);
+             break;
+         }
+@@ -962,9 +893,9 @@
+             tracers_.push_back(t);
+             if (auto it = players_.find(m.shooter); it != players_.end()) {
+                 PlayerView& p = it->second;
+-                if (now - p.fired_at > 0.35) p.burst_from = now;
+-                p.fired_at = now;
+-                if (m.shooter != me_) ++p.swings;   // one's own are counted where they are made
++                if (now - p.pose.fired_at > 0.35) p.pose.burst_from = now;
++                p.pose.fired_at = now;
++                if (m.shooter != me_) ++p.pose.swings;   // one's own are counted where they are made
+                 // His spent case, from his gun's port as last drawn.
+                 if (p.has_eject && now - p.muzzle_at < 0.25) {
+                     const Vec3 fwd = eng::angles_to_forward(p.yaw, p.pitch), right = eng::yaw_to_right(p.yaw);
+@@ -1011,7 +942,7 @@
+                 const WeaponDef* w = weapon(m.weapon);
+                 grenades_.push_back({m.origin, m.velocity, w ? w->fuse : 2.0f, m.weapon, false});
+                 audio_->fire(m.thrower, m.weapon, &m.origin);
+-                if (auto it = players_.find(m.thrower); it != players_.end()) it->second.fired_at = it->second.burst_from = now;
++                if (auto it = players_.find(m.thrower); it != players_.end()) it->second.pose.fired_at = it->second.pose.burst_from = now;
+             }
+             break;
+         }
+@@ -1605,7 +1536,7 @@
+     const PlayerView& p = it->second;
+     const WeaponDef* w = weapon(p.weapon);
+     return eng::str::format("%s plays %s + %s at %d cm/s, legs %d degrees off his aim, %s in hand%s, %zu snapshots buffered, %.0f cm away",
+-                            p.name.c_str(), p.lower_clip.c_str(), p.upper_clip.c_str(), int(flat_speed(p.velocity)), int(p.leg_yaw),
++                            p.name.c_str(), p.pose.lower_clip.c_str(), p.pose.upper_clip.c_str(), int(flat_speed(p.velocity)), int(p.pose.leg_yaw),
+                             w ? w->name.c_str() : "nothing", app_.now() - p.muzzle_at < 0.25 ? " (drawn)" : " (NOT drawn)", p.samples.size(),
+                             double(eng::length(p.position - move_.origin)));
+ }
+@@ -1795,17 +1726,53 @@
+     else if (!held || reload_left_ > 0 || (gun && clip_[size_t(slot_)] <= 0)) firing_ = false;
+ }
+ 
++const SoldierHitMesh* GameWorld::hit_mesh_for(const std::string& look) const {
++    auto it = hit_meshes_.find(look);
++    if (it != hit_meshes_.end()) return it->second.valid() ? &it->second : nullptr;
++    auto f = force_models_.find(look);
++    if (f == force_models_.end() || !f->second) return nullptr;
++    auto ins = hit_meshes_.emplace(look, build_hit_mesh(*f->second)).first;
++    return ins->second.valid() ? &ins->second : nullptr;
++}
++
++// The nearest soldier along a ray. Each soldier's hit volume is his own drawn body in his current
++// pose (Game/SoldierHit.hpp): the very triangles and skin matrices the renderer draws, in the very
++// pose the player sees, for first-person and third-person shots alike. No boxes, no padding.
+ bool GameWorld::trace_players(const Vec3& from, const Vec3& dir, float max_dist, u32& victim, HitZone& zone, float& dist) const {
+-    // Each soldier is three shapes: a head box, a torso box and a legs box (Game/Ballistics.hpp: the
+-    // server traces the same ones).
+     float best = max_dist;
+     bool hit = false;
+     for (const auto& [id, p] : players_) {
+         if (id == me_ || !p.alive || p.hidden) continue;
+         if (mode_info(settings_.mode).teams && p.team == team_) continue;
++        const SoldierHitMesh* mesh = hit_mesh_for(p.look);
++        if (!mesh || p.body.skin.empty()) continue;
++        float t = 0;
++        HitZone z = HitZone::None;
++        if (ray_soldier_mesh(*mesh, p.body.skin, p.position, p.yaw, from, dir, best, t, z)) {
++            best = t;
++            victim = id;
++            zone = z;
++            hit = true;
++        }
++    }
++    dist = best;
++    return hit;
++}
++
++// The knife's arm arc (Game/SoldierHit.hpp): any part of a soldier within `reach` of the attacker's
++// own eye and inside the cone around his aim. Nothing behind him, nothing on the ground, no
++// third-person camera reach: the server checks the same arc from the same eye.
++bool GameWorld::trace_knife_players(const Vec3& eye, const Vec3& dir, float reach, u32& victim, HitZone& zone, float& dist) const {
++    float best = reach;
++    bool hit = false;
++    for (const auto& [id, p] : players_) {
++        if (id == me_ || !p.alive || p.hidden) continue;
++        if (mode_info(settings_.mode).teams && p.team == team_) continue;
++        const SoldierHitMesh* mesh = hit_mesh_for(p.look);
++        if (!mesh || p.body.skin.empty()) continue;
+         float t = 0;
+         HitZone z = HitZone::None;
+-        if (ray_soldier(from, dir, p.position, p.flags, move_def_, best, t, z)) {
++        if (knife_soldier_mesh(*mesh, p.body.skin, p.position, p.yaw, eye, dir, best, t, z)) {
+             best = t;
+             victim = id;
+             zone = z;
+@@ -1846,21 +1813,28 @@
+     ++shots_fired_;
+     if (players_.contains(me_)) {
+         auto& p = players_[me_];
+-        if (now - p.fired_at > 0.35) p.burst_from = now;
+-        p.fired_at = now;
+-        ++p.swings;
++        if (now - p.pose.fired_at > 0.35) p.pose.burst_from = now;
++        p.pose.fired_at = now;
++        ++p.pose.swings;
+     }
+     // The cone the shot leaves in (the crosshair shows the same).
+     const float cone = current_cone();
+     Shoot s;
+     s.tick = tick_;
+     s.weapon = w->id;
+-    s.origin = camera_.eye;
++    // A blade's reach is measured from the soldier's own eye, not from the third-person camera: his
++    // swing is his arm's arc around him. Bullets leave from the view's eye as before.
++    Vec3 shot_eye = camera_.eye;
++    if (melee)
++        if (auto it = players_.find(me_); it != players_.end())
++            shot_eye = it->second.position + Vec3{0, eye_height_by_flags(move_def_, it->second.flags), 0};
++    s.origin = shot_eye;
+     const Vec3 fwd = eng::angles_to_forward(yaw_ + kick_yaw_, pitch_ + kick_pitch_);
+     s.direction = fwd;
+     // In third person the view sits behind the soldier: the bullet still starts at the eye on the
+-    // drawn line, so the trace reaches the extra distance the camera stands back.
+-    const float range = (melee ? w->melee_range : w->range) + (third_person_ && !scoped_ ? 240.0f : 0.0f);
++    // drawn line, so the trace reaches the extra distance the camera stands back. A blade does not
++    // reach further in third person: its reach is its own.
++    const float range = melee ? w->melee_range : w->range + (third_person_ && !scoped_ ? 240.0f : 0.0f);
+     const int pellets = std::max<int>(1, w->pellets);
+     const float wall_limit = penetration_cm(*w);   // the wall this bullet goes through (0: none)
+     for (int k = 0; k < pellets; ++k) {
+@@ -1869,16 +1843,16 @@
+         const float a = frand(g_rng, 0, 6.2831853f), r = frand(g_rng, 0, 1) * cone * eng::kDegToRad;
+         const Vec3 right = eng::yaw_to_right(yaw_);
+         const Vec3 up = eng::cross(fwd, right);
+-        const Vec3 dir = eng::normalize(fwd + right * (std::cos(a) * std::tan(r)) + up * (std::sin(a) * std::tan(r)));
++        const Vec3 dir = melee ? fwd : eng::normalize(fwd + right * (std::cos(a) * std::tan(r)) + up * (std::sin(a) * std::tan(r)));
+         if (shot_offsets_.size() < 4096)
+             shot_offsets_.push_back({std::acos(std::clamp(eng::dot(dir, eng::angles_to_forward(yaw_, pitch_)), -1.0f, 1.0f)) * eng::kRadToDeg,
+                                      std::acos(std::clamp(eng::dot(dir, fwd), -1.0f, 1.0f)) * eng::kRadToDeg});
+         float wall = range;
+-        Vec3 end = camera_.eye + dir * range;
++        Vec3 end = shot_eye + dir * range;
+         bool struck_map = false;
+         Vec3 normal{0, 1, 0};
+         if (collision_) {
+-            const eng::TraceResult tr = collision_->trace_ray(camera_.eye, end);
++            const eng::TraceResult tr = collision_->trace_ray(shot_eye, end);
+             if (tr.hit()) {
+                 wall = range * tr.fraction;
+                 end = tr.end;
+@@ -1892,13 +1866,14 @@
+         u32 victim = 0;
+         HitZone zone = HitZone::None;
+         float dist = 0;
+-        const bool traced = trace_players(camera_.eye, dir, range, victim, zone, dist);
++        const bool traced = melee ? trace_knife_players(shot_eye, dir, range, victim, zone, dist)
++                                  : trace_players(shot_eye, dir, range, victim, zone, dist);
+         if (k == 0) last_shot_ = traced ? eng::str::format("on %u (zone %d) %.0f cm off, the map %.0f cm off", victim, int(zone), double(dist), double(wall))
+                                         : eng::str::format("nobody; the map %.0f cm off", double(wall));
+         if (traced) {
+-            const Vec3 at = camera_.eye + dir * dist;
++            const Vec3 at = shot_eye + dir * dist;
+             float thick = 0;
+-            if (dist > wall) thick = collision_ && wall_limit > 0 ? wall_thickness(*collision_, camera_.eye, at, wall_limit) : -1.0f;
++            if (dist > wall) thick = collision_ && wall_limit > 0 ? wall_thickness(*collision_, shot_eye, at, wall_limit) : -1.0f;
+             if (thick >= 0) {
+                 s.hits.push_back({victim, u8(zone), at, thick > 0 ? u8(std::clamp(thick, 1.0f, 255.0f)) : u8(0)});
+                 // Blood where it went in (the server's word on the damage follows).
+@@ -1963,7 +1938,7 @@
+     fire_cooldown_ = 1.0f;
+     audio_->fire(me_, w->id, nullptr);
+     if (w->grenade == GrenadeKind::Frag) say_radio(kRadioAuto, 0);   // "Fire in the hole!"
+-    if (players_.contains(me_)) players_[me_].fired_at = players_[me_].burst_from = app_.now();
++    if (players_.contains(me_)) players_[me_].pose.fired_at = players_[me_].pose.burst_from = app_.now();
+     const Vec3 dir = camera_.forward();
+     Grenade g;
+     // Leaving the hand a little ahead of the eye (clear of the arm), short of any wall that close.
+@@ -2043,186 +2018,26 @@
+ // the clip for how he moves at the pace he moves (so the feet hold the floor), turned toward where
+ // he runs with the spine turning back to his aim; the arms play his weapon's clips (draw, fire,
+ // reload, at rest); the spine leans to where he looks up or down; a death plays once and is held.
++// The state machine is shared with the server and the self-test (Game/SoldierHit.hpp).
+ void GameWorld::pose_body(PlayerView& p, float dt) {
+     if (!p.body.model) return;
+-    const sf::Model& m = *p.body.model;
+-    const std::string& look = p.look;
+-    const double now = app_.now();
+-    const float speed = flat_speed(p.velocity);
+-    const bool crouch = p.flags & kFlagCrouched;
+-    const bool ladder = p.flags & kFlagOnLadder;
+-    const bool grounded = (p.flags & kFlagOnGround) || ladder;
+-    // What changed since the last frame.
+-    if (crouch != p.was_crouched) p.was_crouched = crouch, p.crouch_changed_at = now;
+-    if (!grounded && p.was_grounded && p.velocity.y > 100.0f) p.jumped_at = now;
+-    p.was_grounded = grounded;
+-    if (p.weapon != p.shown_weapon) {
+-        if (p.shown_weapon != kNoWeapon && p.weapon != kNoWeapon) p.drew_at = now;
+-        p.shown_weapon = p.weapon;
+-    }
+-
+-    std::vector<Mat4>& local = p.body.local;
+-    local.resize(m.bones.size());
+-    for (size_t i = 0; i < m.bones.size(); ++i) local[i] = m.bones[i].bind_local;
+-
+-    if (!p.alive) {
+-        if (p.death_clip.empty()) {
+-            const u32 pick = (p.id * 2654435761u) ^ u32(p.deaths * 40503u) ^ u32(now * 7.0);
+-            p.death_clip = crouch ? eng::str::format("a_dd_%02u", pick % 3) : eng::str::format("a_ud_%02u", pick % 7);
+-            if (!motion(p.death_clip, look)) p.death_clip = "a_ud_00";
+-            p.died_at = now;
+-        }
+-        if (const sf::ModelAnimation* a = motion(p.death_clip, look)) sf::sample_animation(m, *a, float(now - p.died_at), false, local);
+-        sf::pose_to_model(m, local, p.body.model_space);
+-        sf::skin_matrices(m, p.body.model_space, p.body.skin);
+-        return;
+-    }
+-    p.death_clip.clear();
+-
+-    // Which way the legs go: toward where he runs (backing away they face the aim and run back),
+-    // never more than 70 degrees off it; the spine takes the turn back out.
+-    bool backward = false;
+-    float leg_target = 0;
+-    if (speed > 20.0f && grounded && !ladder) {
+-        float rel = eng::wrap_degrees(eng::forward_to_yaw(p.velocity) - p.yaw);
+-        if (std::fabs(rel) > 100.0f) {
+-            backward = true;
+-            rel = eng::wrap_degrees(rel - 180.0f);
+-        }
+-        leg_target = std::clamp(rel, -70.0f, 70.0f);
+-    }
+-    p.leg_yaw = approach(p.leg_yaw, leg_target, 540.0f * dt);
+-
+-    // ── The legs ──
+-    std::string lower = "l_us";
+-    float rate = 1;
+-    bool loop = true, from_clock = false;
+-    float clock = 0;
+-    const sf::ModelAnimation* ud = motion("l_ud", look);
+-    const float since_crouch = float(now - p.crouch_changed_at);
+-    if (ladder) {
+-        if (std::fabs(p.velocity.y) > 20.0f) lower = "l_uwf_01", rate = std::fabs(p.velocity.y) / kWalkPace * (p.velocity.y < 0 ? -1.0f : 1.0f);
+-    } else if (!grounded) {
+-        const sf::ModelAnimation* off = motion("l_uj_00", look);
+-        const float since_jump = float(now - p.jumped_at);
+-        from_clock = true, loop = false;
+-        if (off && since_jump < off->duration) lower = "l_uj_00", clock = since_jump;
+-        else lower = "l_uj_01", clock = since_jump - (off ? off->duration : 0.0f);
+-    } else if (speed > 20.0f) {
+-        const bool walk = (p.flags & kFlagWalking) || speed < 0.5f * (kWalkPace + kRunPace);
+-        if (crouch) lower = "l_dwf_01", rate = speed / kCrouchPace * (backward ? -1.0f : 1.0f);
+-        else if (backward && !walk) lower = "l_urb_01", rate = speed / kBackPace;
+-        else if (walk) lower = "l_uwf_01", rate = speed / kWalkPace * (backward ? -1.0f : 1.0f);
+-        else lower = "l_urf_01", rate = speed / kRunPace;
+-    } else if (ud && since_crouch < ud->duration) {
+-        lower = "l_ud", from_clock = true, loop = false;
+-        clock = crouch ? since_crouch : ud->duration - since_crouch;
+-    } else if (crouch) {
+-        lower = "l_ds";
+-    }
+-    if (lower != p.lower_clip) {
+-        p.lower_clip = lower;
+-        const sf::ModelAnimation* a = motion(lower, look);
+-        p.lower_time = rate < 0 && a ? a->duration : 0.0f;
+-    }
+-    p.lower_time += dt * rate;
+-    if (from_clock) p.lower_time = std::max(0.0f, clock);
+-
+-    // ── The arms ──
+-    const WeaponDef* w = weapon(p.weapon);
+-    const std::string t = std::string("u_") + upper_type(w && w->klass == WeaponClass::Knife ? u8(9) : w ? w->grip : u8(2)) + "_";
+-    auto pick = [&](std::initializer_list<const char*> names) -> std::string {
+-        for (const char* n : names)
+-            if (motion(t + n, look)) return t + n;
+-        return {};
+-    };
+-    std::string upper;
+-    float urate = 1;
+-    bool uloop = true;
+-    const float draw_time = w ? std::max(0.2f, w->draw_time) : 0.5f;
+-    const double since_fire = now - p.fired_at;
+-    const sf::ModelAnimation* stop = nullptr;
+-    const bool melee = w && w->klass == WeaponClass::Knife;
+-    const BladeArms* blade = blade_arms(w);
+-    auto named = [&](const std::string& act) { return motion(t + act, look) ? t + act : std::string(); };
+-    std::string swing;
+-    float swing_rate = 1;
+-    if (melee) {
+-        if (blade) swing = named(std::string("shoot_") + blade->swing);
+-        if (swing.empty()) {
+-            const int turn = int((p.swings + 1) & 1);   // his first swing is the first clip
+-            swing = pick({turn ? "shoot01" : "shoot00"});
+-            if (swing.empty()) swing = pick({"shoot00", "shoot", "shoot01"});
+-            if (const sf::ModelAnimation* a = motion(swing, look); a && !look.starts_with("undead:") && (swing.ends_with("shoot00") || swing.ends_with("shoot01")))
+-                swing_rate = std::max(1.0f, a->duration / kPlainSwing[swing.ends_with("shoot01") ? 1 : 0]);
+-        }
+-    }
+-    const sf::ModelAnimation* swung = swing.empty() ? nullptr : motion(swing, look);
+-    if (p.flags & kFlagReloading) {
+-        upper = pick({"reload00", "reload"});
+-        uloop = false;
+-        if (const sf::ModelAnimation* a = motion(upper, look); a && w && w->reload_time > 0.1f) urate = a->duration / w->reload_time;
+-    } else if (now - p.drew_at < draw_time) {
+-        if (blade) upper = named(std::string("take_") + blade->hold);
+-        if (upper.empty()) upper = pick({"take"});
+-        uloop = false;
+-        if (const sf::ModelAnimation* a = motion(upper, look)) urate = a->duration / draw_time;
+-    } else if (swung && since_fire < double(swung->duration / swing_rate)) {
+-        upper = swing, uloop = false, urate = swing_rate;
+-    } else if (melee) {
+-        // At rest again: nothing of a gun's "stop" to play.
+-    } else if ((p.flags & kFlagFiring) || since_fire < 0.2) {
+-        upper = pick({"shoot00", "shoot", "shoot01", "shoot_r"});
+-        uloop = w && w->automatic;
+-    } else {
+-        const std::string stop_name = pick({"shoot00_stop", "shoot_stop", "shoot01_stop"});
+-        stop = stop_name.empty() ? nullptr : motion(stop_name, look);
+-        if (stop && since_fire < 0.2 + stop->duration) upper = stop_name, uloop = false;
+-    }
+-    if (upper.empty() && blade) upper = named(std::string("wait_") + blade->hold);
+-    if (upper.empty()) upper = pick({"wait"});
+-    if (upper.empty()) upper = "u_04_wait";
+-    if (upper != p.upper_clip || (!uloop && upper.find("shoot") != std::string::npos && upper.find("stop") == std::string::npos &&
+-                                  p.burst_from >= now)) {
+-        p.upper_clip = upper;
+-        p.upper_time = 0;
+-    }
+-    p.upper_time += dt * urate;
+-
+-    static thread_local std::vector<bool> upper_mask, lower_mask;
+-    upper_mask = sf::upper_body_mask(m);
+-    lower_mask.assign(upper_mask.size(), false);
+-    for (size_t i = 0; i < upper_mask.size(); ++i) lower_mask[i] = !upper_mask[i];
+-    if (const sf::ModelAnimation* a = motion(p.lower_clip, look)) sf::sample_animation(m, *a, p.lower_time, loop, local, &lower_mask);
+-    if (const sf::ModelAnimation* a = motion(p.upper_clip, look)) sf::sample_animation(m, *a, p.upper_time, uloop, local, &upper_mask);
+-
+-    // The legs turned to where he runs, the spine turned back to his aim and leaning to his pitch.
+-    std::vector<Mat4>& ms = p.body.model_space;
+-    const float lean = std::clamp(p.pitch, -60.0f, 60.0f);
+-    if (std::fabs(p.leg_yaw) > 0.01f) turn_bone(m, local, ms, m.find_bone("Bip01"), p.leg_yaw, 0);
+-    const struct {
+-        const char* bone;
+-        float yaw, pitch;
+-    } spine[] = {{"Bip01 Spine", 0.4f, 0.3f}, {"Bip01 Spine1", 0.3f, 0.3f}, {"Bip01 Spine2", 0.3f, 0.4f}};
+-    for (const auto& s : spine)
+-        if (std::fabs(p.leg_yaw) > 0.01f || std::fabs(lean) > 0.01f) turn_bone(m, local, ms, m.find_bone(s.bone), -p.leg_yaw * s.yaw, lean * s.pitch);
+-    if (p.big_head)
+-        if (const int head = m.find_bone("Bip01 Head"); head >= 0 && size_t(head) < local.size())
+-            local[size_t(head)] = Mat4::scale(Vec3{1.8f, 1.8f, 1.8f}) * local[size_t(head)];
+-    sf::pose_to_model(m, local, ms);
+-    sf::skin_matrices(m, ms, p.body.skin);
++    const std::string look = p.look;
++    SoldierPoseIn in;
++    in.now = app_.now();
++    in.dt = dt;
++    in.alive = p.alive;
++    in.position = p.position;
++    in.velocity = p.velocity;
++    in.yaw = p.yaw;
++    in.pitch = p.pitch;
++    in.flags = p.flags;
++    in.weapon = p.weapon;
++    in.id = p.id;
++    in.deaths = p.deaths;
++    in.big_head = p.big_head;
++    in.undead = look.starts_with("undead:");
++    pose_soldier(*p.body.model, p.pose, in, p.body.local, p.body.model_space, p.body.skin,
++                 [this, &look](const std::string& clip) { return motion(clip, look); });
+ }
+ 
+ float GameWorld::zoom_now() const {
+@@ -2360,7 +2175,7 @@
+     if (gpu == force_gpu_.end() || !gpu->second || p.body.skin.empty() || p.hidden || p.escaped) return;
+     if (!p.alive && now - p.snap_time > 5.0 && id != me_) return;
+     // The models face +X in their own frame (kBodyFacing): turned onto his aim.
+-    const Mat4 world = Mat4::yaw(p.yaw - kBodyFacing) * Mat4::translation(p.position);
++    const Mat4 world = Mat4::yaw(p.yaw - kSoldierBodyFacing) * Mat4::translation(p.position);
+     const eng::Vec4 tint = mode_info(settings_.mode).teams && p.team == Team::Blue ? eng::Vec4{0.92f, 0.95f, 1.05f, 1} : eng::Vec4{1, 1, 1, 1};
+     renderer_.draw_model(*gpu->second, world, &p.body.skin, tint);
+     // The gun in his right hand (weapon.kst's OBJECT, placed by its point file), and its muzzle.
+@@ -2412,7 +2227,7 @@
+             // Your own, a little ahead of the eye (the gun in hand is drawn through a lens of its own).
+             at = eye + camera_.forward() * 70.0f - Vec3{0, 8, 0};
+         } else {
+-            if (now - p.fired_at > 0.06 || now - p.muzzle_at > 0.25) continue;
++            if (now - p.pose.fired_at > 0.06 || now - p.muzzle_at > 0.25) continue;
+             at = p.muzzle + p.muzzle_dir * 8.0f;
+             if (!in_sight(at)) continue;
+         }
+@@ -2584,7 +2399,7 @@
+     // Others' muzzle flashes (flare/sf_point_fire01): a frame or two at each shot.
+     for (auto& [id, p] : players_) {
+         if (id == me_ && (!third_person_ || scoped_)) continue;
+-        if (!p.alive || now - p.fired_at > 0.06 || now - p.muzzle_at > 0.25 || !flare_.point) continue;
++        if (!p.alive || now - p.pose.fired_at > 0.06 || now - p.muzzle_at > 0.25 || !flare_.point) continue;
+         const WeaponDef* w = weapon(p.weapon);
+         if (!w || w->klass == WeaponClass::Knife || w->klass == WeaponClass::Grenade) continue;
+         renderer_.sprite(*flare_.point, p.muzzle + p.muzzle_dir * 6.0f, 34.0f, 0xFFFFFFFFu, frand(g_rng, 0, 6.28f));
