@@ -1,0 +1,21 @@
+--- a/Client/Source/Game/Ui/Page.cpp
++++ b/Client/Source/Game/Ui/Page.cpp
+@@ -39,12 +39,12 @@
+ }
+ 
+ // What the scripts leave to the engine, measured off screenshots of the English client.
+-constexpr VanU32 kOutline = VAN_COL32(56, 72, 60, 255);     // a *LINEFRAME: dark military green
+-constexpr VanU32 kHeader = VAN_COL32(31, 43, 34, 240);      // a list's title bar
+-constexpr VanU32 kDivider = VAN_COL32(74, 92, 78, 255);     // between its titles
+-constexpr VanU32 kTrack = VAN_COL32(8, 12, 10, 220);        // a scroll track
+-constexpr VanU32 kThumb = VAN_COL32(168, 138, 78, 255);
+-constexpr VanU32 kWell = VAN_COL32(6, 10, 8, 190);          // under a list or a chat log
++constexpr VanU32 kOutline = VAN_COL32(50, 66, 84, 255);     // a *LINEFRAME: slate blue frame
++constexpr VanU32 kHeader = VAN_COL32(26, 36, 48, 245);      // a list's title bar
++constexpr VanU32 kDivider = VAN_COL32(62, 80, 100, 255);    // between its titles
++constexpr VanU32 kTrack = VAN_COL32(8, 12, 18, 225);        // a scroll track
++constexpr VanU32 kThumb = VAN_COL32(255, 122, 40, 255);     // the signal-orange grab
++constexpr VanU32 kWell = VAN_COL32(6, 10, 15, 210);         // under a list or a chat log
+ constexpr float kText = 12.0f;                              // page units
+ constexpr float kHeaderH = 23.0f, kRowH = 21.0f, kScrollW = 19.0f;
+ 
