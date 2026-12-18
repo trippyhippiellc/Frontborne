@@ -226,7 +226,6 @@
 +    // Dragging across the picture turns the model; otherwise it turns slowly by itself.
 +    const bool pressed = hit("##viewer_area", px0, py0, px1 - px0, py1 - py0);
 +    const bool hovered = VanGui::IsItemHovered();
-+    const Vec2 mouse_unused{};
 +    const VanVec2 mouse = VanGui::GetIO().MousePos;
 +    if (is3d && pressed && hovered) {
 +        v.dragging = true;
