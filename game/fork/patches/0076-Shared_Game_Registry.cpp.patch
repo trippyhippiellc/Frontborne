@@ -1,0 +1,30 @@
+--- a/Shared/Game/Registry.cpp
++++ b/Shared/Game/Registry.cpp
+@@ -1,5 +1,7 @@
+ #include "Game/Registry.hpp"
+ 
++#include "Game/DevContent.hpp"
++
+ #include "Engine/Core/Strings.hpp"
+ 
+ namespace lsf {
+@@ -73,15 +75,17 @@
+ 
+ std::vector<const WeaponDef*> session_weapons() {
+     std::vector<const WeaponDef*> out;
+-    for (const WeaponDef& w : weapons()) out.push_back(&w);
++    for (const WeaponDef& w : weapons()) out.push_back(dev::weapon_override(&w) ? dev::weapon_override(&w) : &w);
+     for (const WeaponDef& w : g_content.weapons) out.push_back(&w);
++    dev::append_weapons(out);
+     return out;
+ }
+ 
+ std::vector<const ForceDef*> session_forces() {
+     std::vector<const ForceDef*> out;
+-    for (const ForceDef& f : forces()) out.push_back(&f);
++    for (const ForceDef& f : forces()) out.push_back(dev::force_override(&f) ? dev::force_override(&f) : &f);
+     for (const PackForce& f : g_content.forces) out.push_back(&f.def);
++    dev::append_forces(out);
+     return out;
+ }
+ 
