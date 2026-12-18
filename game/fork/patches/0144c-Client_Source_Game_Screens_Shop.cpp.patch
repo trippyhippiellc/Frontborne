@@ -1,0 +1,120 @@
+--- a/Client/Source/Game/Screens/Shop.cpp
++++ b/Client/Source/Game/Screens/Shop.cpp
+@@ -1407,6 +1432,117 @@
+     handle_nav(app, nav);
+ }
+ 
++// The 3D viewer: a modal in the kit's dialog frame, the model on the left and its details on the
++// right. Weapons show their carried (third-person) model, a force its soldier, a part that
++// soldier wearing it; boosts and sprays show their 2D picture with a word on why.
++void viewer_dialog(App& app) {
++    Viewer& v = g_viewer;
++    if (!v.open) return;
++    constexpr float X0 = 330, Y0 = 104, X1 = 950, Y1 = 632;
++    if (!ui::dialog_begin("Gear Viewer", X0, Y0, X1, Y1, "3D VIEWER", &v.open)) return;
++    const float px0 = X0 + 16, py0 = Y0 + 42, px1 = X0 + 368, py1 = Y1 - 16;
++    const float tx0 = X0 + 386, tx1 = X1 - 16;
++
++    bool is3d = v.kind == ShopKind::Weapon || v.kind == ShopKind::Force;
++    if (v.kind == ShopKind::Item) {
++        const ItemDef* d = item(v.id);
++        is3d = d && d->kind == ItemKind::Part;
++    }
++
++    // Dragging across the picture turns the model; otherwise it turns slowly by itself.
++    bool hovered = false;
++    ui::region(99001, px0, py0, px1, py1, &hovered);
++    const VanVec2 mouse = VanGui::GetIO().MousePos;
++    if (is3d && VanGui::IsMouseClicked(0) && hovered) {
++        v.dragging = true;
++        v.mouse_x = mouse.x;
++    }
++    if (v.dragging) {
++        if (!VanGui::IsMouseDown(0)) v.dragging = false;
++        else {
++            v.turn += (mouse.x - v.mouse_x) * 0.45f;
++            v.mouse_x = mouse.x;
++        }
++    }
++    const double now = app.now();
++    const float dt = v.last > 0 ? float(std::clamp(now - v.last, 0.0, 0.1)) : 0.0f;
++    v.last = now;
++    if (is3d && !v.dragging) v.turn += dt * 22.0f;
++
++    std::string title = "?", about;
++    ui::Picture pic;
++    bool loading = false, failed = false;
++    if (v.kind == ShopKind::Weapon) {
++        if (const WeaponDef* w = weapon(v.id)) {
++            title = w->name;
++            if (w->klass == WeaponClass::Grenade)
++                about = eng::str::format("Damage %.0f\nBlast radius %.1f m\nFuse %.1f s", double(w->damage), double(w->blast_radius / 100), double(w->fuse));
++            else if (w->klass == WeaponClass::Knife)
++                about = eng::str::format("Melee blade\nDamage %.0f\nReach %.1f m", double(w->damage), double(w->melee_range / 100));
++            else
++                about = eng::str::format("%s\n\nDamage %.0f\nFire rate %.0f rpm\nMagazine %u / %u\nRange %.0f m\nMobility %.0f%%", weapon_class_name(w->klass),
++                                         double(w->damage), double(w->rpm), unsigned(w->magazine), unsigned(w->reserve), double(w->range / 100),
++                                         double(w->move_speed * 100));
++            pic = app.stage().weapon_live(w->id, v.turn);
++            loading = app.stage().weapon_loading(w->id);
++            failed = app.stage().weapon_failed(w->id);
++        }
++    } else if (v.kind == ShopKind::Force) {
++        if (const ForceDef* f = force(u8(v.id))) {
++            title = f->name;
++            about = eng::str::format("%s\n\nSpeed %.2f\nUpper armour %.0f%%\nLower armour %.0f%%", f->nation, double(f->speed), double(f->upper_defense * 100),
++                                     double(f->lower_defense * 100));
++            const std::vector<u16> parts = preview_parts(app, f->id, 0);
++            pic = app.stage().live(f->id, v.turn, parts);
++            loading = app.stage().loading(f->id, parts);
++            failed = app.stage().failed(f->id, parts);
++        }
++    } else if (v.kind == ShopKind::Item) {
++        if (const ItemDef* d = item(v.id)) {
++            title = d->name;
++            about = d->info;
++            if (d->kind == ItemKind::Part) {
++                const std::vector<u16> parts = preview_parts(app, d->force, d->id);
++                pic = app.stage().live(d->force, v.turn, parts);
++                loading = app.stage().loading(d->force, parts);
++                failed = app.stage().failed(d->force, parts);
++                if (std::string n = part_numbers(*d); !n.empty()) about += "\n\n" + n;
++                if (const ForceDef* f = force(d->force)) about += std::string("\n\nShown on the ") + f->name + " soldier.";
++            } else {
++                pic = item_picture(*d);
++                about += "\n\nThis item has no 3D model: shown as its 2D picture.";
++            }
++        }
++    } else if (v.kind == ShopKind::Spray) {
++        if (const SprayDef* sp = spray(v.id)) {
++            title = sp->name;
++            pic = spray_picture(app, *sp);
++            about = std::string(kSprayAbout) + "\n\nA spray is a 2D decal: shown as its 2D picture.";
++        }
++    }
++
++    ui::well(px0, py0, px1, py1);
++    if (pic.valid() && !(is3d && (loading || failed))) {
++        ui::picture_at(pic, px0 + 2, py0 + 2, px1 - 2, py1 - 2, 0xFFFFFFFF, true);
++    } else {
++        std::string msg;
++        if (is3d && !app.data().is_open())
++            msg = "SOLDIER FRONT DATA PACK NOT FOUND\n\n3D models need the data/force and data/weapon archives beside the game (bin/data).";
++        else if (is3d && app.stage().renderer_failed()) msg = "3D RENDERER UNAVAILABLE ON THIS DEVICE";
++        else if (is3d && loading) msg = "LOADING 3D...";
++        else if (is3d && failed) msg = "3D MODEL COULD NOT BE LOADED\n\nThe archives do not hold this model.";
++        else if (is3d) msg = "3D PREVIEW UNAVAILABLE";
++        else msg = "NO PICTURE AVAILABLE";
++        ui::text_wrapped(px0 + 14, py0 + (py1 - py0) * 0.4f, px1 - 14, py1 - 14, msg, kSoft, 12.0f);
++    }
++
++    ui::heading(tx0, Y0 + 38, tx1, "DETAILS");
++    ui::text_at(tx0, Y0 + 56, tx1, Y0 + 78, title, kLime, Align::Left, true, 14.0f);
++    ui::text_wrapped(tx0, Y0 + 86, tx1, Y1 - 34, about, kSoft, 11.5f);
++    ui::text_at(tx0, Y1 - 28, tx1, Y1 - 12, is3d ? "Drag the picture to turn the model. Esc or X closes." : "Esc or X closes.", kDim, Align::Left, true, 10.5f);
++    ui::dialog_end();
++}
++
+ }  // namespace
+ 
+ void draw_shop(App& app) {
