@@ -1,0 +1,84 @@
+--- a/Shared/SF/Model.cpp
++++ b/Shared/SF/Model.cpp
+@@ -881,6 +1006,81 @@
+     }
+     Model model;
+     model.bones = parts.rig.bones();
++    for (const WornAccessory& acc : accessories) {
++        int mount = -1;
++        Mat4 place = Mat4::identity();
++        // Middle of the accessory in its authored model space (cm): tells which of its point
++        // files (the .fxa skeleton or the .lma one) its vertices were made in.
++        Vec3 centre{};
++        size_t centre_count = 0;
++        for (const LmaMesh& mesh : acc.model.meshes)
++            for (const LmaSubmesh& sub : mesh.submeshes)
++                for (const LmaVertex& v : sub.vertices) {
++                    centre = centre + to_engine(v.position) * kSfToCm;
++                    ++centre_count;
++                }
++        if (centre_count) centre = centre * (1.0f / float(centre_count));
++        if (auto p = force.accessory_points.find(acc.stem); p != force.accessory_points.end()) {
++            float best_score = 1e30f;
++            for (const std::string& pkey : p->second) {
++                auto point = load_lma(data, Pack::Force, pkey);
++                if (!point) continue;
++                // The point node's parent is the mount bone; if it is itself a point node,
++                // climb to the first node the body rig knows.
++                const LmaNode* point_node = nullptr;
++                for (const LmaNode& n : point->nodes) {
++                    const std::string ln = lower(n.name);
++                    if (!ln.ends_with("_point")) continue;
++                    if (ln == acc.stem + "_point") { point_node = &n; break; }
++                    if (!point_node) point_node = &n;
++                }
++                std::string at = point_node ? lower(point_node->parent) : std::string();
++                int candidate_mount = -1;
++                std::string mount_name;
++                for (int hops = 0; hops < 8 && !at.empty() && candidate_mount < 0; ++hops) {
++                    candidate_mount = parts.rig.find(at);
++                    if (candidate_mount >= 0) { mount_name = parts.rig.bones()[size_t(candidate_mount)].name; break; }
++                    for (const LmaNode& n : point->nodes)
++                        if (lower(n.name) == at) { at = lower(n.parent); break; }
++                }
++                if (candidate_mount < 0 || mount_name.empty()) continue;
++                // The accessory's vertices are in its point skeleton's bind space (the .fxa
++                // T-pose or the .lma stance). Carry them into the body rig's bind space through
++                // the mount bone, exactly as the piece geometry is carried above.
++                Rig source;
++                source.collect(*point);
++                std::string source_why;
++                if (!source.finish(kSfToCm, &source_why)) continue;
++                const int sb = source.find(mount_name);
++                if (sb < 0) continue;
++                const Mat4& sw = source.world(sb);
++                const Vec3 at_pos{sw.m[3][0], sw.m[3][1], sw.m[3][2]};
++                const float score = eng::length_sq(at_pos - centre);
++                if (score < best_score) {
++                    best_score = score;
++                    mount = candidate_mount;
++                    place = sw.inverse() * parts.rig.world(mount);
++                }
++            }
++        }
++        if (mount < 0) {
++            // No point file: mount on the nearest joint of the body to the accessory's middle.
++            const Vec3 mid = centre;
++            float best = 1e30f;
++            for (const ModelBone& bone : model.bones) {
++                const std::string ln = lower(bone.name);
++                if (!ln.starts_with("bip01") || ln.find("nub") != std::string::npos || ln.find("finger") != std::string::npos ||
++                    ln.find("toe") != std::string::npos || ln.find("ik") != std::string::npos)
++                    continue;
++                const Mat4& w = parts.rig.world(parts.rig.find(bone.name));
++                const Vec3 at{w.m[3][0], w.m[3][1], w.m[3][2]};
++                const float d = eng::length_sq(at - mid);
++                if (d < best) { best = d; mount = int(&bone - model.bones.data()); }
++            }
++            if (mount < 0) mount = 0;
++        }
++        mounted.push_back({&acc.model, mount, place});
++    }
+     Materials materials(data, Pack::Force, "");
+     const std::string want = lower(outfit);
+     for (const auto& [slot, by_outfit] : parts.by_slot) {

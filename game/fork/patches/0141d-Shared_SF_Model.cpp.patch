@@ -1,0 +1,79 @@
+--- a/Shared/SF/Model.cpp
++++ b/Shared/SF/Model.cpp
+@@ -856,24 +943,62 @@
+     if (!collect_force(data, force, parts, error)) return std::nullopt;
+     // Parts worn: a piece of the force takes its slot; an accessory is read and joins the rig.
+     std::map<std::string, const LmaModel*> slot_override;
+-    std::vector<LmaModel> accessories;
+-    for (const std::string& stem : worn) {
+-        bool found = false;
++    struct WornAccessory {
++        std::string stem;
++        LmaModel model;
++    };
++    std::vector<WornAccessory> accessories;
++    std::set<std::string> seen;
++    auto try_piece = [&](const std::string& want) -> bool {
+         for (const auto& [key, model] : parts.loaded) {
+-            if (lower(stem_of(key)) != stem || model.meshes.empty() || model.meshes.front().node >= model.nodes.size()) continue;
++            if (lower(stem_of(key)) != want || model.meshes.empty() || model.meshes.front().node >= model.nodes.size()) continue;
+             slot_override[slot_of(model.nodes[model.meshes.front().node].name, force.prefix)] = &model;
+-            found = true;
+-            break;
++            return true;
++        }
++        return false;
++    };
++    auto try_accessory = [&](const std::string& want) -> bool {
++        for (const auto& [name, key] : force.accessories) {
++            if (lower(stem_of(key)) != want) continue;
++            const std::string stem = lower(stem_of(key));
++            if (!seen.insert(stem).second) return true;
++            if (auto acc = load_lma(data, Pack::Force, key)) {
++                accessories.push_back({stem, std::move(*acc)});
++                return true;
++            }
++            return false;
++        }
++        return false;
++    };
++    for (const std::string& raw : worn) {
++        const std::string stem = lower(raw);
++        if (stem.empty()) continue;
++        if (try_piece(stem) || try_accessory(stem)) continue;
++        // Some items ship as a left and a right piece (boots, gloves, arm tattoos, guards):
++        // <prefix>left<rest> and <prefix>right<rest> for <prefix><rest>.
++        if (stem.starts_with(force.prefix)) {
++            const std::string rest = stem.substr(force.prefix.size());
++            try_piece(force.prefix + "left" + rest);
++            try_piece(force.prefix + "right" + rest);
++        }
++        // Accessories use their own prefix (sf_o_<force>_ instead of the pieces' sf_c_<force>_).
++        if (force.prefix.starts_with("sf_c_")) {
++            const std::string acc_prefix = "sf_o_" + force.prefix.substr(5);
++            if (stem.starts_with(acc_prefix)) {
++                const std::string rest = stem.substr(acc_prefix.size());
++                try_accessory(acc_prefix + "left" + rest);
++                try_accessory(acc_prefix + "right" + rest);
++            }
+         }
+-        if (found) continue;
+-        for (const auto& [name, key] : force.accessories)
+-            if (lower(stem_of(key)) == stem)
+-                if (auto acc = load_lma(data, Pack::Force, key)) {
+-                    parts.rig.collect(*acc);
+-                    accessories.push_back(std::move(*acc));
+-                    break;
+-                }
+     }
++    // Accessories carry no skeleton of their own worth merging into the body rig; keep only
++    // their geometry, mounted on the bone their _point file names.
++    struct MountedAccessory {
++        const LmaModel* model = nullptr;
++        int mount = -1;
++        Mat4 place = Mat4::identity();
++    };
++    std::vector<MountedAccessory> mounted;
+     std::string why;
+     if (!parts.rig.finish(kSfToCm, &why)) {
+         if (error) *error = force.id + ": " + why;
