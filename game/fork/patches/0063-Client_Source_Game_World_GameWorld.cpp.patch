@@ -1,0 +1,61 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -1816,7 +1816,9 @@
+     s.origin = camera_.eye;
+     const Vec3 fwd = eng::angles_to_forward(yaw_ + kick_yaw_, pitch_ + kick_pitch_);
+     s.direction = fwd;
+-    const float range = melee ? w->melee_range : w->range;
++    // In third person the view sits behind the soldier: the bullet still starts at the eye on the
++    // drawn line, so the trace reaches the extra distance the camera stands back.
++    const float range = (melee ? w->melee_range : w->range) + (third_person_ && !scoped_ ? 240.0f : 0.0f);
+     const int pellets = std::max<int>(1, w->pellets);
+     const float wall_limit = penetration_cm(*w);   // the wall this bullet goes through (0: none)
+     for (int k = 0; k < pellets; ++k) {
+@@ -2267,20 +2269,31 @@
+     // panel that let a player move it was taken out on 2026-10-05.
+     const Mat4 cam_world = camera_.view.inverse();
+     vm_world_ = Mat4::translation(-cam) * cam_world;
+-    // Aiming down the sight: bring the gun in toward the centre of the view, a little up and back.
++    // The world's vertical field this frame, and the lens the gun in hand is drawn with. While aiming
++    // down the sight the two meet: the gun is drawn with the world's lens, so its shape stays solid
++    // and true (no twist, no thinning), and only a translation in the camera's own frame moves it.
++    const Vec3 fwd = camera_.forward();
++    const float world_fov_y = 2.0f * std::atan(std::tan(camera_.fov_x * 0.5f * eng::kDegToRad) / (16.0f / 9.0f));
++    vm_fov_deg_ = eng::lerpf(app_.settings().viewmodel_fov, world_fov_y / eng::kDegToRad, ads_blend_);
++    // Aiming down the sight: cancel the muzzle's offset from the view axis so the bore's drawn line
++    // passes through the centre of the screen, and move the gun a little away from the eye (never
++    // toward it) so the near plane cannot cut its butt open. The move is in camera axes: it reads the
++    // same at every yaw and pitch, and the gun stays rigid.
+     if (ads_blend_ > 0.001f && !third_person_) {
+-        const Vec3 fwd = camera_.forward(), right = eng::yaw_to_right(camera_.yaw), up = eng::cross(fwd, right);
+-        const Vec3 shift = right * (-7.0f * ads_blend_) + up * (4.5f * ads_blend_) + fwd * (-2.0f * ads_blend_);
+-        vm_world_ = Mat4::translation(shift) * vm_world_;
++        const Vec3 right = eng::yaw_to_right(camera_.yaw), up = eng::cross(fwd, right);
++        Vec3 sight = cam;   // no muzzle socket: the .sfc eye stands on the bore
++        if (const sf::ModelSocket* flame = m.socket("flame"); flame && size_t(flame->bone) < vm->model_space.size())
++            sight = origin_of(vm->model_space[size_t(flame->bone)]);
++        const Vec3 cs0 = camera_.view.transform_point(vm_world_.transform_point(sight));
++        const Vec3 local = right * (-cs0.x * ads_blend_) + up * (-cs0.y * ads_blend_) + fwd * (8.0f * ads_blend_);
++        vm_world_ = Mat4::translation(cam_world.transform_vector(local)) * vm_world_;
+     }
+     // The muzzle as drawn, and the same point in the world's lens: the view model is drawn with a
+     // narrower lens, so on screen its muzzle sits where the world's lens puts this other point.
+-    const Vec3 fwd = camera_.forward();
+     if (const sf::ModelSocket* flame = m.socket("flame")) vm_flame_ = vm_world_.transform_point(origin_of(vm->model_space[size_t(flame->bone)]));
+     else vm_flame_ = camera_.eye + fwd * 60.0f - Vec3{0, 8, 0};
+     vm_flame_dir_ = fwd;
+-    const float world_fov_y = 2.0f * std::atan(std::tan(camera_.fov_x * 0.5f * eng::kDegToRad) / (16.0f / 9.0f));
+-    const float k = std::tan(world_fov_y * 0.5f) / std::tan(app_.settings().viewmodel_fov * 0.5f * eng::kDegToRad);
++    const float k = std::tan(world_fov_y * 0.5f) / std::tan(vm_fov_deg_ * 0.5f * eng::kDegToRad);
+     Vec3 cs = camera_.view.transform_point(vm_flame_);
+     cs.x *= k, cs.y *= k;
+     vm_muzzle_ = cam_world.transform_point(cs);
+@@ -2560,7 +2573,7 @@
+     // from where its muzzle would be).
+     if (view_model && !app_.settings().hide_weapon) {
+         Animated* vm = view_model_for(loadout_[size_t(slot_)]);
+-        renderer_.begin_view_model(camera_, app_.settings().viewmodel_fov);
++        renderer_.begin_view_model(camera_, vm_fov_deg_);
+         renderer_.draw_model(*vm->gpu, vm_world_, &vm->skin, {1, 1, 1, 1}, 0.12f, 0);
+         if (now - muzzle_flash_at_ < 0.05) {
+             const Vec3 at = vm_flame_ + vm_flame_dir_ * 3.0f;
