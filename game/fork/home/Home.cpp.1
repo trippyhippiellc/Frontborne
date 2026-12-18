@@ -1,11 +1,6 @@
-// Frontborne Home menu: the modern landing screen. It replaces the old lobby backdrop for the
-// player's first screen and routes into the existing game screens (This PC server, channels,
-// lobby, rooms, bots, shops and matches) without changing them.
-//
-// Tiles: the game types this build really supports (Team Deathmatch, Single Battle, Team Battle,
-// Sniper Mode, Training, Battle Royale), Settings, and a Social area for Friends and Clans.
-// Battle Royale opens its own panel to create a BR room or join one from the list; Ranked sits in
-// the status box. The Social area is honest about being offline in the dev profile.
+// Frontborne Home menu: a clean modern landing screen. Three big mode tiles lead to mode
+// screens with clear choices and one PLAY button. Quick Play makes a bot-filled local match
+// without a room screen; Custom / Private room stays available inside Quick Play.
 #include "Game/Screens/Screens.hpp"
 
 #include "Game/Ui/Ui.hpp"
@@ -30,59 +25,86 @@ constexpr float kTileW = 456.0f;
 constexpr float kTileH = 132.0f;
 constexpr float kGap = 14.0f;
 
-bool home_tile(const char* id, float x, float y, float w, float h, const char* kicker, const char* title, const char* desc, const char* action,
-               bool primary) {
+bool home_chip(const char* id, float x, float y, float w, float h, const char* label, const char* sub, bool active, bool enabled = true) {
+    const Palette& p = pal();
+    VanGui::SetCursorScreenPos(stage(x, y));
+    const bool pressed = VanGui::InvisibleButton(id, {px(w), px(h)});
+    const bool hovered = enabled && VanGui::IsItemHovered();
+    const std::string warm_key = std::string("home.chip.") + id;
+    const float warm = enabled ? follow(warm_key.c_str(), hovered ? 1.0f : 0.0f, 0.12f) : 0.0f;
+    VanDrawList* dl = VanGui::GetWindowDrawList();
+    const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
+    const VanVec4 base = !enabled ? VanVec4(0.07f, 0.08f, 0.075f, 0.9f) : active ? VanVec4(0.20f, 0.25f, 0.14f, 1.0f) : VanVec4(0.09f, 0.11f, 0.10f, 0.95f);
+    const VanVec4 fill = mix(base, VanVec4(0.34f, 0.28f, 0.15f, 1.0f), warm * 0.55f);
+    dl->AddRectFilled(a, b, col(fill));
+    dl->AddRect(a, b, col(enabled ? mix(active ? p.gold : VanVec4(0.24f, 0.28f, 0.24f, 1.0f), p.gold_bright, warm) : VanVec4(0.16f, 0.18f, 0.16f, 1.0f),
+                             enabled ? 0.6f + 0.4f * warm : 0.7f), 0.0f, 0, px(1.5f));
+    text(dl, font_bold(), 16, x + 18, y + (sub && *sub ? 10 : 16), col(enabled ? (active || warm > 0.4f ? p.gold_bright : p.text) : p.text_mute), label);
+    if (sub && *sub) text(dl, font_body(), 12, x + 18, y + 34, col(enabled ? p.text_dim : p.text_mute), sub);
+    if (pressed && enabled) click_sound();
+    return pressed && enabled;
+}
+
+bool play_button(const char* id, float x, float y, float w, float h, const char* label, bool enabled = true) {
+    const Palette& p = pal();
+    VanGui::SetCursorScreenPos(stage(x, y));
+    const bool pressed = VanGui::InvisibleButton(id, {px(w), px(h)});
+    const bool hovered = enabled && VanGui::IsItemHovered();
+    const std::string warm_key = std::string("home.play.") + id;
+    const float warm = enabled ? follow(warm_key.c_str(), hovered ? 1.0f : 0.0f, 0.12f) : 0.0f;
+    VanDrawList* dl = VanGui::GetWindowDrawList();
+    const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
+    const VanVec4 c1 = enabled ? mix(VanVec4(0.88f, 0.71f, 0.40f, 1.0f), VanVec4(1.0f, 0.86f, 0.55f, 1.0f), warm) : VanVec4(0.16f, 0.18f, 0.16f, 1.0f);
+    const VanVec4 c2 = enabled ? mix(VanVec4(0.62f, 0.47f, 0.23f, 1.0f), VanVec4(0.80f, 0.63f, 0.33f, 1.0f), warm) : VanVec4(0.11f, 0.12f, 0.11f, 1.0f);
+    dl->AddRectFilled(stage(x + 4, y + 6), stage(x + w + 4, y + h + 6), VAN_COL32(0, 0, 0, 130));
+    dl->AddRectFilledMultiColor(a, b, col(c1), col(c1), col(c2), col(c2));
+    dl->AddRect(a, b, col(enabled ? p.gold_bright : VanVec4(0.2f, 0.22f, 0.2f, 1.0f)), 0.0f, 0, px(1.5f));
+    text(dl, font_display(), int(h * 0.46f), x + 28, y + (h - h * 0.46f) * 0.44f, col(enabled ? VanVec4(0.06f, 0.07f, 0.06f, 1.0f) : p.text_mute), label);
+    if (pressed && enabled) click_sound();
+    return pressed && enabled;
+}
+
+bool mode_tile(const char* id, float x, float y, float w, float h, const char* kicker, const char* title, const char* sub) {
     const Palette& p = pal();
     VanGui::SetCursorScreenPos(stage(x, y));
     const bool pressed = VanGui::InvisibleButton(id, {px(w), px(h)});
     const bool hovered = VanGui::IsItemHovered();
     const bool held = VanGui::IsItemActive();
-    const std::string warm_key = std::string("home.warm.") + id;
+    const std::string warm_key = std::string("home.mode.") + id;
     const float warm = follow(warm_key.c_str(), hovered ? 1.0f : 0.0f, 0.12f);
     VanDrawList* dl = VanGui::GetWindowDrawList();
     const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
-    VanVec4 top = primary ? VanVec4(0.19f, 0.24f, 0.16f, 1.0f) : VanVec4(0.12f, 0.145f, 0.125f, 1.0f);
-    VanVec4 bot = primary ? VanVec4(0.085f, 0.105f, 0.08f, 1.0f) : VanVec4(0.06f, 0.072f, 0.063f, 1.0f);
-    top = mix(top, VanVec4(0.38f, 0.31f, 0.16f, 1.0f), warm * 0.55f);
-    bot = mix(bot, VanVec4(0.15f, 0.13f, 0.075f, 1.0f), warm * 0.55f);
-    if (held) top = mix(top, VanVec4(0.04f, 0.04f, 0.035f, 1.0f), 0.5f);
-    dl->AddRectFilled(stage(x + 3, y + 4), stage(x + w + 3, y + h + 4), VAN_COL32(0, 0, 0, 120));
+    VanVec4 top = mix(VanVec4(0.13f, 0.19f, 0.16f, 1.0f), VanVec4(0.32f, 0.28f, 0.17f, 1.0f), warm * 0.75f);
+    VanVec4 bot = mix(VanVec4(0.055f, 0.075f, 0.065f, 1.0f), VanVec4(0.13f, 0.11f, 0.065f, 1.0f), warm * 0.6f);
+    if (held) top = mix(top, VanVec4(0.04f, 0.04f, 0.035f, 1.0f), 0.45f);
+    dl->AddRectFilled(stage(x + 5, y + 7), stage(x + w + 5, y + h + 7), VAN_COL32(0, 0, 0, 140));
     dl->AddRectFilledMultiColor(a, b, col(top), col(top), col(bot), col(bot));
-    dl->AddRectFilled(stage(x + 1, y + 1), stage(x + w - 1, y + 3), col(mix(p.gold, p.gold_bright, warm), 0.55f + 0.45f * warm));
-    dl->AddRect(a, b, col(mix(primary ? p.gold : VanVec4(0.23f, 0.27f, 0.23f, 1.0f), p.gold_bright, warm), 0.45f + 0.55f * warm), 0.0f, 0, px(1.5f));
-    dl->AddRectFilled(stage(x + 1, y + 1), stage(x + 5, y + h - 1), col(mix(p.gold, p.gold_bright, warm)));
-    text(dl, font_bold(), 13, x + 24, y + 18, col(warm > 0.5f ? p.gold_bright : p.gold), kicker);
-    text(dl, font_heading(), 30, x + 24, y + 40, col(p.text), title);
-    if (desc && *desc) text(dl, font_body(), 15, x + 24, y + 86, col(p.text_dim), desc);
-    if (action && *action) text(dl, font_bold(), 14, x + w - 24, y + h - 34, col(mix(p.gold, p.gold_bright, warm)), action, Align::Right);
+    dl->AddRectFilled(stage(x, y), stage(x + w, y + 4), col(mix(p.gold, p.gold_bright, warm), 0.6f + 0.4f * warm));
+    dl->AddRect(a, b, col(mix(VanVec4(0.24f, 0.30f, 0.26f, 1.0f), p.gold_bright, warm), 0.5f + 0.5f * warm), 0.0f, 0, px(1.5f));
+    text(dl, font_bold(), 14, x + 28, y + 28, col(mix(p.gold, p.gold_bright, warm)), kicker);
+    text(dl, font_display(), 46, x + 28, y + 70, col(p.text), title);
+    text(dl, font_body(), 17, x + 28, y + 148, col(p.text_dim), sub);
+    text(dl, font_bold(), 18, x + 28, y + h - 52, col(mix(p.gold, p.gold_bright, warm)), "PLAY  >");
     if (pressed) click_sound();
     return pressed;
 }
 
-bool home_chip(const char* id, float x, float y, float w, float h, const char* label, const char* sub, bool active) {
-    const Palette& p = pal();
-    VanGui::SetCursorScreenPos(stage(x, y));
-    const bool pressed = VanGui::InvisibleButton(id, {px(w), px(h)});
-    const bool hovered = VanGui::IsItemHovered();
-    const std::string warm_key = std::string("home.chip.") + id;
-    const float warm = follow(warm_key.c_str(), hovered ? 1.0f : 0.0f, 0.12f);
-    VanDrawList* dl = VanGui::GetWindowDrawList();
-    const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
-    const VanVec4 base = active ? VanVec4(0.22f, 0.25f, 0.14f, 1.0f) : VanVec4(0.10f, 0.12f, 0.105f, 0.95f);
-    const VanVec4 fill = mix(base, VanVec4(0.34f, 0.28f, 0.15f, 1.0f), warm * 0.55f);
-    dl->AddRectFilled(a, b, col(fill));
-    dl->AddRect(a, b, col(mix(active ? p.gold : VanVec4(0.24f, 0.28f, 0.24f, 1.0f), p.gold_bright, warm), 0.6f + 0.4f * warm), 0.0f, 0, px(1.5f));
-    text(dl, font_bold(), 16, x + 18, y + 12, col(active || warm > 0.4f ? p.gold_bright : p.text), label);
-    if (sub && *sub) text(dl, font_body(), 12, x + 18, y + 36, col(p.text_dim), sub);
-    if (pressed) click_sound();
-    return pressed;
-}
-
-void start_mode(App& app, Mode mode) {
-    ScreenState& st = app.state();
+void reset_home_panels(ScreenState& st) {
     st.home_social = 0;
+    st.home_ranked = false;
     st.home_br = false;
+    st.home_play = 0;
+    st.home_account = 0;
+}
+
+void start_quick_play(App& app, Mode mode, u8 max_players, u8 bot_skill, u8 view_mode) {
+    ScreenState& st = app.state();
+    reset_home_panels(st);
     st.home_mode = mode;
+    st.home_quick = true;
+    st.home_max_players = max_players;
+    st.home_bot_skill = bot_skill;
+    st.home_view_mode = view_mode;
     st.home_auto_join = true;
     st.home_auto_room = true;
     for (const App::ServerRow& row : app.servers()) {
@@ -93,7 +115,28 @@ void start_mode(App& app, Mode mode) {
     }
     st.home_auto_join = false;
     st.home_auto_room = false;
+    st.home_quick = false;
     toast(Toast::Bad, "This build cannot start a local This PC server.");
+}
+
+void open_custom_rooms(App& app) {
+    ScreenState& st = app.state();
+    reset_home_panels(st);
+    st.home_mode = Mode::TeamDeathmatch;
+    st.home_auto_join = true;
+    st.home_auto_room = false;
+    st.home_quick = false;
+    bool ok = false;
+    for (const App::ServerRow& row : app.servers())
+        if (row.local) {
+            app.connect(row);
+            ok = true;
+            break;
+        }
+    if (!ok) {
+        st.home_auto_join = false;
+        toast(Toast::Bad, "This build cannot start a local This PC server.");
+    }
 }
 
 u64 ranked_pick_server(App& app) {
@@ -107,6 +150,8 @@ void begin_ranked(App& app, const RankedMatch& m) {
     ScreenState& st = app.state();
     st.home_ranked = false;
     st.home_social = 0;
+    st.home_br = false;
+    st.home_play = 0;
     st.ranked_flow = true;
     st.ranked_host = m.host;
     st.ranked_match = m.id;
@@ -235,4 +280,3 @@ void draw_ranked(App& app, VanDrawList* dl) {
             text(dl, font_body(), 14, x + 28, y + h - 172, col(p.text_dim), "Solo only. Standard Team Deathmatch, First Person view.");
             text(dl, font_body(), 14, x + 28, y + h - 146, col(p.text_dim), server_note.c_str());
             if (s.tv.ranked_dev_bots) {
-                if (home_chip("##ranked_devbots", x + w - 490, y + h - 110, 220, 56,
