@@ -2,7 +2,7 @@
 # Prepares this game folder from the pinned OpenSF upstream commit:
 #   1. downloads the pinned OpenSF-Client archive (source, vendor/, Content/fidelity),
 #   2. extracts the source tree and the build dependencies here in game\,
-#   3. applies Frontborne's fork patches from fork\patches (Home.cpp is stored in the repo),
+#   3. applies Frontborne's fork patches from fork\patches (Home.cpp is joined from fork\home parts),
 #   4. writes the Frontborne target names into CMake and checks that all targets exist.
 # No Team Vanilla account is needed and no game data or game executable is downloaded.
 # Windows PowerShell 5.1 compatible. Run by Build-Frontborne.ps1, or by hand.
@@ -138,6 +138,20 @@ try {
             Move-Dir $contentSrc (Join-Path $Root 'Client\Content')
         }
     }
+
+    # Home.cpp is kept in fork\home as three text parts; join them into place (always overwrite).
+    $homeParts = @('fork\home\Home.cpp.1', 'fork\home\Home.cpp.2', 'fork\home\Home.cpp.3')
+    $homeDest = Join-Path $Root 'Client\Source\Game\Screens\Home.cpp'
+    $homeText = ''
+    foreach ($part in $homeParts) {
+        $partPath = Join-Path $Root $part
+        if (-not (Test-Path -LiteralPath $partPath)) { throw ('Home.cpp part missing: ' + $part) }
+        $homeText += [System.IO.File]::ReadAllText($partPath)
+    }
+    $homeDir = Split-Path -Parent $homeDest
+    if (-not (Test-Path -LiteralPath $homeDir)) { New-Item -ItemType Directory -Path $homeDir -Force | Out-Null }
+    [System.IO.File]::WriteAllText($homeDest, $homeText, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host '  wrote Client\Source\Game\Screens\Home.cpp from fork\home parts.'
 
     # Apply the Frontborne fork layer (patches against the pinned base).
     Write-Host 'Applying the Frontborne fork (dev bypass, launcher hooks, Home menu, server mode)...'
