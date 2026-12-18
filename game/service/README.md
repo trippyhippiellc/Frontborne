@@ -35,6 +35,7 @@ Useful options:
 | `--register-code CODE` | Code a dedicated server gives to `--register` (default `frontborne`; also env `FRONTBORNE_REGISTER_CODE`). |
 | `--closed-registration` | Refuse new accounts (existing accounts still sign in). |
 | `--ranked-dev-bots` | Dev/testing only: allow solo ranked queue to fill the opponent with one bot on This PC (default off; also env `FRONTBORNE_RANKED_DEV_BOTS=1`). |
+| `--reset-token USERNAME` | Host helper: print a signed 15-minute password reset code for USERNAME, then exit (same `--data` folder as the running service). |
 | `--quiet` | Less request logging. |
 
 ## Start it on a server (other PCs)
@@ -59,7 +60,16 @@ service address and sign in or create an account. The launcher:
 - creates or signs in the account on the service (`/v1/account/create` or `/v1/session`);
 - saves the session token in `%LOCALAPPDATA%\Frontborne\session.json` and the
   service URL in `%LOCALAPPDATA%\Frontborne\launcher.json`;
-- starts `bin\Frontborne.exe --service URL --profile NAME --token TOKEN`.
+- starts `bin\Frontborne.exe --service URL --profile NAME --token TOKEN`;
+- **Forgot password? (reset code)** opens a small panel: username, the code printed by
+  `frontborne_service.py --reset-token USERNAME` on the service host, and a new password
+  (twice), then calls `/v1/account/reset/confirm`. Old sessions are signed out;
+- **Delete account** signs in with the username and password above, then calls
+  `/v1/account/delete` with the password confirmation and bearer token. It deletes the
+  service account and its sessions.
+
+Password reset works with a reset code only (there is no email service): the host runs the CLI
+above and gives the player the code. Account deletion is immediate, with no undo.
 
 If the service cannot be reached, the launcher falls back to the old local
 profile store (`%LOCALAPPDATA%\Frontborne\accounts.json`) and starts
@@ -125,21 +135,44 @@ no registration, no service, local tickets only.
   report for an existing assigned match, once per match; the service checks the
   server id and the exact assigned players. Ranked records, queue and matches
   persist in `frontborne.json` and survive restarts.
-- ID card, card message, room invites to friends, join-friend.
+- Progression (Round 7): signed server match reports update per-account stats (matches, wins,
+  losses, draws, kills, deaths, headshots, shots, hits, play seconds) and pay coins: 10 per
+  reported match, +10 for a win, +25 for the first reported match of the UTC day. Reports use the
+  same server signature/nonce checks as ranked and are deduplicated by match id (or ranked
+  match id), so retries or duplicate reports cannot pay twice. The signed `/v1/server/profile`
+  answer includes stats plus owned weapon codes, saved loadout codes and record weapons for the
+  game server. `/v1/me` and `/v1/rewards` return stats, owned codes, loadout, coins and daily
+  state; `POST /v1/rewards/claim` with `kind: daily` pays 25 coins once per UTC day.
+- Shop and loadout: `/v1/shop` lists the catalog built from the game's own weapon table (65
+  non-admin weapons, starter kit free, price `max(20, sp_price / 100)`). `/v1/shop/buy` checks
+  the item exists, is not already owned, and the balance covers the price, then deducts and
+  credits ownership in one locked step (racing buys cannot go negative or duplicate).
+  `GET/POST /v1/loadout` saves six weapon codes (primary, secondary, melee, three throwable
+  cells), validating ownership, cell fit and no repeated throwables; the result is stored in the
+  account record for the game server.
+- Account actions: `POST /v1/account/reset/confirm` accepts username + Ed25519-signed reset code
+  + new password (codes come from the host CLI `--reset-token USERNAME`, last 15 minutes, bound
+  to account id/username/revision and cannot be reused). `POST /v1/account/delete` needs the
+  session bearer token plus the current password and removes the account and sessions.
 - Persistence: all state is saved to `frontborne.json` after each change, so it
   works from any PC that reaches the service and survives restarts.
 
 ## What is stubbed or still old
 
-- Shop purchases, capsules, bag opens, item use, recharge, loadout/equip
-  changes and rewards/boxes/quests return "not enabled on this Frontborne
-  service yet". They do not take or give currency.
+- Capsules, bag opens, reward boxes, item use, recharge and quests still return
+  "not enabled on this Frontborne service yet". They do not take or give currency.
+  The old lobby shop/inventory screens are still legacy screens for offline/guest
+  profiles; signed-in online players are sent from them to the Home Shop/Loadout
+  panels. The old `record.xp`/`sp` profile fields are still updated only by old
+  data/rules for the game's original files; Round 7 progression uses coins,
+  stats and loadout, not a new XP level curve.
 - Staff tools are not enabled (`/v1/staff/*` returns 403). There is no admin
-  command-line tool for bans or password resets; the service data file can be
-  edited by the host. Password reset message tells the player to ask the host.
-- Normal (non-ranked) match reports are accepted with `ok` but do not change
-  XP, SP, coins or stats yet; only ranked reports change ranked rating and
-  history. Server reachability jobs return an empty list, and the server shop
+  ban tool or web admin page; the service data file can be edited by the host.
+  Password reset is the host CLI `--reset-token USERNAME` plus launcher panel.
+- Normal (non-ranked) match reports now update stats and pay coins, and ranked
+  reports do both plus rated rating/history. XP level-up bonuses were cut (no big
+  XP system); the reward chosen is the daily claim plus first-match-of-day coin
+  bonus. Server reachability jobs return an empty list, and the server shop
   price table (`/v1/server/tvshop`) is not served.
 - Ranked team queue is not implemented (solo only). Ranked has no seasonal
   resets, placement matches, rank decay, leaver penalties or skill-based
@@ -156,7 +189,9 @@ no registration, no service, local tickets only.
   the old lobby clan panels call the real clan endpoints, but the clan screens
   keep their old layout. Friends, mail and clan layouts are unchanged.
 - The game UI, launcher WPF window and client/server networking were not
-  compiled or run on Windows here. The service itself is tested on Linux.
+  compiled or run on Windows here. The service itself is tested on Linux
+  (14 tests in `test_service.py`, including the Round 7 stats, rewards, shop
+  race/balance, loadout validation, password reset and account deletion tests).
 
 ## Tests
 
