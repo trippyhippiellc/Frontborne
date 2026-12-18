@@ -1,0 +1,302 @@
+--- a/Client/Source/Game/Screens/Shop.cpp
++++ b/Client/Source/Game/Screens/Shop.cpp
+@@ -1387,174 +994,125 @@
+-        }
+-    });
+-    if (clicked >= 0) st.gift_sel = list[size_t(clicked)].pick();
+-    if (list.empty())
+-        ui::text_wrapped(420, 190, 940, 260, "Nothing here yet. A friend's gift and a Duffle Bag from the Item Shop wait here to be opened; a promotion brings a Duffle Bag; events and the day's quests bring gift boxes.", kDim);
+-    if (st.gift_sel >= kBagPick) {
+-        if (const CapsuleDef* def = s.bag_def(u16(st.gift_sel - kBagPick))) {
+-            ui::picture(page, 111, ui::atlas()->picture(sf::Pack::Lobby, def->picture), true);
+-            ui::paragraph(page, 11, def->name + "\n\nOne of the shop's Duffle Bags. Opened, it holds one of these:" + holds_text(*def), kSoft);
+-        }
+-    } else if (st.gift_sel >= kGiftPick) {
+-        for (const proto::GiftInfo& g : s.gifts) {
+-            if (kGiftPick + int(g.id) != st.gift_sel) continue;
+-            const ShopKind kind = ShopKind(std::min<u8>(g.kind, u8(ShopKind::Count) - 1));
+-            ui::picture(page, 111, ware_picture(app, kind, g.item), true);
+-            const ItemDef* d = kind == ShopKind::Item ? item(g.item) : nullptr;
+-            std::string t = ware_name(kind, g.item) + "\n\nA gift from " + g.from + ": " + offer_days_text(kind, g.item, g.days) + ".";
+-            if (d) t += std::string("\n\n") + d->info;
+-            t += "\n\nOpen it and it is yours, as if you had bought it. What you already own for good comes as SP instead.";
+-            ui::paragraph(page, 11, t, kSoft);
+-        }
+-    } else if (st.gift_sel >= 0 && st.gift_sel < kBoxKinds) {
+-        const BoxInfo& info = box_info(u8(st.gift_sel));
+-        ui::picture(page, 111, ui::atlas()->picture(sf::Pack::Lobby, info.picture), true);
+-        std::string t = std::string(info.name) + "\n\n" + info.about + "\n\nWhat one holds, and how often:";
+-        if (s.rewards)
+-            for (const LootTable& table : s.rewards->tables)
+-                if (table.box == u8(st.gift_sel)) {
+-                    u32 total = 0;
+-                    for (const Prize& p : table.prizes) total += p.weight;
+-                    for (const Prize& p : table.prizes)
+-                        t += eng::str::format("\n  %.1f%%  ", 100.0 * double(p.weight) / double(std::max(1u, total))) + prize_text(p);
+-                }
+-        ui::paragraph(page, 11, t, kSoft);
+-    }
+-    bottom_strip(app, "Inventory");
+-    ui::page_end();
+-    handle_nav(app, nav);
+-}
+-
+-// The 3D viewer: a modal in the kit's dialog frame, the model on the left and its details on the
+-// right. Weapons show their carried (third-person) model, a force its soldier, a part that
+-// soldier wearing it; boosts and sprays show their 2D picture with a word on why.
+-void viewer_dialog(App& app) {
+-    Viewer& v = g_viewer;
+-    if (!v.open) return;
+-    constexpr float X0 = 330, Y0 = 104, X1 = 950, Y1 = 632;
+-    if (!ui::dialog_begin("Gear Viewer", X0, Y0, X1, Y1, "3D VIEWER", &v.open)) return;
+-    const float px0 = X0 + 16, py0 = Y0 + 42, px1 = X0 + 368, py1 = Y1 - 16;
+-    const float tx0 = X0 + 386, tx1 = X1 - 16;
+-
+-    bool is3d = v.kind == ShopKind::Weapon || v.kind == ShopKind::Force;
+-    if (v.kind == ShopKind::Item) {
+-        const ItemDef* d = item(v.id);
+-        is3d = d && d->kind == ItemKind::Part;
+-    }
+-
+-    // Dragging across the picture turns the model; otherwise it turns slowly by itself.
+-    bool hovered = false;
+-    ui::region(99001, px0, py0, px1, py1, &hovered);
+-    const VanVec2 mouse = VanGui::GetIO().MousePos;
+-    if (is3d && VanGui::IsMouseClicked(0) && hovered) {
+-        v.dragging = true;
+-        v.mouse_x = mouse.x;
+-    }
+-    if (v.dragging) {
+-        if (!VanGui::IsMouseDown(0)) v.dragging = false;
+-        else {
+-            v.turn += (mouse.x - v.mouse_x) * 0.45f;
+-            v.mouse_x = mouse.x;
+-        }
+-    }
+-    const double now = app.now();
+-    const float dt = v.last > 0 ? float(std::clamp(now - v.last, 0.0, 0.1)) : 0.0f;
+-    v.last = now;
+-    if (is3d && !v.dragging) v.turn += dt * 22.0f;
+-
+-    std::string title = "?", about;
+-    ui::Picture pic;
+-    bool loading = false, failed = false;
+-    if (v.kind == ShopKind::Weapon) {
+-        if (const WeaponDef* w = weapon(v.id)) {
+-            title = w->name;
+-            if (w->klass == WeaponClass::Grenade)
+-                about = eng::str::format("Damage %.0f\nBlast radius %.1f m\nFuse %.1f s", double(w->damage), double(w->blast_radius / 100), double(w->fuse));
+-            else if (w->klass == WeaponClass::Knife)
+-                about = eng::str::format("Melee blade\nDamage %.0f\nReach %.1f m", double(w->damage), double(w->melee_range / 100));
+-            else
+-                about = eng::str::format("%s\n\nDamage %.0f\nFire rate %.0f rpm\nMagazine %u / %u\nRange %.0f m\nMobility %.0f%%", weapon_class_name(w->klass),
+-                                         double(w->damage), double(w->rpm), unsigned(w->magazine), unsigned(w->reserve), double(w->range / 100),
+-                                         double(w->move_speed * 100));
+-            pic = app.stage().weapon_live(w->id, v.turn);
+-            loading = app.stage().weapon_loading(w->id);
+-            failed = app.stage().weapon_failed(w->id);
+-        }
+-    } else if (v.kind == ShopKind::Force) {
+-        if (const ForceDef* f = force(u8(v.id))) {
+-            title = f->name;
+-            about = eng::str::format("%s\n\nSpeed %.2f\nUpper armour %.0f%%\nLower armour %.0f%%", f->nation, double(f->speed), double(f->upper_defense * 100),
+-                                     double(f->lower_defense * 100));
+-            const std::vector<u16> parts = preview_parts(app, f->id, 0);
+-            pic = app.stage().live(f->id, v.turn, parts);
+-            loading = app.stage().loading(f->id, parts);
+-            failed = app.stage().failed(f->id, parts);
+-        }
+-    } else if (v.kind == ShopKind::Item) {
+-        if (const ItemDef* d = item(v.id)) {
+-            title = d->name;
+-            about = d->info;
+-            if (d->kind == ItemKind::Part) {
+-                const std::vector<u16> parts = preview_parts(app, d->force, d->id);
+-                pic = app.stage().live(d->force, v.turn, parts);
+-                loading = app.stage().loading(d->force, parts);
+-                failed = app.stage().failed(d->force, parts);
+-                if (std::string n = part_numbers(*d); !n.empty()) about += "\n\n" + n;
+-                if (const ForceDef* f = force(d->force)) about += std::string("\n\nShown on the ") + f->name + " soldier.";
+-            } else {
+-                pic = item_picture(*d);
+-                about += "\n\nThis item has no 3D model: shown as its 2D picture.";
+-            }
+-        }
+-    } else if (v.kind == ShopKind::Spray) {
+-        if (const SprayDef* sp = spray(v.id)) {
+-            title = sp->name;
+-            pic = spray_picture(app, *sp);
+-            about = std::string(kSprayAbout) + "\n\nA spray is a 2D decal: shown as its 2D picture.";
+-        }
+-    }
+-
+-    ui::well(px0, py0, px1, py1);
+-    if (pic.valid() && !(is3d && (loading || failed))) {
+-        ui::picture_at(pic, px0 + 2, py0 + 2, px1 - 2, py1 - 2, 0xFFFFFFFF, true);
+-    } else {
+-        std::string msg;
+-        if (is3d && !app.data().is_open())
+-            msg = "SOLDIER FRONT DATA PACK NOT FOUND\n\n3D models need the data/force and data/weapon archives beside the game (bin/data).";
+-        else if (is3d && app.stage().renderer_failed()) msg = "3D RENDERER UNAVAILABLE ON THIS DEVICE";
+-        else if (is3d && loading) msg = "LOADING 3D...";
+-        else if (is3d && failed) msg = "3D MODEL COULD NOT BE LOADED\n\nThe archives do not hold this model.";
+-        else if (is3d) msg = "3D PREVIEW UNAVAILABLE";
+-        else msg = "NO PICTURE AVAILABLE";
+-        ui::text_wrapped(px0 + 14, py0 + (py1 - py0) * 0.4f, px1 - 14, py1 - 14, msg, kSoft, 12.0f);
+-    }
+-
+-    ui::heading(tx0, Y0 + 38, tx1, "DETAILS");
+-    ui::text_at(tx0, Y0 + 56, tx1, Y0 + 78, title, kLime, Align::Left, true, 14.0f);
+-    ui::text_wrapped(tx0, Y0 + 86, tx1, Y1 - 34, about, kSoft, 11.5f);
+-    ui::text_at(tx0, Y1 - 28, tx1, Y1 - 12, is3d ? "Drag the picture to turn the model. Esc or X closes." : "Esc or X closes.", kDim, Align::Left, true, 10.5f);
+-    ui::dialog_end();
+-}
+-
+-}  // namespace
+-
+-void draw_shop(App& app) {
+-    switch (app.state().shop_tab) {
+-        case 0: weapon_shop(app); break;
+-        case 1: character_shop(app); break;
+-        case 3: item_shop(app); break;
+-        case 4: capsule_shop(app); break;
+-        default:
+-            if (app.state().inv_tab == 0) character_inventory(app);
+-            else if (app.state().inv_tab == 2) item_inventory(app);
+-            else if (app.state().inv_tab == 3) gift_inventory(app);
+-            else if (app.state().inv_tab == 4) spray_inventory(app);
+-            else weapon_inventory(app);
+-            break;
+-    }
+-    if (app.state().buy_item >= 0) buy_dialog(app);
+-    if (app.state().use_item >= 0) use_dialog(app);
+-    if (app.state().deal_item >= 0) deal_dialog(app);
+-    if (g_viewer.open) viewer_dialog(app);
+-}
+-
+-}  // namespace lsf
++    dl->AddRectFilled(ui::stage(X0, Y0), ui::stage(X0 + 120, Y0 + 4), ui::col(p.gold));
++    label(dl, 22, X0 + 20, Y0 + 16, ui::col(p.text), "GEAR VIEWER", Align::Left, ui::font_display());
++    label(dl, 12, X0 + 20, Y0 + 44, ui::col(p.gold_bright), "3D VIEW  /  DRAG TO TURN");
++    if (action_button("##viewer_close", X1 - 150, Y0 + 16, 130, 38, "CLOSE")) v.open = false;
++
++    rect(dl, px0, py0, px1 - px0, py1 - py0, VAN_COL32(9, 13, 18, 235), ui::col(p.bevel, 0.65f));
++    if (pic.valid() && !(is3d && (loading || failed))) {
++        dl->PushClipRect(ui::stage(px0 + 2, py0 + 2), ui::stage(px1 - 2, py1 - 2), true);
++        const float sc = std::min((px1 - px0 - 16.0f) / std::max(1.0f, pic.w), (py1 - py0 - 16.0f) / std::max(1.0f, pic.h));
++        const float iw = pic.w * sc, ih = pic.h * sc;
++        ui::picture(dl, pic, px0 + (px1 - px0 - iw) * 0.5f, py0 + (py1 - py0 - ih) * 0.5f, iw, ih, 0xFFFFFFFF, false);
++        dl->PopClipRect();
++    } else {
++        std::string msg;
++        if (is3d && !app.data().is_open())
++            msg = "SOLDIER FRONT DATA PACK NOT FOUND\n\n3D models need the data/force and data/weapon archives beside the game (bin/data).";
++        else if (is3d && app.stage().renderer_failed()) msg = "3D RENDERER UNAVAILABLE ON THIS DEVICE";
++        else if (is3d && loading) msg = "LOADING 3D...";
++        else if (is3d && failed) msg = "3D MODEL COULD NOT BE LOADED\n\nThe archives do not hold this model.";
++        else if (is3d) msg = "3D PREVIEW UNAVAILABLE";
++        else msg = "NO PICTURE AVAILABLE";
++        float my = py0 + (py1 - py0) * 0.42f;
++        std::string line;
++        for (size_t i = 0; i <= msg.size(); ++i) {
++            if (i == msg.size() || msg[i] == '\n') {
++                if (!line.empty()) {
++                    label(dl, 14, (px0 + px1) * 0.5f, my, ui::col(p.text_dim), line, Align::Center);
++                    my += 22.0f;
++                }
++                line.clear();
++                if (i < msg.size() && msg[i] == '\n' && i + 1 < msg.size() && msg[i + 1] == '\n') {
++                    my += 10.0f;
++                    ++i;
++                }
++            } else {
++                line.push_back(msg[i]);
++            }
++        }
++    }
++
++    label(dl, 12, tx0, Y0 + 70, ui::col(p.gold_bright), "DETAILS");
++    label(dl, 20, tx0, Y0 + 92, ui::col(p.text), title, Align::Left, ui::font_heading());
++    float ty = Y0 + 132;
++    std::string line;
++    for (size_t i = 0; i <= about.size(); ++i) {
++        if (i == about.size() || about[i] == '\n') {
++            if (!line.empty() && ty < Y1 - 52) {
++                label(dl, 13, tx0, ty, ui::col(p.text_dim), line);
++                ty += 20.0f;
++            }
++            line.clear();
++            if (i < about.size() && about[i] == '\n' && i + 1 < about.size() && about[i + 1] == '\n') {
++                ty += 10.0f;
++                ++i;
++            }
++        } else {
++            line.push_back(about[i]);
++        }
++    }
++    label(dl, 11, tx0, Y1 - 34, ui::col(p.text_mute), is3d ? "Drag the picture to turn the model. Esc or CLOSE closes." : "Esc or CLOSE closes.");
++}
++
++}  // namespace
++
++void draw_shop(App& app) {
++    ScreenState& st = app.state();
++    Session& s = app.session();
++    VanDrawList* bg = VanGui::GetBackgroundDrawList();
++    backdrop(bg);
++    const bool open = ui::begin_area("##frontborne_armory", 0, 0, ui::kStageW, ui::kStageH);
++    if (open && g_viewer.open) {
++        VanDrawList* dl = VanGui::GetWindowDrawList();
++        viewer_dialog(app, dl);
++        ui::end_area();
++        handle_nav(app, Nav::None);
++        return;
++    }
++    if (open) {
++        VanDrawList* dl = VanGui::GetWindowDrawList();
++        // st.shop_tab: 0 weapon shop, 1 character shop, 2 inventory, 3 item shop.
++        const int page = st.shop_tab == 0 ? 0 : st.shop_tab == 1 ? 1 : st.shop_tab == 3 ? 2 : 3;
++        static const char* const kTitles[4] = {"WEAPON SHOP", "CHARACTER SHOP", "ITEM SHOP", "INVENTORY"};
++        static const char* const kKickers[4] = {"ARMORY  /  WEAPONS", "ARMORY  /  FORCES & GEAR", "ARMORY  /  ITEMS", "ARMORY  /  YOUR INVENTORY"};
++        header(app, dl, kKickers[page]);
++        const struct {
++            const char* text;
++            int shop_tab;
++            int page;
++        } tabs[4] = {{"WEAPON SHOP", 0, 0}, {"CHARACTER SHOP", 1, 1}, {"ITEM SHOP", 3, 2}, {"INVENTORY", 2, 3}};
++        for (int i = 0; i < 4; ++i) {
++            if (tab_button(std::string("##armory_tab_") + std::to_string(i), 64.0f + float(i) * 232.0f, 104.0f, 222.0f, 48.0f, tabs[i].text, page == tabs[i].page)) {
++                st.shop_tab = tabs[i].shop_tab;
++                if (tabs[i].shop_tab == 2) st.inv_tab = 1;
++                st.shop_page = 0;
++                st.shop_pick.clear();
++                st.shop_view = false;
++            }
++        }
++        if (action_button("##armory_back", 1360.0f, 104.0f, 176.0f, 48.0f, "BACK")) {
++            st.inv_snapshot.reset();
++            st.view_force = -1;
++            app.go(st.shop_return == Screen::Shop ? Screen::Channels : st.shop_return);
++        }
++        // Content panel: three panes (catalog grid on the left, preview + card on the right).
++        const float x = 64.0f, y = 168.0f, w = 1472.0f, h = 660.0f;
++        ui::panel(dl, x, y, w, h, nullptr);
++        dl->AddRectFilled(ui::stage(x, y), ui::stage(x + 120, y + 3), ui::col(ui::pal().gold));
++        ui::text(dl, ui::font_display(), 26, x + 24, y + 8, ui::col(ui::pal().text), kTitles[page]);
++        if (page == 0) weapon_shop(app, dl, x, y, w, h);
++        else if (page == 1) character_shop(app, dl, x, y, w, h);
++        else if (page == 2) item_shop(app, dl, x, y, w, h);
++        else inventory(app, dl, x, y, w, h);
++        if (!s.account.message.empty())
++            ui::text(dl, ui::font_bold(), 13, 80, 842, ui::col(s.account.message_ok ? ui::pal().good : ui::pal().bad), s.account.message);
++        else if (!s.shop_error.empty())
++            ui::text(dl, ui::font_bold(), 13, 80, 842, ui::col(ui::pal().bad), s.shop_error);
++        if (s.dev_profile() || !s.tv.signed_in)
++            ui::text(dl, ui::font_body(), 12, 1520, 842, ui::col(ui::pal().text_mute), "Offline profile  /  starter kit only", Align::Right);
++    }
++    ui::end_area();
++    if (!s.dev_profile() && s.tv.signed_in) s.request_account_shop();
++    handle_nav(app, Nav::None);
++}
++
++}  // namespace lsf
