@@ -134,6 +134,12 @@ Prop prop_from_json(const eng::json::Value& o) {
     p.model = o["model"].str();
     p.behaviour = o["behaviour"].str("static");
     if (p.behaviour.empty()) p.behaviour = "static";
+    // Accept both "x/dev/props/crate.lma" (older registry) and "x/dev/props/crate" (current).
+    for (const char* ext : {".lma", ".fxa"}) {
+        const std::string e(ext);
+        if (p.model.size() > e.size() && p.model.compare(p.model.size() - e.size(), e.size(), e) == 0)
+            p.model.resize(p.model.size() - e.size());
+    }
     p.weapon = o["weapon"].str();
     p.x = float(o["x"].as_double(0));
     p.y = float(o["y"].as_double(0));
@@ -237,14 +243,24 @@ bool load_near(const std::filesystem::path& dir, std::string* why) {
             WeaponDef w;
             if (base) {
                 w = *base;
+                // The dev model folder replaces the model, but sounds and HUD art keep using the
+                // base gun: art_model() and Sounds::weapon_sounds() read `like`.
+                w.like = base->model;
             } else {
                 if (next_weapon == 0xFFFF) continue;
+                // A new slot borrows the template gun's handling, carried model, HUD art and
+                // sounds (GameWorld loads carried models and audio by the template's model).
+                const std::string tkey = !o["template"].str().empty() ? o["template"].str() : o["like"].str();
+                const WeaponDef* tmpl = base_weapon_by(tkey);
+                if (tmpl) {
+                    w = *tmpl;
+                    w.like = tmpl->model;
+                }
                 w.id = next_weapon++;
                 w.code = code.empty() ? "x:dev:" + lower(name) : code;
                 w.name = name;
                 w.shop = false;
                 w.price = 0;
-                if (!model.empty() && base_weapon_by(model)) w.like = model;
             }
             apply_weapon_stats(w, o);
             w.model = model;
@@ -411,6 +427,22 @@ std::vector<std::string> prop_models() {
     for (const Prop& p : s.props)
         if (!p.model.empty() && std::find(out.begin(), out.end(), p.model) == out.end()) out.push_back(p.model);
     return out;
+}
+
+std::vector<std::string> weapon_choices() {
+    Store& s = store();
+    std::vector<std::string> out;
+    if (!s.loaded) return out;
+    std::lock_guard lock(s.mutex);
+    for (const WeaponDef& w : s.weapons)
+        if (!w.code.empty() && std::find(out.begin(), out.end(), w.code) == out.end()) out.push_back(w.code);
+    for (const char* base : {"ak74", "m4a1", "mp5", "awp", "m9"})
+        if (std::find(out.begin(), out.end(), base) == out.end()) out.push_back(base);
+    return out;
+}
+
+std::vector<std::string> prop_behaviours() {
+    return {"static", "pickup", "weapon_spawn", "loot_spawn", "door", "cover"};
 }
 
 bool save_prop(const Prop& p) {

@@ -68,6 +68,10 @@ struct Prop {
 std::vector<Prop> props_for_map(std::string_view map);
 // Every distinct prop model key in the registry (for the in-game spawn key).
 std::vector<std::string> prop_models();
+// Weapon codes a placed weapon_spawn / pickup prop can give (dev weapons, then a few base guns).
+std::vector<std::string> weapon_choices();
+// Prop behaviours the placement key B cycles: static, pickup, weapon_spawn, loot_spawn, door, cover.
+std::vector<std::string> prop_behaviours();
 // Insert or update a prop by id in the registry file (and in memory). False when no
 // registry is active or the file could not be written.
 bool save_prop(const Prop& p);
