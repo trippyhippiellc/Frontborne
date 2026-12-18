@@ -1,52 +1,98 @@
+// ── Account: Profile, Loadout, Shop (with 3D previews) ───────────────────────────
+
+std::string home_weapon_name(const std::string& code) {
+    if (code.empty()) return "(empty)";
+    const u16 id = weapon_from_saved(code);
+    if (id) if (const WeaponDef* w = weapon(id)) return w->name;
+    return code;
+}
+
+int home_weapon_cell_slot(const std::string& code) {
+    const u16 id = weapon_from_saved(code);
+    const WeaponDef* w = id ? weapon(id) : nullptr;
+    if (!w) return -1;
+    switch (w->slot) {
+        case Slot::Primary: return 0;
+        case Slot::Secondary: return 1;
+        case Slot::Melee: return 2;
+        default: return 3;
+    }
+}
+
+ui::Picture soldier_pic(App& app) {
+    Session& s = app.session();
+    const u8 f = s.profile.force ? s.profile.force : 1;
+    const std::vector<u16> parts = s.worn(f);
+    return app.stage().live(f, 22.0f * std::sin(float(app.now()) * 0.6f), parts);
+}
+
+bool soldier_busy(App& app) {
+    Session& s = app.session();
+    const u8 f = s.profile.force ? s.profile.force : 1;
+    return app.stage().loading(f, s.worn(f));
+}
+
+ui::Picture weapon_pic(App& app, u16 wid) {
+    if (!wid) return {};
+    return app.stage().weapon_live(wid, 26.0f * std::sin(float(app.now()) * 0.7f));
+}
+
+void draw_account(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const float x = kL, y = 136.0f, w = kR - kL, h = 650.0f;
+    const u32 tab = st.home_account == 1 ? 0 : st.home_account == 2 ? 1 : 2;
+    panel(dl, x, y, w, h, nullptr);
+    heading(dl, x + 32, y + 24, "ACCOUNT", tab == 0 ? "Profile" : tab == 1 ? "Loadout" : "Shop");
+    if (chip("##acct_tab_profile", x + w - 566, y + 26, 164, 54, "PROFILE", nullptr, tab == 0)) st.home_account = 1;
+    if (chip("##acct_tab_loadout", x + w - 390, y + 26, 164, 54, "LOADOUT", nullptr, tab == 1)) st.home_account = 2;
+    if (chip("##acct_tab_shop", x + w - 214, y + 26, 164, 54, "SHOP", nullptr, tab == 2)) {
+        st.home_account = 3;
         s.request_account_shop(true);
     }
-    dl->AddLine(stage(x + 28, y + 104), stage(x + w - 28, y + 104), col(p.gold, 0.35f), px(1.0f));
+    dl->AddLine(stage(x + 32, y + 108), stage(x + w - 32, y + 108), col(p.bevel, 0.8f), px(1.0f));
     const bool online = !s.dev_profile() && s.tv.signed_in;
     if (!online) {
-        text(dl, font_body(), 17, x + 28, y + 146, col(p.text_dim), "Profile, loadout and shop need a Frontborne account and the online service.");
-        text(dl, font_body(), 15, x + 28, y + 178, col(p.text_mute), "Sign in on the launcher, then open Profile again.");
-        if (home_chip("##acct_back_offline", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_account = 0;
+        text(dl, font_heading(), 26, x + 32, y + 170, col(p.text), "SIGN IN REQUIRED");
+        text(dl, font_body(), 15, x + 32, y + 214, col(p.text_dim), "Profile, Loadout and Shop need a Frontborne account.");
+        if (chip("##acct_back_offline", x + w - 244, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_account = 0;
         return;
     }
     const AccountProfile& ap = s.account;
     if (tab == 0) {
         s.request_account_profile();
-        float cy = y + 122;
         if (!ap.known) {
-            text(dl, font_body(), 16, x + 28, cy, col(p.text_dim), s.account.error.empty() ? "Loading your profile..." : s.account.error.c_str());
+            text(dl, font_body(), 16, x + 32, y + 150, col(p.text_dim), s.account.error.empty() ? "Loading profile..." : s.account.error.c_str());
         } else {
-            text(dl, font_bold(), 16, x + 28, cy, col(p.gold_bright), s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str());
-            text(dl, font_body(), 15, x + 240, cy, col(p.text),
-                 eng::str::format("Rank %s   XP %u", rank_name(s.rank()), unsigned(s.tv.xp)).c_str());
-            text(dl, font_body(), 15, x + 560, cy, col(p.gold_bright), eng::str::format("Coins %u", unsigned(ap.coins)).c_str());
-            cy += 38;
-            const float col1 = x + 28, col2 = x + 400;
-            text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Matches  %u", unsigned(ap.matches)).c_str());
-            text(dl, font_body(), 16, col2, cy, col(p.text), eng::str::format("Wins  %u   Losses  %u", unsigned(ap.wins), unsigned(ap.losses)).c_str());
-            cy += 30;
-            text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Kills  %u   Deaths  %u", unsigned(ap.kills), unsigned(ap.deaths)).c_str());
-            text(dl, font_body(), 16, col2, cy, col(p.text),
-                 eng::str::format("Headshots  %u   Accuracy  %.1f%%", unsigned(ap.headshots), ap.shots ? 100.0 * double(ap.hits) / double(ap.shots) : 0.0).c_str());
-            cy += 30;
+            text(dl, font_heading(), 30, x + 32, y + 128, col(p.text), s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str());
+            text(dl, font_bold(), 13, x + 32, y + 170, col(p.gold_bright),
+                 eng::str::format("%s   /   XP %u   /   %u COINS", rank_name(s.rank()), unsigned(s.tv.xp), unsigned(ap.coins)).c_str());
+            const float tx = x + 32, ty = y + 206, tw = 300, th = 88, gap = 14;
+            stat_tile(dl, tx, ty, tw, th, "MATCHES", std::to_string(ap.matches));
+            stat_tile(dl, tx + (tw + gap), ty, tw, th, "WINS", std::to_string(ap.wins));
+            stat_tile(dl, tx + 2 * (tw + gap), ty, tw, th, "KILLS", std::to_string(ap.kills), true);
+            stat_tile(dl, tx, ty + 102, tw, th, "DEATHS", std::to_string(ap.deaths));
+            stat_tile(dl, tx + (tw + gap), ty + 102, tw, th, "HEADSHOTS", std::to_string(ap.headshots));
+            stat_tile(dl, tx + 2 * (tw + gap), ty + 102, tw, th, "ACCURACY",
+                      eng::str::format("%.1f%%", ap.shots ? 100.0 * double(ap.hits) / double(ap.shots) : 0.0));
             const u64 mins = ap.play_seconds / 60;
-            text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Play time  %uh %02um", unsigned(mins / 60), unsigned(mins % 60)).c_str());
-            cy += 44;
-            dl->AddLine(stage(x + 28, cy), stage(x + w - 28, cy), col(p.text_mute, 0.5f), px(1.0f));
-            cy += 20;
-            text(dl, font_bold(), 13, col1, cy, col(p.gold), "DAILY REWARD");
-            cy += 24;
-            if (ap.daily_available)
-                text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Claim %u coins once a day. Matches also pay coins; the first match of the day pays extra.", unsigned(ap.daily_amount)).c_str());
-            else
-                text(dl, font_body(), 16, col1, cy, col(p.text_dim), eng::str::format("Daily reward claimed today (%u coins).", unsigned(ap.daily_amount)).c_str());
-            if (ap.daily_available && home_chip("##acct_claim_daily", x + w - 240, cy - 8, 210, 48, "CLAIM DAILY", "Add coins", false)) s.claim_daily_reward();
+            stat_tile(dl, tx, ty + 204, tw, th, "PLAY TIME", eng::str::format("%uh %02um", unsigned(mins / 60), unsigned(mins % 60)));
+            stat_tile(dl, tx + (tw + gap), ty + 204, tw, th, "DAILY REWARD",
+                      ap.daily_available ? eng::str::format("+%u COINS", unsigned(ap.daily_amount)) : std::string("CLAIMED"), ap.daily_available);
+            if (ap.daily_available && chip("##acct_claim_daily", tx + 2 * (tw + gap), ty + 204, tw, th, "CLAIM DAILY", nullptr, false, true, 5)) s.claim_daily_reward();
+            if (!ap.daily_available)
+                text(dl, font_body(), 13, tx + 2 * (tw + gap) + 16, ty + 204 + th - 24, col(p.text_mute), "Come back tomorrow.");
         }
+        // 3D soldier viewer.
+        const float px0 = x + w - 420, py0 = y + 128, pw = 388, ph = 500;
+        preview_box(app, dl, px0, py0, pw, ph, soldier_pic(app), soldier_busy(app), "NO SOLDIER MODEL");
+        text(dl, font_bold(), 12, px0, py0 + ph + 12, col(p.text_dim), "YOUR SOLDIER  /  LIVE PREVIEW");
     } else if (tab == 1) {
         s.request_account_profile();
         if (!ap.known) {
-            text(dl, font_body(), 16, x + 28, y + 130, col(p.text_dim), s.account.error.empty() ? "Loading your loadout..." : s.account.error.c_str());
+            text(dl, font_body(), 16, x + 32, y + 150, col(p.text_dim), s.account.error.empty() ? "Loading loadout..." : s.account.error.c_str());
         } else {
-            text(dl, font_body(), 15, x + 28, y + 122, col(p.text_dim), "Pick what you carry in normal and Ranked rooms. Battle Royale still starts with only a knife.");
             static const char* const kCells[6] = {"PRIMARY", "SECONDARY", "MELEE", "THROW 1", "THROW 2", "THROW 3"};
             for (int cell = 0; cell < 6; ++cell) {
                 const std::string current = ap.loadout[size_t(cell)];
@@ -64,27 +110,41 @@
                     }
                     opts.push_back(code);
                 }
-                const float row_y = y + 158 + float(cell) * 62;
-                const std::string label = std::string(kCells[cell]) + ": " + home_weapon_name(current);
+                const float row_y = y + 132 + float(cell) * 62.0f;
+                const std::string label = std::string(kCells[cell]) + "   /   " + home_weapon_name(current);
+                const std::string sub = opts.empty() ? "NO OWNED WEAPON" : "CLICK TO CHANGE";
+                const bool sel = st.home_loadout_sel == cell;
                 const std::string id = std::string("##acct_loadout_") + std::to_string(cell);
-                if (home_chip(id.c_str(), x + 32, row_y, 560, 52, label.c_str(), opts.empty() ? "No owned weapon for this slot" : "Click to change", false) && !opts.empty()) {
+                if (chip(id.c_str(), x + 32, row_y, 620, 54, label.c_str(), sub.c_str(), sel) && !opts.empty()) {
                     auto it = std::find(opts.begin(), opts.end(), current);
                     const size_t next = it == opts.end() ? 0 : (size_t(it - opts.begin()) + 1) % opts.size();
                     auto codes = ap.loadout;
                     codes[size_t(cell)] = opts[next];
                     s.save_account_loadout(codes);
+                    st.home_loadout_sel = cell;
+                } else if (sel) {
+                    st.home_loadout_sel = cell;
                 }
             }
-            text(dl, font_body(), 13, x + 640, y + 190, col(p.text_dim), "Owned weapons:");
+            st.home_loadout_sel = std::clamp(st.home_loadout_sel, 0, 5);
+            // 3D weapon viewer for the highlighted slot.
+            const u16 wid = weapon_from_saved(ap.loadout[size_t(st.home_loadout_sel)]);
+            const float px0 = x + 690, py0 = y + 128, pw = 372, ph = 440;
+            preview_box(app, dl, px0, py0, pw, ph, weapon_pic(app, wid), app.stage().weapon_loading(wid), "NO WEAPON IN SLOT");
+            text(dl, font_bold(), 12, px0, py0 + ph + 12, col(p.text_dim),
+                 eng::str::format("%s  /  LIVE PREVIEW", kCells[st.home_loadout_sel]).c_str());
+            if (wid) text(dl, font_heading(), 20, px0, py0 + ph + 34, col(p.text), home_weapon_name(ap.loadout[size_t(st.home_loadout_sel)]).c_str());
+            // Owned weapons.
+            const float ox = x + 1090, oy = y + 136;
+            text(dl, font_bold(), 12, ox, oy, col(p.text_dim), "OWNED WEAPONS");
             int shown = 0;
             for (const std::string& code : ap.owned) {
-                if (shown >= 8) break;
-                const std::string line = std::string("- ") + home_weapon_name(code);
-                text(dl, font_body(), 14, x + 640, y + 216 + float(shown) * 24, col(p.text_dim), line.c_str());
+                if (shown >= 13) break;
+                text(dl, font_body(), 14, ox, oy + 26 + float(shown) * 26.0f, col(p.text_dim), ("- " + home_weapon_name(code)).c_str());
                 ++shown;
             }
-            if (int(ap.owned.size()) > shown) text(dl, font_body(), 13, x + 640, y + 216 + float(shown) * 24, col(p.text_mute), eng::str::format("+%zu more in the shop", ap.owned.size() - size_t(shown)).c_str());
-            text(dl, font_body(), 13, x + 640, y + 470, col(p.text_mute), "Loadout saves to your account and the server reads it on the next profile refresh.");
+            if (int(ap.owned.size()) > shown)
+                text(dl, font_body(), 13, ox, oy + 26 + float(shown) * 26.0f, col(p.text_mute), eng::str::format("+%zu MORE IN SHOP", ap.owned.size() - size_t(shown)).c_str());
         }
     } else {
         s.request_account_shop();
@@ -92,14 +152,15 @@
         static const char* const kSlots[4] = {"primary", "secondary", "melee", "throw"};
         for (int c = 0; c < 4; ++c) {
             const std::string id = std::string("##acct_shop_cat_") + std::to_string(c);
-            if (home_chip(id.c_str(), x + 28 + float(c) * 150, y + 116, 140, 46, kCats[c], "", st.home_shop_cat == c) && st.home_shop_cat != c) {
+            if (chip(id.c_str(), x + 32 + float(c) * 150, y + 120, 140, 46, kCats[c], nullptr, st.home_shop_cat == c) && st.home_shop_cat != c) {
                 st.home_shop_cat = c;
                 st.home_shop_page = 0;
+                st.home_shop_sel = 0;
             }
         }
-        text(dl, font_body(), 15, x + w - 220, y + 128, col(p.gold_bright), eng::str::format("Coins: %u", unsigned(ap.coins)).c_str());
-        if (!s.shop_loaded && !s.shop_loading) text(dl, font_body(), 16, x + 28, y + 190, col(p.text_dim), "Loading the shop...");
-        else if (!s.shop_error.empty()) text(dl, font_body(), 16, x + 28, y + 190, col(p.red), s.shop_error.c_str());
+        text(dl, font_bold(), 15, x + w - 240, y + 134, col(p.gold_bright), eng::str::format("%u COINS", unsigned(ap.coins)).c_str(), Align::Right);
+        if (!s.shop_loaded && !s.shop_loading) text(dl, font_body(), 16, x + 32, y + 200, col(p.text_dim), "Loading shop...");
+        else if (!s.shop_error.empty()) text(dl, font_body(), 16, x + 32, y + 200, col(p.bad), s.shop_error.c_str());
         else {
             std::vector<const ShopItem*> list;
             for (const ShopItem& item : s.shop_items)
@@ -108,26 +169,78 @@
             const int pages = std::max(1, (int(list.size()) + per_page - 1) / per_page);
             st.home_shop_page = std::clamp(st.home_shop_page, 0, pages - 1);
             const int start = st.home_shop_page * per_page;
+            st.home_shop_sel = std::clamp(st.home_shop_sel, 0, std::max(0, int(list.size()) - 1));
             for (int i = 0; i < per_page && start + i < int(list.size()); ++i) {
-                const ShopItem& item = *list[size_t(start + i)];
-                const int col_i = i % 2, row_i = i / 2;
-                const float bx = x + 28 + float(col_i) * 355, by = y + 176 + float(row_i) * 82;
-                const std::string sub = item.owned ? std::string("OWNED") : eng::str::format("%u coins  /  BUY", unsigned(item.price));
+                const int idx = start + i;
+                const ShopItem& item = *list[size_t(idx)];
+                const std::string sub = item.owned ? std::string("OWNED") : eng::str::format("%u COINS", unsigned(item.price));
                 const std::string id = std::string("##acct_shop_") + item.code;
-                if (home_chip(id.c_str(), bx, by, 340, 70, item.name.c_str(), sub.c_str(), item.owned) && !item.owned) s.buy_shop_item(item.code);
+                if (chip(id.c_str(), x + 32, y + 180 + float(i) * 55.0f, 540, 48, item.name.c_str(), sub.c_str(), st.home_shop_sel == idx)) st.home_shop_sel = idx;
             }
-            if (list.empty()) text(dl, font_body(), 16, x + 28, y + 190, col(p.text_dim), "No items in this category.");
+            if (list.empty()) text(dl, font_body(), 16, x + 32, y + 200, col(p.text_dim), "No items in this category.");
+            // 3D preview of the selected item.
+            const ShopItem* sel = list.empty() ? nullptr : list[size_t(std::clamp(st.home_shop_sel, 0, int(list.size()) - 1))];
+            const float px0 = x + 880, py0 = y + 120, pw = 560, ph = 372;
+            const u16 wid = sel ? weapon_from_saved(sel->code) : 0;
+            preview_box(app, dl, px0, py0, pw, ph, weapon_pic(app, wid), wid && app.stage().weapon_loading(wid), "NO 3D PREVIEW");
+            if (sel) {
+                text(dl, font_heading(), 24, px0, py0 + ph + 16, col(p.text), sel->name.c_str());
+                text(dl, font_bold(), 13, px0, py0 + ph + 50, col(p.text_dim), sel->owned ? "OWNED" : eng::str::format("%u COINS", unsigned(sel->price)).c_str());
+                if (!sel->owned && chip("##acct_shop_buy", px0 + pw - 200, py0 + ph + 16, 200, 54, "BUY", nullptr, false, true, 5)) s.buy_shop_item(sel->code);
+            }
             if (pages > 1) {
-                if (home_chip("##acct_shop_prev", x + 28, y + h - 126, 150, 48, "PREV", "Page", st.home_shop_page > 0) && st.home_shop_page > 0) --st.home_shop_page;
-                text(dl, font_body(), 15, x + 198, y + h - 112, col(p.text_dim), eng::str::format("Page %d of %d", st.home_shop_page + 1, pages).c_str());
-                if (home_chip("##acct_shop_next", x + 360, y + h - 126, 150, 48, "NEXT", "Page", st.home_shop_page + 1 < pages) && st.home_shop_page + 1 < pages) ++st.home_shop_page;
+                if (chip("##acct_shop_prev", x + 32, y + h - 82, 150, 48, "PREV", nullptr, false, st.home_shop_page > 0) && st.home_shop_page > 0) --st.home_shop_page, st.home_shop_sel = 0;
+                text(dl, font_body(), 14, x + 198, y + h - 68, col(p.text_dim), eng::str::format("PAGE %d / %d", st.home_shop_page + 1, pages).c_str());
+                if (chip("##acct_shop_next", x + 340, y + h - 82, 150, 48, "NEXT", nullptr, false, st.home_shop_page + 1 < pages) && st.home_shop_page + 1 < pages) ++st.home_shop_page, st.home_shop_sel = 0;
             }
         }
-        text(dl, font_body(), 13, x + 28, y + h - 62, col(p.text_mute), "Buying checks your coins and ownership on the service. Coins come only from signed server match reports.");
     }
-    if (!ap.message.empty() && ap.known) text(dl, font_body(), 14, x + 560, y + h - 44, col(ap.message_ok ? p.lime : p.red), ap.message.c_str());
-    else if (!ap.error.empty() && tab != 2) text(dl, font_body(), 14, x + 560, y + h - 44, col(p.warn), ap.error.c_str());
-    if (home_chip("##acct_back", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_account = 0;
+    if (!ap.message.empty() && ap.known) text(dl, font_body(), 14, x + 32, y + h - 40, col(ap.message_ok ? p.good : p.bad), ap.message.c_str());
+    else if (!ap.error.empty() && tab != 2) text(dl, font_body(), 14, x + 32, y + h - 40, col(p.warn), ap.error.c_str());
+    if (chip("##acct_back", x + w - 244, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_account = 0;
+}
+
+// ── Landing cards ───────────────────────────────────────────────────────────────
+
+bool mode_card(const char* id, float x, float y, float w, float h, const char* kicker, const char* title, const char* tag, int ic, bool hero) {
+    const Palette& p = pal();
+    VanGui::SetCursorScreenPos(stage(x, y));
+    const bool pressed = VanGui::InvisibleButton(id, {px(w), px(h)});
+    const bool hovered = VanGui::IsItemHovered();
+    const bool held = VanGui::IsItemActive();
+    const std::string key = std::string("home.mode.") + id;
+    const float warm = follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f);
+    VanDrawList* dl = VanGui::GetWindowDrawList();
+    const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
+    dl->AddRectFilled(stage(x + 5, y + 7), stage(x + w + 5, y + h + 7), VAN_COL32(0, 0, 0, 140));
+    const VanVec4 top = mix(hero ? VanVec4(0.115f, 0.155f, 0.20f, 1.0f) : VanVec4(0.075f, 0.10f, 0.13f, 1.0f), VanVec4(0.24f, 0.17f, 0.11f, 1.0f), warm * 0.75f);
+    const VanVec4 bot = mix(hero ? VanVec4(0.050f, 0.068f, 0.090f, 1.0f) : VanVec4(0.036f, 0.050f, 0.066f, 1.0f), VanVec4(0.11f, 0.08f, 0.055f, 1.0f), warm * 0.6f);
+    dl->AddRectFilledMultiColor(a, b, col(held ? mix(top, p.ink, 0.4f) : top), col(held ? mix(top, p.ink, 0.4f) : top), col(bot), col(bot));
+    dl->AddRect(a, b, col(mix(p.bevel, p.gold_bright, warm), 0.7f + 0.3f * warm), 0.0f, 0, px(1.4f));
+    dl->AddRectFilled(a, stage(x + (hero ? 170.0f : 110.0f), y + 4), col(p.gold, 0.65f + 0.35f * warm));
+    // Corner brackets.
+    const float tk = 14.0f;
+    dl->AddLine(stage(x + w - tk, y + 1), stage(x + w - 1, y + 1), col(p.gold, 0.6f), px(1.5f));
+    dl->AddLine(stage(x + w - 1, y + 1), stage(x + w - 1, y + tk), col(p.gold, 0.6f), px(1.5f));
+    dl->AddLine(stage(x + 1, y + h - 1), stage(x + 1 + tk, y + h - 1), col(p.gold, 0.4f), px(1.5f));
+    // Icon and copy.
+    icon(dl, ic, x + (hero ? 86.0f : 62.0f), y + (hero ? 108.0f : 76.0f), hero ? 52.0f : 30.0f, col(mix(p.text_dim, p.gold_bright, warm)), hero ? 3.0f : 2.4f);
+    text(dl, font_bold(), 13, x + 32, y + (hero ? 190.0f : 42.0f), col(mix(p.gold, p.gold_bright, warm)), kicker);
+    text(dl, font_display(), hero ? 74.0f : 44.0f, x + 30, y + (hero ? 216.0f : 68.0f), col(p.text), title);
+    text(dl, font_bold(), hero ? 15.0f : 13.0f, x + 32, y + (hero ? 312.0f : 124.0f), col(p.text_dim), tag);
+    // Action line.
+    const float fy = y + h - (hero ? 104.0f : 66.0f);
+    if (hero) {
+        dl->AddRectFilled(stage(x + h * 0.0f + 32, fy), stage(x + 292, fy + 62), col(mix(p.gold, p.gold_bright, warm)));
+        text(dl, font_display(), 30, x + 58, fy + 14, col(VanVec4(0.055f, 0.065f, 0.075f, 1.0f)), "PLAY");
+        dl->AddLine(stage(x + 250, fy + 24), stage(x + 262, fy + 31), col(VanVec4(0.055f, 0.065f, 0.075f, 1.0f)), px(2.4f));
+        dl->AddLine(stage(x + 262, fy + 31), stage(x + 250, fy + 38), col(VanVec4(0.055f, 0.065f, 0.075f, 1.0f)), px(2.4f));
+        text(dl, font_bold(), 12, x + 32, y + 380, col(p.text_mute), "5 MODES   /   FIRST & THIRD PERSON   /   BOTS FILL SEATS");
+    } else {
+        text(dl, font_bold(), 15, x + 32, fy, col(mix(p.gold, p.gold_bright, warm)), "PLAY  >");
+    }
+    if (pressed) click_sound();
+    return pressed;
 }
 
 }  // namespace
@@ -150,79 +263,84 @@ void draw_home(App& app) {
         begin_ranked(app, m);
     }
 
-    // Clean dark backdrop: deep green-black with a soft top light and a thin gold rule.
+    // Backdrop: gunmetal gradient, a faint tactical grid, orange corner cuts and the mark.
     VanDrawList* bg = VanGui::GetBackgroundDrawList();
-    bg->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, kStageH), VAN_COL32(20, 30, 25, 255), VAN_COL32(14, 21, 17, 255), VAN_COL32(7, 10, 8, 255),
-                                VAN_COL32(8, 12, 9, 255));
-    bg->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, 300), VAN_COL32(30, 46, 36, 160), VAN_COL32(18, 28, 22, 80), VAN_COL32(0, 0, 0, 0),
-                                VAN_COL32(0, 0, 0, 0));
-    bg->AddRectFilled(stage(0, 104), stage(kStageW, 106), col(p.gold, 0.35f));
+    bg->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, kStageH), VAN_COL32(16, 23, 33, 255), VAN_COL32(11, 16, 23, 255), VAN_COL32(5, 8, 12, 255), VAN_COL32(6, 9, 14, 255));
+    bg->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, 420), VAN_COL32(34, 48, 64, 130), VAN_COL32(20, 30, 42, 60), VAN_COL32(0, 0, 0, 0), VAN_COL32(0, 0, 0, 0));
+    for (float gx = 0; gx <= kStageW; gx += 80.0f) bg->AddLine(stage(gx, 0), stage(gx, kStageH), VAN_COL32(255, 255, 255, 7), px(1.0f));
+    for (float gy = 0; gy <= kStageH; gy += 80.0f) bg->AddLine(stage(0, gy), stage(kStageW, gy), VAN_COL32(255, 255, 255, 7), px(1.0f));
+    emblem(bg, 1400, 470, 250.0f, 0.055f);
+    bg->AddRectFilled(stage(0, 0), stage(kStageW, 4), col(p.gold));
+    bg->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, 100), VAN_COL32(10, 15, 21, 245), VAN_COL32(10, 15, 21, 245), VAN_COL32(10, 15, 21, 170), VAN_COL32(10, 15, 21, 170));
+    bg->AddLine(stage(0, 100), stage(kStageW, 100), col(p.bevel, 0.8f), px(1.0f));
 
-    if (!begin_area("##frontborne_home", 0, 0, kStageW, kStageH)) return;
-    VanDrawList* dl = VanGui::GetWindowDrawList();
+    const bool open = begin_area("##frontborne_home", 0, 0, kStageW, kStageH);
+    if (open) {
+        VanDrawList* dl = VanGui::GetWindowDrawList();
 
-    // Header: logo left, player card right.
-    text(dl, font_display(), 46, kLeftX, 26, col(p.gold_bright), "FRONTBORNE");
-    const float px0 = 1120, py0 = 22, pw = 416, ph = 66;
-    dl->AddRectFilled(stage(px0, py0), stage(px0 + pw, py0 + ph), VAN_COL32(8, 12, 10, 220));
-    dl->AddRect(stage(px0, py0), stage(px0 + pw, py0 + ph), col(p.bevel), 0.0f, 0, px(1.5f));
-    dl->AddRectFilled(stage(px0, py0), stage(px0 + 4, py0 + ph), col(p.gold));
-    text(dl, font_heading(), 24, px0 + 20, py0 + 10, col(p.text), (s.tv.code_name.empty() ? "Recruit" : s.tv.code_name).c_str());
-    std::string sub = rank_name(s.rank());
-    if (!s.dev_profile() && s.account.known && s.tv.signed_in) sub += eng::str::format("   %u coins", unsigned(s.account.coins));
-    else sub += s.dev_profile() ? "   Local profile" : "   Signed in";
-    text(dl, font_body(), 13, px0 + 20, py0 + 40, col(p.text_dim), sub.c_str());
+        // Header: the mark and name on the left, the player card on the right.
+        emblem(dl, 66, 50, 26.0f);
+        text(dl, font_display(), 40, 104, 24, col(p.text), "FRONTBORNE");
+        text(dl, font_bold(), 11, 106, 70, col(p.gold_bright), "TACTICAL FPS");
+        const float px0 = 1150, py0 = 20, pw = 386, ph = 62;
+        dl->AddRectFilled(stage(px0, py0), stage(px0 + pw, py0 + ph), VAN_COL32(13, 19, 27, 235));
+        dl->AddRect(stage(px0, py0), stage(px0 + pw, py0 + ph), col(p.bevel, 0.7f), 0.0f, 0, px(1.0f));
+        dl->AddRectFilled(stage(px0, py0), stage(px0 + 4, py0 + ph), col(p.gold));
+        dl->AddCircleFilled(stage(px0 + 38, py0 + 31), px(18.0f), col(p.steel), 24);
+        icon(dl, 3, px0 + 38, py0 + 31, 12.0f, col(p.text_dim));
+        text(dl, font_heading(), 22, px0 + 68, py0 + 10, col(p.text), (s.tv.code_name.empty() ? "Recruit" : s.tv.code_name).c_str());
+        std::string sub = rank_name(s.rank());
+        if (!s.dev_profile() && s.account.known && s.tv.signed_in) sub += eng::str::format("   /   %u COINS", unsigned(s.account.coins));
+        else sub += s.dev_profile() ? "   /   LOCAL" : "   /   ONLINE";
+        text(dl, font_bold(), 11, px0 + 68, py0 + 39, col(p.text_dim), eng::str::upper(sub).c_str());
 
-    // Landing: three big mode tiles.
-    if (st.home_account == 0 && !st.home_ranked && st.home_social == 0 && !st.home_br && st.home_play == 0) {
-        text(dl, font_bold(), 14, kLeftX, 170, col(p.lime), "PLAY");
-        text(dl, font_display(), 44, kLeftX, 194, col(p.text), "Choose your mode.");
-        const float ty = 300.0f, tw = 456.0f, th = 300.0f, gap = 32.0f, tx = (kStageW - (3 * tw + 2 * gap)) * 0.5f;
-        if (mode_tile("##tile_quickplay", tx, ty, tw, th, "COD-STYLE  /  BOTS FILL", "QUICK PLAY", "TDM, Team Battle, Single Battle and Sniper.")) {
-            reset_home_panels(st);
-            st.home_play = 1;
+        // Landing or the open panel.
+        if (st.home_account == 0 && !st.home_ranked && st.home_social == 0 && !st.home_br && st.home_play == 0) {
+            if (mode_card("##tile_quickplay", 64, 176, 756, 600, "QUICK PLAY", "DEPLOY", "TDM  /  TEAM BATTLE  /  SINGLE  /  SNIPER", 0, true)) {
+                reset_home_panels(st);
+                st.home_play = 1;
+            }
+            if (mode_card("##tile_br", 848, 176, 688, 292, "BATTLE ROYALE", "SOLO ZONE", "8 - 16 PLAYERS  /  LAST ONE STANDING", 1, false)) {
+                reset_home_panels(st);
+                st.home_br = true;
+            }
+            if (mode_card("##tile_training", 848, 484, 688, 292, "TRAINING", "RANGE", "AIM PRACTICE  /  8 BOTS", 2, false)) {
+                reset_home_panels(st);
+                st.home_play = 2;
+            }
+        } else if (st.home_account != 0) {
+            draw_account(app, dl);
+        } else if (st.home_ranked) {
+            draw_ranked(app, dl);
+        } else if (st.home_social != 0) {
+            draw_social(app, dl);
+        } else if (st.home_br) {
+            draw_br_panel(app, dl);
+        } else if (st.home_play != 0) {
+            draw_play_panel(app, dl);
         }
-        if (mode_tile("##tile_br", tx + tw + gap, ty, tw, th, "LAST ONE STANDING", "BATTLE ROYALE", "Loot, survive the zone, win the match.")) {
-            reset_home_panels(st);
-            st.home_br = true;
+
+        // Footer navigation.
+        const float fy = 822.0f;
+        float fx = kL;
+        auto nav = [&](const char* id, const char* label, bool active, int ic) {
+            const bool hit = nav_item(id, fx, fy, 172, label, active, ic);
+            fx += 178.0f;
+            return hit;
+        };
+        if (nav("##nav_profile", "PROFILE", st.home_account == 1, 3)) { reset_home_panels(st); st.home_account = 1; }
+        if (nav("##nav_loadout", "LOADOUT", st.home_account == 2, 4)) { reset_home_panels(st); st.home_account = 2; }
+        if (nav("##nav_shop", "SHOP", st.home_account == 3, 5)) { reset_home_panels(st); st.home_account = 3; s.request_account_shop(true); }
+        if (nav("##nav_ranked", "RANKED", st.home_ranked, 6)) { reset_home_panels(st); st.home_ranked = true; st.home_ranked_tab = 0; }
+        if (nav("##nav_social", "SOCIAL", st.home_social != 0, 7)) { reset_home_panels(st); st.home_social = 1; }
+        if (nav("##nav_settings", "SETTINGS", false, 8)) open_settings(app, 0, 0);
+        if (nav("##nav_servers", "SERVERS", false, 9)) {
+            if (app.session().state() != Session::State::Offline) app.session().disconnect("left");
+            app.go(Screen::Servers);
         }
-        if (mode_tile("##tile_training", tx + 2 * (tw + gap), ty, tw, th, "PRACTICE  /  BOTS", "TRAINING", "Warm up on a local map against target bots.")) {
-            reset_home_panels(st);
-            st.home_play = 2;
-        }
-    } else if (st.home_account != 0) {
-        draw_account(app, dl);
-    } else if (st.home_ranked) {
-        draw_ranked(app, dl);
-    } else if (st.home_social != 0) {
-        draw_social(app, dl);
-    } else if (st.home_br) {
-        draw_br_panel(app, dl);
-    } else if (st.home_play != 0) {
-        draw_play_panel(app, dl);
+        if (nav_item("##home_exit", 1434, fy, 102, "EXIT", false, 10)) st.confirm_quit = true;
     }
-
-    // Footer navigation: one tidy row of small buttons.
-    const float fy = 822.0f;
-    float fx = kLeftX;
-    auto nav = [&](const char* id, const char* label, const char* sub2, bool active) {
-        const bool hit = home_chip(id, fx, fy, 168, 52, label, sub2, active);
-        fx += 180.0f;
-        return hit;
-    };
-    if (nav("##nav_profile", "PROFILE", "Stats", st.home_account == 1)) { reset_home_panels(st); st.home_account = 1; }
-    if (nav("##nav_loadout", "LOADOUT", "Your kit", st.home_account == 2)) { reset_home_panels(st); st.home_account = 2; }
-    if (nav("##nav_shop", "SHOP", "Coins", st.home_account == 3)) { reset_home_panels(st); st.home_account = 3; s.request_account_shop(true); }
-    if (nav("##nav_ranked", "RANKED", "Solo queue", st.home_ranked)) { reset_home_panels(st); st.home_ranked = true; st.home_ranked_tab = 0; }
-    if (nav("##nav_social", "SOCIAL", "Friends & clan", st.home_social != 0)) { reset_home_panels(st); st.home_social = 1; }
-    if (nav("##nav_settings", "SETTINGS", "Display & controls", false)) open_settings(app, 0, 0);
-    if (nav("##nav_servers", "SERVERS", "Browse list", false)) {
-        if (app.session().state() != Session::State::Offline) app.session().disconnect("left");
-        app.go(Screen::Servers);
-    }
-    if (home_chip("##home_exit", fx, fy, 150, 52, "EXIT", "Quit game", false)) st.confirm_quit = true;
-    text(bg, font_body(), 12, kLeftX, 882, col(p.text_mute), s.dev_profile() ? "Frontborne  /  offline local profile" : "Frontborne  /  online profile");
-
+    end_area();
     handle_nav(app, Nav::None);
 }
 
