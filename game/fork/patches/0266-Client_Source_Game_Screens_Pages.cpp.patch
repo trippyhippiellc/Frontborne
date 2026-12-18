@@ -1,0 +1,248 @@
+--- a/Client/Source/Game/Screens/Pages.cpp
++++ b/Client/Source/Game/Screens/Pages.cpp
+@@ -209,205 +209,6 @@
+ 
+ }  // namespace
+ 
+-// ── Server select (PageServer) ─────────────────────────────────────────────────
+-
+-void draw_servers(App& app) {
+-    ScreenState& st = app.state();
+-    Session& s = app.session();
+-    const Pages p = pages(app);
+-    ui::page_begin("##page_server");
+-    ui::draw_static(p.server, {501});
+-    ui::marquee(p.server, 501, s.tv.news.empty() ? marquee_text(s) : s.tv.news);
+-
+-    // The list from Team Vanilla (§8.4): asked for on arriving, again every half a minute, and
+-    // each server asked itself for its players and ping (§8.3).
+-    if (!s.servers_loading && app.now() - s.servers_at > 30.0) s.request_servers(app.now());
+-
+-    // All / Official / Community / Favourites (the page's four plates), and Recent beside them.
+-    static const std::string tab_names[] = {"All", "Official", "Community", "Favourites"};
+-    auto& fav = app.settings().favourites;
+-    auto& recent = app.settings().recent;
+-    const int my_rank = s.rank();
+-    const auto rows_src = app.servers();
+-    std::vector<ui::Row> rows;
+-    std::vector<int> shown;   // rows_src indices, in list order
+-    for (int i = 0; i < int(rows_src.size()); ++i) {
+-        const App::ServerRow& r = rows_src[size_t(i)];
+-        const bool is_fav = r.id && std::find(fav.begin(), fav.end(), r.id) != fav.end();
+-        const bool is_recent = r.id && std::find(recent.begin(), recent.end(), r.id) != recent.end();
+-        if (!r.local) {
+-            if (st.server_tab == 1 && !r.official) continue;
+-            if (st.server_tab == 2 && (r.official || r.direct)) continue;
+-            if (st.server_tab == 3 && !is_fav) continue;
+-            if (st.server_recent && !is_recent) continue;
+-            if (st.hide_full && r.slots && r.players >= r.slots) continue;
+-            if (st.hide_locked && r.locked) continue;
+-            if (st.hide_gated && r.min_rank > my_rank && s.tv.global_role == 0) continue;
+-            if (st.hide_downloads && r.pack_bytes > 0) continue;
+-        } else if (st.server_tab != 0 || st.server_recent) {
+-            continue;
+-        }
+-        // GT-5: the gate shown before connecting; greyed when the player is under it.
+-        const bool gated = !r.local && r.min_rank > my_rank && s.tv.global_role == 0;
+-        const float fill = r.slots ? float(r.players) / float(r.slots) : 0.0f;
+-        const bool live = r.local ? app.hosting() : r.answered;
+-        ui::Row row;
+-        row.key = i;
+-        // Condition: how full it is, in the colour of its ping (SL-7).
+-        const VanU32 ping_colour = !live ? kDim : r.ping_ms < 90 ? kOn : r.ping_ms < 180 ? kGold : kOff;
+-        row.cells.push_back({r.local ? (app.hosting() ? "Open" : "Ready") : live ? condition(fill) : "-", r.local ? kOn : ping_colour});
+-        std::string name = r.name;
+-        if (r.direct) name += "  (" + r.endpoint() + ")";
+-        // The tier's mark (PR-5), the padlock, the gate, what joining will download.
+-        std::string marks;
+-        if (r.official) marks += "  [Official]";
+-        else if (r.tier == u8(proto::Tier::Verified)) marks += "  [Verified]";
+-        if (r.locked) marks += "  [Locked]";
+-        if (r.min_rank > 0) marks += std::string("  ") + rank_name(r.min_rank) + "+";
+-        if (r.pack_bytes > 0) marks += eng::str::format("  %.1f MB", double(r.pack_bytes) / double(1u << 20));
+-        if (is_fav) marks += "  *";
+-        row.cells.push_back({name + marks, gated ? kDim : r.official ? kGold : kWhite, Align::Left, true});
+-        row.cells.push_back({r.local ? (app.hosting() ? "Hosting" : "-") : live || r.slots ? eng::str::format("%u / %u", unsigned(r.players), unsigned(r.slots)) : "-", gated ? kDim : kSoft});
+-        row.cells.push_back({r.local ? "0" : live ? std::to_string(r.ping_ms) : "-", ping_colour});
+-        rows.push_back(std::move(row));
+-        shown.push_back(i);
+-    }
+-    if (!shown.empty() && std::find(shown.begin(), shown.end(), st.server_sel) == shown.end()) st.server_sel = shown.front();
+-    static const std::string titles[] = {"Condition", "Server name", "Players", "Ping"};
+-    const ui::ListResult picked = ui::list(p.server, 101, rows, st.server_sel, titles);
+-    const App::ServerRow* chosen = st.server_sel >= 0 && st.server_sel < int(rows_src.size()) && !shown.empty() ? &rows_src[size_t(st.server_sel)] : nullptr;
+-
+-    auto open_sign_in = [&] {
+-        st.login_open = true;
+-        st.login_error.clear();
+-        ui::open_modal("Sign in");
+-    };
+-    auto enter = [&] {
+-        if (st.joining || s.tv.busy) return;
+-        if (!s.tv.signed_in) return open_sign_in();
+-        if (s.tv.code_name.empty() || s.tv.free_rename) return app.go(Screen::CodeName);
+-        if (!chosen) return;
+-        // A private server asks for its password first (SFLegacy Staff pass it: §7.2).
+-        if (chosen->locked && s.tv.global_role == 0) {
+-            app.pick_server(*chosen);
+-            st.server_password_open = true;
+-            return;
+-        }
+-        app.connect(*chosen);
+-    };
+-    if (picked.clicked && picked.key >= 0) st.server_sel = picked.key;
+-    if (picked.activated && picked.key >= 0) {
+-        st.server_sel = picked.key;
+-        chosen = &rows_src[size_t(st.server_sel)];
+-        enter();
+-    }
+-    if (picked.context) {
+-        if (picked.key >= 0) st.server_sel = picked.key;
+-        VanGui::OpenPopup("##serverctx");
+-    }
+-
+-    if (const int t = ui::tabs(p.server, 106, 107 + st.server_tab, {}, tab_names); t >= 0) st.server_tab = std::clamp(t - 107, 0, 3);
+-    const bool modal_up = st.login_open || st.joining || st.server_password_open || st.change_password_open || s.switch_request;
+-    if (ui::button(p.server, 114, !st.joining, nullptr, s.tv.signed_in ? "Join the server" : "Sign in") || (VanGui::IsKeyPressed(VanGuiKey_Enter) && !modal_up && !VanGui::GetIO().WantTextInput))
+-        enter();
+-    if (ui::button(p.server, 115, !s.servers_loading, nullptr, "Refresh the list")) s.request_servers(app.now());
+-    // The options, before signing in too (a screen size, a renderer, a controller): the script has
+-    // no plate for them on this page, so plates of the kit's beside Refresh.
+-    if (ui::text_button(9001, 211, 127, 284, 165, "Options", true, "Screen, graphics, sound and controls")) open_settings(app, -1, -1);
+-    if (ui::text_button(9002, 290, 127, 363, 165, st.server_recent ? "Recent *" : "Recent", true, "Only the servers you joined lately")) st.server_recent = !st.server_recent;
+-    if (s.dev_profile()) {
+-        (void)ui::text_button(9003, 369, 127, 462, 165, "Offline profile", false, "Local Frontborne profile: no online account is used");
+-    } else if (s.tv.signed_in) {
+-        if (ui::text_button(9003, 369, 127, 462, 165, "Sign out", true, "Sign out of your Frontborne account")) s.tv_sign_out();
+-    } else if (ui::text_button(9003, 369, 127, 462, 165, "Sign in", !s.tv.busy, "Sign in to your Frontborne account")) {
+-        open_sign_in();
+-    }
+-    if (ui::button(p.server, 65535, true, nullptr, "Exit Frontborne")) {
+-        st.confirm_quit = true;   // asked in handle_nav, outside this page's window
+-    }
+-    // Who is signed in, and what the list is doing.
+-    std::string status = s.tv.signed_in ? (s.tv.code_name.empty() ? "Signed in: choose your code name" : "Signed in as " + s.tv.code_name + "  (" + rank_name(my_rank) + ")")
+-                                        : s.tv.busy ? std::string("Signing in...") : std::string("Not signed in");
+-    if (s.servers_loading) status += "   |   Asking for the server list...";
+-    else if (!s.servers_error.empty()) status += "   |   " + s.servers_error;
+-    else if (s.tv.status_known && s.tv.down) status += "   |   Frontborne services are down; try again shortly.";
+-    bottom_strip(app, status);
+-
+-    // Right-click on the list: a favourite, the filters, servers of your own by address.
+-    static bool adding = false;
+-    if (VanGui::BeginPopup("##serverctx")) {
+-        if (chosen && chosen->id && !chosen->local) {
+-            const bool is_fav = std::find(fav.begin(), fav.end(), chosen->id) != fav.end();
+-            if (VanGui::MenuItem(is_fav ? "Remove from Favourites" : "Add to Favourites")) {
+-                if (is_fav) std::erase(fav, chosen->id);
+-                else if (fav.size() < 64) fav.push_back(chosen->id);
+-                app.save_settings();
+-            }
+-            VanGui::Separator();
+-        }
+-        if (chosen && chosen->direct && VanGui::MenuItem("Remove this server")) {
+-            auto& mine = app.settings().servers;
+-            std::erase_if(mine, [&](const ServerEntry& e) { return e.name == chosen->name; });
+-            std::erase_if(s.servers, [&](const ListedServer& o) { return o.direct && o.name == chosen->name; });
+-            app.save_settings();
+-        }
+-        (void)VanGui::MenuItem("Hide full servers", nullptr, &st.hide_full);
+-        (void)VanGui::MenuItem("Hide locked servers", nullptr, &st.hide_locked);
+-        (void)VanGui::MenuItem("Hide servers above my rank", nullptr, &st.hide_gated);
+-        (void)VanGui::MenuItem("Hide servers that need a download", nullptr, &st.hide_downloads);
+-        VanGui::Separator();
+-        if (VanGui::MenuItem("Add a server by address...")) adding = true;
+-        VanGui::EndPopup();
+-    }
+-    ui::page_end();
+-
+-    if (adding) {
+-        ui::open_modal("Add a server");
+-        static std::string add_name, add_addr;
+-        bool open = true;
+-        if (ui::begin_modal("Add a server", "ADD A SERVER", 460, 250, &open)) {
+-            VanGui::TextUnformatted("Name");
+-            ui::input("##addname", "a name for it", add_name, 428);
+-            VanGui::TextUnformatted("Address");
+-            const bool entered = ui::input("##addaddr", "host or host:port", add_addr, 428, false, VanGuiInputTextFlags_EnterReturnsTrue);
+-            VanGui::Dummy({0, ui::px(8)});
+-            if ((ui::button("Add", 200, 42, ui::Style::Primary, !add_addr.empty()) || (entered && !add_addr.empty()))) {
+-                const ServerEntry e{add_name.empty() ? add_addr : add_name, add_addr};
+-                app.settings().servers.push_back(e);
+-                app.save_settings();
+-                app.add_direct_server(e);
+-                ui::toast(ui::Toast::Good, "Added %s to the server list.", e.name.c_str());
+-                add_name.clear(), add_addr.clear();
+-                adding = false;
+-                VanGui::CloseCurrentPopup();
+-            }
+-            VanGui::SameLine();
+-            if (ui::button("Cancel", 200, 42)) {
+-                adding = false;
+-                VanGui::CloseCurrentPopup();
+-            }
+-            ui::end_modal();
+-        }
+-        if (!open) adding = false;
+-    }
+-    handle_nav(app, Nav::None);
+-    // Signing in comes first: the window opens by itself until there is an account to play as.
+-    if (!s.tv.signed_in && !s.tv.busy && !st.login_open && !st.sign_in_dismissed && app.screen_time() > 0.6 && app.options().autotest.empty()) {
+-        st.login_open = true;
+-        st.sign_in_dismissed = true;   // once: closing it leaves the list to look at
+-    }
+-    if (s.tv.signed_in && st.change_password_open) {
+-        change_password_modal(app);
+-    } else if (st.login_open && !s.tv.signed_in) {
+-        if (!VanGui::IsPopupOpen("Sign in")) ui::open_modal("Sign in");
+-        sign_in_modal(app);
+-    } else if (st.server_password_open) {
+-        server_password_modal(app);
+-    } else if (st.joining) {
+-        join_modal(app);
+-    }
+-}
+-
+ // ── Channels (pagecommon + Page1) ──────────────────────────────────────────────
+ 
+ void draw_channels(App& app) {
+@@ -529,6 +330,39 @@
+ void draw_lobby(App& app) {
+     ScreenState& st = app.state();
+     Session& s = app.session();
++    // Frontborne online host (Round 12): open the room for the hosted match with the chosen
++    // mode, map and slots, and wait for players (no bots, no auto start).
++    if (st.host_auto_room && !st.create_open && !s.room) {
++        st.host_auto_room = false;
++        const Mode mode = Mode(u8(std::min<int>(int(st.host_mode), int(Mode::Count) - 1)));
++        RoomSettings rs;
++        rs.title = (s.profile.code_name.empty() ? std::string("Host") : s.profile.code_name) + "'s match";
++        rs.mode = mode;
++        const std::vector<std::string> maps = app.maps_for(mode);
++        std::string map = st.host_map;
++        if (map.empty() || std::find(maps.begin(), maps.end(), map) == maps.end()) {
++            map.clear();
++            for (const std::string& m : maps)
++                if (!is_random_map(m)) {
++                    map = m;
++                    break;
++                }
++            if (map.empty() && !maps.empty()) map = maps.front();
++        }
++        rs.map = map;
++        rs.goal = mode_info(mode).goal_default;
++        rs.minutes = mode_info(mode).minutes_default;
++        rs.max_players = std::max<u8>(2, st.host_slots);
++        rs.view_mode = ViewMode::FirstPerson;
++        rs.observers = false;
++        rs.free_join = true;   // late join: players may enter a match in progress
++        rs.team_balance = true;
++        rs.bots = 0;
++        sanitize(rs);
++        st.create = rs;
++        s.create_room(rs);
++        st.room_sel = -1;
++    }
+     // Frontborne Home: quick play makes the room and starts it with bots, with no room screen.
+     if (st.home_auto_room && !st.create_open) {
+         st.home_auto_room = false;

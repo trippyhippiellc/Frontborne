@@ -1,0 +1,18 @@
+--- a/cmake/Sources.cmake
++++ b/cmake/Sources.cmake
+@@ -115,6 +115,7 @@
+     ${LSF_ROOT}/Client/Source/Game/Net/Session.cpp
+     ${LSF_ROOT}/Client/Source/Game/Net/SessionTvas.cpp
+     ${LSF_ROOT}/Client/Source/Game/Net/TvasClient.cpp
++    ${LSF_ROOT}/Client/Source/Game/Net/Hosting.cpp
+     ${LSF_ROOT}/Client/Source/Game/Ui/Ui.cpp
+     ${LSF_ROOT}/Client/Source/Game/Ui/Atlas.cpp
+     ${LSF_ROOT}/Client/Source/Game/Ui/Page.cpp
+@@ -149,6 +150,7 @@
+     ${LSF_ROOT}/Client/Source/Game/Screens/Credits.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Front.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Pages.cpp
++    ${LSF_ROOT}/Client/Source/Game/Screens/Servers.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Lobby.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Shop.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Clan.cpp
