@@ -1,6 +1,6 @@
 --- a/Client/Source/Game/Net/Session.hpp
 +++ b/Client/Source/Game/Net/Session.hpp
-@@ -50,6 +50,51 @@
+@@ -50,6 +50,73 @@
      std::string endpoint() const { return address + ":" + std::to_string(unsigned(port)); }
  };
  
@@ -49,10 +49,32 @@
 +    bool dev_bots = false;
 +};
 +
++// Frontborne account progression from /v1/me, /v1/shop and /v1/loadout.
++struct AccountProfile {
++    bool known = false, loading = false;
++    u32 coins = 0;
++    u32 matches = 0, wins = 0, losses = 0, draws = 0;
++    u32 kills = 0, deaths = 0, headshots = 0, shots = 0, hits = 0;
++    u64 play_seconds = 0;
++    std::vector<std::string> owned;                  // weapon codes
++    std::array<std::string, 6> loadout{};           // weapon codes, empty slot = ""
++    bool daily_available = false, daily_claimed = false;
++    u32 daily_amount = 25;
++    std::string message, error;
++    bool message_ok = true;
++};
++
++struct ShopItem {
++    u16 id = 0;
++    std::string code, name, slot, klass;
++    u32 price = 0;
++    bool owned = false, starter = false;
++};
++
  // How often TVAS is asked for news (TV-8): the app says which it is.
  enum class PollPace : u8 { Chat, Menu, Match };
  
-@@ -67,6 +112,11 @@
+@@ -67,6 +134,11 @@
      ~Session();
  
      // ── Team Vanilla ────────────────────────────────────────────────────────────
@@ -64,7 +86,7 @@
      // TVAS's address (TV-15: a setting), and where the saved sign-in is kept (ID-9).
      void set_tvas(const std::string& address, std::filesystem::path token_file);
      TvasClient& tvas() { return tvas_; }
-@@ -76,6 +126,8 @@
+@@ -76,6 +148,8 @@
      void tv_sign_in(const std::string& username, const std::string& password, bool create, bool remember);
      // The sign-in kept from last time, tried at start ("remember me").
      bool tv_resume();
@@ -73,7 +95,7 @@
      void tv_sign_out();
      void tv_away();
      void tv_change_password(const std::string& old_password, const std::string& new_password);
-@@ -97,6 +149,7 @@
+@@ -97,6 +171,7 @@
          u8 presence = 0;               // PresenceMode
          u8 messages_from = 0;          // MessagesFrom
          bool invites = true;
@@ -81,7 +103,7 @@
          // TVAS itself.
          bool status_known = false;
          bool down = false;
-@@ -108,6 +161,19 @@
+@@ -108,6 +183,29 @@
      } tv;
      bool ev_tv_signed_in = false, ev_tv_refused = false, ev_tv_signed_out = false, ev_tv_password = false;
      std::string tv_error;
@@ -98,15 +120,26 @@
 +    void ranked_queue_join(u64 server_id, bool dev_bots);
 +    void ranked_queue_status();
 +    void ranked_queue_cancel();
++    // Frontborne progression, loadout, shop and daily reward (SessionTvas.cpp).
++    AccountProfile account;
++    std::vector<ShopItem> shop_items;
++    bool shop_loaded = false, shop_loading = false;
++    std::string shop_error;
++    void request_account_profile(bool force = false);
++    void request_account_shop(bool force = false);
++    void buy_shop_item(const std::string& code);
++    void save_account_loadout(const std::array<std::string, 6>& codes);
++    void claim_daily_reward();
      // TVAS's clock now (UTC seconds).
      u64 tv_now() const;
      int rank() const { return rank_for_xp(tv.xp); }
-@@ -517,6 +583,10 @@
+@@ -517,6 +615,11 @@
      std::vector<u8> pack_buffer_;
      bool global_chat_ = true;
      bool room_invites_ = true;
 +    bool dev_profile_ = false;
 +    std::string dev_name_;
++    double account_profile_asked_ = -1000, account_shop_asked_ = -1000;
 +    double ranked_profile_asked_ = -1000, ranked_board_asked_ = -1000;
 +    bool ranked_queue_busy_ = false;
  };
