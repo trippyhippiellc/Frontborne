@@ -1,0 +1,125 @@
+--- a/Client/Source/Game/Render/ModelStage.cpp
++++ b/Client/Source/Game/Render/ModelStage.cpp
+@@ -82,6 +82,18 @@
+     return it == soldiers_.end() || (!it->second.gpu && !it->second.failed);
+ }
+ 
++bool ModelStage::failed(u8 force, std::span<const u16> parts) const {
++    std::lock_guard lock(mutex_);
++    auto it = soldiers_.find(look_key(force, parts));
++    return it != soldiers_.end() && it->second.failed;
++}
++
++bool ModelStage::weapon_failed(u16 weapon_id) const {
++    std::lock_guard lock(mutex_);
++    auto it = soldiers_.find("w:" + std::to_string(weapon_id));
++    return it != soldiers_.end() && it->second.failed;
++}
++
+ void ModelStage::load_thread() {
+     std::vector<sf::ForceSet> sets;
+     for (;;) {
+@@ -97,19 +109,26 @@
+         }
+         Loaded out;
+         if (key.starts_with("w:")) {
+-            // A weapon's view model, the same one the match draws in your hands.
++            // The gun a soldier carries in third person is the cleanest model of it: the whole
++            // gun alone, without the first-person arms. Fall back to the first-person view model
++            // for the few weapons that have no carried model.
+             const u16 wid = u16(std::atoi(key.c_str() + 2));
+             const WeaponDef* wd = weapon(wid);
+             if (wd) {
+-                const auto weapons = sf::discover_weapons(app_.data());
+-                for (const sf::WeaponSet& s : weapons)
+-                    if (s.id == wd->model) {
+-                        std::string err;
+-                        if (auto m = sf::load_weapon(app_.data(), s, 0, &err)) out.model = std::make_shared<sf::Model>(std::move(*m));
+-                        else LOG_WARN("Model stage: weapon %s: %s", wd->name.c_str(), err.c_str());
+-                        break;
+-                    }
+-                if (!out.model) LOG_WARN("Model stage: no weapon model for %s", wd->name.c_str());
++                std::string err;
++                if (!wd->carried.empty())
++                    if (auto cm = sf::load_carried(app_.data(), wd->carried, &err))
++                        out.model = std::make_shared<sf::Model>(std::move(cm->model));
++                if (!out.model) {
++                    err.clear();
++                    const auto weapons = sf::discover_weapons(app_.data());
++                    for (const sf::WeaponSet& s : weapons)
++                        if (s.id == wd->model) {
++                            if (auto m = sf::load_weapon(app_.data(), s, 0, &err)) out.model = std::make_shared<sf::Model>(std::move(*m));
++                            break;
++                        }
++                    if (!out.model) LOG_WARN("Model stage: no weapon model for %s %s", wd->name.c_str(), err.c_str());
++                }
+             }
+             out.weapon = true;
+             std::lock_guard lock(mutex_);
+@@ -250,7 +269,7 @@
+     return s;
+ }
+ 
+-void ModelStage::draw(Soldier& s, Shot& shot, float yaw, double time) {
++void ModelStage::draw(Soldier& s, Shot& shot, float yaw, double time, bool weapon) {
+     if (!shot.picture || !shot.depth || !s.gpu) return;
+     eng::Device& d = app_.device();
+     const eng::Device::Targets saved = d.targets();
+@@ -266,18 +285,21 @@
+     std::vector<Mat4> skin;
+     pose(s, float(time), skin);
+ 
+-    // Framed whole, head to boots, whichever way it faces: the camera stands off on +Z (the way
+-    // the models face) far enough for the height and for the widest turn.
++    // Framed whole, head to boots, whichever way it turns: the horizontal extent a model can
++    // show at any yaw is the diagonal of its footprint, so the camera stands off far enough for
++    // that and for the height (with a little air round the edges). The camera looks down -Z at
++    // the model's front, which the world turn below swings three-quarters toward it.
+     const Vec3 lo = s.box.min, hi = s.box.max;
+     const Vec3 centre = (lo + hi) * 0.5f;
+-    const float tall = (hi.y - lo.y) * 1.08f;
+-    const float wide = std::max(hi.x - lo.x, hi.z - lo.z) * 1.08f;
++    const float dx = hi.x - lo.x, dy = hi.y - lo.y, dz = hi.z - lo.z;
++    const float half_h = dy * 0.5f * (weapon ? 1.18f : 1.12f);
++    const float half_w = std::sqrt(dx * dx + dz * dz) * 0.5f * (weapon ? 1.18f : 1.12f);
+     const float aspect = float(shot.w) / float(shot.h);
+     Camera cam;
+     cam.fov_x = 30.0f;
+     const float tan_v = std::tan(cam.fov_x * 0.5f * eng::kDegToRad) / (16.0f / 9.0f);
+     const float tan_h = tan_v * aspect;
+-    const float dist = std::max(tall * 0.5f / tan_v, wide * 0.5f / tan_h) + (hi.z - lo.z) * 0.5f;
++    const float dist = std::max(half_h / tan_v, half_w / tan_h) + half_w;
+     cam.eye = {centre.x, centre.y, centre.z + dist};
+     cam.yaw = 180.0f;
+     cam.pitch = 0.0f;
+@@ -285,15 +307,16 @@
+     cam.zfar = dist * 4.0f;
+     cam.update(aspect);
+ 
+-    // A catalogue light: a key from the front left and above, a generous fill.
++    // A catalogue light: a warm key from above and to the viewer's right, a cool fill so the
++    // shadow side stays readable, and a little rim light to lift the silhouette.
+     FrameLight light;
+-    light.sun_direction = {0.45f, -0.5f, -0.75f};
+-    light.sun_colour = {0.85f, 0.83f, 0.8f};
+-    light.ambient = {0.62f, 0.62f, 0.64f};
++    light.sun_direction = {-0.32f, -0.58f, -0.75f};
++    light.sun_colour = {0.98f, 0.93f, 0.86f};
++    light.ambient = {0.48f, 0.5f, 0.55f};
+     light.exposure = 1.0f;
+     renderer_.begin_frame(cam, light, time);
+     const Mat4 world = Mat4::translation({-centre.x, 0, -centre.z}) * Mat4::yaw(kThreeQuarter + yaw) * Mat4::translation({centre.x, 0, centre.z});
+-    renderer_.draw_model(*s.gpu, world, &skin);
++    renderer_.draw_model(*s.gpu, world, &skin, {1, 1, 1, 1}, 0.18f);
+ 
+     d.unbind_targets();
+     if (shot.msaa) d.resolve(*shot.picture, *shot.msaa);
+@@ -343,7 +366,7 @@
+     if (!s) return {};
+     Shot& shot = shot_for(weapon_shots_, id, kLiveW, kLiveW * 3 / 4);
+     if (!shot.picture) return {};
+-    draw(*s, shot, yaw, app_.now());
++    draw(*s, shot, yaw, app_.now(), true);
+     return {shot.picture->ui_id(), float(shot.w), float(shot.h)};
+ }
+ 

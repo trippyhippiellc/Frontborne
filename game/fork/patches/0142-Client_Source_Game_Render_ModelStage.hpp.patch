@@ -1,0 +1,23 @@
+--- a/Client/Source/Game/Render/ModelStage.hpp
++++ b/Client/Source/Game/Render/ModelStage.hpp
+@@ -43,6 +43,11 @@
+     // Asked for and not here yet.
+     bool loading(u8 force, std::span<const u16> parts = {}) const;
+     bool weapon_loading(u16 weapon_id) const;
++    // Loaded and failed: the viewer can say so instead of waiting on a picture that will not come.
++    bool failed(u8 force, std::span<const u16> parts = {}) const;
++    bool weapon_failed(u16 weapon_id) const;
++    // The device could not give the stage a renderer at all (no 3D picture from any screen).
++    bool renderer_failed() const { return renderer_tried_ && !renderer_ok_; }
+ 
+ private:
+     struct Soldier {
+@@ -75,7 +80,7 @@
+     void request(const std::string& key, u8 force, std::span<const u16> parts);
+     void load_thread();
+     Shot& shot_for(std::map<std::string, Shot>& shots, const std::string& key, int w, int h);
+-    void draw(Soldier& s, Shot& shot, float yaw, double time);
++    void draw(Soldier& s, Shot& shot, float yaw, double time, bool weapon = false);
+ 
+     App& app_;
+     WorldRenderer renderer_;
