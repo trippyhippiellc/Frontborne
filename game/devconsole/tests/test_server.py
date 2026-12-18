@@ -30,7 +30,8 @@ class ServerTests(unittest.TestCase):
         cls.data = sample.build_sample_data(cls.root)
         cls.console = console_app.Console(data_dir=str(cls.data), out_dir=str(cls.root / "out"),
                                           registry=str(cls.root / "bin" / "dev_registry.json"),
-                                          layer=str(cls.root / "bin" / "devdata"))
+                                          layer=str(cls.root / "bin" / "devdata"),
+                                          inbox=str(cls.root / "inbox"))
         console_app.CONSOLE = cls.console
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), console_app.Handler)
         cls.port = cls.server.server_address[1]
@@ -157,6 +158,54 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(r["is_data"] is False or r["is_data"] is True)
         st = self.post_json("/api/config", {"data_dir": str(self.data)})
         self.assertTrue(st["data_ok"])
+
+    def test_upload_zip_and_batch_import(self):
+        import io
+        import zipfile
+        exp = self.post_json("/api/export", {"keys": ["bhw/sf_a_ak74/sf_a_g_ak74.lma"], "out": str(self.root / "expzip")})
+        self.assertEqual(self.wait_job(exp["job"])["state"], "done")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.write(self.root / "expzip" / "sf_a_g_ak74.obj", "gun_a/sf_a_g_ak74.obj")
+            zf.write(self.root / "expzip" / "sf_a_g_ak74.mtl", "gun_a/sf_a_g_ak74.mtl")
+            zf.write(self.root / "expzip" / "sf_a_g_ak74.png", "gun_a/sf_a_g_ak74.png")
+            zf.writestr("../evil.txt", "no")
+        req = urllib.request.Request(self.url("/api/upload?name=demo.zip"), data=buf.getvalue(), method="PUT",
+                                     headers={"Content-Type": "application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            up = json.loads(r.read())
+        self.assertNotIn("error", up)
+        self.assertEqual(up["meshes"], ["gun_a/sf_a_g_ak74.obj"])
+        self.assertIn("gun_a/sf_a_g_ak74.png", up["textures"])
+        self.assertNotIn("../evil.txt", " ".join(up["others"]))
+        r = self.post_json("/api/import_batch", {"kind": "weapon", "dir": up["dir"], "template": "ak74",
+                                                 "prefix": "zip_", "stats": {"damage": 50}, "sounds": {"fire": "ak"}})
+        j = self.wait_job(r["job"])
+        self.assertEqual((j["state"], j["ok"], j["failed"]), ("done", 1, 0))
+        reg = self.get_json("/api/registry")["registry"]
+        w = [x for x in reg["weapons"] if x["name"] == "zip_sf_a_g_ak74"][0]
+        self.assertEqual(w["damage"], 50)
+        self.assertEqual(w["sounds"], {"fire": "ak"})
+        self.assertEqual(w["model"], "x/dev/bhw/sf_a_zip_sf_a_g_ak74")
+        entries = dict(sx.layer_read(self.root / "bin" / "devdata", "weapon"))
+        self.assertIn("x/dev/bhw/sf_a_zip_sf_a_g_ak74/sf_a_g_zip_sf_a_g_ak74.lma", entries)
+
+    def test_prop_api_normalises_model_key_and_behaviour(self):
+        r = self.post_json("/api/prop", {"action": "upsert", "id": "prop_gun", "model": "x/dev/props/gun.lma", "label": "Gun",
+                                         "map": "crossroad", "behaviour": "weapon_spawn", "weapon": "ak74", "x": 1, "y": 2, "z": 3})
+        gun = [p for p in r["props"] if p["id"] == "prop_gun"][0]
+        self.assertEqual(gun["model"], "x/dev/props/gun")
+        self.assertEqual(gun["behaviour"], "weapon_spawn")
+        r = self.post_json("/api/prop", {"action": "upsert", "id": "prop_gun", "model": "x/dev/props/gun", "label": "Gun",
+                                         "map": "crossroad", "behaviour": "nonsense"})
+        self.assertEqual([p for p in r["props"] if p["id"] == "prop_gun"][0]["behaviour"], "static")
+        r = self.post_json("/api/prop", {"action": "delete", "id": "prop_gun"})
+        self.assertEqual([p for p in r["props"] if p["id"] == "prop_gun"], [])
+
+    def test_status_lists_behaviours_and_inbox(self):
+        st = self.get_json("/api/status")
+        self.assertIn("weapon_spawn", st["behaviours"])
+        self.assertIn("inbox_dir", st)
 
     def test_unknown_route_404(self):
         req = urllib.request.Request(self.url("/api/nope"))
