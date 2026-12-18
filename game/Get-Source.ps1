@@ -104,7 +104,7 @@ try {
     $KeepTop = @(
         'README.md', '.gitignore', '.gitattributes',
         'Build Frontborne.cmd', 'Play Frontborne.cmd', 'Build-Frontborne.ps1',
-        'Get-Source.ps1', 'fork', 'launcher'
+        'Get-Source.ps1', 'fork', 'launcher', 'service'
     )
     $SkipDirs = @('vendor', 'Client/Content')
     $copied = 0

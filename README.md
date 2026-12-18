@@ -7,10 +7,13 @@ An original, modern, stylized tactical multiplayer FPS inspired by the early Sol
 
 **Frontborne's playable game is now the fork of OpenSF's Soldier Front Legacy client**, in
 [game/](game/README.md). It builds `Frontborne.exe` and `FrontborneServer.exe` on Windows.
-This first build has an offline dev profile with **no Team Vanilla sign-in and no Team
-Vanilla account calls**, a separate **Frontborne launcher** with local profiles, a modern
-**Home menu** with deploy tiles, and the old lobby screens behind it restyled in the same
-dark military green and gold look with Frontborne wording.
+This build has **Frontborne's own online service** in `game/service/` (accounts, sessions,
+tickets, server list, friends, whispers, mail and clans), a **Frontborne launcher** that signs in
+to that service and keeps local profiles/guest mode working offline, a **Home menu** with deploy
+tiles, and the old lobby screens behind it restyled in the same dark military green and gold look
+with Frontborne wording. Start the service with `py -3 service\frontborne_service.py` from
+`game\`; full steps, dedicated server registration and what is stubbed are in
+[game/service/README.md](game/service/README.md).
 
 - Build steps and what is still old: [game/README.md](game/README.md)
 - Quick steps: run the play kit once for the game data, double-click

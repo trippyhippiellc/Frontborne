@@ -18,7 +18,7 @@
  struct LaunchOptions {
      std::filesystem::path data_dir;      // the Soldier Front client's data folder
      std::filesystem::path content_dir;   // Content: fidelity/ (the Fidelity look's own art)
-@@ -93,6 +100,10 @@
+@@ -93,8 +100,13 @@
      std::string daytime;                 // the autotest's room hour: "day", "night" (default: the map's bake)
      std::string screen;                  // open on this screen (servers, channels, ...) with a local server
      std::string user, pass;              // sign in as (tests)
@@ -27,5 +27,9 @@
 +    bool offline = false;
 +    std::string profile;
      std::string server;                  // host[:port] to join (tests)
-     std::string tvas;                    // Team Vanilla's account service, when not the settings' (tests: one on this machine)
+-    std::string tvas;                    // Team Vanilla's account service, when not the settings' (tests: one on this machine)
++    std::string tvas;                    // Frontborne service URL, when not the settings' (--service / --tvas)
++    std::string token;                   // session token from the launcher (our service)
      std::string weapon;                  // the autotest carries this gun into the match (item code: WRDC01)
+     std::string pose;                    // the clip the menus' soldiers stand in (trying one out)
+     int shot_frames = 90;

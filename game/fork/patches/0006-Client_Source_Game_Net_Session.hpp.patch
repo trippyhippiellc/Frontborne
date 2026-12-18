@@ -12,7 +12,16 @@
      // TVAS's address (TV-15: a setting), and where the saved sign-in is kept (ID-9).
      void set_tvas(const std::string& address, std::filesystem::path token_file);
      TvasClient& tvas() { return tvas_; }
-@@ -517,6 +522,8 @@
+@@ -76,6 +81,8 @@
+     void tv_sign_in(const std::string& username, const std::string& password, bool create, bool remember);
+     // The sign-in kept from last time, tried at start ("remember me").
+     bool tv_resume();
++    // Frontborne: resume with a token supplied by the launcher (from our own service).
++    bool tv_resume_token(const std::string& token, bool remember = false);
+     void tv_sign_out();
+     void tv_away();
+     void tv_change_password(const std::string& old_password, const std::string& new_password);
+@@ -517,6 +524,8 @@
      std::vector<u8> pack_buffer_;
      bool global_chat_ = true;
      bool room_invites_ = true;

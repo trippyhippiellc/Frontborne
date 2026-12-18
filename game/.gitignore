@@ -17,6 +17,11 @@
 *.ilk
 *.log
 
+# Online service runtime data and Python caches
+/service/data/
+__pycache__/
+*.pyc
+
 # A player's or an owner's own files: never commit them
 settings.cfg
 session.dat

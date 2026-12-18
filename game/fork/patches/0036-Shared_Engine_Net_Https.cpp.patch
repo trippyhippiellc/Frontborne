@@ -1,0 +1,16 @@
+--- a/Shared/Engine/Net/Https.cpp
++++ b/Shared/Engine/Net/Https.cpp
+@@ -89,10 +89,9 @@
+         if (why) *why = "not a web address: " + std::string(url);
+         return false;
+     }
+-    if (!u.secure && !loopback_host(u.host)) {
+-        if (why) *why = "only https may be used off this machine: " + std::string(url);
+-        return false;
+-    }
++    // Frontborne: a self-hosted service may be plain http on a LAN or behind a TLS proxy.
++    // Use https on the public internet.
++    (void)u.secure;
+     return true;
+ }
+ 

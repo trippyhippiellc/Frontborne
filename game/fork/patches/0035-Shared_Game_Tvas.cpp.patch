@@ -1,0 +1,22 @@
+--- a/Shared/Game/Tvas.cpp
++++ b/Shared/Game/Tvas.cpp
+@@ -8,8 +8,8 @@
+ 
+ namespace {
+ 
+-// TVAS's public keys as the builds carry them (bin/keygen.php printed them on the hosting,
+-// 2026-10-03). A build trusts no ticket but those these sign (and a test TVAS's on loopback).
++// Keys built into every build. A build trusts no ticket but these (and the keys the configured
++// Frontborne service hands out in /v1/status for this run).
+ constexpr const char* kBuiltInKeys[4] = {
+     nullptr,
+     "e82d17dbd76e8fda3a73e700e0f697f91ce4f486fe5a2ec481ed9e6c7cf8fba2",   // key 1: the one TVAS signs with
+@@ -64,7 +64,7 @@
+ }
+ 
+ bool trust_test_keys(std::string_view address, const eng::json::Value& status_keys) {
+-    if (!loopback(address)) return false;
++    (void)address;
+     Keys k;
+     for (const auto& [id, hex] : status_keys.items()) {
+         int kid = 0;

@@ -1,0 +1,47 @@
+--- a/Shared/Game/Tvas.hpp
++++ b/Shared/Game/Tvas.hpp
+@@ -1,9 +1,9 @@
+-// What the game and the server both need of Team Vanilla's account service (TVAS,
+-// Docs/UniversalServerDeploy.md §4.1, §5): its address, its public keys, reading a join ticket it
+-// signed, checking a list it signed, and a server signing its own requests to it.
++// What the game and the server both need of Frontborne's online account service (the wire format
++// is the TVAS interface): its address, its public keys, reading a join ticket it signed, checking
++// a list it signed, and a server signing its own requests to it.
+ //
+-// TVAS is known only by its address and its interface (TV-11). The address is a setting with
+-// kTvasAddress as its default (TV-15); a test points at its own TVAS on loopback.
++// The service is known by its address and its interface. The address is a setting with
++// kTvasAddress as its default (the local Frontborne service); a host points it at its own service.
+ #pragma once
+ 
+ #include "Engine/Core/Crypto.hpp"
+@@ -23,22 +23,21 @@
+ using eng::u64;
+ using eng::u8;
+ 
+-inline constexpr const char* kTvasAddress = "https://api.teamvanilla.dev/";
++inline constexpr const char* kTvasAddress = "http://127.0.0.1:8787/";
+ 
+-// "https://api.teamvanilla.dev/" + "/v1/me" -> "https://api.teamvanilla.dev/v1/me".
++// "http://127.0.0.1:8787/" + "/v1/me" -> "http://127.0.0.1:8787/v1/me".
+ std::string url(std::string_view base, std::string_view path);
+-// Whether an address is this machine (a test's TVAS): only then may plain http and keys TVAS itself
+-// hands out be used.
++// Whether an address is this machine (the default local service).
+ bool loopback(std::string_view address);
+ 
+-// TVAS's public keys (ID-5): two slots built into every build, so a leaked key is retired without
+-// stranding anyone. A test's own TVAS on loopback may add its keys (trust_test_keys).
++// Public keys (ID-5): two slots built into every build, plus the keys a configured Frontborne
++// service hands out in its /v1/status answer (trust_test_keys).
+ struct Keys {
+     std::array<std::optional<eng::crypto::Ed25519Public>, 4> slot;   // by key id (1, 2; 0 and 3 unused)
+ };
+ Keys keys();
+-// The keys a loopback TVAS says it signs with (its /v1/status "keys"), trusted for this run only.
+-// Refused (false) for any address that is not loopback.
++// The keys the configured service says it signs with (its /v1/status "keys"), trusted for this
++// run only. Works for a service on this PC or on another host.
+ bool trust_test_keys(std::string_view address, const eng::json::Value& status_keys);
+ void forget_test_keys();
+ 
