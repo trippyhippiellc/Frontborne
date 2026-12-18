@@ -1,0 +1,151 @@
+--- a/Client/Source/Game/World/Effects.cpp
++++ b/Client/Source/Game/World/Effects.cpp
+@@ -38,6 +38,7 @@
+ // so a case reads at arm's length, as the original's do.
+ constexpr float kCaseScale = 0.2f;
+ constexpr double kCaseLife = 6.0;
++constexpr double kMarkLife = 26.0, kMarkFade = 6.0;   // a mark on the map stays a while, then fades out
+ constexpr size_t kMaxCases = 96, kMaxMarks = 220, kMaxPuffs = 400;
+ 
+ std::mt19937 g_fx{0x5EED};
+@@ -69,6 +70,7 @@
+     fx_.snow = effect_art("particle/particle_snow.tga");
+     fx_.splash = effect_art("bulletcrashsmoke/water_splash.tga");
+     fx_.drop = effect_art("particle/particle_water.tga");
++    fx_.spark = weapon_art("flare/sf_point_fire01.tga");   // a soft bright point, tinted warm for sparks
+     for (int k = 0; k < 2; ++k)
+         if (case_models_[k] && !case_gpu_[k]) case_gpu_[k] = renderer_.upload_model(*case_models_[k], sf::Pack::Weapon);
+     // The sprays the soldiers carry in (the effect archive's spray/).
+@@ -129,14 +131,31 @@
+     if (cases_.size() > kMaxCases) cases_.erase(cases_.begin());
+ }
+ 
+-void GameWorld::bullet_mark(const Vec3& at, const Vec3& normal) {
++void GameWorld::bullet_mark(const Vec3& at, const Vec3& normal, u8 surface) {
++    const double now = app_.now();
+     const TexInfo* tex = fx_.bullet_mark[g_fx() % 3];
+     if (tex && tex->tex && app_.settings().bullet_marks) {
+-        marks_.push_back({at, normal, tex, frand(7, 10), frand(0, 6.28f), abgr(34, 31, 28, 235)});
++        marks_.push_back({at, normal, tex, frand(7, 10), frand(0, 6.28f), abgr(34, 31, 28, 235), now});
+         if (marks_.size() > kMaxMarks) marks_.pop_front();
+     }
+     if (!app_.settings().impact_dust) return;
+-    const double now = app_.now();
++    // What the surface throws off: soil off dirt and grass, pale sand off sand, pale grey off
++    // stone and tile, a lighter touch off wood and metal; and sparks where steel or stone is hit.
++    const sf::Surface s = sf::Surface(std::min<u8>(surface, u8(sf::Surface::Count) - 1));
++    u32 dust_ink = abgr(200, 192, 180, 220), smoke_ink = abgr(170, 165, 158, 150);
++    float dust_scale = 1.0f, smoke_scale = 1.0f;
++    int sparks = 0;
++    switch (s) {
++        case sf::Surface::Metal: dust_ink = abgr(186, 186, 190, 150), smoke_ink = abgr(160, 160, 164, 90); dust_scale = 0.7f, smoke_scale = 0.55f; sparks = 5; break;
++        case sf::Surface::Glass: dust_ink = abgr(214, 226, 234, 180); dust_scale = 0.7f, smoke_scale = 0.6f; break;
++        case sf::Surface::Tile: dust_ink = abgr(214, 210, 204, 220); sparks = 2; break;
++        case sf::Surface::Concrete: sparks = 2; break;
++        case sf::Surface::Wood: dust_ink = abgr(186, 156, 116, 200), smoke_ink = abgr(158, 142, 124, 130); break;
++        case sf::Surface::Dirt: dust_ink = abgr(132, 112, 86, 220), smoke_ink = abgr(122, 110, 94, 140); break;
++        case sf::Surface::Grass: dust_ink = abgr(118, 126, 82, 200), smoke_ink = abgr(110, 112, 92, 120); break;
++        case sf::Surface::Sand: dust_ink = abgr(212, 192, 152, 220), smoke_ink = abgr(196, 180, 152, 140); break;
++        default: break;
++    }
+     // The chips and dust it knocks off, drifting out of the wall and up.
+     Puff dust;
+     dust.pos = at + normal * 2.0f;
+@@ -144,18 +163,55 @@
+     dust.tex = fx_.dust;
+     dust.at = now;
+     dust.life = 0.45f;
+-    dust.size0 = 6, dust.size1 = 26;
++    dust.size0 = 6 * dust_scale, dust.size1 = 26 * dust_scale;
+     dust.spin = frand(0, 6.28f);
+-    dust.colour = abgr(200, 192, 180, 220);
++    dust.colour = dust_ink;
+     puffs_.push_back(dust);
+     Puff smoke = dust;
+     smoke.tex = fx_.impact_smoke;
+     smoke.vel = normal * 18.0f + Vec3{0, 20, 0};
+     smoke.life = 1.1f;
+-    smoke.size0 = 10, smoke.size1 = 48;
++    smoke.size0 = 10 * smoke_scale, smoke.size1 = 48 * smoke_scale;
+     smoke.spin_rate = frand(-0.6f, 0.6f);
+-    smoke.colour = abgr(170, 165, 158, 150);
++    smoke.colour = smoke_ink;
+     puffs_.push_back(smoke);
++    if (sparks > 0 && (s == sf::Surface::Metal || (g_fx() & 1))) {
++        // Drawn added (alpha false): a short bright streak of hot metal out along the surface.
++        const Vec3 right = eng::normalize(eng::cross(std::fabs(normal.y) > 0.9f ? Vec3{1, 0, 0} : Vec3{0, 1, 0}, normal));
++        const Vec3 up = eng::cross(normal, right);
++        for (int i = 0; i < sparks; ++i) {
++            Puff sp;
++            sp.pos = at + normal * 2.0f;
++            sp.vel = normal * frand(90, 220) + right * frand(-210, 210) + up * frand(-120, 200);
++            sp.tex = fx_.spark ? fx_.spark : fx_.drop;
++            sp.at = now;
++            sp.life = frand(0.14f, 0.32f);
++            sp.size0 = frand(2.4f, 3.6f), sp.size1 = 0.6f;
++            sp.alpha = false;
++            sp.colour = abgr(255, int(frand(190, 226)), int(frand(110, 160)), 255);
++            puffs_.push_back(sp);
++        }
++    }
++    if (puffs_.size() > kMaxPuffs) puffs_.erase(puffs_.begin(), puffs_.begin() + std::ptrdiff_t(puffs_.size() - kMaxPuffs));
++}
++
++void GameWorld::muzzle_smoke(const Vec3& at, const Vec3& dir) {
++    if (!app_.settings().impact_dust) return;
++    const double now = app_.now();
++    for (int i = 0; i < 2; ++i) {
++        Puff p;
++        p.pos = at + dir * frand(2, 10);
++        p.vel = dir * frand(40, 90) + Vec3{frand(-8, 8), frand(14, 34), frand(-8, 8)};
++        p.tex = fx_.impact_smoke ? fx_.impact_smoke : fx_.dust;
++        p.at = now + 0.02 * float(i);
++        p.life = 0.7f + 0.25f * float(i);
++        p.size0 = 5, p.size1 = 26 + 10.0f * float(i);
++        p.spin = frand(0, 6.28f);
++        p.spin_rate = frand(-0.5f, 0.5f);
++        p.colour = abgr(176, 172, 164, 70);
++        puffs_.push_back(p);
++    }
++    if (puffs_.size() > kMaxPuffs) puffs_.erase(puffs_.begin(), puffs_.begin() + std::ptrdiff_t(puffs_.size() - kMaxPuffs));
+ }
+ 
+ void GameWorld::blood(const Vec3& at, const Vec3& dir_in, bool spray) {
+@@ -192,7 +248,7 @@
+         size = frand(40, 65);
+     }
+     if (!tr.hit() || tr.start_solid) return;
+-    marks_.push_back({tr.end, tr.normal, tex, size, frand(0, 6.28f), abgr(255, 255, 255, 230)});
++    marks_.push_back({tr.end, tr.normal, tex, size, frand(0, 6.28f), abgr(255, 255, 255, 230), now});
+     if (marks_.size() > kMaxMarks) marks_.pop_front();
+ }
+ 
+@@ -285,7 +341,7 @@
+     if (collision_ && fx_.scorch && fx_.scorch->tex) {
+         const eng::TraceResult tr = collision_->trace_ray(at + Vec3{0, 30, 0}, at - Vec3{0, 120, 0});
+         if (tr.hit() && !tr.start_solid) {
+-            marks_.push_back({tr.end, tr.normal, fx_.scorch, frand(200, 260), frand(0, 6.28f), abgr(18, 16, 14, 200)});
++            marks_.push_back({tr.end, tr.normal, fx_.scorch, frand(200, 260), frand(0, 6.28f), abgr(18, 16, 14, 200), now});
+             if (marks_.size() > kMaxMarks) marks_.pop_front();
+         }
+     }
+@@ -323,6 +379,7 @@
+     }
+     std::erase_if(puffs_, [&](const Puff& p) { return now - p.at > p.life; });
+     if (puffs_.size() > kMaxPuffs) puffs_.erase(puffs_.begin(), puffs_.begin() + std::ptrdiff_t(puffs_.size() - kMaxPuffs));
++    std::erase_if(marks_, [&](const Mark& m) { return now - m.born > kMarkLife; });
+     std::erase_if(blasts_, [&](const Blast& b) { return now - b.at > 1.4; });
+     for (Grenade& g : grenades_) g.tumble += dt * std::min(14.0f, eng::length(g.vel) * 0.012f);
+     shake_ = std::max(0.0f, shake_ - dt * 1.6f);
+@@ -369,7 +426,10 @@
+         const Mat4 world = Mat4::scale(Vec3{kCaseScale, kCaseScale, kCaseScale}) * Mat4::rotation_x(c.pitch) * Mat4::rotation_y(c.yaw) * Mat4::translation(c.pos);
+         renderer_.draw_model(*gpu, world, nullptr, {1, 1, 1, fade});
+     }
+-    for (const Mark& m : marks_) renderer_.decal(*m.tex, m.pos, m.normal, m.size, m.colour, m.spin);
++    for (const Mark& m : marks_) {
++        const float fade = std::clamp(float((kMarkLife - (now - m.born)) / kMarkFade), 0.0f, 1.0f);
++        renderer_.decal(*m.tex, m.pos, m.normal, m.size, with_alpha(m.colour, fade), m.spin);
++    }
+     draw_sprays();
+     for (const Puff& p : puffs_) {
+         if (now < p.at || !p.tex) continue;

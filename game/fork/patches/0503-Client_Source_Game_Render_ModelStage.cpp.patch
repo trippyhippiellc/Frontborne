@@ -1,0 +1,19 @@
+--- a/Client/Source/Game/Render/ModelStage.cpp
++++ b/Client/Source/Game/Render/ModelStage.cpp
+@@ -317,6 +317,16 @@
+     renderer_.begin_frame(cam, light, time);
+     const Mat4 world = Mat4::translation({-centre.x, 0, -centre.z}) * Mat4::yaw(kThreeQuarter + yaw) * Mat4::translation({centre.x, 0, centre.z});
+     renderer_.draw_model(*s.gpu, world, &skin, {1, 1, 1, 1}, 0.18f);
++    // A soft contact shade under the boots, from the effect archive's own mask (as in a match),
++    // so a soldier stands on the menu plate instead of floating on it.
++    if (!weapon) {
++        const TexInfo& mask = renderer_.textures().get_mask(sf::Pack::Effect, "shadow/shadow.bmp");
++        if (mask.tex) {
++            const Vec3 foot = world.transform_point(Vec3{centre.x, lo.y, centre.z});
++            renderer_.decal(mask, foot, Vec3{0, 1, 0}, std::max(dx, dz) * 1.15f, 0x6E000000u);
++            renderer_.flush_sprites(cam);
++        }
++    }
+ 
+     d.unbind_targets();
+     if (shot.msaa) d.resolve(*shot.picture, *shot.msaa);

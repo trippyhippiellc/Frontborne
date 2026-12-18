@@ -1,0 +1,70 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -941,7 +941,7 @@
+                 const bool blade = w && w->klass == WeaponClass::Knife;
+                 if (const eng::TraceResult tr = collision_->trace_ray(m.end - dir * 20.0f, m.end + dir * 20.0f); tr.hit()) {
+                     audio_->impact(m.end, dir, blade);
+-                    if (!blade && !tr.start_solid) bullet_mark(tr.end, tr.normal);
++                    if (!blade && !tr.start_solid) bullet_mark(tr.end, tr.normal, tr.surface);
+                 }
+             }
+             break;
+@@ -1898,12 +1898,14 @@
+         Vec3 end = shot_eye + dir * range;
+         bool struck_map = false;
+         Vec3 normal{0, 1, 0};
++        u8 hit_surface = 0;
+         if (collision_) {
+             const eng::TraceResult tr = collision_->trace_ray(shot_eye, end);
+             if (tr.hit()) {
+                 wall = range * tr.fraction;
+                 end = tr.end;
+                 normal = tr.normal;
++                hit_surface = tr.surface;
+                 struck_map = !tr.start_solid;
+             }
+         }
+@@ -1933,7 +1935,7 @@
+         }
+         // The wall answers (a shotgun's first few pellets are enough), and keeps the mark.
+         if (struck_map && k < 3) audio_->impact(end, dir, melee);
+-        if (struck_map && !melee) bullet_mark(end, normal);
++        if (struck_map && !melee) bullet_mark(end, normal, hit_surface);
+         if (k == 0) s.end = end;
+         if (!melee && k < 4) {
+             // A streak from the barrel: its start is this frame's drawn muzzle, set when drawn.
+@@ -1956,6 +1958,13 @@
+         else if (frand(g_rng, 0, 1) < 0.2f) kick_side_ = -kick_side_;
+         muzzle_flash_at_ = now;
+         muzzle_star_ = int(g_rng() % 3);
++        // A thin wisp of propellant smoke leaves with the first shot of a burst.
++        if (fresh_burst) {
++            Vec3 mouth = camera_.eye + fwd * 60.0f - Vec3{0, 6, 0};
++            if (third_person_ && players_.contains(me_) && now - players_[me_].muzzle_at < 0.25) mouth = players_[me_].muzzle;
++            else if (vm_posed_) mouth = vm_muzzle_;
++            muzzle_smoke(mouth, fwd);
++        }
+         const float steady = 1.0f - 0.45f * ads_blend_;
+         spread_ = std::min(w->spread_max, spread_ + w->spread_per_shot * steady);
+         recoil_pitch_ = std::min(w->recoil_up_max, recoil_pitch_ + w->recoil_up * steady);
+@@ -2282,8 +2291,9 @@
+         Vec3 at;
+         if (id == me_ && !third_person_) {
+             if (now - muzzle_flash_at_ > 0.06) continue;
+-            // Your own, a little ahead of the eye (the gun in hand is drawn through a lens of its own).
+-            at = eye + camera_.forward() * 70.0f - Vec3{0, 8, 0};
++            // Your own, at the muzzle as drawn this frame when there is one (the gun in hand is
++            // drawn through a lens of its own); else a little ahead of the eye.
++            at = vm_posed_ ? vm_muzzle_ + camera_.forward() * 6.0f : eye + camera_.forward() * 70.0f - Vec3{0, 8, 0};
+         } else {
+             if (now - p.pose.fired_at > 0.06 || now - p.muzzle_at > 0.25) continue;
+             at = p.muzzle + p.muzzle_dir * 8.0f;
+@@ -2493,6 +2503,8 @@
+         renderer_.draw_model(*vm->gpu, vm_world_, &vm->skin, {1, 1, 1, 1}, 0.12f, 0);
+         if (now - muzzle_flash_at_ < 0.05) {
+             const Vec3 at = vm_flame_ + vm_flame_dir_ * 3.0f;
++            // A soft warm core behind the hard star, so the flash has a glow and not just a cut-out shape.
++            if (flare_.point) renderer_.sprite(*flare_.point, at - vm_flame_dir_ * 2.0f, 38.0f, 0xFF8CC8FFu, frand(g_rng, 0, 6.28f));
+             if (const TexInfo* star = flare_.star[size_t(muzzle_star_)]) renderer_.sprite(*star, at, 22.0f, 0xFFFFFFFFu, frand(g_rng, 0, 6.28f));
+             if (flare_.side) {
+                 const float cell[4] = {0.0f, 0.0f, 0.5f, 1.0f / 6.0f};

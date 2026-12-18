@@ -1,0 +1,29 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -361,6 +361,7 @@
+         const TexInfo* snow = nullptr;
+         const TexInfo* splash = nullptr;
+         const TexInfo* drop = nullptr;
++        const TexInfo* spark = nullptr;   // a bright point for the sparks a bullet knocks off metal and stone
+     };
+ 
+ private:
+@@ -510,8 +511,9 @@
+     void load_effect_art();
+     void eject_case(const eng::Vec3& port, const eng::Vec3& right, const eng::Vec3& up, const eng::Vec3& forward, const eng::Vec3& carried_by,
+                     u16 weapon);
+-    void bullet_mark(const eng::Vec3& at, const eng::Vec3& normal);
++    void bullet_mark(const eng::Vec3& at, const eng::Vec3& normal, u8 surface = 0);
+     void blood(const eng::Vec3& at, const eng::Vec3& dir, bool spray);
++    void muzzle_smoke(const eng::Vec3& at, const eng::Vec3& dir);
+     // What a step or a landing kicks up from what is underfoot (a sound material id): dust off soil,
+     // sand and mud, grass, snow, a splash in water; nothing off a hard floor.
+     void footstep_fx(const eng::Vec3& feet, u8 material, bool landing);
+@@ -767,6 +769,7 @@
+         const TexInfo* tex = nullptr;
+         float size = 0, spin = 0;
+         u32 colour = 0;
++        double born = 0;   // when it was laid: it fades out before it goes
+     };
+     std::deque<Mark> marks_;
+     struct Puff {
