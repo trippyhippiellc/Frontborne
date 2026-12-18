@@ -1,0 +1,23 @@
+--- a/Client/Source/Game/Ui/Ui.hpp
++++ b/Client/Source/Game/Ui/Ui.hpp
+@@ -163,9 +163,19 @@
+ void veil(float alpha);
+ 
+ // ── Sound ──────────────────────────────────────────────────────────────────────
+-// What a control plays when it is used (the client's Menu/ButtonClick); the app sets it once.
++// What a control plays when it is used (the client's Menu/ButtonClick), when the pointer enters
++// it (the original hover tick) and when it goes back (BACK, CANCEL, CLOSE); the app sets them once.
+ void set_click_sound(std::function<void()> play);
++void set_hover_sound(std::function<void()> play);
++void set_back_sound(std::function<void()> play);
+ void click_sound();
++void hover_sound();
++void back_sound();
++// A control calls this with its own stable key (VanGui::GetID) while hovered: the hover tick
++// plays once when the pointer enters a different control, not every frame.
++void hover_sound_for(unsigned long key, bool hovered);
++// True for a label that means going back (BACK, CANCEL, CLOSE): the back cue plays with the click.
++bool is_back_label(const char* label);
+ 
+ // ── Modals ─────────────────────────────────────────────────────────────────────
+ void open_modal(const char* id);

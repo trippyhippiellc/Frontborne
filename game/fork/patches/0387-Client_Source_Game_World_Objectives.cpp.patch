@@ -1,0 +1,16 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -123,6 +123,13 @@
+ void GameWorld::on_mode_state(const ModeState& m) {
+     mode_state_ = m;
+     mode_state_at_ = app_.now();
++    // Battle Royale: the storm klaxon when it first comes down and at every phase change.
++    if (settings_.mode == Mode::BattleRoyale) {
++        const bool storm = m.br_drop_left == 0;
++        if (storm && (!br_storm_ || m.phase != br_phase_)) audio_->storm_warning(0.9f);
++        br_storm_ = storm;
++        br_phase_ = m.phase;
++    }
+     // What each soldier now is: his body (an undead's, or his force's), his side (Horror's change
+     // with infection), a captain's head, out of the round by escaping.
+     const bool horror = settings_.mode == Mode::Horror || settings_.mode == Mode::Horror2;

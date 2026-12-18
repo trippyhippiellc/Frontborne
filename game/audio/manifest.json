@@ -1,0 +1,243 @@
+{
+  "format": 1,
+  "rate": 22050,
+  "channels": 1,
+  "bits": 16,
+  "generator": "tools/gen_audio.py",
+  "cues": [
+    {
+      "id": "shot_rifle",
+      "file": "shot_rifle.wav",
+      "bus": "sfx",
+      "volume": 0.95,
+      "loop": false,
+      "seconds": 0.55,
+      "about": "Rifle and machine gun shot"
+    },
+    {
+      "id": "shot_smg",
+      "file": "shot_smg.wav",
+      "bus": "sfx",
+      "volume": 0.9,
+      "loop": false,
+      "seconds": 0.3,
+      "about": "Submachine gun shot"
+    },
+    {
+      "id": "shot_sniper",
+      "file": "shot_sniper.wav",
+      "bus": "sfx",
+      "volume": 1.0,
+      "loop": false,
+      "seconds": 0.95,
+      "about": "Sniper rifle shot with echo"
+    },
+    {
+      "id": "shot_shotgun",
+      "file": "shot_shotgun.wav",
+      "bus": "sfx",
+      "volume": 1.0,
+      "loop": false,
+      "seconds": 0.72,
+      "about": "Shotgun blast"
+    },
+    {
+      "id": "shot_pistol",
+      "file": "shot_pistol.wav",
+      "bus": "sfx",
+      "volume": 0.85,
+      "loop": false,
+      "seconds": 0.38,
+      "about": "Pistol shot"
+    },
+    {
+      "id": "reload",
+      "file": "reload.wav",
+      "bus": "sfx",
+      "volume": 0.8,
+      "loop": false,
+      "seconds": 0.98,
+      "about": "Magazine out, in, bolt home"
+    },
+    {
+      "id": "bolt",
+      "file": "bolt.wav",
+      "bus": "sfx",
+      "volume": 0.7,
+      "loop": false,
+      "seconds": 0.5,
+      "about": "Bolt and weapon draw click"
+    },
+    {
+      "id": "empty_click",
+      "file": "empty_click.wav",
+      "bus": "sfx",
+      "volume": 0.75,
+      "loop": false,
+      "seconds": 0.13,
+      "about": "Dry trigger click"
+    },
+    {
+      "id": "knife_swing",
+      "file": "knife_swing.wav",
+      "bus": "sfx",
+      "volume": 0.8,
+      "loop": false,
+      "seconds": 0.36,
+      "about": "Blade swing whoosh"
+    },
+    {
+      "id": "hitmarker",
+      "file": "hitmarker.wav",
+      "bus": "sfx",
+      "volume": 0.75,
+      "loop": false,
+      "seconds": 0.09,
+      "about": "Hit confirmation tick"
+    },
+    {
+      "id": "headshot",
+      "file": "headshot.wav",
+      "bus": "sfx",
+      "volume": 0.8,
+      "loop": false,
+      "seconds": 0.36,
+      "about": "Headshot ping"
+    },
+    {
+      "id": "step_concrete",
+      "file": "step_concrete.wav",
+      "bus": "sfx",
+      "volume": 0.5,
+      "loop": false,
+      "seconds": 0.17,
+      "about": "Footstep on concrete or rock"
+    },
+    {
+      "id": "step_dirt",
+      "file": "step_dirt.wav",
+      "bus": "sfx",
+      "volume": 0.5,
+      "loop": false,
+      "seconds": 0.22,
+      "about": "Footstep on soil, grass or sand"
+    },
+    {
+      "id": "step_metal",
+      "file": "step_metal.wav",
+      "bus": "sfx",
+      "volume": 0.55,
+      "loop": false,
+      "seconds": 0.32,
+      "about": "Footstep or ladder rung on metal"
+    },
+    {
+      "id": "jump",
+      "file": "jump.wav",
+      "bus": "sfx",
+      "volume": 0.45,
+      "loop": false,
+      "seconds": 0.24,
+      "about": "Jump push-off"
+    },
+    {
+      "id": "land",
+      "file": "land.wav",
+      "bus": "sfx",
+      "volume": 0.75,
+      "loop": false,
+      "seconds": 0.34,
+      "about": "Landing thud"
+    },
+    {
+      "id": "hurt",
+      "file": "hurt.wav",
+      "bus": "sfx",
+      "volume": 0.8,
+      "loop": false,
+      "seconds": 0.36,
+      "about": "Taking a hit (body thud)"
+    },
+    {
+      "id": "death",
+      "file": "death.wav",
+      "bus": "sfx",
+      "volume": 0.85,
+      "loop": false,
+      "seconds": 0.9,
+      "about": "Death slump"
+    },
+    {
+      "id": "ui_click",
+      "file": "ui_click.wav",
+      "bus": "ui",
+      "volume": 0.7,
+      "loop": false,
+      "seconds": 0.08,
+      "about": "Menu click"
+    },
+    {
+      "id": "ui_hover",
+      "file": "ui_hover.wav",
+      "bus": "ui",
+      "volume": 0.45,
+      "loop": false,
+      "seconds": 0.06,
+      "about": "Menu hover tick"
+    },
+    {
+      "id": "ui_back",
+      "file": "ui_back.wav",
+      "bus": "ui",
+      "volume": 0.65,
+      "loop": false,
+      "seconds": 0.16,
+      "about": "Menu back"
+    },
+    {
+      "id": "match_start",
+      "file": "match_start.wav",
+      "bus": "ui",
+      "volume": 0.85,
+      "loop": false,
+      "seconds": 2.2,
+      "about": "Match start sting"
+    },
+    {
+      "id": "round_start",
+      "file": "round_start.wav",
+      "bus": "ui",
+      "volume": 0.8,
+      "loop": false,
+      "seconds": 1.0,
+      "about": "Round start sting"
+    },
+    {
+      "id": "round_end",
+      "file": "round_end.wav",
+      "bus": "ui",
+      "volume": 0.8,
+      "loop": false,
+      "seconds": 1.25,
+      "about": "Round end call"
+    },
+    {
+      "id": "storm_warning",
+      "file": "storm_warning.wav",
+      "bus": "ambience",
+      "volume": 0.85,
+      "loop": false,
+      "seconds": 2.4,
+      "about": "Battle Royale storm klaxon"
+    },
+    {
+      "id": "menu_theme",
+      "file": "menu_theme.wav",
+      "bus": "music",
+      "volume": 0.8,
+      "loop": true,
+      "seconds": 12.0,
+      "about": "Short lobby theme (loops)"
+    }
+  ]
+}

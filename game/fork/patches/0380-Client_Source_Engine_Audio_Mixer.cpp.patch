@@ -1,0 +1,35 @@
+--- a/Client/Source/Engine/Audio/Mixer.cpp
++++ b/Client/Source/Engine/Audio/Mixer.cpp
+@@ -437,8 +437,31 @@
+ }
+ 
+ VoiceId Mixer::play(std::shared_ptr<const Pcm> pcm, const PlayParams& p) {
+-    if (!pcm || pcm->frames() == 0) return 0;
++    if (!pcm || pcm->frames() == 0 || p.volume <= 0.0f) return 0;
+     std::lock_guard lock(mutex_);
++    // Voice budget: past the cap the oldest one-shot is faded out in a few milliseconds (loops
++    // and streams are never stolen), and past the hard cap it is dropped outright. A crowded
++    // firefight can then never grow the voice list without bound or clip the limiter.
++    constexpr size_t kMaxVoices = 64;
++    constexpr size_t kHardMaxVoices = 96;
++    if (voices_.size() >= kMaxVoices) {
++        bool stole = false;
++        for (auto& old : voices_) {
++            if (old.loop || old.stream || old.stopping) continue;
++            old.stopping = true;
++            old.vol_target = 0;
++            old.vol_step = std::max(old.vol, 1e-4f) / (0.01f * kRate);
++            stole = true;
++            break;
++        }
++        if (!stole && voices_.size() >= kHardMaxVoices) {
++            for (auto it = voices_.begin(); it != voices_.end(); ++it)
++                if (!it->loop && !it->stream) {
++                    voices_.erase(it);
++                    break;
++                }
++        }
++    }
+     Voice v;
+     v.id = next_id_++;
+     if (next_id_ == 0) next_id_ = 1;

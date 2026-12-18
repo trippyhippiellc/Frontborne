@@ -1,0 +1,14 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -844,6 +844,11 @@
+     // The game type (World/Objectives.cpp).
+     proto::ModeState mode_state_;
+     double mode_state_at_ = -10;
++    // Battle Royale's storm on the ear: the last phase heard, whether the storm is running, and
++    // when the outside-zone reminder last sounded.
++    bool br_storm_ = false;
++    int br_phase_ = -1;
++    double storm_out_at_ = -10;
+     struct ModeNote {
+         std::string text;
+         VanU32 colour = 0xFFFFFFFF;

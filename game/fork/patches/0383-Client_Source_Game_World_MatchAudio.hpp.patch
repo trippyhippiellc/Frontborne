@@ -1,0 +1,59 @@
+--- a/Client/Source/Game/World/MatchAudio.hpp
++++ b/Client/Source/Game/World/MatchAudio.hpp
+@@ -6,10 +6,16 @@
+ //              original), a landing after a fall, each on what is underfoot; a rung climbed;
+ //   hits       bullets and knives on the map by the surface they meet, on bodies, a voice;
+ //   grenades   the throw, bounces, the blast (and its debris on what it lands on);
+-//   kills      the announcer's call for yours (head shot, knife, double, multi, ...).
++//   kills      the announcer's call for yours (head shot, knife, double, multi, ...);
++//   you        a hit tick (and a ping for a head shot), a hurt thud, your death;
++//   rounds     the match start sting, round start and end, the storm klaxon in Battle Royale.
+ //
+ // What is underfoot or struck comes from the map's own texture table (SF/Level: LevelMaterial::
+ // sound), looked up on a second, render-geometry mesh built for it while the map loads.
++//
++// Shipped archive sounds are always used when the archives hold them; the original cues
++// (Sounds::Cue, game/audio/*.wav) stand in only where a file is missing and carry the new events
++// the original game had no sound for.
+ #pragma once
+ 
+ #include "Game/Audio/Sounds.hpp"
+@@ -58,6 +64,17 @@
+     void radio(u8 group, u8 line, bool woman);
+     void set_radio_language(std::string_view folder) { radio_folder_ = folder; }
+ 
++    // The server's word on what happened to you and to whom you hit (Damage and Kill messages):
++    // a hit tick (higher for a head shot, and a ping), your hurt thud, your death, a death nearby.
++    void hit_confirm(bool headshot, bool kill);
++    void hurt(bool dead);
++    void death_at(const eng::Vec3& at, bool you);
++    // The server's transitions: the match start, a later round's start, the round's end.
++    void round_start(bool match_begin);
++    void round_end();
++    // Battle Royale's storm: the klaxon at a phase change, or the outside-zone reminder.
++    void storm_warning(float volume = 1.0f);
++
+     // Footsteps and landings for one soldier, every frame. `feet` is their origin. On a ladder a
+     // step is a rung, every so far climbed, in metal. What it played comes back, so the steps can be
+     // seen too (World/Effects.cpp footstep_fx).
+@@ -74,6 +91,11 @@
+     // A radio file (SFSound.xml names radio_eng's) in the language chosen: the archives keep the
+     // same names in each.
+     std::string voiced(const std::string& file) const;
++    // Whether the archives' table holds files for a named sound on `key`.
++    bool have_named(std::string_view name, std::string_view key) const {
++        return sounds_.tables().files(name, key) != nullptr;
++    }
++
+     std::string radio_folder_ = "eng";
+ 
+     struct Walker {
+@@ -87,6 +109,8 @@
+     struct Pending {
+         double at = 0;
+         std::string file;
++        Sounds::Cue cue = Sounds::Cue::Reload;
++        bool use_cue = false;
+         float min = 0, max = 0, volume = 1;
+         u32 who = 0;
+         bool positional = false;
