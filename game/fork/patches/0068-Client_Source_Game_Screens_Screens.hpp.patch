@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Screens/Screens.hpp
++++ b/Client/Source/Game/Screens/Screens.hpp
+@@ -46,6 +46,8 @@
+     int home_account = 0;          // 0 closed, 1 Profile, 2 Loadout, 3 Shop
+     int home_shop_cat = 0;         // 0 primary, 1 secondary, 2 melee, 3 throwables
+     int home_shop_page = 0;
++    int home_shop_sel = 0;         // Shop panel: item index whose 3D preview is shown
++    int home_loadout_sel = 0;      // Loadout panel: slot whose 3D preview is shown
+     int home_ranked_tab = 0;       // 0 queue/profile, 1 leaderboard
+     bool home_ranked_dev = false;  // dev-only bot fill opt-in (shown when the service allows it)
+     bool ranked_flow = false;      // auto create/join/ready/start the assigned ranked room
