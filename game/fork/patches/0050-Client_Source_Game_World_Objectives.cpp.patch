@@ -1,0 +1,183 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -93,6 +93,12 @@
+ }  // namespace
+ 
+ // ── The server's word ─────────────────────────────────────────────────────────
++
++std::string GameWorld::name_of(u32 id) const {
++    if (id == me_) return "You";
++    auto it = players_.find(id);
++    return it == players_.end() ? std::string("?") : it->second.name;
++}
+ 
+ const RoleNow* GameWorld::role_of(u32 id) const {
+     for (const RoleNow& r : mode_state_.roles)
+@@ -431,6 +437,27 @@
+             app_.session().send(m);
+         }
+     }
++    // Battle Royale: Use takes the crate at your feet, Item1 uses a medkit.
++    if (alive_ && settings_.mode == Mode::BattleRoyale) {
++        if (binding_pressed(Action::Item1)) {
++            BrAction m;
++            m.op = 1;
++            app_.session().send(m);
++        }
++        if (binding_pressed(Action::Use)) {
++            const ObjectiveNow* best = nullptr;
++            float best_d = kBrPickupReach + 40.0f;
++            for (const ObjectiveNow& o : mode_state_.objectives)
++                if (Objective(o.kind) == Objective::Crate)
++                    if (const float d = eng::length(o.at - move_.origin); d <= best_d) best_d = d, best = &o;
++            if (best) {
++                BrAction m;
++                m.op = 0;
++                m.index = u16(best->index);
++                app_.session().send(m);
++            }
++        }
++    }
+     // Horror Mode's items: your side's three, each on its key, while you have one.
+     if (alive_ && (settings_.mode == Mode::Horror || settings_.mode == Mode::Horror2))
+         for (int k = 0; k < 3; ++k) {
+@@ -524,6 +551,7 @@
+         case Mode::Horror2: return eng::str::format("Humans %u   Undead %u", unsigned(mode_state_.counts[2]), unsigned(mode_state_.counts[3]));
+         case Mode::Occupy: return red ? "Take both missile consoles, or bring the sample to one" : "Hold the missile consoles";
+         case Mode::Pirate: return eng::str::format("Hold the strongholds: first side to %u", unsigned(settings_.goal));
++        case Mode::BattleRoyale: return eng::str::format("%u ALIVE   %u KILLS", unsigned(mode_state_.br_alive), unsigned(mode_state_.br_kills));
+         default: return {};
+     }
+ }
+@@ -551,6 +579,51 @@
+         auto it = players_.find(id);
+         return id == me_ ? std::string("You") : it == players_.end() ? std::string() : it->second.name;
+     };
++    if (settings_.mode == Mode::BattleRoyale) {
++        const int phase = mode_state_.phase;
++        const int stage = std::clamp(phase / 2, 0, kBrPhaseCount - 1);
++        std::string zone;
++        if (phase >= kBrPhaseCount * 2) zone = "FINAL ZONE";
++        else if ((phase & 1) == 0) zone = eng::str::format("ZONE %d   SHRINKS IN %u s", stage + 1, unsigned(std::ceil(std::max(0.0f, mode_state_.phase_left))));
++        else zone = eng::str::format("ZONE %d   SHRINKING %u s", stage + 1, unsigned(std::ceil(std::max(0.0f, mode_state_.phase_left))));
++        if (mode_state_.br_damage) zone += eng::str::format("   OUTSIDE %u/s", unsigned(mode_state_.br_damage));
++        ui::text(dl, ui::font_bold(), 14, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), zone, ui::Align::Center);
++        ui::text(dl, ui::font_bold(), 14, cx, y, ui::col(pal.gold_bright), zone, ui::Align::Center);
++        y += 22;
++        if (alive_ && mode_state_.br_radius > 0) {
++            const float dx = move_.origin.x - mode_state_.br_center.x, dz = move_.origin.z - mode_state_.br_center.z;
++            if (std::sqrt(dx * dx + dz * dz) > mode_state_.br_radius) {
++                ui::text(dl, ui::font_heading(), 22, cx, y, ui::col(pal.red), "OUTSIDE THE ZONE - MOVE IN", ui::Align::Center);
++                y += 28;
++            }
++        }
++        if (alive_ && (mode_state_.br_armor > 0 || mode_state_.br_medkits > 0)) {
++            const std::string kit = eng::str::format("Armor %u   Medkits %u", unsigned(mode_state_.br_armor), unsigned(mode_state_.br_medkits));
++            ui::text(dl, ui::font_bold(), 14, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), kit, ui::Align::Center);
++            ui::text(dl, ui::font_bold(), 14, cx, y, ui::col(pal.text), kit, ui::Align::Center);
++            y += 20;
++        }
++        if (alive_ && mode_state_.br_medkit_left > 0.0f)
++            bar("Using medkit - do not get hit", 1.0f - mode_state_.br_medkit_left / kBrMedkitSeconds, ui::col(pal.good));
++        if (alive_) {
++            const ObjectiveNow* near = nullptr;
++            float best_d = kBrPickupReach + 40.0f;
++            for (const ObjectiveNow& o : mode_state_.objectives)
++                if (Objective(o.kind) == Objective::Crate)
++                    if (const float d = eng::length(o.at - move_.origin); d <= best_d) best_d = d, near = &o;
++            if (near) {
++                const BrItem item = BrItem(near->state);
++                std::string what = br_item_name(item);
++                if (item == BrItem::Weapon)
++                    if (const WeaponDef* w = weapon(u16(near->who))) what = w->name;
++                const unsigned use = app_.settings().bind(Action::Use);
++                const std::string key = use ? eng::Input::binding_name(use) : std::string("Use");
++                ui::text(dl, ui::font_bold(), 16, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), key + "   Take " + what, ui::Align::Center);
++                ui::text(dl, ui::font_bold(), 16, cx, y, ui::col(pal.gold_bright), key + "   Take " + what, ui::Align::Center);
++                y += 22;
++            }
++        }
++    }
+     for (const ObjectiveNow& o : mode_state_.objectives) {
+         switch (Objective(o.kind)) {
+             case Objective::Bomb:
+@@ -691,6 +764,15 @@
+             case Objective::Magazine:
+                 if (eng::length(o.at - camera_.eye) < 1200.0f) label(o.at, "AMMO", ui::col(pal.text_dim), nullptr, 20);
+                 break;
++            case Objective::Crate:
++                if (eng::length(o.at - camera_.eye) < 1600.0f) {
++                    const BrItem item = BrItem(o.state);
++                    std::string what = br_item_name(item);
++                    if (item == BrItem::Weapon)
++                        if (const WeaponDef* w = weapon(u16(o.who))) what = w->name;
++                    label(o.at, what, ui::col(pal.gold), nullptr, 70);
++                }
++                break;
+             default: break;
+         }
+     }
+@@ -759,6 +841,9 @@
+                 break;
+             case Objective::Girl:
+                 if (o.state == 0 && !me_undead()) mark(o.at, ui::col(pal.good), "+");
++                break;
++            case Objective::Crate:
++                if (eng::length(o.at - camera_.eye) < 3500.0f) mark(o.at, ui::col(pal.gold), "+");
+                 break;
+             default: break;
+         }
+@@ -857,6 +942,53 @@
+     (void)now;
+ }
+ 
++// ── Battle Royale's zone and crates in the world ───────────────────────────────
++
++void GameWorld::draw_zone_world() {
++    if (settings_.mode != Mode::BattleRoyale || !renderer_ok_) return;
++    const Vec3 c = mode_state_.br_center;
++    const float radius = mode_state_.br_radius;
++    auto ring = [&](float rad, float y, eng::u32 col) {
++        if (rad <= 1.0f) return;
++        constexpr int kSeg = 64;
++        Vec3 prev{};
++        for (int i = 0; i <= kSeg; ++i) {
++            const float a = float(i) / float(kSeg) * 6.2831853f;
++            const Vec3 p{c.x + std::cos(a) * rad, y, c.z + std::sin(a) * rad};
++            if (i > 0) renderer_.line(prev, p, col);
++            prev = p;
++        }
++    };
++    if (radius > 1.0f) {
++        const float y0 = c.y + 6.0f;
++        const eng::u32 wall = 0xE02060FFu;   // ABGR: orange-red wall
++        ring(radius, y0, wall);
++        ring(radius, y0 + 500.0f, 0x802060FFu);
++        ring(radius, y0 + 2200.0f, 0x602060FFu);
++        constexpr int kSeg = 64;
++        for (int i = 0; i < kSeg; i += 4) {
++            const float a = float(i) / float(kSeg) * 6.2831853f;
++            const float x = c.x + std::cos(a) * radius, z = c.z + std::sin(a) * radius;
++            renderer_.line({x, y0, z}, {x, y0 + 2200.0f, z}, wall);
++        }
++        if (mode_state_.br_next_radius > 1.0f && mode_state_.br_next_radius < radius - 10.0f)
++            ring(mode_state_.br_next_radius, y0 + 3.0f, 0xD060E0FFu);
++    }
++    // Crates: a small cube outline on the floor, so they read as objects in the world.
++    for (const ObjectiveNow& o : mode_state_.objectives) {
++        if (Objective(o.kind) != Objective::Crate) continue;
++        if (eng::length(o.at - camera_.eye) > 4000.0f) continue;
++        const float x = o.at.x, y = o.at.y, z = o.at.z, h = 45.0f;
++        const eng::u32 col = 0xE060E0FFu;
++        const Vec3 p0{x - 30, y, z - 30}, p1{x + 30, y, z - 30}, p2{x + 30, y, z + 30}, p3{x - 30, y, z + 30};
++        renderer_.line(p0, p1, col), renderer_.line(p1, p2, col), renderer_.line(p2, p3, col), renderer_.line(p3, p0, col);
++        renderer_.line(p0 + Vec3{0, h, 0}, p1 + Vec3{0, h, 0}, col), renderer_.line(p1 + Vec3{0, h, 0}, p2 + Vec3{0, h, 0}, col);
++        renderer_.line(p2 + Vec3{0, h, 0}, p3 + Vec3{0, h, 0}, col), renderer_.line(p3 + Vec3{0, h, 0}, p0 + Vec3{0, h, 0}, col);
++        renderer_.line(p0, p0 + Vec3{0, h, 0}, col), renderer_.line(p1, p1 + Vec3{0, h, 0}, col);
++        renderer_.line(p2, p2 + Vec3{0, h, 0}, col), renderer_.line(p3, p3 + Vec3{0, h, 0}, col);
++    }
++}
++
+ // ── Tests ─────────────────────────────────────────────────────────────────────
+ 
+ bool GameWorld::view_objective(Objective kind) {
