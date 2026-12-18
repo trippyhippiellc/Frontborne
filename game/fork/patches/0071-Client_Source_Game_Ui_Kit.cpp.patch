@@ -1,0 +1,22 @@
+--- a/Client/Source/Game/Ui/Kit.cpp
++++ b/Client/Source/Game/Ui/Kit.cpp
+@@ -20,12 +20,13 @@
+ // Measured off sourceNewAlpha03 (October 2026): a plate runs (48, 46, 31) to (57, 55, 37) top to
+ // bottom in a one-pixel frame (98, 100, 94); its word is (202, 202, 198), or the kit's lime
+ // (217, 246, 94) when lit. The sub tabs' plates are a shade lighter, the small plates flat.
+-constexpr VanU32 kPlateTop = VAN_COL32(28, 37, 31, 255), kPlateBottom = VAN_COL32(17, 24, 20, 255);
+-constexpr VanU32 kTabTop = VAN_COL32(33, 43, 35, 255), kTabBottom = VAN_COL32(20, 28, 23, 255);
+-constexpr VanU32 kSmallPlate = VAN_COL32(20, 28, 23, 255);
+-constexpr VanU32 kFrame = VAN_COL32(62, 78, 64, 255), kFrameHover = VAN_COL32(243, 211, 142, 255), kFrameLit = VAN_COL32(214, 172, 86, 255);
+-constexpr VanU32 kInk = VAN_COL32(222, 228, 216, 255), kInkHover = VAN_COL32(255, 255, 250, 255), kInkLit = VAN_COL32(243, 211, 142, 255);
+-constexpr VanU32 kOrange = VAN_COL32(196, 150, 66, 255), kOrangeHover = VAN_COL32(243, 211, 142, 255), kOrangeLit = VAN_COL32(255, 232, 170, 255);
++// Frontborne's palette: slate plates on blue-black frames with one signal-orange accent.
++constexpr VanU32 kPlateTop = VAN_COL32(27, 36, 47, 255), kPlateBottom = VAN_COL32(13, 18, 25, 255);
++constexpr VanU32 kTabTop = VAN_COL32(32, 43, 55, 255), kTabBottom = VAN_COL32(16, 22, 30, 255);
++constexpr VanU32 kSmallPlate = VAN_COL32(19, 26, 34, 255);
++constexpr VanU32 kFrame = VAN_COL32(54, 70, 88, 255), kFrameHover = VAN_COL32(255, 168, 82, 255), kFrameLit = VAN_COL32(255, 120, 36, 255);
++constexpr VanU32 kInk = VAN_COL32(224, 232, 242, 255), kInkHover = VAN_COL32(255, 255, 255, 255), kInkLit = VAN_COL32(255, 194, 128, 255);
++constexpr VanU32 kOrange = VAN_COL32(255, 122, 40, 255), kOrangeHover = VAN_COL32(255, 176, 96, 255), kOrangeLit = VAN_COL32(255, 214, 160, 255);
+ 
+ enum class Kind : unsigned char {
+     Nav,       // the top row's plates: four states (resting, hover, chosen, chosen and hovered)
