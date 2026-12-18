@@ -42,7 +42,7 @@
 +    void reset_ammo(Player& p);
 +    void refill_ammo(Player& p);
 +    void finish_reloads(Player& p, double now);
-     // A gun's wear for this match (Game/Wear.hpp): a point, for every kWearRounds fired, and
+     // A gun's wear for this match (Game/Wear.hpp): a point, one for every kWearRounds fired, and
      // `extra` for leaving early -- told to TVAS with the report (PR-9), by the gun's code.
      std::map<std::string, int> wear_points(Player& p, int extra) const;
 @@ -229,6 +246,12 @@
@@ -72,7 +72,7 @@
      bool line_of_sight(const Player& from, const Player& to) const;
 @@ -328,6 +352,11 @@
      bool mode_ready_ = false;            // the map's pieces are laid out (map_ was read)
-     std::vector<char> walked_;           // the map's cells walked to from an attacker's spawn (NavMesh::reachable_from)
+     std::vector<char> walked_;           // the map's cells walked to from an attacker's spawn (NavGraph::reachable_from)
      double next_treasure_ = 0, next_tick_ = 0;
 +    // Battle Royale's zone (Server/Modes.cpp): centre, current/next radius, phase (0..7), damage.
 +    eng::Vec3 br_center_{};
