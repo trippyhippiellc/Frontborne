@@ -1,0 +1,58 @@
+--- a/Shared/Game/Rules.cpp
++++ b/Shared/Game/Rules.cpp
+@@ -1,5 +1,6 @@
+ #include "Game/Rules.hpp"
+ 
++#include "Game/DevContent.hpp"
+ #include "Game/Registry.hpp"
+ 
+ #include "Engine/Core/Strings.hpp"
+@@ -476,15 +477,18 @@
+ 
+ const ForceDef* force(u8 id) {
+     for (const ForceDef& f : forces())
+-        if (f.id == id) return &f;
+-    if (id >= kFirstPackForce && id != kNoForce)
++        if (f.id == id) return dev::force_override(&f) ? dev::force_override(&f) : &f;
++    if (id >= kFirstPackForce && id != kNoForce) {
+         if (const PackForce* f = registry::force(id)) return &f->def;
++        if (const ForceDef* f = dev::force(id)) return f;
++    }
+     return nullptr;
+ }
+ 
+ const ForceDef* force_by_model(std::string_view model) {
+     for (const ForceDef& f : forces())
+-        if (eng::str::iequals(f.model, model)) return &f;
++        if (eng::str::iequals(f.model, model)) return dev::force_override(&f) ? dev::force_override(&f) : &f;
++    if (const ForceDef* f = dev::force_by_model(model)) return f;
+     return nullptr;
+ }
+ 
+@@ -847,8 +851,13 @@
+         }
+         return out;
+     }();
+-    if (id < by_id.size() && by_id[id]) return by_id[id];
+-    return id >= kFirstPackWeapon && id != kNoWeapon ? pack_weapon(id) : nullptr;
++    if (id < by_id.size() && by_id[id]) {
++        const WeaponDef* base = by_id[id];
++        return dev::weapon_override(base) ? dev::weapon_override(base) : base;
++    }
++    if (id < kFirstPackWeapon || id == kNoWeapon) return nullptr;
++    if (const WeaponDef* w = pack_weapon(id)) return w;
++    return dev::weapon(id);
+ }
+ 
+ const WeaponDef* weapon_by_model(std::string_view model) {
+@@ -859,8 +868,8 @@
+ 
+ const WeaponDef* weapon_by_code(std::string_view code) {
+     for (const WeaponDef& w : weapons())
+-        if (eng::str::iequals(w.code, code)) return &w;
+-    return nullptr;
++        if (eng::str::iequals(w.code, code)) return dev::weapon_override(&w) ? dev::weapon_override(&w) : &w;
++    return dev::weapon_by_code(code);
+ }
+ 
+ namespace {
