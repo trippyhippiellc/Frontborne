@@ -1,0 +1,31 @@
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -104,6 +104,10 @@
+     u64 play_seconds = 0;
+     std::vector<std::string> owned;                  // weapon codes
+     std::array<std::string, 6> loadout{};           // weapon codes, empty slot = ""
++    std::vector<int> owned_forces;                  // force ids (0..11)
++    std::vector<std::string> owned_items;           // part and boost item codes
++    std::vector<std::string> equipped;              // worn part item codes for the current force
++    int force = 0;                                  // current force id
+     bool daily_available = false, daily_claimed = false;
+     u32 daily_amount = 25;
+     std::string message, error;
+@@ -115,6 +119,9 @@
+     std::string code, name, slot, klass;
+     u32 price = 0;
+     bool owned = false, starter = false;
++    std::string kind = "weapon";   // weapon, force, item
++    int force = -1;                // force id for force/item entries
++    std::string tab;               // part tab (Head .. Accessory) or boost name
+ };
+ 
+ // How often TVAS is asked for news (TV-8): the app says which it is.
+@@ -205,6 +212,7 @@
+     void request_account_shop(bool force = false);
+     void buy_shop_item(const std::string& code);
+     void save_account_loadout(const std::array<std::string, 6>& codes);
++    void save_account_gear(int force, const std::vector<std::string>& equipped);
+     void claim_daily_reward();
+     // TVAS's clock now (UTC seconds).
+     u64 tv_now() const;

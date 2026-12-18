@@ -1,0 +1,133 @@
+--- a/Client/Source/Game/Screens/Pages.cpp
++++ b/Client/Source/Game/Screens/Pages.cpp
+@@ -81,47 +81,73 @@
+     return banner.empty() ? line : banner + "          " + line;
+ }
+ 
+-// pagecommon: the background, the mark, the shops and options, help and the marquee.
++// Frontborne gradient backdrop for the screens that still live on the page grid.
++void frontborne_page_backdrop() {
++    VanDrawList* bg = VanGui::GetBackgroundDrawList();
++    bg->AddRectFilledMultiColor(ui::stage(0, 0), ui::stage(ui::kStageW, ui::kStageH), VAN_COL32(16, 23, 33, 255), VAN_COL32(11, 16, 23, 255),
++                                VAN_COL32(5, 8, 12, 255), VAN_COL32(6, 9, 14, 255));
++    for (float gx = 0; gx <= ui::kStageW; gx += 80.0f)
++        bg->AddLine(ui::stage(gx, 0), ui::stage(gx, ui::kStageH), VAN_COL32(255, 255, 255, 7), ui::px(1.0f));
++    for (float gy = 0; gy <= ui::kStageH; gy += 80.0f)
++        bg->AddLine(ui::stage(0, gy), ui::stage(ui::kStageW, gy), VAN_COL32(255, 255, 255, 7), ui::px(1.0f));
++}
++
++// The Frontborne top bar every old-grid screen shares (shops, lobby, options, replay, capsule):
++// the mark, the name and real flat tabs drawn on the 1600x900 stage. No old page art.
+ Nav common_chrome(App& app, int current_nav) {
+-    const ui::Page& common = lobby_page(app, "pagecommon");
+-    ui::draw_static(common, {501});
+-    ui::marquee(common, 501, marquee_text(app.session()));
++    Session& s = app.session();
++    const ui::Palette& p = ui::pal();
++    VanDrawList* dl = VanGui::GetWindowDrawList();
++    dl->AddRectFilledMultiColor(ui::stage(0, 0), ui::stage(ui::kStageW, 84), VAN_COL32(10, 15, 21, 250), VAN_COL32(10, 15, 21, 250), VAN_COL32(10, 15, 21, 205),
++                                VAN_COL32(10, 15, 21, 205));
++    dl->AddRectFilled(ui::stage(0, 0), ui::stage(ui::kStageW, 4), ui::col(p.gold));
++    dl->AddLine(ui::stage(0, 84), ui::stage(ui::kStageW, 84), ui::col(p.bevel, 0.8f), ui::px(1.0f));
++    const VanVec2 c = ui::stage(52, 44);
++    const float u = ui::px(20.0f);
++    const VanVec2 pts[4] = {{c.x, c.y - u}, {c.x + u * 0.86f, c.y}, {c.x, c.y + u}, {c.x - u * 0.86f, c.y}};
++    for (int k = 0; k < 4; ++k) dl->AddLine(pts[k], pts[(k + 1) % 4], ui::col(p.gold), ui::px(2.4f));
++    ui::text(dl, ui::font_display(), 26, 82, 26, ui::col(p.text), "FRONTBORNE");
+     Nav nav = Nav::None;
+-    switch (ui::tabs(common, 500, current_nav)) {
+-        case 0: nav = Nav::CharShop; break;
+-        case 1: nav = Nav::WeaponShop; break;
+-        case 2: nav = Nav::ItemShop; break;
+-        case 3: nav = Nav::Inventory; break;
+-        case 5: nav = Nav::Recordings; break;
+-        case 6: nav = Nav::Options; break;
+-        default: break;
+-    }
+-    // The Clan Lobby plate (the kit's clan_wait_room_1; the scripts dropped their tab 4 for it), in
+-    // a box of its own between the plates and Help.
+-    constexpr VanU32 kFrame = VAN_COL32(80, 80, 78, 255);
+-    ui::sprite_at("bg_gray_1", 0, 1, 843, 18, 931, 69);
+-    ui::fill_at(843, 18, 931, 19, kFrame), ui::fill_at(843, 68, 931, 69, kFrame);
+-    ui::fill_at(843, 18, 844, 69, kFrame), ui::fill_at(930, 18, 931, 69, kFrame);
+-    if (ui::kit_button(4, "clan_wait_room_1", 850, 23, 923, 64, true, "Clans: found one, or see yours", 4)) nav = Nav::Clan;
+-    if (ui::button(common, 502, true, nullptr, "How to play")) open_settings(app, 1, 0);
+-    // Rewards: the day's sign-in, hours and quests, the events (a dot when something waits to be
+-    // collected). Staff: their panel (reports, accounts, recordings; F9 from anywhere as well).
+-    // Staff see the two stacked in the one gap.
+-    const bool staff = app.session().signed_in() && app.session().profile.staff();
+-    // Rewards and Friends stacked in the gap (and Staff below them, for staff).
+-    const float ry0 = staff ? 18 : 19, ry1 = staff ? 34 : 41;
+-    if (app.session().signed_in() && ui::text_button(9001, 262, ry0, 330, ry1, "Rewards", true, "The day's sign-in, hours of play and quests, and the events")) open_rewards(app);
+-    if (app.session().signed_in()) (void)friends_plate(app, 9003, 262, staff ? 36 : 45, 330, staff ? 52 : 67);
+-    if (rewards_waiting(app.session())) {
+-        VanDrawList* dl = VanGui::GetWindowDrawList();
+-        const float pulse = 0.6f + 0.4f * std::sin(float(app.now()) * 4.0f);
+-        dl->AddCircleFilled(ui::pg(326, ry0 + 4), ui::pgy(4.5f), VAN_COL32(236, 200, 96, int(255 * pulse)), 16);
+-        dl->AddCircle(ui::pg(326, ry0 + 4), ui::pgy(4.5f), VAN_COL32(0, 0, 0, 200), 16);
+-    }
+-    if (staff && ui::text_button(9002, 262, 54, 330, 70, "Staff", true, "Reports, accounts and match recordings (F9)")) {
+-        app.state().staff_open = !app.state().staff_open;
+-        app.state().staff_asked = false;
+-    }
++    struct Tab {
++        const char* label;
++        Nav nav;
++        int id;
++        bool right;
++    };
++    const Tab tabs[] = {{"CHARACTER", Nav::CharShop, 0, false}, {"WEAPONS", Nav::WeaponShop, 1, false}, {"ITEMS", Nav::ItemShop, 2, false},
++                        {"INVENTORY", Nav::Inventory, 3, false}, {"CLAN", Nav::Clan, 4, false}, {"REPLAY", Nav::Recordings, 5, false},
++                        {"OPTIONS", Nav::Options, 6, false}, {"HELP", Nav::None, 7, true}};
++    float tx = 320.0f;
++    for (const Tab& t : tabs) {
++        const float tw = t.right ? 86.0f : 118.0f;
++        if (t.right) {
++            // Help opens the controls page of the options (the "How to play" plate).
++            VanGui::SetCursorScreenPos(ui::stage(1500.0f, 24.0f));
++            if (VanGui::InvisibleButton("##fb_help", {ui::px(86.0f), ui::px(38.0f)})) {
++                open_settings(app, 1, 0);
++                ui::click_sound();
++            }
++            const bool active = false;
++            dl->AddRect(ui::stage(1500.0f, 24.0f), ui::stage(1586.0f, 62.0f), ui::col(active ? p.gold : p.bevel, 0.9f), 0, 0, ui::px(1.1f));
++            ui::text(dl, ui::font_bold(), 13, 1543, 36, ui::col(p.text_dim), t.label, ui::Align::Center);
++            continue;
++        }
++        VanGui::SetCursorScreenPos(ui::stage(tx, 24.0f));
++        const bool pressed = VanGui::InvisibleButton((std::string("##fb_tab_") + std::to_string(t.id)).c_str(), {ui::px(tw), ui::px(38.0f)});
++        const bool active = current_nav == t.id;
++        dl->AddRect(ui::stage(tx, 24.0f), ui::stage(tx + tw, 62.0f), ui::col(active ? p.gold : p.bevel, 0.9f), 0, 0, ui::px(1.1f));
++        if (active) dl->AddRectFilled(ui::stage(tx, 58.0f), ui::stage(tx + tw, 62.0f), ui::col(p.gold));
++        ui::text(dl, ui::font_bold(), 13, tx + tw * 0.5f, 36, ui::col(active ? p.gold_bright : p.text_dim), t.label, ui::Align::Center);
++        if (pressed) {
++            ui::click_sound();
++            if (t.nav != Nav::None) nav = t.nav;
++        }
++        tx += tw + 8.0f;
++    }
++    // Server/rank line on the right of the brand, when signed in.
++    if (!s.tv.code_name.empty())
++        ui::text(dl, ui::font_bold(), 12, 1488, 36, ui::col(p.text_dim), s.tv.code_name, ui::Align::Right);
++    (void)app;
+     return nav;
+ }
+ 
+@@ -296,7 +322,7 @@
+     } else if (ui::text_button(9003, 369, 127, 462, 165, "Sign in", !s.tv.busy, "Sign in to your Frontborne account")) {
+         open_sign_in();
+     }
+-    if (ui::button(p.server, 65535, true, nullptr, "Exit Soldier Front")) {
++    if (ui::button(p.server, 65535, true, nullptr, "Exit Frontborne")) {
+         st.confirm_quit = true;   // asked in handle_nav, outside this page's window
+     }
+     // Who is signed in, and what the list is doing.
+@@ -490,7 +516,7 @@
+         s.disconnect("left");
+         app.go(Screen::Servers);
+     }
+-    if (ui::button(p.channel, 65535, true, nullptr, "Exit Soldier Front")) {
++    if (ui::button(p.channel, 65535, true, nullptr, "Exit Frontborne")) {
+         st.confirm_quit = true;   // asked in handle_nav, outside this page's window
+     }
+     bottom_strip(app, "Channel Select");

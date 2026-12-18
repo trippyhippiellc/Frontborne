@@ -1,0 +1,67 @@
+--- a/Client/Source/Game/Net/SessionTvas.cpp
++++ b/Client/Source/Game/Net/SessionTvas.cpp
+@@ -331,6 +331,9 @@
+             item.price = u32_of(o["price"]);
+             item.owned = o["owned"].as_bool();
+             item.starter = o["starter"].as_bool();
++            if (o["kind"].is_string()) item.kind = o["kind"].str();
++            item.force = int(o["force"].as_int(-1));
++            if (o["tab"].is_string()) item.tab = o["tab"].str();
+             if (!item.code.empty()) shop_items.push_back(std::move(item));
+         }
+         if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
+@@ -381,6 +384,31 @@
+     });
+ }
+ 
++void Session::save_account_gear(int force, const std::vector<std::string>& equipped) {
++    if (dev_profile_ || !tv.signed_in) return;
++    Json slots = Json::array();
++    for (const std::string& code : equipped) slots.push(code);
++    Json b;
++    b["force"] = std::string(eng::str::format("F%d", force));
++    b["equipped"] = std::move(slots);
++    tv_post("/v1/loadout", b, [this, force, equipped](const TvReply& r) {
++        account.message_ok = r.ok();
++        if (r.ok()) {
++            account.message = r.body["text"].str("Loadout saved.");
++            account.force = force;
++            account.equipped = equipped;
++            if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
++            SetLoadout m;
++            m.force = u8(force);
++            for (size_t i = 0; i < kLoadoutSlots; ++i) m.weapons[i] = weapon_from_saved(account.loadout[i]);
++            if (state_ == State::SignedIn) send(m);
++            profile.force = u8(force);
++        } else {
++            account.message = r.text();
++        }
++    });
++}
++
+ void Session::claim_daily_reward() {
+     if (dev_profile_ || !tv.signed_in) return;
+     Json b;
+@@ -477,6 +505,22 @@
+         }
+         while (i < account.loadout.size()) account.loadout[i++] = std::string();
+     }
++    if (me["owned_forces"].is_array()) {
++        account.owned_forces.clear();
++        for (const Json& o : me["owned_forces"].elements()) account.owned_forces.push_back(int(o.as_int()));
++        if (account.owned_forces.empty()) account.owned_forces.push_back(0);
++    }
++    if (me["owned_items"].is_array()) {
++        account.owned_items.clear();
++        for (const Json& o : me["owned_items"].elements())
++            if (o.is_string()) account.owned_items.push_back(o.str());
++    }
++    if (me["equipped_items"].is_array()) {
++        account.equipped.clear();
++        for (const Json& o : me["equipped_items"].elements())
++            if (o.is_string()) account.equipped.push_back(o.str());
++    }
++    if (me.has("force")) account.force = int(me["force"].as_int(account.force));
+     const Json& daily = me["daily"];
+     if (daily.is_object()) {
+         account.daily_available = daily["available"].as_bool();

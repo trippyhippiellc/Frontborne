@@ -1,0 +1,24 @@
+--- a/Client/Source/Game/Screens/Screens.hpp
++++ b/Client/Source/Game/Screens/Screens.hpp
+@@ -110,6 +110,12 @@
+     std::optional<std::pair<u8, Loadout>> inv_snapshot;   // the kit as the inventory found it, for Return
+     float model_turn = 0;      // how far the shown soldier has been dragged round (degrees)
+     std::string shop_search;
++    // Rebuilt Frontborne Armory (Screens/Shop.cpp): the item picked for the right-hand pane, whether
++    // its 3D preview is open (VIEW), the force shown in the Character Shop, and the page of cards.
++    std::string shop_pick;
++    bool shop_view = false;
++    int shop_page = 0;
++    int shop_force_sel = -1;
+     // Items (Game/Items.hpp): the one being bought (its days picked) and the one being used.
+     int item_sel = -1;         // the item card picked (Item Shop, the inventory's items and parts)
+     int buy_item = -1;
+@@ -328,6 +334,8 @@
+ // pagecommon: the background, the mark, the shop / inventory / option plates (`current_nav` the
+ // one lit: 0 character shop, 1 weapon shop, 3 inventory), help and the marquee.
+ Nav common_chrome(App& app, int current_nav = -1);
++// Dark gunmetal gradient behind the page-grid screens (no old Soldier Front page art).
++void frontborne_page_backdrop();
+ // The bottom strip: where you are (green, left), the ping (right).
+ void bottom_strip(App& app, std::string_view where);
+ // The dialogs the page screens (Screens/Pages.cpp) open.

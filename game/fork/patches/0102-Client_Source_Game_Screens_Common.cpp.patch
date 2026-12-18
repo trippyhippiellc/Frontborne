@@ -1,0 +1,33 @@
+--- a/Client/Source/Game/Screens/Common.cpp
++++ b/Client/Source/Game/Screens/Common.cpp
+@@ -163,25 +163,14 @@
+         case Nav::WeaponShop:
+         case Nav::ItemShop:
+         case Nav::Inventory:
+-            // Online Frontborne accounts use the real service shop and loadout on Home.
+-            if (!app.session().dev_profile() && app.session().tv.signed_in) {
+-                st.home_social = 0;
+-                st.home_ranked = false;
+-                st.home_br = false;
+-                st.home_shop_page = 0;
+-                if (nav == Nav::Inventory) st.home_account = 2;
+-                else {
+-                    st.home_account = 3;
+-                    st.home_shop_cat = nav == Nav::ItemShop ? 3 : 0;
+-                }
+-                if (app.screen() != Screen::Home && app.screen() != Screen::Shop && app.screen() != Screen::Recordings) st.shop_return = app.screen();
+-                if (app.screen() != Screen::Home) app.go(Screen::Home);
+-                break;
+-            }
++            // The rebuilt Frontborne Armory: service-backed for online accounts, starter kit offline.
+             st.shop_tab = nav == Nav::CharShop ? 1 : nav == Nav::Inventory ? 2 : nav == Nav::ItemShop ? 3 : 0;
++            if (nav == Nav::Inventory) st.inv_tab = 1, st.inv_sub = 0;
+             st.item_sel = -1;
+             st.shop_sel = -1;
+-            // From one shop plate to another, Out still goes back where you came in from.
++            st.shop_page = 0;
++            st.shop_pick.clear();
++            st.shop_view = false;
+             if (app.screen() != Screen::Shop && app.screen() != Screen::Recordings) st.shop_return = app.screen();
+             app.go(Screen::Shop);
+             break;

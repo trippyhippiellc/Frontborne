@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Screens/Capsule.cpp
++++ b/Client/Source/Game/Screens/Capsule.cpp
+@@ -180,7 +180,7 @@
+     const ui::Page& page = lobby_page(app, "PageLottoShop");
+     ui::page_begin("##page_lotto");
+     const Nav nav = common_chrome(app, 2);
+-    ui::draw_static(page, {6003, 6015, 6016, 6017, 6020, 6021});
++    frontborne_page_backdrop();
+ 
+     std::vector<const CapsuleDef*> list;
+     for (const CapsuleDef* c : s.machine_capsules())

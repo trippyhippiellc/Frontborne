@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Screens/Recordings.cpp
++++ b/Client/Source/Game/Screens/Recordings.cpp
+@@ -276,7 +276,7 @@
+     const ui::Page& page = lobby_page(app, "PageReplay");
+     ui::page_begin("##page_replay");
+     const Nav nav = common_chrome(app, 5);
+-    ui::draw_static(page, {26, 27, 28, 29, 30, 31, 35});
++    frontborne_page_backdrop();
+     ui::text_at(36, 86, 664, 108, "The matches you played: the server keeps them a while, and this PC keeps what you play or record.", kSoft, Align::Left, true, 11.0f);
+ 
+     const std::vector<Entry> list = merged(s);
