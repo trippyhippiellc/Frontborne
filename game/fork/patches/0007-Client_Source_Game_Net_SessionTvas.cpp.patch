@@ -74,15 +74,15 @@
  using tvproto::weapon_of;
  
  // A pack thing's saved code (NM-7), empty for base content.
-@@ -82,8 +149,29 @@
+@@ -82,10 +149,31 @@
  // ── The account ────────────────────────────────────────────────────────────────
  
  void Session::set_tvas(const std::string& address, std::filesystem::path token_file) {
 +    if (dev_profile_) return;
      tvas_.configure(address);
      token_file_ = std::move(token_file);
-+}
-+
+ }
+ 
 +void Session::enable_dev_profile(const std::string& code_name) {
 +    dev_profile_ = true;
 +    dev_name_ = eng::str::sanitize_line(code_name, kNameMax);
@@ -101,10 +101,12 @@
 +    tv.news.clear();
 +    tv_error.clear();
 +    ev_tv_signed_in = ev_tv_refused = ev_tv_signed_out = false;
- }
- 
++}
++
  u64 Session::tv_now() const { return u64(eng::i64(std::time(nullptr)) + tv.clock_skew); }
-@@ -93,17 +181,117 @@
+ u64 Session::server_now(double) const { return tv_now(); }
+ 
+@@ -93,17 +181,224 @@
      tv.status_known = true;
      tv.down = false;
      tv.registration_open = s["registration_open"].as_bool(true);
@@ -217,6 +219,113 @@
 +        }
 +        ranked_apply_queue(*this, r.body);
 +    });
++}
++
++void Session::request_account_profile(bool force) {
++    if (dev_profile_ || !tv.signed_in) return;
++    if (account.loading && !force) return;
++    if (!force && now_ - account_profile_asked_ < 3.0) return;
++    account_profile_asked_ = now_;
++    account.loading = true;
++    tvas_.get("/v1/me", [this](const TvReply& r) {
++        account.loading = false;
++        if (!r.ok()) {
++            account.error = r.text();
++            return;
++        }
++        account.error.clear();
++        tv_apply_me(r.body);
++    });
++}
++
++void Session::request_account_shop(bool force) {
++    if (dev_profile_ || !tv.signed_in || shop_loading) return;
++    if (!force && now_ - account_shop_asked_ < 2.0) return;
++    account_shop_asked_ = now_;
++    shop_loading = true;
++    tvas_.get("/v1/shop", [this](const TvReply& r) {
++        shop_loading = false;
++        if (!r.ok()) {
++            shop_error = r.text();
++            return;
++        }
++        shop_error.clear();
++        shop_items.clear();
++        for (const Json& o : r.body["items"].elements()) {
++            if (!o.is_object()) continue;
++            ShopItem item;
++            item.id = u16_of(o["id"]);
++            item.code = o["code"].str();
++            item.name = o["name"].str();
++            item.slot = o["slot"].str();
++            item.klass = o["klass"].str();
++            item.price = u32_of(o["price"]);
++            item.owned = o["owned"].as_bool();
++            item.starter = o["starter"].as_bool();
++            if (!item.code.empty()) shop_items.push_back(std::move(item));
++        }
++        if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
++        else {
++            account.coins = u32_of(r.body["coins"], account.coins);
++            account.known = true;
++        }
++        shop_loaded = true;
++    });
++}
++
++void Session::buy_shop_item(const std::string& code) {
++    if (dev_profile_ || !tv.signed_in || code.empty()) return;
++    Json b;
++    b["item"] = code;
++    tv_post("/v1/shop/buy", b, [this](const TvReply& r) {
++        account.message_ok = r.ok();
++        if (r.ok()) {
++            account.message = r.body["text"].str("Bought.");
++            if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
++            request_account_shop(true);
++        } else {
++            account.message = r.text();
++        }
++    });
++}
++
++void Session::save_account_loadout(const std::array<std::string, 6>& codes) {
++    if (dev_profile_ || !tv.signed_in) return;
++    Json slots = Json::array();
++    for (size_t i = 0; i < codes.size(); ++i) slots.push(codes[i]);
++    Json b;
++    b["weapons"] = std::move(slots);
++    tv_post("/v1/loadout", b, [this, codes](const TvReply& r) {
++        account.message_ok = r.ok();
++        if (r.ok()) {
++            account.message = r.body["text"].str("Loadout saved.");
++            account.loadout = codes;
++            if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
++            changed(r.body);
++            SetLoadout m;
++            m.force = profile.force;
++            for (size_t i = 0; i < kLoadoutSlots; ++i) m.weapons[i] = weapon_from_saved(codes[i]);
++            if (state_ == State::SignedIn) send(m);
++        } else {
++            account.message = r.text();
++        }
++    });
++}
++
++void Session::claim_daily_reward() {
++    if (dev_profile_ || !tv.signed_in) return;
++    Json b;
++    b["kind"] = std::string("daily");
++    b["index"] = 0u;
++    tv_post("/v1/rewards/claim", b, [this](const TvReply& r) {
++        account.message_ok = r.ok();
++        if (r.ok()) {
++            account.message = r.body["text"].str("Daily reward claimed.");
++            if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
++        } else {
++            account.message = r.text();
++        }
++    });
  }
  
  void Session::tv_status() {
@@ -224,7 +333,7 @@
      tvas_.get("/v1/status", [this](const TvReply& r) {
          tv.status_known = true;
          tv.down = !r.ok();
-@@ -119,7 +307,7 @@
+@@ -119,7 +414,7 @@
  }
  
  void Session::tv_lost() {
@@ -233,7 +342,50 @@
      tvas_.set_token({});
      forget_session_token(token_file_);
      tv.signed_in = false;
-@@ -176,6 +364,12 @@
+@@ -153,6 +448,42 @@
+     const u32 rev = u32_of(me["rev"]);
+     if (rev >= tv.rev) tv.rev = rev;
+     want_refresh(tv.rev);
++    // Frontborne progression fields carried by every /v1/me answer.
++    account.known = true;
++    account.coins = tv.coins;
++    const Json& st = me["stats"];
++    if (st.is_object()) {
++        account.matches = u32_of(st["matches"]);
++        account.wins = u32_of(st["wins"]);
++        account.losses = u32_of(st["losses"]);
++        account.draws = u32_of(st["draws"]);
++        account.kills = u32_of(st["kills"]);
++        account.deaths = u32_of(st["deaths"]);
++        account.headshots = u32_of(st["headshots"]);
++        account.shots = u32_of(st["shots"]);
++        account.hits = u32_of(st["hits"]);
++        account.play_seconds = st["play_seconds"].as_uint();
++    }
++    if (me["owned"].is_array()) {
++        account.owned.clear();
++        for (const Json& o : me["owned"].elements())
++            if (o.is_string()) account.owned.push_back(o.str());
++    }
++    if (me["loadout"].is_array()) {
++        size_t i = 0;
++        for (const Json& o : me["loadout"].elements()) {
++            if (i >= account.loadout.size()) break;
++            account.loadout[i++] = o.is_string() ? o.str() : std::string();
++        }
++        while (i < account.loadout.size()) account.loadout[i++] = std::string();
++    }
++    const Json& daily = me["daily"];
++    if (daily.is_object()) {
++        account.daily_available = daily["available"].as_bool();
++        account.daily_claimed = daily["claimed"].as_bool();
++        account.daily_amount = u32_of(daily["amount"], 25);
++        if (!account.daily_amount) account.daily_amount = 25;
++    }
+ }
+ 
+ void Session::want_refresh(u32 rev) {
+@@ -176,6 +507,12 @@
      first_poll_ = true;
      last_poll_ = -1000;
      ev_tv_signed_in = true;
@@ -246,7 +398,7 @@
      friends.reset(), mailbox.reset(), clan.reset(), rewards.reset();
      request_friends();
      request_mail();
-@@ -183,6 +377,7 @@
+@@ -183,6 +520,7 @@
  }
  
  void Session::tv_sign_in(const std::string& username, const std::string& password, bool create, bool remember) {
@@ -254,7 +406,7 @@
      if (tv.busy) return;
      tv.busy = true;
      tv_error.clear();
-@@ -203,19 +398,28 @@
+@@ -203,19 +541,28 @@
  }
  
  bool Session::tv_resume() {
@@ -278,16 +430,14 @@
 +            tv_error = r.text();
              if (!r.down()) forget_session_token(token_file_);
              tvas_.set_token({});
--            return;
--        }
 +            ev_tv_refused = true;
-+            return;
-+        }
+             return;
+         }
 +        if (remember) save_session_token(token_file_, token);
          tv.signed_in = true;
          tv.rev = 0;
          tv_apply_me(r.body);
-@@ -223,6 +427,7 @@
+@@ -223,6 +570,7 @@
          first_poll_ = true;
          last_poll_ = -1000;
          ev_tv_signed_in = true;
@@ -295,7 +445,7 @@
          request_friends();
          request_mail();
          request_clan();
-@@ -232,6 +437,7 @@
+@@ -232,6 +580,7 @@
  
  // The game closing: friends see this soldier away at once, not a minute on. The sign-in is kept.
  void Session::tv_away() {
@@ -303,7 +453,7 @@
      if (!tv.signed_in || tvas_.token().empty()) return;
      Json b;
      b["away"] = true;
-@@ -240,6 +446,7 @@
+@@ -240,6 +589,7 @@
  }
  
  void Session::tv_sign_out() {
@@ -311,7 +461,7 @@
      if (state_ != State::Offline) disconnect("signed out");
      tv_away();
      if (!tvas_.token().empty()) tvas_.post("/v1/session/end", Json(), {});
-@@ -305,6 +512,13 @@
+@@ -305,6 +655,13 @@
  // ── The list (§8) ──────────────────────────────────────────────────────────────
  
  void Session::request_servers(double now) {
@@ -325,7 +475,7 @@
      if (servers_loading) return;
      servers_loading = true;
      servers_error.clear();
-@@ -318,7 +532,7 @@
+@@ -318,7 +675,7 @@
              }
              // SL-4: every entry TVAS serves is signed; a list that is not is not shown at all.
              if (!tvas::reply_signed(r.raw, r.signature)) {
@@ -334,7 +484,7 @@
                  return;
              }
              std::vector<ListedServer> out;
-@@ -358,6 +572,16 @@
+@@ -358,6 +715,16 @@
  
  void Session::ask_ticket() {
      if (!server_info) return;
@@ -351,7 +501,7 @@
      Json b;
      b["server"] = server_info->server_id;
      const u64 server = server_info->server_id;
-@@ -377,7 +601,7 @@
+@@ -377,7 +744,7 @@
  // ── News (TV-8) ────────────────────────────────────────────────────────────────
  
  void Session::tv_poll(double now) {
@@ -360,7 +510,7 @@
      if (now - last_poll_ < intervals_[size_t(pace_)]) return;
      last_poll_ = now;
      poll_in_flight_ = true;
-@@ -417,7 +641,7 @@
+@@ -417,7 +784,7 @@
          add_chat(std::move(l), now);
      } else if (kind == "mail") {
          request_mail();
@@ -369,7 +519,7 @@
                                                                     : eng::str::sanitize_line(d["from"].str(), kNameMax) + " left you a message: see your inbox."});
      } else if (kind == "friends") {
          request_friends();
-@@ -872,7 +1096,7 @@
+@@ -872,7 +1239,7 @@
          ServiceResult g;
          g.op = u8(RequestOp::Repair);
          g.weapon = weapon_id;
@@ -378,7 +528,7 @@
          service_results.push_back(std::move(g));
          return;
      }
-@@ -930,7 +1154,7 @@
+@@ -930,7 +1297,7 @@
  }
  
  void Session::refresh_tv_shop() {
