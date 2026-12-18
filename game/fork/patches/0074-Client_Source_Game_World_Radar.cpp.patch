@@ -1,0 +1,20 @@
+--- a/Client/Source/Game/World/Radar.cpp
++++ b/Client/Source/Game/World/Radar.cpp
+@@ -165,7 +165,7 @@
+     };
+ 
+     dl->AddCircleFilled(c, r + ui::px(3), VAN_COL32(0, 0, 0, 150), 64);
+-    dl->AddCircleFilled(c, r, VAN_COL32(14, 16, 10, 215), 64);
++    dl->AddCircleFilled(c, r, VAN_COL32(10, 15, 22, 220), 64);
+     {
+         // A textured fan clipped to the circle (VanGUI clips to rectangles only).
+         constexpr int kSegments = 64;
+@@ -192,7 +192,7 @@
+         for (int k = 0; k < 10; ++k) {
+             const float a0 = sweep - 0.06f * float(k), a1 = a0 - 0.06f;
+             dl->AddTriangleFilled(c, VanVec2(c.x + std::cos(a0) * r, c.y + std::sin(a0) * r), VanVec2(c.x + std::cos(a1) * r, c.y + std::sin(a1) * r),
+-                                  VAN_COL32(150, 220, 90, 26 - k * 2));
++                                  VAN_COL32(255, 132, 52, 26 - k * 2));
+         }
+     }
+ 
