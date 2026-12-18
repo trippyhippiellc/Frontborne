@@ -1,0 +1,21 @@
+--- a/Client/PC/legacysf.rc.in
++++ b/Client/PC/legacysf.rc.in
+@@ -18,12 +18,12 @@
+     BEGIN
+         BLOCK "040904b0"
+         BEGIN
+-            VALUE "CompanyName", "TeamVanilla"
+-            VALUE "FileDescription", "Soldier Front Legacy (reads your Soldier Front client's data)"
+-            VALUE "FileVersion", "1.0"
+-            VALUE "InternalName", "legacysf"
+-            VALUE "OriginalFilename", "legacysf.exe"
+-            VALUE "ProductName", "Soldier Front Legacy"
++            VALUE "CompanyName", "Frontborne"
++            VALUE "FileDescription", "Frontborne (uses Soldier Front Legacy data)"
++            VALUE "FileVersion", "0.1"
++            VALUE "InternalName", "Frontborne"
++            VALUE "OriginalFilename", "Frontborne.exe"
++            VALUE "ProductName", "Frontborne"
+             VALUE "ProductVersion", "1.0"
+         END
+     END

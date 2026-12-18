@@ -1,0 +1,57 @@
+--- a/Client/Source/Game/Net/TvasClient.cpp
++++ b/Client/Source/Game/Net/TvasClient.cpp
+@@ -31,9 +31,14 @@
+ TvasClient::TvasClient() = default;
+ TvasClient::~TvasClient() = default;
+ 
++void TvasClient::set_offline(bool on) {
++    offline_ = on;
++    if (on) token_.clear();
++}
++
+ void TvasClient::configure(std::string address) {
+     address_ = std::move(address);
+-    if (!worker_) worker_ = std::make_unique<eng::net::HttpWorker>(3);
++    if (!offline_ && !worker_) worker_ = std::make_unique<eng::net::HttpWorker>(3);
+ }
+ 
+ namespace {
+@@ -62,6 +67,14 @@
+ }  // namespace
+ 
+ void TvasClient::send(const char* method, const std::string& path, std::string body, Done done, double timeout) {
++    if (offline_) {
++        TvReply r;
++        r.status = 0;
++        r.error = "Team Vanilla services are off in the Frontborne offline dev profile.";
++        r.code = "offline";
++        if (done) offline_replies_.emplace_back(std::move(r), std::move(done));
++        return;
++    }
+     if (!worker_ || address_.empty()) {
+         if (done) done(TvReply{0, {}, {}, {}, "Team Vanilla's address is not set.", {}});
+         return;
+@@ -85,12 +98,22 @@
+ }
+ 
+ void TvasClient::poll() {
++    while (!offline_replies_.empty()) {
++        auto reply = std::move(offline_replies_.front().first);
++        auto done = std::move(offline_replies_.front().second);
++        offline_replies_.pop_front();
++        if (done) done(reply);
++    }
+     if (worker_) worker_->poll();
+ }
+ 
+-size_t TvasClient::pending() const { return worker_ ? worker_->pending() : 0; }
++size_t TvasClient::pending() const { return offline_replies_.size() + (worker_ ? worker_->pending() : 0); }
+ 
+ void TvasClient::drain(double seconds) {
++    if (offline_) {
++        poll();
++        return;
++    }
+     if (worker_) worker_->drain(seconds);
+ }
+ 

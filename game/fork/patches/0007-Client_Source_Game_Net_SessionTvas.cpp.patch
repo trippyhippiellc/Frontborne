@@ -1,0 +1,132 @@
+--- a/Client/Source/Game/Net/SessionTvas.cpp
++++ b/Client/Source/Game/Net/SessionTvas.cpp
+@@ -82,10 +82,31 @@
+ // ── The account ────────────────────────────────────────────────────────────────
+ 
+ void Session::set_tvas(const std::string& address, std::filesystem::path token_file) {
++    if (dev_profile_) return;
+     tvas_.configure(address);
+     token_file_ = std::move(token_file);
+ }
+ 
++void Session::enable_dev_profile(const std::string& code_name) {
++    dev_profile_ = true;
++    dev_name_ = eng::str::sanitize_line(code_name, kNameMax);
++    if (dev_name_.size() < 2) dev_name_ = "Recruit";
++    tvas_.set_offline(true);
++    token_file_.clear();
++    tv = Tv{};
++    tv.signed_in = true;
++    tv.busy = false;
++    tv.account = 1;
++    tv.username = dev_name_;
++    tv.code_name = dev_name_;
++    tv.status_known = true;
++    tv.down = false;
++    tv.registration_open = false;
++    tv.news.clear();
++    tv_error.clear();
++    ev_tv_signed_in = ev_tv_refused = ev_tv_signed_out = false;
++}
++
+ u64 Session::tv_now() const { return u64(eng::i64(std::time(nullptr)) + tv.clock_skew); }
+ u64 Session::server_now(double) const { return tv_now(); }
+ 
+@@ -104,6 +125,7 @@
+ }
+ 
+ void Session::tv_status() {
++    if (dev_profile_) return;
+     tvas_.get("/v1/status", [this](const TvReply& r) {
+         tv.status_known = true;
+         tv.down = !r.ok();
+@@ -119,7 +141,7 @@
+ }
+ 
+ void Session::tv_lost() {
+-    if (!tv.signed_in) return;
++    if (!tv.signed_in || dev_profile_) return;
+     tvas_.set_token({});
+     forget_session_token(token_file_);
+     tv.signed_in = false;
+@@ -183,6 +205,7 @@
+ }
+ 
+ void Session::tv_sign_in(const std::string& username, const std::string& password, bool create, bool remember) {
++    if (dev_profile_) return;
+     if (tv.busy) return;
+     tv.busy = true;
+     tv_error.clear();
+@@ -203,6 +226,7 @@
+ }
+ 
+ bool Session::tv_resume() {
++    if (dev_profile_) return false;
+     const std::string token = load_session_token(token_file_);
+     if (token.empty()) return false;
+     tvas_.set_token(token);
+@@ -232,6 +256,7 @@
+ 
+ // The game closing: friends see this soldier away at once, not a minute on. The sign-in is kept.
+ void Session::tv_away() {
++    if (dev_profile_) return;
+     if (!tv.signed_in || tvas_.token().empty()) return;
+     Json b;
+     b["away"] = true;
+@@ -240,6 +265,7 @@
+ }
+ 
+ void Session::tv_sign_out() {
++    if (dev_profile_) return;   // the offline dev profile cannot be signed out of
+     if (state_ != State::Offline) disconnect("signed out");
+     tv_away();
+     if (!tvas_.token().empty()) tvas_.post("/v1/session/end", Json(), {});
+@@ -305,6 +331,13 @@
+ // ── The list (§8) ──────────────────────────────────────────────────────────────
+ 
+ void Session::request_servers(double now) {
++    if (dev_profile_) {
++        // No Team Vanilla server list: This PC and the player's own addresses only.
++        servers_loading = false;
++        servers_error.clear();
++        servers_at = now;
++        return;
++    }
+     if (servers_loading) return;
+     servers_loading = true;
+     servers_error.clear();
+@@ -358,6 +391,16 @@
+ 
+ void Session::ask_ticket() {
+     if (!server_info) return;
++    if (dev_profile_) {
++        // Dev bypass: a local ticket string the dev server accepts without Team Vanilla.
++        blocked_packs_.clear();
++        Join j;
++        j.ticket = "frontborne-dev:" + dev_name_;
++        j.password = join_password_;
++        stage_ = JoinStage::Joining;
++        send(j);
++        return;
++    }
+     Json b;
+     b["server"] = server_info->server_id;
+     const u64 server = server_info->server_id;
+@@ -377,7 +420,7 @@
+ // ── News (TV-8) ────────────────────────────────────────────────────────────────
+ 
+ void Session::tv_poll(double now) {
+-    if (!tv.signed_in || poll_in_flight_) return;
++    if (dev_profile_ || !tv.signed_in || poll_in_flight_) return;
+     if (now - last_poll_ < intervals_[size_t(pace_)]) return;
+     last_poll_ = now;
+     poll_in_flight_ = true;
+@@ -930,7 +973,7 @@
+ }
+ 
+ void Session::refresh_tv_shop() {
+-    if (!tv.signed_in || now_ - tv_shop_asked_ < 60.0) return;
++    if (dev_profile_ || !tv.signed_in || now_ - tv_shop_asked_ < 60.0) return;
+     tv_shop_asked_ = now_;
+     tvas_.get("/v1/tvshop", [this](const TvReply& r) {
+         if (!r.ok()) return;

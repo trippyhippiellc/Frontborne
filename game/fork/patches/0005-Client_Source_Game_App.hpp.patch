@@ -1,0 +1,31 @@
+--- a/Client/Source/Game/App.hpp
++++ b/Client/Source/Game/App.hpp
+@@ -41,9 +41,16 @@
+ class ModelStage;
+ struct ScreenState;
+ 
+-enum class Screen { Boot, Servers, CodeName, Channels, Lobby, Room, Shop, Loading, Match, Result, Replay, Recordings };
++enum class Screen { Boot, Home, Servers, CodeName, Channels, Lobby, Room, Shop, Loading, Match, Result, Replay, Recordings };
+ const char* screen_name(Screen s);
+ 
++// Frontborne dev bypass: compiled in by CMake's FRONTBORNE_DEV_BYPASS option (ON by default).
++#if defined(FRONTBORNE_DEV_BYPASS) && FRONTBORNE_DEV_BYPASS
++inline constexpr bool kFrontborneDevBypass = true;
++#else
++inline constexpr bool kFrontborneDevBypass = false;
++#endif
++
+ struct LaunchOptions {
+     std::filesystem::path data_dir;      // the Soldier Front client's data folder
+     std::filesystem::path content_dir;   // Content: fidelity/ (the Fidelity look's own art)
+@@ -93,6 +100,10 @@
+     std::string daytime;                 // the autotest's room hour: "day", "night" (default: the map's bake)
+     std::string screen;                  // open on this screen (servers, channels, ...) with a local server
+     std::string user, pass;              // sign in as (tests)
++    // Frontborne: --offline skips all Team Vanilla sign-in and services; --profile NAME is the
++    // local profile the launcher signed in to.
++    bool offline = false;
++    std::string profile;
+     std::string server;                  // host[:port] to join (tests)
+     std::string tvas;                    // Team Vanilla's account service, when not the settings' (tests: one on this machine)
+     std::string weapon;                  // the autotest carries this gun into the match (item code: WRDC01)

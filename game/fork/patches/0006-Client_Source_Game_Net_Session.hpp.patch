@@ -1,0 +1,23 @@
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -67,6 +67,11 @@
+     ~Session();
+ 
+     // ── Team Vanilla ────────────────────────────────────────────────────────────
++    // Frontborne offline dev profile: a local name only. It marks the soldier signed in and
++    // turns TvasClient offline, so no request can reach Team Vanilla. Replace this with our own
++    // account service later.
++    void enable_dev_profile(const std::string& code_name);
++    bool dev_profile() const { return dev_profile_; }
+     // TVAS's address (TV-15: a setting), and where the saved sign-in is kept (ID-9).
+     void set_tvas(const std::string& address, std::filesystem::path token_file);
+     TvasClient& tvas() { return tvas_; }
+@@ -517,6 +522,8 @@
+     std::vector<u8> pack_buffer_;
+     bool global_chat_ = true;
+     bool room_invites_ = true;
++    bool dev_profile_ = false;
++    std::string dev_name_;
+ };
+ 
+ }  // namespace lsf

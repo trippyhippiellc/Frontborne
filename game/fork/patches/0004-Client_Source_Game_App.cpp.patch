@@ -1,0 +1,240 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -42,6 +42,7 @@
+ const char* screen_name(Screen s) {
+     switch (s) {
+         case Screen::Boot: return "boot";
++        case Screen::Home: return "home";
+         case Screen::Servers: return "servers";
+         case Screen::CodeName: return "codename";
+         case Screen::Channels: return "channels";
+@@ -76,12 +77,23 @@
+     device_.destroy();
+ }
+ 
++// Frontborne local profile name: 2 to 16 letters, digits or '_'; "Recruit" if unusable.
++static std::string frontborne_profile_name(const std::string& raw) {
++    std::string out;
++    for (const char c : raw) {
++        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') out.push_back(c);
++    }
++    if (out.size() < 2) return "Recruit";
++    if (out.size() > 16) out.resize(16);
++    return out;
++}
++
+ bool App::init(const LaunchOptions& opts) {
+     opts_ = opts;
+     settings_.load();
+     const bool automated = automated_ = !opts.shot.empty() || !opts.autotest.empty();
+     eng::WindowDesc wd;
+-    wd.title = L"Soldier Front Legacy";
++    wd.title = L"Frontborne";
+     wd.width = opts.width > 0 ? opts.width : settings_.width;
+     wd.height = opts.height > 0 ? opts.height : settings_.height;
+     // A window no bigger than the screen has room for (settings from another screen, or a first run on a small one).
+@@ -122,30 +134,18 @@
+ #endif
+     if (!automated) mixer_.open_device();
+     if (!data_.open(opts.data_dir)) {
+-        eng::platform::fatal_message("Soldier Front Legacy",
+-                                     "The Soldier Front client data could not be opened.\nSee game.log for details.", window_.hwnd());
++        eng::platform::fatal_message("Frontborne",
++                                     "Frontborne could not open the Soldier Front game data.\nRun the play kit once or copy the data folder beside Frontborne.exe.\nSee game.log for details.", window_.hwnd());
+         return false;
+     }
+     sounds_.attach(&mixer_, &data_);
+     sounds_.apply(settings_);
+     session_.set_global_chat(settings_.global_chat);
+     session_.set_room_invites(settings_.room_invites);
+-    // Team Vanilla's account service (TV-15): the address is a setting with the built-in one as its
+-    // default; a test names its own. The sign-in kept from last time is tried at once (ID-9).
++    // Frontborne dev bypass: --offline or the compile flag skips every Team Vanilla call and signs
++    // in a local profile. Otherwise Team Vanilla's account service (TV-15) is used as upstream.
++    const bool offline_profile = opts_.offline || kFrontborneDevBypass;
+     {
+-        const std::string tvas_address = !opts.tvas.empty() ? opts.tvas : !settings_.tvas.empty() ? settings_.tvas : std::string(tvas::kTvasAddress);
+-        eng::net::set_user_agent(eng::str::format("LegacySF/%u (%s)", unsigned(kBuildNumber), proto::platform_name(u8(
+-#if defined(__ANDROID__)
+-                                                                                                    proto::Platform::Android
+-#elif defined(__APPLE__)
+-                                                                                                    proto::Platform::MacOS
+-#elif defined(_WIN32)
+-                                                                                                    proto::Platform::Windows
+-#else
+-                                                                                                    proto::Platform::Linux
+-#endif
+-                                                                                                    ))));
+-        session_.set_tvas(tvas_address, user_directory() / (automated ? "session-test.dat" : "session.dat"));
+         session_.cache_dir = automated ? eng::fs::executable_directory() / "content-cache-test" : cache_directory() / "content";
+         session_.cache_cap = u64(settings_.cache_mb) << 20;
+         session_.ask_over = u64(settings_.download_ask_mb) << 20;
+@@ -154,8 +154,26 @@
+         };
+         // The player's own servers, by address (SL-8).
+         for (const ServerEntry& e : settings_.servers) session_.servers.push_back(direct_server(e));
+-        session_.tv_status();
+-        if (!automated && settings_.remember) session_.tv_resume();
++        if (offline_profile) {
++            session_.enable_dev_profile(frontborne_profile_name(opts_.profile));
++            LOG_INFO("Frontborne offline dev profile: %s (no Team Vanilla calls)", session_.tv.code_name.c_str());
++        } else {
++            const std::string tvas_address = !opts.tvas.empty() ? opts.tvas : !settings_.tvas.empty() ? settings_.tvas : std::string(tvas::kTvasAddress);
++            eng::net::set_user_agent(eng::str::format("LegacySF/%u (%s)", unsigned(kBuildNumber), proto::platform_name(u8(
++#if defined(__ANDROID__)
++                                                                                                        proto::Platform::Android
++#elif defined(__APPLE__)
++                                                                                                        proto::Platform::MacOS
++#elif defined(_WIN32)
++                                                                                                        proto::Platform::Windows
++#else
++                                                                                                        proto::Platform::Linux
++#endif
++                                                                                                        ))));
++            session_.set_tvas(tvas_address, user_directory() / (automated ? "session-test.dat" : "session.dat"));
++            session_.tv_status();
++            if (!automated && settings_.remember) session_.tv_resume();
++        }
+     }
+     sounds_.set_logging(!opts.autotest.empty());
+     ui::set_click_sound([this] { sounds_.play(Sounds::Menu::Click); });
+@@ -366,10 +384,13 @@
+ // This PC's own server (SL-9): Team Vanilla gives this account an id for it, the server inside the
+ // game starts with a key made for this run, and the game joins it like any other. Unlisted; nothing
+ // played on it counts (D41).
++// Frontborne dev bypass: the local server starts in dev_mode with no Team Vanilla call.
+ void App::start_local() {
+     auto failed = [this](const std::string& why) {
+         ScreenState& s = *state_;
+         s.joining = false;
++        s.home_auto_join = false;
++        s.home_auto_room = false;
+         if (s.join_toast) ui::resolve(s.join_toast, false, why), s.join_toast = 0;
+         else ui::toast(ui::Toast::Bad, "%s", why.c_str());
+     };
+@@ -380,19 +401,10 @@
+     }
+     if (local_pending_) return;
+     local_pending_ = true;
+-    const tvas::ServerKey key = tvas::make_server_key();
+-    eng::json::Value body;
+-    body["pubkey"] = eng::crypto::to_hex(key.pub);
+-    session_.tvas().post("/v1/thispc", body, [this, key, failed](const TvReply& r) {
+-        local_pending_ = false;
+-        if (!r.ok()) return failed(r.text());
+-        local_id_ = r.body["server_id"].as_uint();
++    auto local_options = [this] {
+         lsfs::ServerOptions o;
+-        o.tvas = session_.tvas().address();
+-        o.server_id = local_id_;
+-        o.key = key;
+         o.name = "This PC";
+-        o.motd = "You are playing on your own PC. Friends on your network can join you here. Nothing played here counts toward your rank, record or SP.";
++        o.motd = "You are playing on your own PC. Nothing played here counts toward your rank, record or SP.";
+         o.no_progress = true;
+         o.listed = false;
+         o.loopback_only = !opts_.autotest.empty();
+@@ -404,6 +416,9 @@
+         o.recordings = eng::fs::executable_directory() / "recordings";
+         // The client's data, for the server's maps (bots, and what each soldier may be told of).
+         o.data = data_.root();
++        return o;
++    };
++    auto launch_local = [this, failed](lsfs::ServerOptions o) {
+         auto server = std::make_unique<lsfs::Server>();
+         std::string why;
+         if (!server->start_thread(o, &why)) {
+@@ -413,8 +428,36 @@
+             if (!server->start_thread(o, &why)) return failed("Could not start a server on this PC: " + why);
+         }
+         local_server_ = std::move(server);
++        local_pending_ = false;
+         ui::toast(ui::Toast::Good, "Your own server is running on this PC.");
+         session_.connect("127.0.0.1:" + std::to_string(local_server_->port()), now_, local_id_);
++    };
++    if (session_.dev_profile()) {
++        local_id_ = 1;
++        lsfs::ServerOptions o = local_options();
++        o.dev_mode = true;
++        o.require_identity = false;
++        o.server_id = local_id_;
++        o.tvas.clear();
++        o.key = {};
++        o.loopback_only = true;   // offline dev profile is for this PC only
++        launch_local(std::move(o));
++        return;
++    }
++    const tvas::ServerKey key = tvas::make_server_key();
++    eng::json::Value body;
++    body["pubkey"] = eng::crypto::to_hex(key.pub);
++    session_.tvas().post("/v1/thispc", body, [this, key, failed, local_options, launch_local](const TvReply& r) {
++        if (!r.ok()) {
++            local_pending_ = false;
++            return failed(r.text());
++        }
++        local_id_ = r.body["server_id"].as_uint();
++        lsfs::ServerOptions o = local_options();
++        o.tvas = session_.tvas().address();
++        o.server_id = local_id_;
++        o.key = key;
++        launch_local(std::move(o));
+     });
+ #else
+     failed("This game cannot host.");
+@@ -741,6 +784,8 @@
+     if (s.ev_refused) {
+         s.ev_refused = false;
+         st.joining = false;
++        st.home_auto_join = false;
++        st.home_auto_room = false;
+         st.login_error = s.refused;
+         if (st.join_toast) ui::resolve(st.join_toast, false, s.refused), st.join_toast = 0;
+         else ui::toast(ui::Toast::Bad, "%s", s.refused.c_str());
+@@ -764,6 +809,7 @@
+     }
+     if (s.ev_channel_joined) {
+         s.ev_channel_joined = false;
++        st.home_auto_join = false;
+         ui::toast(ui::Toast::Info, "Entered %s", s.channel_name.c_str());
+         if (screen_ == Screen::Channels) go(Screen::Lobby);
+     }
+@@ -786,8 +832,11 @@
+         s.ev_disconnected = false;
+         world_.reset();
+         window_.set_mouse_captured(false);
+-        ui::toast(ui::Toast::Bad, "Disconnected from the server%s%s", s.disconnect_reason.empty() ? "" : ": ", s.disconnect_reason.c_str());
+-        go(Screen::Servers);
++        st.home_auto_join = false;
++        st.home_auto_room = false;
++        if (!s.disconnect_reason.empty() && s.disconnect_reason != "left" && s.disconnect_reason != "closed")
++            ui::toast(ui::Toast::Bad, "Disconnected from the server%s%s", s.disconnect_reason.empty() ? "" : ": ", s.disconnect_reason.c_str());
++        go(s.dev_profile() ? Screen::Home : Screen::Servers);
+     }
+     while (!s.notices.empty()) {
+         const auto n = s.notices.front();
+@@ -836,6 +885,7 @@
+ void App::draw_screen() {
+     switch (screen_) {
+         case Screen::Boot: draw_boot(*this); break;
++        case Screen::Home: draw_home(*this); break;
+         case Screen::Servers: draw_servers(*this); break;
+         case Screen::CodeName: draw_code_name(*this); break;
+         case Screen::Channels: draw_channels(*this); break;
+@@ -866,7 +916,7 @@
+     if (session_.room) vote_banner(*this);
+     if (screen_ != Screen::Room) state_->invite_open = false;   // the room's Invite dialog goes with the room
+     // Clans: the Clan Lobby plate's dialog, and an officer's invitation (not over a match).
+-    const bool front_end = screen_ == Screen::Channels || screen_ == Screen::Lobby || screen_ == Screen::Room || screen_ == Screen::Shop || screen_ == Screen::Recordings;
++    const bool front_end = screen_ == Screen::Home || screen_ == Screen::Channels || screen_ == Screen::Lobby || screen_ == Screen::Room || screen_ == Screen::Shop || screen_ == Screen::Recordings;
+     if (state_->emblem_open && front_end) emblem_modal(*this);
+     else if (state_->clan_open && front_end) clan_modal(*this);
+     else if (state_->rewards_open && front_end) rewards_modal(*this);
+@@ -963,7 +1013,7 @@
+         world_.reset();
+         window_.set_mouse_captured(false);
+         if (session_.signed_in()) go(session_.room ? Screen::Room : Screen::Lobby);
+-        else go(Screen::Servers);
++        else go(session_.dev_profile() ? Screen::Home : Screen::Servers);
+     }
+     if (!pending_shot_.empty()) {
+         const std::string dir = !opts_.autotest.empty() ? opts_.autotest : ".";

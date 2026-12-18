@@ -1,0 +1,37 @@
+--- a/Client/Source/Game/Net/TvasClient.hpp
++++ b/Client/Source/Game/Net/TvasClient.hpp
+@@ -11,11 +11,13 @@
+ #include "Engine/Core/Json.hpp"
+ #include "Engine/Net/Https.hpp"
+ 
++#include <deque>
+ #include <filesystem>
+ #include <functional>
+ #include <memory>
+ #include <string>
+ #include <string_view>
++#include <utility>
+ 
+ namespace lsf {
+ 
+@@ -38,6 +40,11 @@
+     TvasClient();
+     ~TvasClient();
+ 
++    // Frontborne offline dev profile: when set, no request ever opens a network connection.
++    // Every queued call is answered with an offline reply on the next poll().
++    void set_offline(bool on);
++    bool offline() const { return offline_; }
++
+     // TV-15: the address is a setting; nothing else about TVAS is known here (TV-11).
+     void configure(std::string address);
+     const std::string& address() const { return address_; }
+@@ -57,6 +64,8 @@
+     std::string address_;
+     std::string token_;
+     std::unique_ptr<eng::net::HttpWorker> worker_;
++    bool offline_ = false;
++    std::deque<std::pair<TvReply, Done>> offline_replies_;
+ };
+ 
+ // The saved sign-in (ID-9). Empty when there is none or it cannot be read.

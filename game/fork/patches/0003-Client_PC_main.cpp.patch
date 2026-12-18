@@ -1,0 +1,11 @@
+--- a/Client/PC/main.cpp
++++ b/Client/PC/main.cpp
+@@ -185,6 +185,8 @@
+         else if (a == "--spot-shadow") opts.spot_shadow = true;
+         else if (a == "--spot-water") opts.spot_water = true;
+         else if (a == "--restarted") opts.restarted = true;
++        else if (a == "--offline" || a == "--dev-offline") opts.offline = true;   // Frontborne dev bypass
++        else if (a == "--profile") opts.profile = next();                        // local profile from the launcher
+         else if (a == "--console") console = true;
+     }
+     LocalFree(argv);
