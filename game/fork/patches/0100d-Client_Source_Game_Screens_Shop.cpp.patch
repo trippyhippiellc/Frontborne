@@ -1,0 +1,234 @@
+--- a/Client/Source/Game/Screens/Shop.cpp
++++ b/Client/Source/Game/Screens/Shop.cpp
+@@ -430,143 +263,88 @@
+-}
+-
+-std::string item_tooltip(const ItemDef& d, const ShopLine& line) {
+-    std::string t = std::string(d.name) + "\n" + d.info;
+-    if (d.kind == ItemKind::Part)
+-        if (std::string n = part_numbers(d); !n.empty()) t += "\n\n" + n;
+-    if (line.listed) t += "\n" + offers_lines(ShopKind::Item, d.id, line);
+-    return t;
+-}
+-
+-// The boosts that ask for something when used (a colour, a rank mark, a name, a reset).
+-bool asks_when_used(const ItemDef& d) {
+-    switch (d.boost) {
+-        case Boost::ColorName:
+-        case Boost::ColorClanName:
+-        case Boost::FakeRank:
+-        case Boost::NameChange:
+-        case Boost::ResetKillDeath:
+-        case Boost::ResetVictory:
+-        case Boost::ResetDesertion: return true;
+-        default: return false;
+-    }
+-}
+-
+-void open_use(App& app, const ItemDef& d) {
+-    ScreenState& st = app.state();
+-    st.use_item = d.id;
+-    st.use_text = d.boost == Boost::NameChange ? app.session().profile.code_name : std::string();
+-    st.use_value = d.boost == Boost::ColorName        ? app.session().profile.name_colour
+-                   : d.boost == Boost::ColorClanName  ? app.session().profile.clan_colour
+-                   : d.boost == Boost::FakeRank       ? (app.session().profile.fake_rank == 0xFF ? kFakeRankFirst : app.session().profile.fake_rank)
+-                                                      : 0;
+-}
+-
+-// One item's card: the shop's (Buy, View) or the inventory's (Wear / Use, View).
+-void item_card(App& app, const ui::Card& c, const ItemDef& d, bool shop) {
+-    Session& s = app.session();
+-    const double now = app.now();
+-    const bool owned = s.owned_item(d.id) != nullptr;
+-    const bool worn = d.kind == ItemKind::Part && s.wears(d.id);
+-    const ShopLine line = s.shop_line(ShopKind::Item, d.id);
+-    const ShopOffer* first = line.offers.empty() ? nullptr : &line.offers.front();
+-    const std::string price = first ? offer_text(ShopKind::Item, d.id, *first) : std::string();
+-    card_head(c, d.name, shop ? price : left_text(s, d, now), kWhite);
+-    ui::picture_at(item_picture(d), c.x0 + 10, c.y0 + 42, c.x1 - 10, c.y1 - 30, 0xFFFFFFFF, true);
+-    // The part's biggest number on the card itself (the rest under View).
+-    if (d.kind == ItemKind::Part) {
+-        std::string tag;
+-        if (d.upper.any()) tag = "Upper " + range_text(d.upper);
+-        else if (d.legs.any()) tag = "Legs " + range_text(d.legs);
+-        else if (d.head.any()) tag = "Head " + range_text(d.head);
+-        else if (d.point.any()) tag = "SP +" + range_text(d.point);
+-        else if (d.speed != 0) tag = eng::str::format("Speed %+.1f", double(d.speed));
+-        if (!tag.empty()) ui::text_at(c.x0 + 6, c.y0 + 40, c.x1 - 6, c.y0 + 56, tag, kGreen, Align::Right, true, 10.0f);
+-    }
+-    if (worn) ui::text_at(c.x0 + 6, c.y1 - 26, c.x0 + 100, c.y1 - 4, "WORN", kLime, Align::Left, true, 11.0f);
+-    else if (owned) ui::text_at(c.x0 + 6, c.y1 - 26, c.x0 + 100, c.y1 - 4, shop ? left_text(s, d, now) : "OWNED", kGreen, Align::Left, true, 10.0f);
+-    const float by = c.y1 - 27, bx = c.x1 - 96;
+-    const int key = 20000 + int(d.id) * 4;
+-    const bool rank_ok = d.rank <= 0 || rank_for_xp(s.profile.xp) >= d.rank;
+-    if (shop) {
+-        const bool can = first && line.listed && rank_ok && s.profile.sp >= first->price;
+-        const char* tip = !line.listed ? "Not on sale" : !rank_ok ? "Your rank is too low" : can ? "Buy it" : "Not enough SP";
+-        if (ui::card_button(key, "buy_1", bx, by, first && line.listed && rank_ok, tip)) open_buy(app, ShopKind::Item, d.id);
+-    } else if (d.kind == ItemKind::Part) {
+-        if (ui::card_button(key, "using_1", bx, by, owned, worn ? "Take it off" : "Wear it")) s.equip_item(d.id);
+-        // The shop rents parts by the day, and a rented part cannot be sold: Sell is only on one
+-        // owned for good (a gift, a prize).
+-        if (owned && s.item_seconds_left(d.id, now) == OwnedItem::kForGood) {
+-            const std::string sell = "Sell it back for SP " + eng::str::thousands(s.resale_of(ShopKind::Item, d.id));
+-            if (ui::card_button(key + 2, "sell_1", bx - 48, by, true, sell.c_str())) open_deal(app, ShopKind::Item, d.id, true);
+-        }
+-    } else {
+-        const bool usable = asks_when_used(d);
+-        if (ui::card_button(key, "using_1", bx, by, owned && usable, usable ? "Use it" : "It works by itself, from the moment it was bought"))
+-            open_use(app, d);
+-    }
+-    const std::string tip = item_tooltip(d, line);
+-    (void)ui::card_button(key + 1, "view_1", bx + 48, by, true, tip.c_str());
+-}
+-
+-// The picked item on the page's left: its picture and what it says.
+-void item_preview(App& app, const ui::Page& page, int picture_id, int text_id, const ItemDef* d) {
+-    if (!d) return;
+-    ui::picture(page, picture_id, item_picture(*d), true);
+-    std::string t = std::string(d->name) + "\n\n" + d->info;
+-    if (d->kind == ItemKind::Part)
+-        if (std::string n = part_numbers(*d); !n.empty()) t += "\n\n" + n;
+-    if (const std::string left = left_text(app.session(), *d, app.now()); !left.empty()) t += "\n\nYou own it: " + left + ".";
+-    ui::paragraph(page, text_id, t, kSoft);
+-}
+-
+-// ── Sprays (Game/Shop.hpp) ──
+-
+-constexpr const char* kSprayAbout =
+-    "Your mark on the wall in front of you: once a life, close enough to touch it, with the Spray key (T). Everyone in the match sees it.";
+-
+-// One spray's card: the shop's (Buy, View) or the inventory's (Carry, View).
+-void spray_card(App& app, const ui::Card& c, const SprayDef& sp, bool shop) {
+-    Session& s = app.session();
+-    const u32 left = s.spray_seconds_left(sp.id, app.now());
+-    const bool owned = left > 0;
+-    const bool carried = owned && s.spray == sp.id;
+-    const ShopLine line = s.shop_line(ShopKind::Spray, sp.id);
+-    std::string price = !line.listed ? std::string("NOT ON SALE") : line.cheapest() ? offer_text(ShopKind::Spray, sp.id, *line.cheapest()) : std::string();
+-    if (!shop) price = time_left(left);
+-    card_head(c, sp.name, price, !line.listed && shop ? kDim : kWhite);
+-    ui::picture_at(spray_picture(app, sp), c.x0 + 30, c.y0 + 42, c.x1 - 30, c.y1 - 30, 0xFFFFFFFF, true);
+-    if (carried) ui::text_at(c.x0 + 6, c.y1 - 26, c.x0 + 100, c.y1 - 4, "CARRIED", kLime, Align::Left, true, 11.0f);
+-    else if (owned && shop) ui::text_at(c.x0 + 6, c.y1 - 26, c.x0 + 100, c.y1 - 4, time_left(left), left < 86400 ? kOrange : kGreen, Align::Left, true, 10.0f);
+-    const float by = c.y1 - 27, bx = c.x1 - 96;
+-    const int key = 40000 + int(sp.id) * 4;
+-    if (shop) {
+-        const bool for_good = left == OwnedItem::kForGood;
+-        if (ui::card_button(key, "buy_1", bx, by, line.listed && !for_good, for_good ? "You own it for good" : !line.listed ? "Not on sale" : "Buy it"))
+-            open_buy(app, ShopKind::Spray, sp.id);
+-    } else if (ui::card_button(key, "using_1", bx, by, owned, carried ? "Put it away" : "Carry it into your matches")) {
+-        s.set_spray(carried ? kNoSpray : sp.id);
+-    }
+-    const std::string tip = std::string(sp.name) + "\n" + kSprayAbout + (line.listed ? "\n" + offers_lines(ShopKind::Spray, sp.id, line) : std::string());
+-    (void)ui::card_button(key + 1, "view_1", bx + 48, by, true, tip.c_str());
+-}
+-
+-void spray_preview(App& app, const ui::Page& page, int picture_id, int text_id, const SprayDef* sp) {
+-    if (!sp) return;
+-    Session& s = app.session();
+-    ui::picture(page, picture_id, spray_picture(app, *sp), true);
+-    std::string t = std::string(sp->name) + "\n\n" + kSprayAbout;
+-    if (const u32 left = s.spray_seconds_left(sp->id, app.now())) t += "\n\nYou own it: " + time_left(left) + (s.spray == sp->id ? ", and carry it." : ".");
+-    ui::paragraph(page, text_id, t, kSoft);
+-}
+-
+-// ── Buying: how long (or how many), for how much ──
+-
+-ui::Picture ware_picture(App& app, ShopKind kind, u16 id) {
+-    switch (kind) {
+-        case ShopKind::Weapon:
+-            if (const WeaponDef* w = weapon(id)) return weapon_icon(app, *w);
+-            break;
+-        case ShopKind::Force: return app.stage().photo(u8(id));
+-        case ShopKind::Item:
+-            if (const ItemDef* d = item(id)) return item_picture(*d);
+-            break;
++    if (cell < 0) {
++        for (int c = 3; c < 6; ++c)
++            if (codes[size_t(c)].empty()) {
++                cell = c;
++                break;
++            }
++        if (cell < 0) cell = 3;
++        for (int c = 3; c < 6; ++c)
++            if (c != cell && codes[size_t(c)] == code) codes[size_t(c)].clear();
++    }
++    codes[size_t(cell)] = code;
++    s.save_account_loadout(codes);
++    ui::toast(ui::Toast::Good, "%s equipped as your %s weapon.", w.name.c_str(), kSlotNames[cat_of_weapon(w)]);
++}
++
++void equip_local_weapon(App& app, const WeaponDef& w) {
++    Session& s = app.session();
++    auto lo = s.profile.loadout;
++    lo[equip_cell(lo, w)] = w.id;
++    s.set_loadout(s.profile.force, lo);
++    ui::toast(ui::Toast::Good, "%s equipped.", w.name.c_str());
++}
++
++// ── Weapon Shop ─────────────────────────────────────────────────────────────────
++
++void weapon_shop(App& app, VanDrawList* dl, float x, float y, float w, float h) {
++    ScreenState& st = app.state();
++    Session& s = app.session();
++    const ui::Palette& p = ui::pal();
++    const bool online = !s.dev_profile() && s.tv.signed_in;
++    for (int c = 0; c < 4; ++c) {
++        const std::string id = std::string("##wcat_") + std::to_string(c);
++        if (tab_button(id, x + 24 + float(c) * 150, y + 18, 142, 42, kWeaponCats[c], st.shop_cat == c) && st.shop_cat != c) {
++            st.shop_cat = c;
++            st.shop_page = 0;
++            st.shop_pick.clear();
++            st.shop_view = false;
++        }
++    }
++    const float px0 = x + w - 548, py0 = y + 18, pw = 524, ph = h - 36;
++    if (!online) {
++        label(dl, 15, x + 28, y + 96, ui::col(p.text_dim), "Sign in with a Frontborne account to buy weapons.");
++        label(dl, 13, x + 28, y + 124, ui::col(p.text_mute), "Your local starter kit is on the Inventory tab.");
++        preview_pane(app, dl, px0, py0, pw, ph, {}, false, "SIGN IN REQUIRED", "Weapons are stored on your Frontborne account.", "", false, false, nullptr, "", false, nullptr);
++        return;
++    }
++    std::vector<const ShopItem*> list;
++    for (const ShopItem& it : s.shop_items)
++        if (it.kind == "weapon" && it.slot == kSlotKeys[std::clamp(st.shop_cat, 0, 3)]) list.push_back(&it);
++    const int per_page = 9;
++    const int pages = std::max(1, (int(list.size()) + per_page - 1) / per_page);
++    st.shop_page = std::clamp(st.shop_page, 0, pages - 1);
++    const int start = st.shop_page * per_page;
++    const bool picked_in_list = std::any_of(list.begin(), list.end(), [&](const ShopItem* it) { return it->code == st.shop_pick; });
++    if (!picked_in_list && !list.empty()) st.shop_pick = list.front()->code, st.shop_view = false;
++    const float gx = x + 24, gy = y + 76, cw = 268, ch = 164, gap = 12;
++    for (int i = 0; i < per_page && start + i < int(list.size()); ++i) {
++        const ShopItem& it = *list[size_t(start + i)];
++        const float cx = gx + float(i % 3) * (cw + gap), cy = gy + float(i / 3) * (ch + gap);
++        const u16 wid = weapon_from_saved(it.code);
++        const WeaponDef* wd = wid ? weapon(wid) : nullptr;
++        Picture pic = wd ? weapon_icon(app, *wd) : Picture{};
++        const bool equipped = std::find(s.account.loadout.begin(), s.account.loadout.end(), it.code) != s.account.loadout.end();
++        card(app, dl, cx, cy, cw, ch, it.code, it.name, eng::str::format("%u COINS", unsigned(it.price)), pic, st.shop_pick == it.code, it.owned, equipped,
++             it.owned ? (equipped ? "EQUIPPED" : "EQUIP") : "BUY", true, true,
++             [&]() {
++                 st.shop_pick = it.code;
++                 if (!it.owned) s.buy_shop_item(it.code);
++                 else if (!equipped && wd) equip_online_weapon(app, *wd);
++             },
++             [&]() {
++                 st.shop_pick = it.code;
++                 st.shop_view = true;
++             },
++             [&]() {
++                 if (st.shop_pick != it.code) st.shop_view = false;
++                 st.shop_pick = it.code;
++             });
++    }
++    if (list.empty()) label(dl, 15, gx + 20, gy + 40, ui::col(p.text_dim), "Nothing is on sale in this category.");
++    if (pages > 1) {
++        if (action_button("##wprev", x + 24, y + h - 54, 130, 36, "PREV", st.shop_page > 0) && st.shop_page > 0) --st.shop_page;
++        label(dl, 13, x + 170, y + h - 44, ui::col(p.text_dim), eng::str::format("PAGE %d / %d", st.shop_page + 1, pages));
++        if (action_button("##wnext", x + 256, y + h - 54, 130, 36, "NEXT", st.shop_page + 1 < pages) && st.shop_page + 1 < pages) ++st.shop_page;
++    }
++    const ShopItem* sel = nullptr;
++    for (const ShopItem* it : list)
++        if (it->code == st.shop_pick) sel = it;
