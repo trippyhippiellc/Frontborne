@@ -12,9 +12,9 @@ import json
 import secrets
 import time
 
+import challenges
 import ed25519
 from catalog import SLOT_CELLS, STARTER_CODES, WEAPON_BY_CODE, WEAPON_BY_ID, WEAPONS
-from catalog_attachments import ATTACH_SLOTS, ATTACHMENT_BY_CODE, ATTACHMENT_BY_ID, ATTACHMENTS, compatible
 from catalog_gear import FORCE_BY_CODE, FORCE_BY_ID, FORCES, ITEM_BY_CODE, ITEM_BY_ID, ITEMS, STARTER_FORCES
 from store import b64u, compact, default_stats, now
 
@@ -24,6 +24,111 @@ FIRST_MATCH_COINS = 25
 DAILY_COINS = 25
 RESET_SECONDS = 15 * 60
 MAX_REPORT_KEYS = 5000
+
+# ── XP, levels and SP ──────────────────────────────────────────────────────────
+# The level table is the game's own military rank table (Shared/Game/Rules.cpp kRanks),
+# so the service's level and client rank_name(xp) always agree.
+XP_RANK_MAX = (
+    3499, 4055, 4666, 5338, 6077, 6890, 7785, 8769, 9852, 11042, 12352, 13793, 15378,
+    17121, 19039, 21149, 23469, 26022, 28829, 31918, 35315, 39392, 44284, 50155, 57200,
+    65654, 75798, 87972, 102580, 120110, 141145, 166388, 196680, 233029, 276649, 328993,
+    391805, 467180, 557630, 666169, 796417, 952714, 1140271, 1365339, 1635420, 1959518,
+    2348436, 2815137, 3375178, 4047228, 4853687, 5821438, 6982739, 8376301, 10048575,
+    12055304, 14463379, 17353068, 20820696, 24981849, 29975232, 35967292, 43157765,
+    51786331, 62140611, 74565747, 88233397, 103267812, 119805668, 137997309, 158008115,
+    180020002, 204233077, 230867460, 300000000,
+)
+XP_RANK_SHORT = (
+    "PVT", "PV2", "PFC", "CPL", "SGT", "SSG1", "SSG2", "SSG3", "SSG4", "SSG5", "SFC1",
+    "SFC2", "SFC3", "SFC4", "SFC5", "MSG1", "MSG2", "MSG3", "MSG4", "MSG5", "2LT1", "2LT2",
+    "2LT3", "2LT4", "2LT5", "1LT1", "1LT2", "1LT3", "1LT4", "1LT5", "CPT1", "CPT2", "CPT3",
+    "CPT4", "CPT5", "MAJ1", "MAJ2", "MAJ3", "MAJ4", "MAJ5", "LTC1", "LTC2", "LTC3", "LTC4",
+    "LTC5", "COL1", "COL2", "COL3", "COL4", "COL5", "BG1", "BG2", "BG3", "BG4", "BG5", "MG1",
+    "MG2", "MG3", "MG4", "MG5", "LTG1", "LTG2", "LTG3", "LTG4", "LTG5", "GEN1", "GEN2", "GEN3",
+    "GEN4", "GEN5", "GA1", "GA2", "GA3", "GA4", "GA5",
+)
+XP_RANK_NAME = (
+    "Private", "Private 2nd Class", "Private 1st Class", "Corporal", "Sergeant", "Staff Sergeant",
+    "Staff Sergeant", "Staff Sergeant", "Staff Sergeant", "Staff Sergeant", "Sergeant 1st Class",
+    "Sergeant 1st Class", "Sergeant 1st Class", "Sergeant 1st Class", "Sergeant 1st Class",
+    "Master Sergeant", "Master Sergeant", "Master Sergeant", "Master Sergeant", "Master Sergeant",
+    "2nd Lieutenant", "2nd Lieutenant", "2nd Lieutenant", "2nd Lieutenant", "2nd Lieutenant",
+    "1st Lieutenant", "1st Lieutenant", "1st Lieutenant", "1st Lieutenant", "1st Lieutenant",
+    "Captain", "Captain", "Captain", "Captain", "Captain", "Major", "Major", "Major", "Major",
+    "Major", "Lieutenant Colonel", "Lieutenant Colonel", "Lieutenant Colonel", "Lieutenant Colonel",
+    "Lieutenant Colonel", "Colonel", "Colonel", "Colonel", "Colonel", "Colonel", "Brigadier General",
+    "Brigadier General", "Brigadier General", "Brigadier General", "Brigadier General",
+    "Major General", "Major General", "Major General", "Major General", "Major General",
+    "Lieutenant General", "Lieutenant General", "Lieutenant General", "Lieutenant General",
+    "Lieutenant General", "General", "General", "General", "General", "General",
+    "General of the Army", "General of the Army", "General of the Army", "General of the Army",
+    "General of the Army",
+)
+
+# XP rules per match (all from the signed report).
+XP_MATCH = 100
+XP_KILL = 25
+XP_ASSIST = 15
+XP_OBJECTIVE = 40
+XP_HEADSHOT = 5
+XP_WIN = 150
+XP_FORFEIT = 25
+XP_PLACEMENT_FIRST = 300
+XP_PLACEMENT_TOP3 = 150
+XP_PLACEMENT_TOP10 = 75
+XP_PLACEMENT_OTHER = 25
+SP_PER_XP = 10            # 1 SP for every 10 XP earned in a match
+SP_LEVEL_UP = 100         # extra SP for each level gained
+CRATE_EVERY_LEVELS = 5    # a crate for every 5th level reached
+
+
+def xp_level(xp):
+    """Level index 0..74 for an XP total, the same rule as the game's rank_for_xp."""
+    try:
+        value = max(0, int(xp))
+    except (TypeError, ValueError):
+        value = 0
+    for i, top in enumerate(XP_RANK_MAX):
+        if value <= top:
+            return i
+    return len(XP_RANK_MAX) - 1
+
+
+def xp_level_floor(level):
+    level = max(0, min(int(level), len(XP_RANK_MAX) - 1))
+    return 0 if level <= 0 else XP_RANK_MAX[level - 1] + 1
+
+
+def xp_level_ceiling(level):
+    level = max(0, min(int(level), len(XP_RANK_MAX) - 1))
+    return XP_RANK_MAX[level]
+
+
+def grant_xp(acc, amount):
+    """Add XP to an account and pay level-up rewards (SP each level, a crate every 5 levels)."""
+    try:
+        amount = max(0, min(int(amount), 10_000_000))
+    except (TypeError, ValueError):
+        amount = 0
+    before_xp = _clamp_count(acc.get("xp", 0))
+    before_level = xp_level(before_xp)
+    acc["xp"] = min(before_xp + amount, XP_RANK_MAX[-1])
+    after_level = xp_level(acc["xp"])
+    levels = max(0, after_level - before_level)
+    sp_bonus = levels * SP_LEVEL_UP
+    crates = max(0, after_level // CRATE_EVERY_LEVELS - before_level // CRATE_EVERY_LEVELS)
+    if sp_bonus:
+        acc["sp"] = _clamp_count(acc.get("sp", 0)) + sp_bonus
+    if crates:
+        acc["crates"] = _clamp_count(acc.get("crates", 0)) + crates
+    return {
+        "xp": amount,
+        "sp_bonus": sp_bonus,
+        "levels_gained": levels,
+        "level": after_level,
+        "rank": XP_RANK_SHORT[after_level],
+        "crates": crates,
+    }
 
 
 def _clamp_count(value, limit=10_000_000):
@@ -73,8 +178,6 @@ def _sync_record(acc):
             equipped.append(int(it["id"]))
     record["items"] = items
     record["equipped"] = equipped
-    record["owned_attachments"] = list(acc.get("owned_attachments", []))
-    record["attachments"] = {code: dict(slots) for code, slots in acc.get("attachments", {}).items() if slots}
 
 
 def ensure_account(acc):
@@ -100,12 +203,17 @@ def ensure_account(acc):
 
     stats = acc.setdefault("stats", default_stats())
     for key in ("kills", "deaths", "wins", "losses", "draws", "headshots", "matches", "forfeits",
-                "team_kills", "missions", "attended", "rounds", "survived", "shots", "hits", "play_seconds"):
+                "team_kills", "missions", "attended", "rounds", "survived", "shots", "hits", "play_seconds",
+                "assists"):
         stats[key] = _clamp_count(stats.get(key, 0))
 
     acc["coins"] = _clamp_count(acc.get("coins", 0))
+    acc["xp"] = _clamp_count(acc.get("xp", 0), XP_RANK_MAX[-1])
+    acc["sp"] = _clamp_count(acc.get("sp", 0))
+    acc["crates"] = _clamp_count(acc.get("crates", 0))
     acc.setdefault("daily_claim", "")
     acc.setdefault("first_match_day", "")
+    challenges.ensure(acc)
 
     owned = []
     raw_owned = acc.get("owned")
@@ -176,32 +284,6 @@ def ensure_account(acc):
                 equipped.append(it["code"])
     acc["equipped_items"] = equipped
 
-    owned_attach = []
-    for code in (acc.get("owned_attachments") if isinstance(acc.get("owned_attachments"), list) else []):
-        code = str(code)
-        if code in ATTACHMENT_BY_CODE and code not in owned_attach:
-            owned_attach.append(code)
-    acc["owned_attachments"] = owned_attach
-    chosen = {}
-    raw_attach = acc.get("attachments") if isinstance(acc.get("attachments"), dict) else {}
-    for wcode, slots in raw_attach.items():
-        weapon = WEAPON_BY_CODE.get(str(wcode))
-        if not weapon or not isinstance(slots, dict):
-            continue
-        clean = {}
-        for slot, acode in slots.items():
-            if slot not in ATTACH_SLOTS:
-                continue
-            item = ATTACHMENT_BY_CODE.get(str(acode))
-            if not item or item["code"] not in owned_attach:
-                continue
-            if item["slot"] != slot or not compatible(item, weapon):
-                continue
-            clean[slot] = item["code"]
-        if clean:
-            chosen[weapon["code"]] = clean
-    acc["attachments"] = chosen
-
     raw_loadout = record.get("loadout")
     if not isinstance(raw_loadout, list) or not raw_loadout:
         raw_loadout = ["A006", "A002", "K001", "A010", "", ""]
@@ -231,9 +313,14 @@ def _account_me(store, acc):
     value["owned_items"] = list(acc.get("owned_items", []))
     value["force"] = int(acc.get("force", 0))
     value["equipped_items"] = list(acc.get("equipped_items", []))
-    value["owned_attachments"] = list(acc.get("owned_attachments", []))
-    value["attachments"] = {code: dict(slots) for code, slots in acc.get("attachments", {}).items()}
     value["daily"] = daily_payload(acc)
+    level = xp_level(acc.get("xp", 0))
+    value["level"] = level
+    value["rank"] = XP_RANK_SHORT[level]
+    value["rank_name"] = XP_RANK_NAME[level]
+    value["xp_next"] = xp_level_ceiling(level)
+    value["crates"] = _clamp_count(acc.get("crates", 0))
+    value["challenges"] = challenges.payload(acc)
     return value
 
 
@@ -246,14 +333,52 @@ def daily_payload(acc):
 def rewards_payload(acc):
     ensure_account(acc)
     daily = daily_payload(acc)
+    ch = challenges.payload(acc)
+    quests = []
+    for entry in ch["daily"] + ch["weekly"]:
+        quests.append({
+            "id": entry["id"], "kind": entry["kind"], "title": entry["title"],
+            "metric": entry["metric"], "progress": entry["progress"], "target": entry["target"],
+            "complete": entry["complete"], "claimed": entry["claimed"], "reward": entry["reward"],
+            "period": entry["period"],
+        })
     out = {
-        "now": now(), "day_ends": 0, "minutes": 0, "play": [], "play_claimed": 0,
-        "week": [], "week_at": 0, "signed_today": daily["claimed"], "quests": [],
-        "all_quests_sp": 0, "all_quests_box": 0, "all_claimed": False,
+        "now": now(), "day_ends": challenges.next_reset("daily"), "minutes": 0, "play": [], "play_claimed": 0,
+        "week": [], "week_at": 0, "signed_today": daily["claimed"], "quests": quests,
+        "challenges": ch, "week_ends": challenges.next_reset("weekly"),
+        "all_quests_sp": sum(int(q["reward"].get("sp", 0)) for q in quests),
+        "all_quests_box": 0,
+        "all_claimed": bool(quests) and all(q["claimed"] for q in quests),
         "boxes": [], "events": [], "tables": [],
         "daily": daily,
     }
     return out
+
+
+def challenges_payload(acc):
+    ensure_account(acc)
+    out = challenges.payload(acc)
+    out["day_ends"] = challenges.next_reset("daily")
+    out["week_ends"] = challenges.next_reset("weekly")
+    return out
+
+
+def claim_challenge(store, acc, challenge_id):
+    ensure_account(acc)
+    ok, text, reward = challenges.claim(store, acc, challenge_id, grant_xp)
+    return ok, text, reward
+
+
+def _placement_bonus(place):
+    if place is None:
+        return 0
+    if place == 1:
+        return XP_PLACEMENT_FIRST
+    if place <= 3:
+        return XP_PLACEMENT_TOP3
+    if place <= 10:
+        return XP_PLACEMENT_TOP10
+    return XP_PLACEMENT_OTHER
 
 
 def claim_daily(store, acc):
@@ -294,22 +419,11 @@ def shop_payload(store, acc):
             "starter": False, "owned": it["code"] in owned_items,
             "kind": "item", "force": it["force"], "tab": it["tab"],
         })
-    owned_attach = set(acc.get("owned_attachments", []))
-    for at in ATTACHMENTS:
-        items.append({
-            "id": at["id"], "code": at["code"], "name": at["name"], "model": "",
-            "slot": at["slot"], "klass": ", ".join(at["classes"]), "price": at["price"],
-            "starter": False, "owned": at["code"] in owned_attach,
-            "kind": "attachment", "force": 0xFF, "tab": at["slot"],
-            "classes": list(at["classes"]), "mods": dict(at["mods"]), "color": at["color"],
-        })
     return {
         "ok": True, "coins": acc.get("coins", 0), "owned": list(acc["owned"]),
         "owned_forces": list(acc.get("owned_forces", [])),
         "owned_items": list(acc.get("owned_items", [])),
-        "owned_attachments": list(acc.get("owned_attachments", [])),
         "force": int(acc.get("force", 0)), "equipped_items": list(acc.get("equipped_items", [])),
-        "attachments": {code: dict(slots) for code, slots in acc.get("attachments", {}).items()},
         "loadout": list(acc["loadout"]), "items": items, "me": _account_me(store, acc),
     }
 
@@ -329,17 +443,12 @@ def _resolve_item(item_key):
             return "weapon", WEAPON_BY_ID[n]
         if n in ITEM_BY_ID:
             return "item", ITEM_BY_ID[n]
-        if n in ATTACHMENT_BY_ID:
-            return "attachment", ATTACHMENT_BY_ID[n]
     w = WEAPON_BY_CODE.get(text.upper()) or WEAPON_BY_CODE.get(text)
     if w:
         return "weapon", w
     it = ITEM_BY_CODE.get(text.upper()) or ITEM_BY_CODE.get(text)
     if it:
         return "item", it
-    at = ATTACHMENT_BY_CODE.get(text.upper()) or ATTACHMENT_BY_CODE.get(text)
-    if at:
-        return "attachment", at
     return None, None
 
 
@@ -358,10 +467,7 @@ def buy(store, acc, item_key):
             return 409, "You already own " + item["name"] + "."
     else:
         code = item["code"]
-        if kind == "attachment":
-            if code in acc["owned_attachments"]:
-                return 409, "You already own " + item["name"] + "."
-        elif code in acc["owned_items"]:
+        if code in acc["owned_items"]:
             return 409, "You already own " + item["name"] + "."
     price = int(item["price"])
     coins = _clamp_count(acc.get("coins", 0))
@@ -372,8 +478,6 @@ def buy(store, acc, item_key):
         acc["owned"].append(code)
     elif kind == "force":
         acc["owned_forces"].append(int(item["id"]))
-    elif kind == "attachment":
-        acc["owned_attachments"].append(code)
     else:
         acc["owned_items"].append(code)
     acc["rev"] = int(acc.get("rev", 1)) + 1
@@ -382,7 +486,7 @@ def buy(store, acc, item_key):
     return 200, "Bought " + item["name"] + " for %d coins." % price
 
 
-def save_loadout(store, acc, weapons, force=None, equipped=None, attachments=None):
+def save_loadout(store, acc, weapons, force=None, equipped=None):
     ensure_account(acc)
     if weapons is not None:
         if not isinstance(weapons, list):
@@ -447,43 +551,6 @@ def save_loadout(store, acc, weapons, force=None, equipped=None, attachments=Non
             slots.add(it["slot"])
             chosen.append(it["code"])
         acc["equipped_items"] = chosen
-    if attachments is not None:
-        if not isinstance(attachments, dict):
-            return False, "Attachments must be an object keyed by weapon code."
-        owned = set(acc["owned"])
-        owned_attach = set(acc.get("owned_attachments", []))
-        chosen_kits = {code: dict(slots) for code, slots in acc.get("attachments", {}).items()}
-        for wcode, slots in attachments.items():
-            weapon = WEAPON_BY_CODE.get(str(wcode).upper()) or WEAPON_BY_CODE.get(str(wcode))
-            if weapon is None:
-                return False, "That weapon is not in the Frontborne roster."
-            if weapon["code"] not in owned:
-                return False, "You do not own " + weapon["name"] + "."
-            if not isinstance(slots, dict):
-                return False, "A weapon's attachments must be an object keyed by slot."
-            kit = dict(chosen_kits.get(weapon["code"], {}))
-            for slot, raw_code in slots.items():
-                if slot not in ATTACH_SLOTS:
-                    return False, "There is no " + str(slot) + " attachment slot."
-                acode = str(raw_code or "").strip()
-                if not acode:
-                    kit.pop(slot, None)
-                    continue
-                item = ATTACHMENT_BY_CODE.get(acode.upper()) or ATTACHMENT_BY_CODE.get(acode)
-                if item is None:
-                    return False, "That attachment is not in the Frontborne catalog."
-                if item["code"] not in owned_attach:
-                    return False, "You do not own " + item["name"] + "."
-                if item["slot"] != slot:
-                    return False, item["name"] + " is not a " + slot + " attachment."
-                if not compatible(item, weapon):
-                    return False, item["name"] + " does not fit the " + weapon["name"] + "."
-                kit[slot] = item["code"]
-            if kit:
-                chosen_kits[weapon["code"]] = kit
-            else:
-                chosen_kits.pop(weapon["code"], None)
-        acc["attachments"] = chosen_kits
     acc["rev"] = int(acc.get("rev", 1)) + 1
     _sync_record(acc)
     store.save()
@@ -506,11 +573,12 @@ def _report_key(body):
     return ""
 
 
-def apply_report(store, body):
-    """Apply one signed server match report (stats, match coins, first-match-of-day bonus).
+def apply_report(store, body, ranked_mode=None):
+    """Apply one signed server match report (stats, XP, SP, coins, first-match bonus, challenges).
 
     Returns the per-account rewards list for the server's MatchRewards reply. A report key
-    already handled is ignored, so a retried report cannot pay twice.
+    already handled is ignored, so a retried report cannot pay twice. ranked_mode is the
+    ranked queue mode ("tdm", "sd", "br") when the report is a ranked match result.
     """
     key = _report_key(body)
     if not key or not isinstance(body, dict):
@@ -558,6 +626,7 @@ def apply_report(store, body):
             st["wins"] += 1
         else:
             st["losses"] += 1
+        kills = assists = headshots = place = 0
         if forfeit:
             st["forfeits"] += 1
         else:
@@ -566,16 +635,45 @@ def apply_report(store, body):
             headshots = _clamp_count(p.get("headshots", 0))
             shots = _clamp_count(p.get("shots", 0))
             hits = min(_clamp_count(p.get("hits", 0)), shots)
+            assists = _clamp_count(p.get("assists", 0))
+            try:
+                raw_place = int(p.get("place", 0) or 0)
+            except (TypeError, ValueError):
+                raw_place = 0
+            place = raw_place if raw_place > 0 else 0
             st["kills"] += kills
             st["deaths"] += deaths
             st["headshots"] += headshots
             st["shots"] += shots
             st["hits"] += hits
+            st["assists"] += assists
             st["rounds"] += _clamp_count(p.get("rounds", 0))
             st["survived"] += _clamp_count(p.get("survived", 0))
             st["missions"] += _clamp_count(p.get("missions", 0))
             st["team_kills"] += _clamp_count(p.get("team_kills", 0))
         st["play_seconds"] += seconds
+        # XP and SP: kills, assists, objectives, headshots, a win and (for BR) placement.
+        try:
+            mode_num = int(body.get("mode", -1))
+        except (TypeError, ValueError):
+            mode_num = -1
+        is_br = ranked_mode == "br" or mode_num == 13 or bool(body.get("battle_royale"))
+        if forfeit:
+            xp = XP_FORFEIT
+        else:
+            xp = (XP_MATCH + min(kills, 100) * XP_KILL + min(assists, 100) * XP_ASSIST
+                  + min(_clamp_count(p.get("missions", 0)), 100) * XP_OBJECTIVE
+                  + min(headshots, kills) * XP_HEADSHOT + (XP_WIN if won else 0))
+            if is_br and place:
+                xp += _placement_bonus(place)
+        sp_match = xp // SP_PER_XP
+        grant = grant_xp(acc, xp)
+        sp_total = sp_match + int(grant["sp_bonus"])
+        if sp_match:
+            acc["sp"] = _clamp_count(acc.get("sp", 0)) + sp_match
+        # Daily and weekly challenge progress from this match.
+        deltas = challenges.metric_deltas(p, body, won, place if place else None, ranked_mode)
+        done = challenges.advance(acc, deltas)
         base = MATCH_COINS + (WIN_BONUS if won else 0)
         first = acc.get("first_match_day", "") != today
         if first:
@@ -584,13 +682,19 @@ def apply_report(store, body):
         acc["coins"] = _clamp_count(acc.get("coins", 0)) + total
         acc["rev"] = int(acc.get("rev", 1)) + 1
         rewards.append({
-            "account": aid, "won": won, "xp": 0, "sp": 0,
+            "account": aid, "won": won, "xp": int(grant["xp"]), "sp": sp_total,
+            "level": int(grant["level"]), "rank": grant["rank"],
+            "levels_gained": int(grant["levels_gained"]), "sp_bonus": int(grant["sp_bonus"]),
+            "crates": int(grant["crates"]), "level_up": int(grant["levels_gained"]) > 0,
+            "place": place if is_br else 0,
+            "challenges_done": done,
             "coins": total, "match_coins": base, "first_match": first,
             "ranked_up": False, "bags": 0, "dropped": 255, "sp_pct": 100, "xp_pct": 100,
             "special": 0, "set": 0, "clan_points": 0, "xp_capped": False, "levels_left": 25,
             "st": {
                 "matches": st["matches"], "wins": st["wins"], "losses": st["losses"],
-                "kills": st["kills"], "deaths": st["deaths"], "play_seconds": st["play_seconds"],
+                "kills": st["kills"], "deaths": st["deaths"], "assists": st["assists"],
+                "play_seconds": st["play_seconds"],
             },
         })
     reports[key] = now()
