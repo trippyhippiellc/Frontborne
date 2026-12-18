@@ -13,7 +13,9 @@ mouse on guns with sights), separate hip-fire, ADS and scope sensitivity setting
 Person / Third Person as server-enforced room view modes. Round 4 makes Ranked real: solo queue,
 Elo rating and visible tiers, a leaderboard, server-reported results and ranked history. Round 5
 adds solo Battle Royale: server-owned shrinking zone, loot crates, timed medkits, bot fill and
-placement results. The game and launcher still wait for the first Windows build.
+placement results. Round 6 adds server-authority checks (movement clamping, server ammo/reload,
+weapon ownership, hit-zone validation) and service rate limits plus signed-request nonce replay
+protection. The game and launcher still wait for the first Windows build.
 
 ## Where it came from
 
@@ -200,6 +202,40 @@ hand-authored loot tables (crates come from each map's nav data). Bots cannot us
 still carry/gain armour/ammo and only auto-pick crates they walk onto). No service changes were
 needed: rooms already list mode, player count and view mode.
 
+## Security and anti-cheat (Round 6)
+
+This is a plain-language summary. It is not a claim that the game is hack proof.
+
+**What the game server enforces now**
+- **Movement:** each `Input` must be finite and within the speed cap; a soldier's reported position is clamped to what running speed plus a lag allowance can cover since the last packet. Impossible jumps are corrected in place (not a disconnect), counted, and included in the automatic cheat review at match end. A small spawn allowance lets the first packet settle at the server's spawn point.
+- **Shooting:** the weapon must be carried, the shot's origin must be near the eye and its end within the weapon's range, the weapon's own fire rate is enforced (with a 15 % timing tolerance), and the server keeps its own magazine and reserve for every slot. A shot spends a round, an empty magazine cannot fire, and a reload takes the weapon's `reload_time` from the reload flag before the magazine refills (with 0.25 s timing slack for lag). Knife hits must be in front of the swing and within reach. Hits on a soldier the shooter cannot see (or saw a moment ago) are rejected; more hits than pellets are rejected; hit points must be on the victim and the hit zone (head/chest/legs) is taken from where that point is on the body, not from the zone the client says. Wall penetration still uses the existing penetration rules.
+- **Grenades:** a throw must be finite, leave from near the thrower, be within the throw speed cap and have a grenade carried; throwing spends it and a blast is only accepted for a throw the server recorded.
+- **Damage, health, armour, medkits, zone:** all damage, kills, health, armour absorption, Battle Royale medkit timing/count, zone damage and respawns are computed on the server. Clients cannot send damage, health, kills or revives, and dead soldiers cannot act. Battle Royale crate and medkit actions check alive state, distance and the server's crate contents; weapon/ammo crates update the server's ammo mirror too.
+- **Rooms and matches:** joining needs a valid server-issued ticket for that account; full rooms are refused; host-only start and rule changes are kept, and rules cannot change after start. Ranked rooms keep their forced rules (First Person Team Deathmatch, 2 seats, no observers/free join, at most one bot) and `ChangeRoom` cannot clear or replace the server's `ranked_match` id. Battle Royale forces `free_join` off and refuses any join after the match starts. Ranked and Battle Royale options are forced by the server's rule sanitiser, not chosen by the client.
+- **Results:** match results, scores, stats and reports are produced by the game server. A ranked rating changes only through the service's signed server report, never a client request.
+
+**What the service enforces**
+- Every account action except register, sign-in, status and server registration requires a valid bearer session token.
+- Server requests (`/v1/server/*`) must be signed with the registered server's Ed25519 key, carry a timestamp within 600 seconds, and now also carry a nonce that is remembered for the clock window, so the exact same signed request cannot be replayed. A semantic duplicate ranked report (fresh nonce, same match) is still refused with 409.
+- In-memory rate limits (per process; reset on restart) are applied: register and sign-in per client IP (20 per 60 s), ranked queue per account (30 per 60 s), result reports per server (120 per 60 s), other server requests per server (600 per 60 s), and server registration per IP (20 per 60 s). Over-limit requests get HTTP 429.
+- Ranked reports still must come from the assigned server, name exactly the assigned players, and only the first report for a match changes rating.
+
+**What is not covered**
+- Aimbots, triggerbots, macros, wallhack/ESP overlays and other cheats inside a modified client are not detected. The server only hides enemies it cannot see and checks hits for visibility; it does not inspect screenshots, mouse input or memory.
+- Modified client visuals, models, textures, sounds, radar markers or UI are not stopped.
+- Movement is bounded and corrected but not fully re-simulated from input commands; a speed hack under the generous cap or a small position nudge within the lag allowance may not be caught immediately, only counted for review.
+- Hit validation trusts the client's hit point within a 260 cm lag ball and does not re-trace every pellet's full ballistic path; a cheat that knows a visible enemy's position can still fake a plausible hit.
+- Room passwords, social endpoints and other service endpoints are not all rate-limited; the service rate limits are in-memory per process and there is no built-in TLS (use a reverse proxy). Nonces and rate counters are not persisted across service restarts.
+- This is basic cheat resistance, not a guarantee. Logs and automatic reports still need staff review.
+
+**What to test on Windows**
+- Two clients on normal ping: run, jump, crouch, walk, ladder, falls, ADS and third person should not rubber-band or get corrected during normal play; then try a teleport/speed edit and confirm the server clamps it and logs/counts it.
+- Fire a full magazine, reload, switch weapons, empty a gun, drop and pick up a gun, take a Battle Royale gun/ammo crate, take a Team Slayer magazine, take an ammunition supply box, throw grenades and use a knife; HUD ammo and received shots/reloads must stay in sync, including on 150-300 ms lag.
+- Headshot vs chest/leg hits, wall penetration, shots on an unseen enemy, shotgun pellets, dead-player shooting/medkit attempts, Battle Royale armour/medkit interruption and zone damage.
+- Rooms: join a full room, join in-progress with and without free join, join a started Battle Royale match, non-host start/rule change, rule change after start, ranked room rule/ranked-match tampering, and spectators.
+- Service: over-limit register/sign-in/queue/report returns 429; replaying the same signed server request returns 401; a fresh signed duplicate ranked report returns 409; ranked rating changes only from the assigned server's report.
+- Confirm protocol **28** still handshakes (no wire format changed in this round).
+
 ## Look and wording
 
 - Frontborne's dark military green and gold look from Home now covers the server list, channels,
@@ -229,9 +265,8 @@ needed: rooms already list mode, player count and view mode.
 - Shop purchases, rewards, capsules, loadout changes and staff tools are stubbed on the service
   (see `service/README.md`). Normal match reports are still accepted without changing XP, SP,
   coins or stats; only **ranked** match reports change ranked rating and history.
-- Anti-cheat is limited to the ranked basics above: server-signed ranked reports, assigned-match
-  and player checks, and one result per match. There is no general anti-cheat, replay validation
-  or rate limiting.
+- Anti-cheat is basic server authority plus the ranked service checks above; see
+  **Security and anti-cheat (Round 6)** for what is enforced and what is still not covered.
 
 ## Build on your PC
 
@@ -341,10 +376,12 @@ game/
   the earlier changed files). `Client/PC/main.cpp` includes `windows.h` and was not re-checked
   here (only `--service` and `--token` parsing lines changed). This checks C++ syntax and types,
   not MSVC linking or runtime.
-- The service's own tests pass on Linux (`python3 -m unittest test_service`, 9 tests including
-  Ranked queue/match, win/loss/draw rating, leaderboard, duplicate/invalid report rejection and
-  restart persistence), and the service's Ed25519 signatures were checked against the game's C++
-  Ed25519 code both ways.
+- The service's own tests pass on Linux (`python3 -m unittest test_service`, 11 tests including
+  Ranked queue/match, win/loss/draw rating, leaderboard, duplicate/invalid report rejection,
+  nonce replay rejection, rate limits on register/sign-in/queue/report and restart persistence),
+  and the service's Ed25519 signatures were checked against the game's C++ Ed25519 code both ways.
+- Round 6 re-ran `g++ -std=c++23 -fsyntax-only` on the changed server/shared files
+  (`Server/Source/Match.cpp`, `Match.hpp`, `Modes.cpp`, `Server.cpp`, `Shared/Game/Rules.cpp`).
 - The launcher script is ASCII-only and its XAML parses as XML; it was not run in WPF.
   PowerShell scripts were brace/paren checked but not run on Windows.
 - Nothing here was compiled with MSVC or run on Windows. Watch for MSVC-only warnings/errors,
@@ -366,3 +403,5 @@ game/
   and third person, radar circles and crate marks; HUD alive/zone/kills/outside warning; no respawn
   and spectating after death; result screen placement and winner; dedicated-server BR room with
   two clients and protocol 28 handshake; and that Ranked/other modes still start as before.
+- Round 6 server authority and service hardening have not been compiled, linked or played on
+  Windows either. Use the **What to test on Windows** list in the security section above.
