@@ -1,0 +1,29 @@
+--- a/Client/Source/Game/Screens/ShopEditor.cpp
++++ b/Client/Source/Game/Screens/ShopEditor.cpp
+@@ -353,7 +353,7 @@
+     }
+     if (sel < 0 || sel >= int(caps.size())) {
+         // Read only (another server's view of TV's): nothing to make here.
+-        const char* none = bags ? (gm ? "No Duffle Bags yet. Make one: it is sold in the Item Shop and opened from the Gift tab." : "Team Vanilla sells no Duffle Bags right now.")
++        const char* none = bags ? (gm ? "No Duffle Bags yet. Make one: it is sold in the Item Shop and opened from the Gift tab." : "No Duffle Bags are on sale right now.")
+                                 : (gm ? "No capsules. Make one." : "No capsules.");
+         ui::text_at(LX1 + 18, Y0 + 80, X1, Y0 + 100, none, kDim, Align::Center);
+         return;
+@@ -489,7 +489,7 @@
+         case 0: catalog_page(app, cfg, X0, y0, X1, y1, gm); break;
+         case 1: coins_page(app, cfg, X0, y0, X1, y1, gm); break;
+         case 2:
+-            if (!tv_shop_here) tv_note("Team Vanilla's capsules are kept by the official server: only this server's own (its pack guns, numbered from 1000) are made here.");
++            if (!tv_shop_here) tv_note("Official capsules are kept by the online service: only this server's own (its pack guns, numbered from 1000) are made here.");
+             capsules_page(app, cfg, X0, tv_shop_here ? y0 : y0 + 22, X1, y1, gm, false);
+             break;
+         case 4:
+@@ -497,7 +497,7 @@
+                 capsules_page(app, cfg, X0, y0, X1, y1, gm, true);
+             } else {
+                 s.refresh_tv_shop();
+-                tv_note("Duffle Bags are Team Vanilla's: every server sells the same ones, and only the official server's Game Masters change them. As sold now:");
++                tv_note("Duffle Bags are global: every server sells the same ones, and only the online service's Game Masters change them. As sold now:");
+                 ShopConfig sold = s.tv_shop ? *s.tv_shop : ShopConfig{};
+                 capsules_page(app, sold, X0, y0 + 22, X1, y1, false, true);
+             }

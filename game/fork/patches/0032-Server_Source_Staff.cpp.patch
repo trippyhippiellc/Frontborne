@@ -1,0 +1,12 @@
+--- a/Server/Source/Staff.cpp
++++ b/Server/Source/Staff.cpp
+@@ -322,7 +322,7 @@
+                                       field == AccountField::RevokeForce || field == AccountField::GrantItem || field == AccountField::RevokeItem ||
+                                       field == AccountField::ClearLoadout;
+             if (!server_field || (field != AccountField::ClearLoadout && !is_pack_code(text)))
+-                return staff_result(p.id, false, "That is universal: only SFLegacy Staff change it, at Team Vanilla. Here you give and take this server's own items (x:<pack>:<name>).");
++                return staff_result(p.id, false, "That is universal: only global staff change it, on the online service. Here you give and take this server's own items (x:<pack>:<name>).");
+             std::string what;
+             const bool grant = field == AccountField::GrantWeapon || field == AccountField::GrantForce || field == AccountField::GrantItem;
+             const u8 ware = field == AccountField::GrantWeapon || field == AccountField::RevokeWeapon ? u8(ShopKind::Weapon)
+@@ -322,7 +322,7 @@

@@ -1,0 +1,29 @@
+--- a/Client/Source/Game/Screens/Staff.cpp
++++ b/Client/Source/Game/Screens/Staff.cpp
+@@ -197,7 +197,7 @@
+     if (sfl) {
+         if (ui::radio(9619, X0, Y0, "This server", !global, true, "Its own bans and mutes, its staff, its custom items") && global)
+             st.staff_global = false, s.staff_card.reset();
+-        if (ui::radio(9618, X0 + 130, Y0, "Team Vanilla (every server)", global, true, "The account itself: global bans, rank, SP, items, password") && !global)
++        if (ui::radio(9618, X0 + 130, Y0, "All servers (global)", global, true, "The account itself: global bans, rank, SP, items, password") && !global)
+             st.staff_global = true, s.staff_card.reset();
+         Y0 += 28;
+     }
+@@ -208,7 +208,7 @@
+         else s.staff_find(st.staff_search);
+     }
+     if (!s.staff_card) {
+-        ui::text_at(X0, Y0 + 80, X1, Y0 + 100, global ? "Find a Team Vanilla account to see it." : "Find a soldier of this server to see it.", kDim, ui::Align::Center);
++        ui::text_at(X0, Y0 + 80, X1, Y0 + 100, global ? "Find a global account to see it." : "Find a soldier of this server to see it.", kDim, ui::Align::Center);
+         return;
+     }
+     const StaffAccountCard& c = *s.staff_card;
+@@ -678,7 +678,7 @@
+         ui::text_at(x0 + 6, y0 + 18, x1 - 6, y1, line, kDim, ui::Align::Left, false, 11.0f);
+     });
+     if (clicked >= 0) st.staff_server_sel = list[size_t(clicked)].id, st.staff_server_tier = list[size_t(clicked)].tier, sel = clicked;
+-    if (list.empty()) ui::text_at(X0, Y0 + 70, split - 12, Y0 + 90, s.staff_servers ? "No servers." : "Asking Team Vanilla...", kDim, ui::Align::Center);
++    if (list.empty()) ui::text_at(X0, Y0 + 70, split - 12, Y0 + 90, s.staff_servers ? "No servers." : "Asking the server...", kDim, ui::Align::Center);
+     if (sel < 0) {
+         ui::text_at(split, Y0 + 70, X1, Y0 + 90, "Pick a server.", kDim, ui::Align::Center);
+         return;

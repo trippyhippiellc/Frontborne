@@ -1,0 +1,29 @@
+--- a/Client/Source/Game/Net/Session.cpp
++++ b/Client/Source/Game/Net/Session.cpp
+@@ -59,7 +59,7 @@
+     }
+     if (!tv.signed_in) {
+         state_ = State::Failed;
+-        refused = "Sign in to Team Vanilla first.";
++        refused = "Sign in first.";
+         ev_refused = true;
+         return false;
+     }
+@@ -623,7 +624,7 @@
+             return fail_join("The server's manifest names a pack that cannot be one.");
+         // RT-3: a pack Team Vanilla took down stops everywhere at once.
+         if (std::find(blocked_packs_.begin(), blocked_packs_.end(), n.sha256) != blocked_packs_.end())
+-            return fail_join("This server's pack \"" + n.id + "\" has been taken down by Team Vanilla: the server cannot be joined with it.");
++            return fail_join("This server's pack \"" + n.id + "\" has been taken down by the online service: the server cannot be joined with it.");
+         total += n.size;
+         c.packs.push_back(std::move(n));
+     }
+@@ -791,7 +791,7 @@
+             if (!decode(data, m) || stage_ != JoinStage::Hello) break;
+             // SL-4: a listed server is the one TVAS listed, not whoever answers at its address.
+             if (expect_server_ && m.server_id != expect_server_) return fail_join("That address answered as another server than the one listed.");
+-            if (!m.server_id) return fail_join("That server is not registered with Team Vanilla.");
++            if (!m.server_id) return fail_join("That server is not registered with the online service.");
+             m.name = eng::str::sanitize_line(m.name, 64);
+             server_info = m;
+             server_name = m.name;

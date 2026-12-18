@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Screens/Match.cpp
++++ b/Client/Source/Game/Screens/Match.cpp
+@@ -98,7 +98,7 @@
+             if (!extra.empty()) text(dl, font_body(), 14, lx, y + 68, col(p.gold_bright), extra);
+             // TVAS works the pay out (PR-3); the day's limit is said plainly (PR-13).
+             const float ly = extra.empty() ? y + 68 : y + 88;
+-            if (r.pending) text(dl, font_body(), 13, lx, ly, col(p.text_dim), "Team Vanilla is counting this match's pay...");
++            if (r.pending) text(dl, font_body(), 13, lx, ly, col(p.text_dim), "Counting this match's pay...");
+             else if (r.xp_capped) text(dl, font_body(), 13, lx, ly, col(p.warn), "Daily experience limit reached: SP still counts; resets at 00:00 UTC");
+             else if (r.levels_left < 25) text(dl, font_body(), 13, lx, ly, col(p.text_dim), eng::str::format("%u of today's 25 levels left", unsigned(r.levels_left)));
+         }

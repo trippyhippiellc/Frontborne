@@ -1,0 +1,65 @@
+--- a/Server/Source/Shop.cpp
++++ b/Server/Source/Shop.cpp
+@@ -165,14 +165,14 @@
+                 case RequestOp::ReplayGet: replay_get(p, m.value); break;
+                 case RequestOp::Capsule:
+                     if (m.a >= kCustomCapsuleFirst) custom_capsule(p, m);
+-                    else notice(p.id, NoticeKind::Info, "Team Vanilla's capsules are turned through Team Vanilla.");
++                    else notice(p.id, NoticeKind::Info, "Global capsules are turned through the online service.");
+                     break;
+                 case RequestOp::Sell:
+                     if (!custom_code(ShopKind(m.b), m.a).empty()) custom_sell(p, m);
+-                    else notice(p.id, NoticeKind::Info, "Base items are sold back through Team Vanilla, at its price.");
++                    else notice(p.id, NoticeKind::Info, "Global items are sold back through the online service, at its price.");
+                     break;
+                 default:
+-                    notice(p.id, NoticeKind::Info, "That is one of Team Vanilla's own services: your game asks Team Vanilla for it.");
++                    notice(p.id, NoticeKind::Info, "That is an online service: your game asks the online service for it.");
+                     break;
+             }
+             break;
+@@ -223,7 +223,7 @@
+     const ShopOffer offer = line.offers[m.offer];
+     // MN-2: the player approved this price; a sale at any other is refused here and at TVAS.
+     if (m.price != offer.price) return refuse("The price changed: look again before you buy.");
+-    if (m.approval.empty()) return refuse("Every sale needs your own approval from Team Vanilla.");
++    if (m.approval.empty()) return refuse("Every sale needs your own approval from the online service.");
+     const std::string name = ware_name(kind, m.item);
+     const std::string code = custom_code(kind, m.item);
+     Value sale;
+@@ -246,7 +246,7 @@
+         Peer* pp = peer(peer_id);
+         ShopResult res;
+         if (!r.ok()) {
+-            res.text = r.down() ? "Team Vanilla's services are down: nothing was bought." : r.error;
++            res.text = r.down() ? "Online services are down: nothing was bought." : r.error;
+             if (pp) send_msg(peer_id, res);
+             return;
+         }
+@@ -307,7 +307,7 @@
+     tvas_.post("/v1/server/sale", sale, [this, peer_id, code, kind, offer, to, name = ware_name(kind, m.item)](const TvasReply& r) {
+         ShopResult res;
+         if (!r.ok()) {
+-            res.text = r.down() ? "Team Vanilla's services are down: nothing was sent." : r.error;
++            res.text = r.down() ? "Online services are down: nothing was sent." : r.error;
+             if (peer(peer_id)) send_msg(peer_id, res);
+             return;
+         }
+@@ -356,7 +356,7 @@
+         CapsuleResult out;
+         out.capsule = def.id;
+         if (!r.ok()) {
+-            out.text = r.down() ? "Team Vanilla's services are down: the capsule was not turned." : r.error;
++            out.text = r.down() ? "Online services are down: the capsule was not turned." : r.error;
+             if (peer(peer_id)) send_msg(peer_id, out);
+             return;
+         }
+@@ -408,7 +408,7 @@
+     const u64 account = a.id;
+     tvas_.post("/v1/server/sellback", body, [this, peer_id, account, code, res](const TvasReply& r) mutable {
+         if (!r.ok()) {
+-            res.text = r.down() ? "Team Vanilla's services are down: nothing was sold." : r.error;
++            res.text = r.down() ? "Online services are down: nothing was sold." : r.error;
+             if (peer(peer_id)) send_msg(peer_id, res);
+             return;
+         }

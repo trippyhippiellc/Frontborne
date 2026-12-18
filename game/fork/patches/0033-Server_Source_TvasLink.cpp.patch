@@ -1,0 +1,11 @@
+--- a/Server/Source/TvasLink.cpp
++++ b/Server/Source/TvasLink.cpp
+@@ -49,7 +49,7 @@
+ 
+ void TvasLink::post(const std::string& path, const eng::json::Value& body, Done done, double timeout) {
+     if (!worker_ || !enabled()) {
+-        if (done) done(TvasReply{0, {}, "this server is not registered with Team Vanilla"});
++        if (done) done(TvasReply{0, {}, "this server is not registered with the online service"});
+         return;
+     }
+     worker_->submit(request("POST", path, body.dump(), timeout), [done = std::move(done)](eng::net::HttpResponse r) {

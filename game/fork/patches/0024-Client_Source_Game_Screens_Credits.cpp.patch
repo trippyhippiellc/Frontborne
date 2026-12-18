@@ -1,0 +1,51 @@
+--- a/Client/Source/Game/Screens/Credits.cpp
++++ b/Client/Source/Game/Screens/Credits.cpp
+@@ -31,8 +31,8 @@
+ };
+ 
+ const Entry kCredits[] = {
+-    {Kind::Title, "SOLDIER FRONT LEGACY"},
+-    {Kind::Small, "Soldier Front, rewritten by TeamVanilla"},
++    {Kind::Title, "FRONTBORNE"},
++    {Kind::Small, "A fan-built revival of Soldier Front Legacy,"},
+     {Kind::Small, "for the players who never left."},
+     {Kind::Gap, ""},
+ 
+@@ -58,12 +58,12 @@
+     {Kind::Small, "or supported by them, and it owes them the game it loves."},
+     {Kind::Gap, ""},
+ 
+-    {Kind::Head, "SOLDIER FRONT LEGACY"},
+-    {Kind::Small, "Owner"},
+-    {Kind::Line, "Skook"},
++    {Kind::Head, "FRONTBORNE"},
++    {Kind::Small, "Built on the OpenSF project by TsyVM and contributors"},
++    {Kind::Line, "Frontborne fork and launcher"},
+     {Kind::Gap, ""},
+-    {Kind::Small, "Made by"},
+-    {Kind::Line, "TeamVanilla"},
++    {Kind::Small, "Original Soldier Front Legacy community project"},
++    {Kind::Line, "The OpenSF and Soldier Front Legacy authors"},
+     {Kind::Gap, ""},
+ 
+     {Kind::Head, "DONATED DURING DEVELOPMENT"},
+@@ -100,7 +100,7 @@
+     {Kind::Gap, ""},
+ 
+     {Kind::Head, "MADE WITH"},
+-    {Kind::Small, "VanGUI  -  TeamVanilla"},
++    {Kind::Small, "VanGUI  -  the VanGUI authors"},
+     {Kind::Small, "ANGLE  -  The ANGLE Project Authors"},
+     {Kind::Small, "minimp3  -  lieff"},
+     {Kind::Small, "stb  -  Sean Barrett"},
+@@ -157,8 +157,8 @@
+     if (!by_hand && app.now() - st.credits_since > 2.0) scroll += app.dt() * 22.0f;
+     scroll = std::clamp(scroll, 0.0f, most);
+ 
+-    constexpr VanU32 kTitle = VAN_COL32(243, 211, 142, 255), kHead = VAN_COL32(202, 228, 80, 255), kLine = VAN_COL32(236, 236, 232, 255),
+-                     kSmall = VAN_COL32(168, 168, 160, 255), kRule = VAN_COL32(80, 80, 78, 255);
++    constexpr VanU32 kTitle = VAN_COL32(243, 211, 142, 255), kHead = VAN_COL32(214, 172, 86, 255), kLine = VAN_COL32(236, 240, 230, 255),
++                     kSmall = VAN_COL32(168, 180, 164, 255), kRule = VAN_COL32(58, 74, 62, 255);
+     ui::clip_begin(wx0 + 1, wy0 + 1, wx1 - 1, wy1 - 1);
+     float y = wy0 + 8 - scroll;
+     for (const Entry& e : kCredits) {

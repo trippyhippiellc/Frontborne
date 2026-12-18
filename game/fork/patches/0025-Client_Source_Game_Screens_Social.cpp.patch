@@ -1,0 +1,29 @@
+--- a/Client/Source/Game/Screens/Social.cpp
++++ b/Client/Source/Game/Screens/Social.cpp
+@@ -35,7 +35,7 @@
+ constexpr VanU32 kGold = VAN_COL32(224, 196, 110, 255);
+ constexpr VanU32 kOnline = VAN_COL32(96, 208, 72, 255);
+ constexpr VanU32 kWarn = VAN_COL32(236, 146, 38, 255);
+-constexpr VanU32 kRule = VAN_COL32(80, 80, 78, 255);
++constexpr VanU32 kRule = VAN_COL32(58, 74, 62, 255);
+ // The scopes' inks: the original's chat had a colour a kind.
+ constexpr VanU32 kWhisperInk = VAN_COL32(236, 150, 226, 255);
+ constexpr VanU32 kClanInk = VAN_COL32(120, 226, 168, 255);
+@@ -620,7 +620,7 @@
+     const int clicked = ui::rows(system ? 13320 : 10030, x0, y0 + 42, x1, y1 - 40, int(items.size()), 40, sel, [&](int i, float rx0, float ry0, float rx1, float ry1, bool, bool) {
+         const MailItem& m = items[size_t(i)];
+         if (!m.read) VanGui::GetWindowDrawList()->AddCircleFilled(ui::pg(rx0 + 8, ry0 + 11), ui::pgy(3.5f), kGold, 12);
+-        ui::text_at(rx0 + 16, ry0 + 2, rx0 + 200, ry0 + 20, m.from.empty() ? std::string("Team Vanilla") : m.from, m.read ? kLabel : kGold, ui::Align::Left, true);
++        ui::text_at(rx0 + 16, ry0 + 2, rx0 + 200, ry0 + 20, m.from.empty() ? std::string("Frontborne System") : m.from, m.read ? kLabel : kGold, ui::Align::Left, true);
+         const std::string kept = kept_text(m, now);
+         const bool soon = !m.saved && m.expires && m.expires < now + 86400;
+         ui::text_at(rx0 + 200, ry0 + 2, rx1 - 150, ry0 + 20, kept, m.saved ? kLime : soon ? kWarn : kDim, ui::Align::Right, false, 11.0f);
+@@ -633,7 +633,7 @@
+         if (!items[size_t(clicked)].read) s.mail_action(MailOp::Read, items[size_t(clicked)].id);
+     }
+     if (items.empty())
+-        ui::text_at(x0, y0 + 130, x1, y0 + 150, system ? "Nothing from Team Vanilla." : "Nothing here. A whisper to you while you are away waits here.", kDim, ui::Align::Center, true);
++        ui::text_at(x0, y0 + 130, x1, y0 + 150, system ? "Nothing from the system." : "Nothing here. A whisper to you while you are away waits here.", kDim, ui::Align::Center, true);
+     const MailItem* picked = sel >= 0 ? &items[size_t(sel)] : nullptr;
+     const float by0 = y1 - 32, by1 = y1 - 6;
+     float bx = x0;
