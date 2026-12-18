@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Settings.hpp
++++ b/Client/Source/Game/Settings.hpp
+@@ -277,7 +277,7 @@
+     bool sharp_ui = true;
+     bool hide_weapon = false;                  // config.cfg *setinvisibleweapon
+     bool auto_switch = true;                   // config.cfg *setautoswitch: a gun picked up comes to hand
+-    bool always_run = true;                    // config.cfg *setalwaysrun
++    bool always_run = false;                   // config.cfg *setalwaysrun: off, the Walk (Sprint) key runs
+     bool scope_hold = false;                   // scoped while Scope is held (the original: a press in, a press out)
+     float scope_speed = 1.0f;                  // the aim through a scope, times the weapon's own (weapon.kst SCOPE_MOVEFACTOR)
+     float ads_sensitivity = 1.0f;              // aiming down a sight: times the hip-fire sensitivity
