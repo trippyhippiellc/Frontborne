@@ -1,0 +1,102 @@
+--- a/Client/Source/Game/Ui/Kit.cpp
++++ b/Client/Source/Game/Ui/Kit.cpp
+@@ -192,12 +192,12 @@
+         {"m_left_1", {Kind::Left, ""}},
+         {"m_right_1", {Kind::Right, ""}},
+         // The room's and the shops' green arrows.
+-        {"g_left_1", {Kind::Left, "", nullptr, VanIcon_None, VAN_COL32(98, 118, 50, 255)}},
+-        {"g_right_1", {Kind::Right, "", nullptr, VanIcon_None, VAN_COL32(98, 118, 50, 255)}},
+-        {"s_left_1", {Kind::Left, "", nullptr, VanIcon_None, VAN_COL32(98, 118, 50, 255)}},
+-        {"s_right_1", {Kind::Right, "", nullptr, VanIcon_None, VAN_COL32(98, 118, 50, 255)}},
+-        {"gs_left_1", {Kind::Left, "", nullptr, VanIcon_None, VAN_COL32(98, 118, 50, 255)}},
+-        {"gs_right_1", {Kind::Right, "", nullptr, VanIcon_None, VAN_COL32(98, 118, 50, 255)}},
++        {"g_left_1", {Kind::Left, "", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"g_right_1", {Kind::Right, "", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"s_left_1", {Kind::Left, "", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"s_right_1", {Kind::Right, "", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"gs_left_1", {Kind::Left, "", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"gs_right_1", {Kind::Right, "", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
+         {"radio_btn_1", {Kind::Radio, ""}},
+         {"RadioButton", {Kind::Radio, ""}},
+         {"checkbox", {Kind::Check, ""}},
+@@ -205,13 +205,13 @@
+         // ── Words ──
+         {"title_option", {Kind::Title, "USER SETTING"}},
+         {"clan_notice_title", {Kind::Title, "Notice"}},
+-        {"graphic_text", {Kind::Heading, "GRAPHICS", nullptr, VanIcon_None, VAN_COL32(112, 196, 60, 255)}},
+-        {"advanced_text", {Kind::Heading, "ADVANCED", nullptr, VanIcon_None, VAN_COL32(232, 150, 30, 255)}},
+-        {"sound_text", {Kind::Heading, "SOUND", nullptr, VanIcon_None, VAN_COL32(214, 60, 190, 255)}},
+-        {"weapon_text", {Kind::Heading, "WEAPON", nullptr, VanIcon_None, VAN_COL32(232, 150, 30, 255)}},
+-        {"view_text", {Kind::Heading, "VIEW", nullptr, VanIcon_None, VAN_COL32(214, 60, 190, 255)}},
+-        {"move_text", {Kind::Heading, "MOVE", nullptr, VanIcon_None, VAN_COL32(112, 196, 60, 255)}},
+-        {"macro_text", {Kind::Heading, "MACRO CHAT", nullptr, VanIcon_None, VAN_COL32(112, 196, 60, 255)}},
++        {"graphic_text", {Kind::Heading, "GRAPHICS", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"advanced_text", {Kind::Heading, "ADVANCED", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"sound_text", {Kind::Heading, "SOUND", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"weapon_text", {Kind::Heading, "WEAPON", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"view_text", {Kind::Heading, "VIEW", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"move_text", {Kind::Heading, "MOVE", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
++        {"macro_text", {Kind::Heading, "MACRO CHAT", nullptr, VanIcon_None, VAN_COL32(255, 122, 40, 255)}},
+         {"state_ready_1", {Kind::State, "READY", nullptr, VanIcon_None, VAN_COL32(255, 122, 84, 255)}},
+         {"state_inven_1", {Kind::State, "INVEN", nullptr, VanIcon_None, VAN_COL32(207, 231, 85, 255)}},
+         {"state_play_1", {Kind::State, "PLAY", nullptr, VanIcon_None, VAN_COL32(142, 192, 239, 255)}},
+@@ -440,9 +440,9 @@
+         case Kind::Back:
+         case Kind::Power: {
+             const bool hover = state == 1, pressed = state >= 2;
+-            const VanU32 top = pressed ? VAN_COL32(96, 86, 48, 255) : VAN_COL32(32, 42, 35, 255), bottom = pressed ? VAN_COL32(74, 66, 40, 255) : VAN_COL32(46, 48, 36, 255);
++            const VanU32 top = pressed ? VAN_COL32(44, 58, 78, 255) : VAN_COL32(30, 42, 58, 255), bottom = pressed ? VAN_COL32(28, 38, 54, 255) : VAN_COL32(17, 24, 36, 255);
+             plate(dl, a, b, top, bottom, pressed ? kOrangeLit : kOrange, w * 2.0f, alpha);
+-            const VanU32 ink = faded(pressed ? VAN_COL32(255, 245, 215, 255) : hover ? kInkLit : VAN_COL32(222, 228, 216, 255), alpha);
++            const VanU32 ink = faded(pressed ? kInkLit : hover ? VAN_COL32(255, 190, 130, 255) : VAN_COL32(230, 236, 243, 255), alpha);
+             const float s = std::min(b.x - a.x, b.y - a.y);
+             if (sp.kind == Kind::Power) {
+                 icon(dl, VanGui::VanIcon_Power, c, s * 0.56f, ink);
+@@ -469,7 +469,7 @@
+         }
+         case Kind::Close: {
+             const bool hover = state == 1, pressed = state >= 2;
+-            plate(dl, a, b, kPlateTop, kPlateBottom, pressed ? kFrameLit : hover ? kFrameHover : VAN_COL32(70, 75, 61, 255), w, alpha);
++            plate(dl, a, b, kPlateTop, kPlateBottom, pressed ? kFrameLit : hover ? kFrameHover : VAN_COL32(54, 70, 90, 255), w, alpha);
+             const float r = std::min(b.x - a.x, b.y - a.y) * 0.24f, t = std::max(1.5f, 1.7f * unit);
+             const VanU32 ink = faded(pressed ? kInkLit : hover ? kInkHover : kInk, alpha);
+             dl->AddLine({c.x - r, c.y - r}, {c.x + r, c.y + r}, ink, t);
+@@ -484,8 +484,7 @@
+         case Kind::Right: {
+             // The kit's orange arrows, or the green ones (which light paler).
+             const bool green = sp.colour != 0;
+-            const VanU32 rest = green ? sp.colour : kOrange, hover = green ? VAN_COL32(150, 172, 70, 255) : kOrangeHover,
+-                         lit = green ? VAN_COL32(196, 212, 124, 255) : kOrangeLit;
++            const VanU32 rest = kOrange, hover = kOrangeHover, lit = kOrangeLit;
+             triangle(dl, a0, b0, sp.kind == Kind::Left ? -1 : 1, 0, faded(state >= 2 ? lit : state == 1 ? hover : rest, alpha));
+             return true;
+         }
+@@ -498,8 +497,8 @@
+         }
+         case Kind::Check: {
+             const VanVec2 ia{std::floor(a0.x), std::floor(a0.y)}, ib{std::floor(b0.x), std::floor(b0.y)};
+-            dl->AddRectFilled(ia, ib, faded(VAN_COL32(14, 21, 17, 255), alpha));
+-            dl->AddRect({ia.x + w * 0.5f, ia.y + w * 0.5f}, {ib.x - w * 0.5f, ib.y - w * 0.5f}, faded(VAN_COL32(86, 108, 90, 255), alpha), 0, 0, w);
++            dl->AddRectFilled(ia, ib, faded(VAN_COL32(14, 20, 30, 255), alpha));
++            dl->AddRect({ia.x + w * 0.5f, ia.y + w * 0.5f}, {ib.x - w * 0.5f, ib.y - w * 0.5f}, faded(VAN_COL32(58, 76, 100, 255), alpha), 0, 0, w);
+             if (state >= 1) {
+                 const float s = ib.x - ia.x;
+                 const VanVec2 p[3] = {{ia.x + s * 0.22f, ia.y + s * 0.52f}, {ia.x + s * 0.43f, ia.y + s * 0.73f}, {ia.x + s * 0.80f, ia.y + s * 0.27f}};
+@@ -509,7 +508,7 @@
+         }
+         case Kind::Thumb: {
+             const float r = (b0.x - a0.x) * 0.3f;
+-            dl->AddRectFilled(a0, b0, faded(VAN_COL32(16, 24, 19, 255), alpha), r);
++            dl->AddRectFilled(a0, b0, faded(VAN_COL32(16, 23, 34, 255), alpha), r);
+             dl->AddRectFilledMultiColor({a0.x + w, a0.y + w}, {b0.x - w, b0.y - w}, tint, tint, faded(VAN_COL32(150, 150, 146, 255), alpha), faded(VAN_COL32(150, 150, 146, 255), alpha));
+             return true;
+         }
+@@ -521,7 +520,7 @@
+             dl->AddCircleFilled(bc, r, faded(sp.colour, alpha), 24);
+             dl->AddCircleFilled({bc.x - r * 0.28f, bc.y - r * 0.32f}, r * 0.34f, faded(VAN_COL32(255, 255, 255, 150), alpha), 14);
+             draw_line(dl, font_kit(), 11.5f * unit * kLine, bc.x + r + 4.0f * unit, c.y - 11.5f * unit * kLine * kCapMid, sp.label,
+-                      faded(VAN_COL32(243, 211, 142, 255), alpha));
++                      faded(VAN_COL32(255, 168, 82, 255), alpha));
+             return true;
+         }
+         case Kind::Title:

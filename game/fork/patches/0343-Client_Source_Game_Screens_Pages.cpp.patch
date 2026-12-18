@@ -1,0 +1,52 @@
+--- a/Client/Source/Game/Screens/Pages.cpp
++++ b/Client/Source/Game/Screens/Pages.cpp
+@@ -23,13 +23,13 @@
+ 
+ using ui::Align;
+ 
+-constexpr VanU32 kWhite = VAN_COL32(236, 236, 232, 255);
+-constexpr VanU32 kSoft = VAN_COL32(200, 200, 194, 255);
+-constexpr VanU32 kDim = VAN_COL32(128, 128, 122, 255);
+-constexpr VanU32 kOn = VAN_COL32(96, 208, 72, 255);        // "On" in the room list
+-constexpr VanU32 kOff = VAN_COL32(236, 146, 38, 255);      // "Off"
+-constexpr VanU32 kLocation = VAN_COL32(243, 211, 142, 255); // the bottom strip's "where you are"
+-constexpr VanU32 kGold = VAN_COL32(224, 196, 110, 255);
++constexpr VanU32 kWhite = VAN_COL32(232, 238, 245, 255);
++constexpr VanU32 kSoft = VAN_COL32(186, 198, 214, 255);
++constexpr VanU32 kDim = VAN_COL32(128, 142, 160, 255);
++constexpr VanU32 kOn = VAN_COL32(78, 209, 148, 255);       // "On" in the room list
++constexpr VanU32 kOff = VAN_COL32(255, 138, 56, 255);      // "Off"
++constexpr VanU32 kLocation = VAN_COL32(255, 190, 130, 255); // the bottom strip's "where you are"
++constexpr VanU32 kGold = VAN_COL32(255, 168, 82, 255);
+ 
+ // The pages these screens draw, by name.
+ struct Pages {
+@@ -263,7 +263,7 @@
+         if (VanGui::IsItemHovered() && !c.limit.empty()) VanGui::SetTooltip("%s", c.limit.c_str());
+         if (picked.activated) s.join_channel(c.id);
+     }
+-    if (s.channels.empty()) ui::text_at(40, 230, 454, 260, "Asking the server for its channels...", kDim, Align::Center, true);
++    if (s.channels.empty()) ui::text_at(40, 230, 454, 260, "Loading channels...", kDim, Align::Center, true);
+     if (ui::button(p.channel, 11, usable(st.channel_sel), nullptr, "Enter the channel")) s.join_channel(s.channels[size_t(st.channel_sel)].id);
+     if (ui::button(p.channel, 6, true, nullptr, "Refresh")) s.list_channels();
+     (void)ui::edit(p.channel, 9, search);
+@@ -483,7 +483,7 @@
+     }
+     if (picked.activated && picked.key >= 0)
+         if (auto it = s.rooms.find(u16(picked.key)); it != s.rooms.end()) try_join(it->second);
+-    if (rows.empty()) ui::text_at(40, 230, 658, 260, "No rooms yet. Make one, and the others will find you here.", kDim, Align::Center, true);
++    if (rows.empty()) ui::text_at(40, 230, 658, 260, "No rooms yet. Make a room and others can join it here.", kDim, Align::Center, true);
+     const proto::RoomSummary* selected = nullptr;
+     if (auto it = s.rooms.find(u16(std::max(0, st.room_sel))); it != s.rooms.end()) selected = &it->second;
+ 
+@@ -625,8 +625,8 @@
+     ui::fill_at(x0, y0, x1, y1, VAN_COL32(0, 0, 0, 170));
+     ui::picture_at(app.atlas().map_picture(room.settings.map), x0, y0, x1, y1, tint);
+     const float head = 22;
+-    ui::fill_at(x0, y0, x1, y0 + head, VAN_COL32(31, 43, 34, 240));
+-    ui::fill_at(x0, y0 + head - 1, x1, y0 + head, VAN_COL32(214, 172, 86, 150));
++    ui::fill_at(x0, y0, x1, y0 + head, VAN_COL32(26, 37, 52, 245));
++    ui::fill_at(x0, y0 + head - 1, x1, y0 + head, VAN_COL32(255, 122, 40, 180));
+     const float cols[] = {52, 46, 150};
+     const char* titles[] = {"Nation", "Level", "Codename", "Clan name"};
+     float cx = x0;

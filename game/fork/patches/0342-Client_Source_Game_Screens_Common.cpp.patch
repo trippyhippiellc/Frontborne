@@ -1,0 +1,170 @@
+--- a/Client/Source/Game/Screens/Common.cpp
++++ b/Client/Source/Game/Screens/Common.cpp
+@@ -18,93 +18,97 @@
+ using namespace ui;
+ 
+ void backdrop(App& app, float darken) {
+-    // Frontborne's dark military backdrop, the same look as the Home menu.
++    // Frontborne's dark gunmetal backdrop: slate panel gradient, a faint grid and one signal-orange edge.
+     (void)app;
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ViewRect& v = view();
+     const VanVec2 a{v.x, v.y}, b{v.x + v.w, v.y + v.h};
+-    dl->AddRectFilledMultiColor(a, b, VAN_COL32(18, 26, 21, 255), VAN_COL32(13, 19, 15, 255), VAN_COL32(7, 10, 8, 255), VAN_COL32(9, 13, 10, 255));
+-    dl->AddRectFilledMultiColor(a, {a.x + v.w * 0.36f, b.y}, VAN_COL32(31, 43, 34, 255), VAN_COL32(18, 26, 21, 255), VAN_COL32(10, 14, 11, 255),
+-                                VAN_COL32(11, 16, 12, 255));
+-    dl->AddRectFilled({a.x + v.w * 0.36f, a.y}, {a.x + v.w * 0.36f + v.w * 0.003f, b.y}, VAN_COL32(214, 172, 86, 70));
++    dl->AddRectFilledMultiColor(a, b, VAN_COL32(18, 26, 38, 255), VAN_COL32(11, 16, 25, 255), VAN_COL32(5, 8, 13, 255), VAN_COL32(7, 10, 16, 255));
++    dl->AddRectFilledMultiColor(a, {a.x + v.w * 0.40f, b.y}, VAN_COL32(30, 42, 58, 255), VAN_COL32(18, 26, 38, 255), VAN_COL32(9, 14, 21, 255),
++                                VAN_COL32(11, 17, 25, 255));
++    for (float gx = 0; gx <= kStageW; gx += 80.0f)
++        dl->AddLine(stage(gx, 0), stage(gx, kStageH), VAN_COL32(255, 255, 255, 7), px(1.0f));
++    for (float gy = 0; gy <= kStageH; gy += 80.0f)
++        dl->AddLine(stage(0, gy), stage(kStageW, gy), VAN_COL32(255, 255, 255, 7), px(1.0f));
++    dl->AddRectFilled(stage(0, 0), stage(kStageW, 4), col(pal().gold));
+     if (darken > 0) dl->AddRectFilled(a, b, VAN_COL32(0, 0, 0, int(std::clamp(darken, 0.0f, 1.0f) * 255)));
+ }
+ 
+ Nav top_bar(App& app, bool allow_shop) {
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const Palette& p = pal();
+-    // A dark band across the top, the kit's keyline under it.
+-    dl->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, 84), VAN_COL32(10, 15, 12, 240), VAN_COL32(10, 15, 12, 240), VAN_COL32(20, 28, 23, 220),
+-                                VAN_COL32(20, 28, 23, 220));
+-    dl->AddLine(stage(0, 84), stage(kStageW, 84), col(p.keyline), px(2));
+-    dl->AddLine(stage(0, 86), stage(kStageW, 86), col(p.gold, 0.35f), 1.0f);
+-    const float in = intro("topbar", 0.4f);
+-    sprite(dl, app.atlas().sprite("sf_mark_1"), 14 - (1 - in) * 40, 7, 258, 64, col(VanVec4(1, 1, 1, in)));
+-
++    // A slate band across the top: orange hairline, the Frontborne mark and flat tabs.
++    dl->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, 84), VAN_COL32(12, 18, 28, 250), VAN_COL32(12, 18, 28, 250), VAN_COL32(10, 15, 23, 225),
++                                VAN_COL32(10, 15, 23, 225));
++    dl->AddRectFilled(stage(0, 0), stage(kStageW, 4), col(p.gold));
++    dl->AddLine(stage(0, 84), stage(kStageW, 84), col(p.bevel, 0.8f), px(1.0f));
++    // The Frontborne mark: an orange diamond with an F cut in white.
++    {
++        const VanVec2 c = stage(48, 44);
++        const float u = px(19.0f);
++        const VanVec2 pts[4] = {{c.x, c.y - u}, {c.x + u * 0.86f, c.y}, {c.x, c.y + u}, {c.x - u * 0.86f, c.y}};
++        for (int k = 0; k < 4; ++k) dl->AddLine(pts[k], pts[(k + 1) % 4], col(p.gold), px(2.4f));
++        dl->AddLine({c.x - px(4.5f), c.y - px(7.5f)}, {c.x + px(6.5f), c.y - px(7.5f)}, 0xFFFFFFFF, px(2.6f));
++        dl->AddLine({c.x - px(4.5f), c.y - px(7.5f)}, {c.x - px(4.5f), c.y + px(8.0f)}, 0xFFFFFFFF, px(2.6f));
++        dl->AddLine({c.x - px(4.5f), c.y + px(0.5f)}, {c.x + px(4.0f), c.y + px(0.5f)}, 0xFFFFFFFF, px(2.3f));
++    }
++    text(dl, font_display(), 28, 84, 26, col(p.text), "FRONTBORNE");
+     Nav nav = Nav::None;
+-    // Frontborne: back to the modern Home menu from the older lobby screens.
+-    if (button_at("##home_menu", "HOME", 280, 24, 92, 40, Style::Normal)) nav = Nav::Home;
+-    // The nav plates (the kit's four-state buttons), sliding in one after another.
++    if (button_at("##home_menu", "HOME", 292, 26, 86, 36, Style::Normal)) nav = Nav::Home;
+     struct Plate {
+-        const char* sprite;
++        const char* label;
+         const char* tip;
+         Nav nav;
+     };
+     const Plate plates[] = {
+-        {"char_shop_1", "Character shop: forces and outfits", Nav::CharShop},
+-        {"arms_shop_1", "Weapon shop", Nav::WeaponShop},
+-        {"inventory_1", "Inventory: what you own and what you carry", Nav::Inventory},
+-        {"environment_1", "Options", Nav::Options},
++        {"CHARACTERS", "Character shop: forces and outfits", Nav::CharShop},
++        {"WEAPONS", "Weapon shop", Nav::WeaponShop},
++        {"INVENTORY", "Inventory: what you own and what you carry", Nav::Inventory},
++        {"SETTINGS", "Options", Nav::Options},
+     };
+-    // 620..990, leaving kBackPlateX free before the player card at 1090.
+-    float x = 620;
++    float x = 386;
+     for (int i = 0; i < 4; ++i) {
+-        const float dy = slide("topbar.plate" + std::to_string(i), -60, 0.35f, 0.05f * float(i));
+         const bool enabled = plates[i].nav == Nav::Options || allow_shop;
+-        if (sprite_button(eng::str::format("##plate%d", i).c_str(), plates[i].sprite, x, 18 + dy, 88, 49, enabled, 4, plates[i].tip))
+-            nav = plates[i].nav;
+-        x += 94;
++        if (button_at(eng::str::format("##plate%d", i).c_str(), plates[i].label, x, 26, 102, 36, Style::Normal, enabled)) nav = plates[i].nav;
++        x += 108;
+     }
+ 
+-    // The player card.
++    // The player card: code name, rank, XP bar and real stats.
+     const Session& s = app.session();
+     if (s.has_profile) {
+-        const float cx = 1090;
+-        panel(dl, cx, 10, 420, 66, nullptr, true);
++        const float cx = 1000;
++        dl->AddRectFilled(stage(cx, 12), stage(cx + 496, 72), VAN_COL32(16, 24, 36, 238));
++        dl->AddRect(stage(cx, 12), stage(cx + 496, 72), col(p.bevel, 0.7f), 0.0f, 0, px(1.0f));
++        dl->AddRectFilled(stage(cx, 12), stage(cx + 4, 72), col(p.gold));
+         const int rank = s.profile.rank();
+-        picture(dl, app.atlas().rank_badge(rank), cx + 10, 18, 50, 50, 0xFFFFFFFF, false);
+-        text(dl, font_heading(), 22, cx + 70, 14, col(p.gold_bright), s.profile.code_name);
+-        text(dl, font_body(), 13, cx + 70, 42, col(p.text_dim), rank_name(rank));
+-        // Experience through the rank, as a thin bar.
++        picture(dl, app.atlas().rank_badge(rank), cx + 14, 19, 46, 46, 0xFFFFFFFF, false);
++        text(dl, font_heading(), 22, cx + 70, 16, col(p.text), s.profile.code_name);
++        text(dl, font_bold(), 12, cx + 70, 44, col(p.gold_bright), rank_name(rank));
+         const float prog = rank_progress(s.profile.xp);
+-        dl->AddRectFilled(stage(cx + 70, 62), stage(cx + 250, 66), VAN_COL32(10, 10, 8, 220));
+-        dl->AddRectFilled(stage(cx + 70, 62), stage(cx + 70 + 180 * follow("xpbar", prog, 0.6f), 66), col(p.lime));
+-        text(dl, font_bold(), 15, cx + 408, 16, col(p.lime), eng::str::format("%s SP", eng::str::format("%u", s.profile.sp).c_str()), Align::Right);
+-        text(dl, font_body(), 13, cx + 408, 40, col(p.text_dim),
++        dl->AddRectFilled(stage(cx + 150, 50), stage(cx + 290, 54), VAN_COL32(8, 12, 18, 230));
++        dl->AddRectFilled(stage(cx + 150, 50), stage(cx + 150 + 140 * follow("xpbar", prog, 0.6f), 54), col(p.gold));
++        text(dl, font_bold(), 14, cx + 486, 18, col(p.gold_bright), eng::str::format("%s SP", eng::str::format("%u", s.profile.sp).c_str()), Align::Right);
++        text(dl, font_body(), 12, cx + 486, 42, col(p.text_dim),
+              eng::str::format("K/D %.2f   W %u  L %u", double(s.profile.kd()), s.profile.wins, s.profile.losses), Align::Right);
+-        // PR-13: the day's 25 levels, counted across every server together.
+-        if (s.tv.signed_in)
+-            text(dl, font_body(), 11, cx + 408, 56, col(s.tv.xp_capped ? p.warn : p.text_mute),
+-                 s.tv.xp_capped ? std::string("XP limit reached today") : eng::str::format("%u levels left today", unsigned(s.tv.levels_left)), Align::Right);
+     }
+-    if (sprite_button("##exit", "exit_1", 1526, 14, 59, 56, true, 3, "Exit Frontborne")) nav = Nav::Exit;
++    if (button_at("##exit", "EXIT", 1508, 26, 76, 36, Style::Danger)) nav = Nav::Exit;
+     return nav;
+ }
+ 
+ void bottom_bar(App& app, const char* where) {
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const Palette& p = pal();
+-    dl->AddRectFilled(stage(0, 870), stage(kStageW, kStageH), VAN_COL32(8, 12, 9, 238));
+-    dl->AddLine(stage(0, 870), stage(kStageW, 870), col(p.keyline), px(2));
++    dl->AddRectFilled(stage(0, 870), stage(kStageW, kStageH), VAN_COL32(10, 15, 23, 242));
++    dl->AddLine(stage(0, 870), stage(kStageW, 870), col(p.bevel, 0.8f), px(1.0f));
+     const Session& s = app.session();
+     std::string left = s.server_name.empty() ? std::string("Frontborne") : s.server_name;
+     if (where && *where) left += std::string("  \xC2\xB7  ") + where;
+-    text(dl, font_bold(), 14, 16, 876, col(p.gold), left);
+-    marquee(dl, marquee_text(s), 480, 875, 640, 15);
++    text(dl, font_bold(), 14, 20, 878, col(p.gold_bright), left);
++    marquee(dl, marquee_text(s), 480, 877, 640, 15);
+     std::string right;
+     if (s.signed_in()) right = eng::str::format("Ping %d ms   ", std::max(0, s.ping_ms()));
+     if (app.settings().show_fps) right += eng::str::format("%.0f FPS   %s", double(app.fps()), eng::api_name(app.device().api()));
+-    text(dl, font_body(), 13, kStageW - 16, 877, col(p.text_dim), right, Align::Right);
++    text(dl, font_body(), 13, kStageW - 20, 878, col(p.text_dim), right, Align::Right);
+ }
+ 
+ void chat_panel(App& app, float x, float y, float w, float h, bool room) {
+@@ -201,16 +205,17 @@
+     // channel lists' Exit did nothing).
+     if (st.confirm_quit && !VanGui::IsPopupOpen("Leave Frontborne?")) open_modal("Leave Frontborne?");
+     if (st.confirm_quit) {
+-        if (begin_modal("Leave Frontborne?", "LEAVE FRONTBORNE?", 420, 190)) {
+-            VanGui::TextWrapped("Close the game and return to the desktop?");
++        if (begin_modal("Leave Frontborne?", "QUIT FRONTBORNE?", 430, 200)) {
++            const bool in_match = app.screen() == Screen::Match || app.screen() == Screen::Loading;
++            VanGui::TextUnformatted(in_match ? "Leave the match and close the game?" : "Close Frontborne and return to the desktop?");
+             VanGui::Dummy({0, px(20)});
+-            if (button("Leave", 180, 42, Style::Danger)) {
++            if (button("Quit", 185, 42, Style::Danger) || VanGui::IsKeyPressed(VanGuiKey_Enter)) {
+                 app.quit();
+                 st.confirm_quit = false;
+                 VanGui::CloseCurrentPopup();
+             }
+             VanGui::SameLine();
+-            if (button("Stay", 180, 42)) {
++            if (button("Stay", 185, 42) || VanGui::IsKeyPressed(VanGuiKey_Escape)) {
+                 st.confirm_quit = false;
+                 VanGui::CloseCurrentPopup();
+             }
