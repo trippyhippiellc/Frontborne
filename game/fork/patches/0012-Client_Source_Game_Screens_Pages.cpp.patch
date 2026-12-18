@@ -93,5 +93,5 @@
 +    ui::fill_at(x0, y0, x1, y0 + head, VAN_COL32(31, 43, 34, 240));
 +    ui::fill_at(x0, y0 + head - 1, x1, y0 + head, VAN_COL32(214, 172, 86, 150));
      const float cols[] = {52, 46, 150};
-     const char* titles[] = {"Nation", "Code name", "Clan name"};
+     const char* titles[] = {"Nation", "Level", "Codename", "Clan name"};
      float cx = x0;

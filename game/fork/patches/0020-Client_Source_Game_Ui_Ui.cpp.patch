@@ -72,6 +72,6 @@
          const VanVec2 b{pos.x + px(tw), pos.y + px(h)};
 -        dl->AddRectFilled(pos, b, col(mix(VanVec4(0.12f, 0.12f, 0.10f, 0.95f), p.select, on)));
 +        dl->AddRectFilled(pos, b, col(mix(VanVec4(0.085f, 0.110f, 0.092f, 0.95f), p.select, on)));
-         dl->AddRect(pos, b, col(p.keycol), 0, 0, 1.0f);
+         dl->AddRect(pos, b, col(p.keyline), 0, 0, 1.0f);
          if (on > 0.01f) dl->AddRectFilled({pos.x + 2, b.y - px(3)}, {pos.x + 2 + (px(tw) - 4) * on, b.y - 1}, col(p.lime, on));
          const std::string& l = labels[i];

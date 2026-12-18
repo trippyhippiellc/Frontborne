@@ -20,14 +20,14 @@
 +    VanVec4 bevel{0.290f, 0.345f, 0.290f, 0.65f};
 +    VanVec4 select{0.275f, 0.235f, 0.110f, 0.90f};       // gold-brown selection band
 +    VanVec4 hover{0.320f, 0.270f, 0.150f, 0.45f};
-+    VanVec4 steel{0.150f, 0.185f, 0.155f, 1.0f};
++    VanVec4 steel{0.150f, 0.185f, 0.155f, 1.0f};         // the button plates
      VanVec4 gold{0.839f, 0.675f, 0.337f, 1.0f};          // launcher gold
      VanVec4 gold_bright{0.953f, 0.827f, 0.557f, 1.0f};
 -    VanVec4 lime{0.878f, 0.867f, 0.369f, 1.0f};          // the kit's highlighted lettering
 -    VanVec4 text{0.886f, 0.890f, 0.863f, 1.0f};
 -    VanVec4 text_dim{0.588f, 0.588f, 0.550f, 1.0f};
 -    VanVec4 text_mute{0.388f, 0.388f, 0.360f, 1.0f};
-+    VanVec4 lime{0.878f, 0.827f, 0.557f, 1.0f};
++    VanVec4 lime{0.878f, 0.827f, 0.557f, 1.0f};          // highlighted lettering: warm gold
 +    VanVec4 text{0.906f, 0.918f, 0.886f, 1.0f};
 +    VanVec4 text_dim{0.647f, 0.678f, 0.639f, 1.0f};
 +    VanVec4 text_mute{0.420f, 0.455f, 0.416f, 1.0f};
