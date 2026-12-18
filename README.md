@@ -3,14 +3,29 @@
 An original, modern, stylized tactical multiplayer FPS inspired by the early Soldier Front
 (Special Force 1) era.
 
-## Play Soldier Front tonight
+## Frontborne game: first build (OpenSF fork)
 
-To play the real **Soldier Front Legacy** solo against bots on your Windows PC, use the
-play kit: [play-soldier-front/README.md](play-soldier-front/README.md). Double-click
-`play-soldier-front/Play Soldier Front.cmd`. The first run downloads the game and its
-data (about 1.3 GB) to your PC. No game data or `.exe` is stored in this repo.
+**Frontborne's playable game is now the fork of OpenSF's Soldier Front Legacy client**, in
+[game/](game/README.md). It builds `Frontborne.exe` and `FrontborneServer.exe` on Windows.
+This first build has an offline dev profile with **no Team Vanilla sign-in and no Team
+Vanilla account calls**, a separate **Frontborne launcher** with local profiles, and a new
+**Home menu** with modern deploy tiles. The old lobby screens stay behind it as sub-screens.
 
-## Current project: Unreal Engine 5
+- Build steps and what is still old: [game/README.md](game/README.md)
+- Quick steps: run the play kit once for the game data, double-click
+  `game/Build Frontborne.cmd` (first run fetches the pinned OpenSF base and applies the
+  Frontborne fork), then `game/Play Frontborne.cmd`.
+- Not compiled yet: the code and scripts were written here; the owner builds on their PC.
+
+## Play Soldier Front (Team Vanilla prebuilt kit, stays as-is)
+
+To play Team Vanilla's prebuilt **Soldier Front Legacy** solo against bots, use the play kit:
+[play-soldier-front/README.md](play-soldier-front/README.md). Double-click
+`play-soldier-front/Play Soldier Front.cmd`. The first run downloads the game and its data
+(about 1.3 GB) to your PC. No game data or `.exe` is stored in this repo. Its first screen
+asks for a Team Vanilla account; the Frontborne build in `game/` does not.
+
+## Earlier work: Unreal Engine 5 skeleton
 
 **Frontborne is now a UE 5.4 C++ project.** Start here:
 

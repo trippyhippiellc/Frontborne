@@ -1,0 +1,19 @@
+Frontborne game fork - upstream source record
+=============================================
+
+Base source: TsyVM/OpenSF-Client
+Commit:      9c3c278dea08123c8a09a86f727b7e836c855f57
+Archive:     https://github.com/TsyVM/OpenSF-Client/archive/9c3c278dea08123c8a09a86f727b7e836c855f57.zip
+
+Server core: TsyVM/OpenSF-Server
+Commit:      c25e19dfff2d4d9532c697bff66e7f1c137628d3
+Note:        Shared/ and Server/Source/ are identical in both upstream repositories.
+             FrontborneServer is built from the same Server/Source/main.cpp in this tree.
+
+Why the base tree is fetched instead of stored file-by-file in this repo:
+  The fork layer (game/fork/) holds the small part Frontborne changes. Get-Source.ps1
+  downloads the pinned archive above and applies fork/patches to it.
+  See game/README.md for the layout and build steps.
+
+License and ownership of the base source stay with its upstream authors. Do not commit
+game data, legacysf.exe or any other game executable.
