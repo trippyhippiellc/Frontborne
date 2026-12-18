@@ -197,7 +197,7 @@ $xaml = @'
           <TextBlock Text="USERNAME" Foreground="#C8B98E" FontSize="11" FontWeight="Bold" Margin="0,10,0,4"/>
           <TextBox x:Name="TxtUser" Style="{StaticResource Field}" MaxLength="16" ToolTip="2 to 16 letters, digits or underscore"/>
 
-          <TextBlock Text="PASSWORD" Foreground="#C8B98E" FontSize="11" FontWeight="Bold" Margin="0,10,0,4"/>
+          <TextBlock x:Name="PassLabel" Text="PASSWORD" Foreground="#C8B98E" FontSize="11" FontWeight="Bold" Margin="0,10,0,4"/>
           <PasswordBox x:Name="TxtPass" Style="{StaticResource SecretField}" MaxLength="128"/>
 
           <StackPanel x:Name="ConfirmPanel" Visibility="Collapsed" Margin="0,10,0,0">
@@ -205,10 +205,23 @@ $xaml = @'
             <PasswordBox x:Name="TxtConfirm" Style="{StaticResource SecretField}" MaxLength="128"/>
           </StackPanel>
 
+          <StackPanel x:Name="ResetPanel" Visibility="Collapsed" Margin="0,4,0,0">
+            <TextBlock Text="RESET CODE (FROM THE SERVICE HOST)" Foreground="#C8B98E" FontSize="11" FontWeight="Bold" Margin="0,4,0,4"/>
+            <TextBox x:Name="TxtResetToken" Style="{StaticResource Field}" MaxLength="600" ToolTip="Run frontborne_service.py --reset-token USERNAME on the service PC, or ask the host for this code."/>
+            <TextBlock Text="NEW PASSWORD" Foreground="#C8B98E" FontSize="11" FontWeight="Bold" Margin="0,8,0,4"/>
+            <PasswordBox x:Name="TxtResetPass" Style="{StaticResource SecretField}" MaxLength="128"/>
+            <TextBlock Text="NEW PASSWORD AGAIN" Foreground="#C8B98E" FontSize="11" FontWeight="Bold" Margin="0,8,0,4"/>
+            <PasswordBox x:Name="TxtResetPass2" Style="{StaticResource SecretField}" MaxLength="128"/>
+            <Button x:Name="BtnResetConfirm" Style="{StaticResource PrimaryButton}" Content="Set new password" Margin="0,8,0,0"/>
+            <Button x:Name="BtnResetBack" Style="{StaticResource GhostButton}" Content="Back to sign in" Margin="0,8,0,0"/>
+          </StackPanel>
+
           <TextBlock x:Name="TxtMessage" Foreground="#F08A76" FontSize="13" Margin="0,14,0,0" TextWrapping="Wrap" MinHeight="20"/>
 
           <Button x:Name="BtnPrimary" Style="{StaticResource PrimaryButton}" Content="Sign in and play" Margin="0,8,0,0" IsDefault="True"/>
           <Button x:Name="BtnSwitch" Style="{StaticResource GhostButton}" Content="Create an account" Margin="0,10,0,0"/>
+          <Button x:Name="BtnForgot" Style="{StaticResource GhostButton}" Content="Forgot password? (reset code)" Margin="0,10,0,0" ToolTip="Ask the host for a reset code from frontborne_service.py --reset-token USERNAME"/>
+          <Button x:Name="BtnDelete" Style="{StaticResource GhostButton}" Content="Delete account" Margin="0,10,0,0" ToolTip="Uses the username and password above; asks the service to delete that account"/>
           <Button x:Name="BtnGuest" Style="{StaticResource GhostButton}" Content="Continue as guest (Recruit, offline)" Margin="0,10,0,0" ToolTip="Skips accounts; starts the offline dev profile as Recruit"/>
 
           <TextBlock Text="Sign-in uses the service URL above. If it cannot be reached, a local profile still works offline." Foreground="#7C8C81" FontSize="11" TextWrapping="Wrap" Margin="2,12,0,0" LineHeight="16"/>
@@ -259,6 +272,37 @@ function Set-CreateMode([bool]$Create) {
     Show-Message '' '#F08A76'
     (Get-Control 'TxtPass').Password = ''
     (Get-Control 'TxtConfirm').Password = ''
+}
+
+function Set-ResetMode([bool]$Reset) {
+    $show = [System.Windows.Visibility]::Visible
+    $hide = [System.Windows.Visibility]::Collapsed
+    $title = Get-Control 'TxtTitle'
+    $subtitle = Get-Control 'TxtSubtitle'
+    if ($Reset) {
+        $title.Text = 'Reset your Frontborne password'
+        $subtitle.Text = 'Enter your username, the reset code from the service host, and a new password.'
+    } else {
+        $title.Text = if ($script:CreateMode) { 'Create your Frontborne account' } else { 'Sign in to Frontborne' }
+        $subtitle.Text = if ($script:CreateMode) { 'Kept on the Frontborne service, or on this PC when it is offline.' } else { 'Use your Frontborne account, or a local profile when offline.' }
+    }
+    (Get-Control 'ResetPanel').Visibility = if ($Reset) { $show } else { $hide }
+    (Get-Control 'BtnResetConfirm').Visibility = if ($Reset) { $show } else { $hide }
+    (Get-Control 'BtnResetBack').Visibility = if ($Reset) { $show } else { $hide }
+    (Get-Control 'PassLabel').Visibility = if ($Reset) { $hide } else { $show }
+    (Get-Control 'TxtPass').Visibility = if ($Reset) { $hide } else { $show }
+    (Get-Control 'ConfirmPanel').Visibility = if ($Reset -or -not $script:CreateMode) { $hide } else { $show }
+    (Get-Control 'BtnPrimary').Visibility = if ($Reset) { $hide } else { $show }
+    (Get-Control 'BtnSwitch').Visibility = if ($Reset) { $hide } else { $show }
+    (Get-Control 'BtnForgot').Visibility = if ($Reset) { $hide } else { $show }
+    (Get-Control 'BtnDelete').Visibility = if ($Reset) { $hide } else { $show }
+    (Get-Control 'BtnGuest').Visibility = if ($Reset) { $hide } else { $show }
+    if (-not $Reset) {
+        (Get-Control 'TxtResetToken').Text = ''
+        (Get-Control 'TxtResetPass').Password = ''
+        (Get-Control 'TxtResetPass2').Password = ''
+    }
+    Show-Message '' '#F08A76'
 }
 
 function Read-Accounts {
@@ -326,10 +370,12 @@ function Save-Session([string]$ServiceUrl, [string]$User, [string]$Token) {
     } catch { }
 }
 
-function Invoke-ServiceJson([string]$Base, [string]$Path, $Body) {
+function Invoke-ServiceJson([string]$Base, [string]$Path, $Body, [string]$Token = '') {
     try {
         $json = ConvertTo-Json -InputObject $Body -Compress
-        $data = Invoke-RestMethod -Method Post -Uri ($Base + $Path) -ContentType 'application/json' -Body $json -TimeoutSec 4 -UseBasicParsing -ErrorAction Stop
+        $req = @{ Method = 'Post'; Uri = ($Base + $Path); ContentType = 'application/json'; Body = $json; TimeoutSec = 4; UseBasicParsing = $true; ErrorAction = 'Stop' }
+        if ($Token) { $req.Headers = @{ Authorization = ('Bearer ' + $Token) } }
+        $data = Invoke-RestMethod @req
         return @{ ok = $true; status = 200; data = $data; error = ''; network = $false }
     } catch {
         $resp = $_.Exception.Response
@@ -472,6 +518,62 @@ $btnSwitch.Add_Click({ Set-CreateMode (-not $script:CreateMode) })
 
 $btnGuest = Get-Control 'BtnGuest'
 $btnGuest.Add_Click({ Start-Game 'Recruit' '' '' })
+
+$btnForgot = Get-Control 'BtnForgot'
+$btnForgot.Add_Click({ Set-ResetMode $true })
+
+$btnResetBack = Get-Control 'BtnResetBack'
+$btnResetBack.Add_Click({ Set-ResetMode $false })
+
+$btnResetConfirm = Get-Control 'BtnResetConfirm'
+$btnResetConfirm.Add_Click({
+    $user = (Get-Control 'TxtUser').Text.Trim()
+    $token = (Get-Control 'TxtResetToken').Text.Trim()
+    $pass = (Get-Control 'TxtResetPass').Password
+    $pass2 = (Get-Control 'TxtResetPass2').Password
+    $serviceText = Normalize-ServiceUrl ((Get-Control 'TxtService').Text)
+    if (-not $serviceText) { Show-Message 'Service URL must start with http:// or https:// and have no spaces or quotes.' '#F08A76'; return }
+    if ($user -notmatch '^[A-Za-z0-9_]{2,16}$') { Show-Message 'Username must be 2 to 16 letters, digits or underscore.' '#F08A76'; return }
+    if (-not $token) { Show-Message 'Enter the reset code from the service host.' '#F08A76'; return }
+    if ($pass.Length -lt 6) { Show-Message 'Password must be at least 6 characters.' '#F08A76'; return }
+    if ($pass -ne $pass2) { Show-Message 'The two passwords are not the same.' '#F08A76'; return }
+    (Get-Control 'TxtService').Text = $serviceText
+    Save-LauncherSettings $serviceText
+    Show-Message 'Contacting the Frontborne service...' '#C8B98E'
+    $result = Invoke-ServiceJson $serviceText '/v1/account/reset/confirm' @{ username = $user; token = $token; new_password = $pass }
+    if ($result.ok) {
+        Set-ResetMode $false
+        (Get-Control 'TxtPass').Password = $pass
+        Show-Message 'Password changed. Sign in with the new password.' '#8FE08A'
+    } else {
+        Show-Message $result.error '#F08A76'
+    }
+})
+
+$btnDelete = Get-Control 'BtnDelete'
+$btnDelete.Add_Click({
+    $user = (Get-Control 'TxtUser').Text.Trim()
+    $pass = (Get-Control 'TxtPass').Password
+    $serviceText = Normalize-ServiceUrl ((Get-Control 'TxtService').Text)
+    if (-not $serviceText) { Show-Message 'Service URL must start with http:// or https:// and have no spaces or quotes.' '#F08A76'; return }
+    if ($user -notmatch '^[A-Za-z0-9_]{2,16}$') { Show-Message 'Username must be 2 to 16 letters, digits or underscore.' '#F08A76'; return }
+    if ($pass.Length -lt 6) { Show-Message 'Type the account password above to delete the account.' '#F08A76'; return }
+    (Get-Control 'TxtService').Text = $serviceText
+    Save-LauncherSettings $serviceText
+    Show-Message 'Checking the account before deletion...' '#C8B98E'
+    $signin = Invoke-ServiceJson $serviceText '/v1/session' @{ username = $user; password = $pass; platform = 'launcher' }
+    if (-not $signin.ok) { Show-Message $signin.error '#F08A76'; return }
+    $token = ''
+    try { $token = [string]$signin.data.token } catch { }
+    if (-not $token) { Show-Message 'The service answered without a session token. Try again.' '#F08A76'; return }
+    $result = Invoke-ServiceJson $serviceText '/v1/account/delete' @{ password = $pass } $token
+    if ($result.ok) {
+        Show-Message 'Account deleted on the Frontborne service. You can create a new account now.' '#8FE08A'
+        (Get-Control 'TxtPass').Password = ''
+    } else {
+        Show-Message $result.error '#F08A76'
+    }
+})
 
 $btnPrimary = Get-Control 'BtnPrimary'
 $btnPrimary.Add_Click({
