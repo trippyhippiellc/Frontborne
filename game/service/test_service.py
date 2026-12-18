@@ -272,7 +272,7 @@ class ServiceTests(unittest.TestCase):
         code, body, _, _ = self.c.call("POST", "/v1/clan", {"op": "leave"}, token=bt)
         self.assertTrue(body["ok"])
         code, body, _, _ = self.c.call("POST", "/v1/clan", {"op": "leave"}, token=at)
-        self.assertEqual(body["ok"], False)
+        self.assertFalse(body["ok"])
         code, body, _, _ = self.c.call("POST", "/v1/clan", {"op": "disband"}, token=at)
         self.assertTrue(body["ok"])
         self.assertFalse(body["state"]["member"])
