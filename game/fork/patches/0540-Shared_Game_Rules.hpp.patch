@@ -1,0 +1,185 @@
+--- a/Shared/Game/Rules.hpp
++++ b/Shared/Game/Rules.hpp
+@@ -38,7 +38,7 @@
+ //     ModeEvent, a mode's own two score columns, skills and an undead's class.
+ // The protocol both sides speak (PT-2): it must match exactly, in the transport's handshake and in
+ // Hello. Content is not part of it any more: what a server adds comes in its manifest (§11).
+-inline constexpr u32 kProtocolVersion = 29;   // 29: Battle Royale drop (ModeState br_next_center/br_drop_left/br_phases, ScoreRow damage) and larger matches (104); 28: Battle Royale (Objective::Crate, ModeState's zone/item fields, BrAction); 27: Ranked match id in RoomSettings (Ranked rooms are First Person Team Deathmatch); 26: a room's view mode (First Person or Third Person) in RoomSettings and RoomSummary, an aiming flag; 25: a run 8 % slower (708), every gun's cone and kick 5 % wider, the PSG-1's magazine of five; 24: a server's game types and maps switched off by its Game Masters (GamesState, GamesEdit); 23: a kit of six (three throwables), the original's crouch (141 cm, the eye at 127; tucked in the air 118), a run of 770, the sniper rifles' weapon.kst DAMAGE; 22: a faster run (840) and a 12 % higher jump (688), one zoom on every sniper rifle but the AWP, the cone closing through a burst and a steadier kick; 21: no weapon upgrades (attachments, enchanting, elements and what they carried); 20: a faster run (700) and a higher jump (650): client and server predict movement alike; 19: Team Vanilla accounts (Join with a ticket, ServerInfo, Ready), a server's manifest and its download, channels a server edits, the server list's query; 18: the faster run, walk and crouch, a ladder caught in the air (Movement.hpp), a shot's hits no more than its pellets; 17: a Team Battle's sides change at the half; 16: guns on the floor, falls, forfeits and team kills on the record, wear, mending, selling back (Docs/Gaps.md); 15: Fire, Cold and Wind's own stats (burning, chilled, the hit's element); 14: the shop's catalog (rentals), attachments, enchanting, capsules, sprays, your own matches' recordings; 13: room invitations, wall shots and the kill marks' flags; 12: friends, messages, global chat, clan ranks, WarRock retired; 11: ladders, the 16-bit soldier flags; 10: game types; 9: rewards and events; 8: a clan's own emblem; 7: staff ranks, reports, votes, match recordings
++inline constexpr u32 kProtocolVersion = 30;   // 30: Battle Royale squads (duo/trio/squad, downed/revive, team placement), loot tiers/ammo types/two heal sizes, supply drops and named points of interest; 29: Battle Royale drop (ModeState br_next_center/br_drop_left/br_phases, ScoreRow damage) and larger matches (104); 28: Battle Royale (Objective::Crate, ModeState's zone/item fields, BrAction); 27: Ranked match id in RoomSettings (Ranked rooms are First Person Team Deathmatch); 26: a room's view mode (First Person or Third Person) in RoomSettings and RoomSummary, an aiming flag; 25: a run 8 % slower (708), every gun's cone and kick 5 % wider, the PSG-1's magazine of five; 24: a server's game types and maps switched off by its Game Masters (GamesState, GamesEdit); 23: a kit of six (three throwables), the original's crouch (141 cm, the eye at 127; tucked in the air 118), a run of 770, the sniper rifles' weapon.kst DAMAGE; 22: a faster run (840) and a 12 % higher jump (688), one zoom on every sniper rifle but the AWP, the cone closing through a burst and a steadier kick; 21: no weapon upgrades (attachments, enchanting, elements and what they carried); 20: a faster run (700) and a higher jump (650): client and server predict movement alike; 19: Team Vanilla accounts (Join with a ticket, ServerInfo, Ready), a server's manifest and its download, channels a server edits, the server list's query; 18: the faster run, walk and crouch, a ladder caught in the air (Movement.hpp), a shot's hits no more than its pellets; 17: a Team Battle's sides change at the half; 16: guns on the floor, falls, forfeits and team kills on the record, wear, mending, selling back (Docs/Gaps.md); 15: Fire, Cold and Wind's own stats (burning, chilled, the hit's element); 14: the shop's catalog (rentals), attachments, enchanting, capsules, sprays, your own matches' recordings; 13: room invitations, wall shots and the kill marks' flags; 12: friends, messages, global chat, clan ranks, WarRock retired; 11: ladders, the 16-bit soldier flags; 10: game types; 9: rewards and events; 8: a clan's own emblem; 7: staff ranks, reports, votes, match recordings
+ // The build: what a release is numbered (DS-5). Client and server of one release share it; TVAS
+ // tells servers the lowest it still lists. Packs have a format of their own (Game/Registry.hpp).
+ inline constexpr u32 kBuildNumber = 1;
+@@ -157,6 +157,8 @@
+     std::string red_clan, blue_clan;
+     // Ranked match id assigned by the Frontborne service (0: not a ranked room).
+     u32 ranked_match = 0;
++    // Battle Royale squad size: 0 solo, 1 duo, 2 trio, 3 squad (4). BrSquadMode below.
++    u8 br_squad = 0;
+ 
+     template <typename S> void serialize(S& s) {
+         s.str(title, 32);
+@@ -181,6 +183,7 @@
+         s.boolean(no_snipers);
+         s.boolean(clan_battle), s.str(red_clan, 24), s.str(blue_clan, 24);
+         s.u32(ranked_match);
++        s.u8(br_squad);
+     }
+ };
+ // Brings a room's settings within what the mode allows. Returns false when nothing could.
+@@ -587,7 +590,7 @@
+ // Moved here from BrRules.hpp so the fork ships them through a patch on an existing file.
+ 
+ // A loot crate's contents (proto::ObjectiveNow::state on a Crate).
+-enum class BrItem : u8 { Weapon = 0, Ammo, Armor, Medkit, Throwable, Count };
++enum class BrItem : u8 { Weapon = 0, Ammo, Armor, Medkit, Throwable, MedkitLarge, Count };
+ 
+ // One storm phase, before the match length scales its wait and shrink times: the circle
+ // stands for `wait` seconds, then shrinks to `radius_scale` of the start radius over
+@@ -608,6 +611,56 @@
+     {70.0f, 40.0f, 0.05f, 18},   {55.0f, 35.0f, 0.02f, 25},
+ };
+ inline constexpr int kBrMaxPhases = int(std::size(kBrPhaseTemplate));
++
++// ── Battle Royale squads, loot quality, supply drops and points of interest ──
++//
++// Squad mode: the room's br_squad (BrSquadMode). Soldiers of one squad share a colour, can
++// revive each other, and share one placement and one victory.
++enum class BrSquadMode : u8 { Solo = 0, Duo = 1, Trio = 2, Squad = 3, Count = 4 };
++inline constexpr int kBrSquadSizes[int(BrSquadMode::Count)] = {1, 2, 3, 4};
++inline int br_squad_size(u8 mode) { return kBrSquadSizes[std::min<u8>(mode, u8(BrSquadMode::Count) - 1)]; }
++inline const char* br_squad_mode_name(u8 mode) {
++    static const char* names[] = {"SOLO", "DUO", "TRIO", "SQUAD"};
++    return names[std::min<u8>(mode, 3)];
++}
++// Colour index of a squad (client team colours): 0 is solo white, squads cycle 1..7.
++inline u8 br_squad_colour(u8 squad) { return squad ? u8(1 + (squad - 1) % 7) : 0; }
++
++// Loot quality: an item crate's tier scales what it gives (weapons and armour).
++enum class BrTier : u8 { Common = 0, Rare = 1, Epic = 2, Count = 3 };
++inline u8 br_tier_clamp(u8 tier) { return std::min<u8>(tier, u8(BrTier::Count) - 1); }
++inline float br_tier_mult(u8 tier) { return 1.0f + 0.25f * float(br_tier_clamp(tier)); }   // 1.0, 1.25, 1.5
++inline const char* br_tier_name(u8 tier) {
++    static const char* names[] = {"Common", "Rare", "Epic"};
++    return names[br_tier_clamp(tier)];
++}
++inline int br_tier_armour(u8 tier) { return 25 * (int(br_tier_clamp(tier)) + 1); }           // 25, 50, 75
++inline float br_tier_armour_absorb(u8 tier) { return 0.40f + 0.10f * float(br_tier_clamp(tier)); }   // 40, 50, 60 %
++
++// Ammunition matched to the gun's class: a crate only refills guns that take its type.
++enum class BrAmmo : u8 { Light = 0, Medium, Heavy, Shell, Count = 4 };
++inline BrAmmo br_ammo_for(WeaponClass c) {
++    switch (c) {
++        case WeaponClass::Smg:
++        case WeaponClass::Pistol: return BrAmmo::Light;
++        case WeaponClass::Sniper:
++        case WeaponClass::MachineGun: return BrAmmo::Heavy;
++        case WeaponClass::Shotgun: return BrAmmo::Shell;
++        default: return BrAmmo::Medium;
++    }
++}
++inline const char* br_ammo_name(u8 a) {
++    static const char* names[] = {"Light", "Medium", "Heavy", "Shell"};
++    return names[std::min<u8>(a, 3)];
++}
++
++// A named point of interest on a BR map (br_maps.cfg `poi = Name,x,z,r;...`, cm): shown on the
++// radar, calls the name out when you land in it, and gets extra loot around it.
++struct BrPoi {
++    std::string name;
++    eng::Vec3 at{};      // engine cm; y is filled by the server from the ground
++    float radius = 8000.0f;   // cm
++};
+ 
+ // The BR config for one map (all lengths in centimetres, times in seconds).
+ struct BrConfig {
+@@ -623,6 +676,12 @@
+     int loot_max = 120;
+     std::vector<eng::Vec3> spawn_points;   // optional hand-placed spawn points (cm)
+     std::vector<eng::Vec3> loot_points;    // optional hand-placed loot points (cm)
++    // Supply drops and named places (phase 30).
++    float supply_first_s = 240.0f;   // seconds from match start (after drop) to the first drop; 0 = off
++    float supply_every_s = 300.0f;   // seconds between drops
++    int supply_max = 4;              // most drops in one match (0..8)
++    int poi_crates = 4;              // extra crates placed around each named point of interest
++    std::vector<BrPoi> pois;         // named points of interest (br_maps.cfg `poi = ...`)
+ };
+ 
+ // One phase worked out for a map: the actual radii and the scaled wait/shrink times.
+@@ -643,7 +702,11 @@
+     c.loot_density = 1.0f;
+     c.loot_min = 40;
+     c.loot_max = 120;
+-    if (reset_points) c.spawn_points.clear(), c.loot_points.clear();
++    c.supply_first_s = 240.0f;
++    c.supply_every_s = 300.0f;
++    c.supply_max = 4;
++    c.poi_crates = 4;
++    if (reset_points) c.spawn_points.clear(), c.loot_points.clear(), c.pois.clear();
+ }
+ 
+ inline std::string br_trim(std::string_view s) {
+@@ -679,6 +742,41 @@
+         } catch (...) {
+             // A bad point is skipped; the rest still load.
+         }
++    }
++    return out;
++}
++
++// Named points: "Name,x,z,r;Name,x,z,r" (cm; r optional, default 8000). Names may hold spaces;
++// a point without a name or coordinates is skipped.
++inline std::vector<BrPoi> br_parse_pois(std::string_view text) {
++    std::vector<BrPoi> out;
++    size_t at = 0;
++    while (at <= text.size()) {
++        const size_t next = text.find(';', at);
++        const std::string part = br_trim(text.substr(at, next == std::string_view::npos ? std::string_view::npos : next - at));
++        at = next == std::string_view::npos ? text.size() + 1 : next + 1;
++        if (part.empty()) continue;
++        std::stringstream ss(part);
++        std::string name, xs, ys, zs, rs;
++        if (!std::getline(ss, name, ',') || !std::getline(ss, xs, ',') || !std::getline(ss, ys, ',') || !std::getline(ss, zs, ',')) continue;
++        name = br_trim(name);
++        if (name.empty()) continue;
++        try {
++            BrPoi poi;
++            poi.name = name.substr(0, 23);
++            poi.at.x = std::stof(br_trim(xs));
++            poi.at.z = std::stof(br_trim(zs));
++            poi.at.y = std::stof(br_trim(ys));
++            if (std::getline(ss, rs, ',')) {
++                const std::string r = br_trim(rs);
++                if (!r.empty()) poi.radius = std::stof(r);
++            }
++            poi.radius = std::clamp(poi.radius, 300.0f, 40000.0f);
++            out.push_back(std::move(poi));
++        } catch (...) {
++            // A bad point is skipped; the rest still load.
++        }
++        if (out.size() >= 16) break;
+     }
+     return out;
+ }
+@@ -710,6 +808,11 @@
+     else if (k == "loot_max") integer(c.loot_max);
+     else if (k == "spawn_points") c.spawn_points = br_parse_points(v);
+     else if (k == "loot_points") c.loot_points = br_parse_points(v);
++    else if (k == "poi" || k == "pois") c.pois = br_parse_pois(v);
++    else if (k == "supply_first_s") num(c.supply_first_s);
++    else if (k == "supply_every_s") num(c.supply_every_s);
++    else if (k == "supply_max") integer(c.supply_max);
++    else if (k == "poi_crates") integer(c.poi_crates);
+     // Clamp to what the game can carry and keep sane.
+     c.match_seconds = std::clamp(c.match_seconds, 60.0f, 3600.0f);
+     c.drop_seconds = std::clamp(c.drop_seconds, 0.0f, 120.0f);
+@@ -721,6 +824,10 @@
+     c.loot_density = std::clamp(c.loot_density, 0.1f, 3.0f);
+     c.loot_max = std::clamp(c.loot_max, 1, 200);
+     c.loot_min = std::clamp(c.loot_min, 1, c.loot_max);
++    c.supply_first_s = std::clamp(c.supply_first_s, 0.0f, 3000.0f);
++    c.supply_every_s = std::clamp(c.supply_every_s, 30.0f, 1200.0f);
++    c.supply_max = std::clamp(c.supply_max, 0, 8);
++    c.poi_crates = std::clamp(c.poi_crates, 0, 16);
+ }
+ 
+ // Read a config file for `map_id`, applying [default] then [map:<map_id>] (case-insensitive
