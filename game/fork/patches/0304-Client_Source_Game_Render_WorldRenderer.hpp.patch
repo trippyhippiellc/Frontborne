@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Render/WorldRenderer.hpp
++++ b/Client/Source/Game/Render/WorldRenderer.hpp
+@@ -265,6 +265,7 @@
+     double time_ = 0;                           // this frame's, for the props whose pictures take turns
+     const eng::Sampler* samp_wrap_ = nullptr;
+     const eng::Sampler* samp_clamp_ = nullptr;
++    int filter_ = 0;   // anisotropy the wrap sampler was made for (Round 13: no per-frame sampler churn)
+     const eng::BlendState* blend_alpha_ = nullptr;
+     const eng::BlendState* blend_add_ = nullptr;
+     const eng::BlendState* blend_glow_ = nullptr;   // colour x alpha added: the level's glows

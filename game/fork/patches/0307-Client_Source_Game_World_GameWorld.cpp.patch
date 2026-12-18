@@ -1,0 +1,116 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -5,6 +5,7 @@
+ #include "Game/Items.hpp"
+ #include "Game/Screens/Screens.hpp"
+ #include "Game/Settings.hpp"
++#include "Game/Smoothness.hpp"
+ #include "Game/Ui/Ui.hpp"
+ 
+ #include "Engine/Core/Log.hpp"
+@@ -17,6 +18,7 @@
+ #include <cmath>
+ #include <cstring>
+ #include <random>
++#include <string_view>
+ 
+ namespace lsf {
+ 
+@@ -329,7 +331,7 @@
+     }
+ 
+     say(0.9f, "Teaching the soldiers to move");
+-    std::map<std::string, std::shared_ptr<sf::ModelAnimation>> motions;
++    std::map<std::string, std::shared_ptr<sf::ModelAnimation>, SvLess> motions;
+     // The clips the shared soldier pose asks for (Game/SoldierHit.hpp), for every body here.
+     const std::vector<std::string>& clips = soldier_pose_clips();
+     for (const auto& [key, model] : force_models)
+@@ -569,7 +571,15 @@
+         throw_at_ = -1;
+         throw_grenade();
+     }
+-    if (slot != slot_) last_slot_ = slot_;
++    if (slot != slot_) {
++        last_slot_ = slot_;
++        // A fresh gun comes up with a clean cone, no kick carried over from the last one, and
++        // ready to fire as soon as its draw time is done.
++        spread_ = moving_spread_ = 0.0f;
++        recoil_pitch_ = recoil_yaw_ = kick_pitch_ = kick_yaw_ = 0.0f;
++        fire_cooldown_ = 0.0f;
++        fire_overshoot_ = 0.0f;
++    }
+     slot_ = slot;
+     const WeaponDef* w = my_weapon(slot);
+     draw_left_ = w ? w->draw_time : 0.4f;
+@@ -1563,7 +1573,17 @@
+     const WeaponDef* w = my_weapon(slot_);
+     vm_time_ += dt * vm_rate_;
+     draw_left_ = std::max(0.0f, draw_left_ - dt);
+-    fire_cooldown_ = std::max(0.0f, fire_cooldown_ - dt);
++    // Exact fire rate: remember how far into the frame the cooldown ran out and take that off
++    // the next shot's cooldown, so the average rounds per minute matches the weapon's stat at
++    // any frame rate instead of rounding down one frame each shot (Round 13).
++    fire_overshoot_ = 0.0f;
++    if (fire_cooldown_ > 0.0f) {
++        fire_cooldown_ -= dt;
++        if (fire_cooldown_ <= 0.0f) {
++            fire_overshoot_ = -fire_cooldown_;
++            fire_cooldown_ = 0.0f;
++        }
++    }
+     if (w) {
+         // The cone closes all the while, at recoil.kst's IMPACT_DOME_DEC a tenth of a second, a shot
+         // or not: held down, a gun's cone opens only as far as its shots outrun that (an M4A1's
+@@ -1662,6 +1682,11 @@
+     // Reload.
+     const bool gun = w->magazine > 0 && w->klass != WeaponClass::Grenade;
+     if (gun && binding_pressed(Action::Reload) && reload_left_ <= 0 && clip_[size_t(slot_)] < w->magazine && reserve_[size_t(slot_)] > 0) start_reload();
++    // Empty magazine with spare rounds left: reload by itself just after the last shot leaves
++    // (no click, no second trigger press). Without a spare the trigger still clicks.
++    if (gun && draw_left_ <= 0 && reload_left_ <= 0 && clip_[size_t(slot_)] <= 0 && reserve_[size_t(slot_)] > 0 &&
++        fire_cooldown_ <= 0 && app_.now() - muzzle_flash_at_ > 0.15)
++        start_reload();
+     // Scope.
+     // Right click: in, at the scope's full power; once more, out. The AWP's goes in two steps, at
+     // half its power first (WeaponDef::double_zoom).
+@@ -1790,7 +1815,8 @@
+     if (!w) return;
+     const double now = app_.now();
+     const bool melee = w->klass == WeaponClass::Knife;
+-    fire_cooldown_ = 60.0f / std::max(1.0f, w->rpm);
++    fire_cooldown_ = std::max(0.0f, 60.0f / std::max(1.0f, w->rpm) - fire_overshoot_);
++    fire_overshoot_ = 0.0f;
+     if (!melee) --clip_[size_t(slot_)];
+     audio_->fire(me_, w->id, nullptr);
+     app_.rumble(melee ? 0.2f : 0.3f, 0.07f);
+@@ -1970,7 +1996,15 @@
+ }
+ 
+ const sf::ModelAnimation* GameWorld::motion(const std::string& clip, const std::string& look) const {
+-    auto it = motions_.find(clip + "|" + look);
++    // Composed on the stack and looked up as a view: this runs for every clip of every posed
++    // soldier every frame and used to allocate a string each time (Round 13).
++    char key[192];
++    const size_t a = std::min<size_t>(clip.size(), 95), b = std::min<size_t>(look.size(), 94);
++    if (a + 1 + b >= sizeof(key)) return nullptr;
++    std::memcpy(key, clip.data(), a);
++    key[a] = '|';
++    std::memcpy(key + a + 1, look.data(), b);
++    auto it = motions_.find(std::string_view(key, a + 1 + b));
+     return it == motions_.end() ? nullptr : it->second.get();
+ }
+ 
+@@ -1987,8 +2021,11 @@
+             if (S.size() >= 2 && t <= S[1].at) {
+                 const PlayerView::Sample& a = S[0];
+                 const PlayerView::Sample& b = S[1];
+-                const float f = std::clamp(float((t - a.at) / std::max(1e-3, b.at - a.at)), 0.0f, 1.0f);
+-                p.position = eng::lerp(a.position, b.position, f);
++                const float seg = float(std::max(1e-3, b.at - a.at));
++                const float f = std::clamp(float((t - a.at) / seg), 0.0f, 1.0f);
++                // Cubic Hermite through both samples with their reported velocities: smooth speed
++                // and heading across snapshots instead of a corner every 50 ms (Round 13).
++                p.position = hermite_position(a.position, a.velocity, b.position, b.velocity, seg, f);
+                 p.velocity = eng::lerp(a.velocity, b.velocity, f);
+                 p.yaw = eng::lerp_degrees(a.yaw, b.yaw, f);
+                 p.pitch = eng::lerpf(a.pitch, b.pitch, f);

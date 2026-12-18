@@ -1,0 +1,12 @@
+--- a/Client/Source/Game/Render/WorldRenderer.cpp
++++ b/Client/Source/Game/Render/WorldRenderer.cpp
+@@ -231,6 +231,9 @@
+ 
+ void WorldRenderer::set_texture_filter(int anisotropy) {
+     const int n = std::clamp(anisotropy, 1, 16);
++    // Called every frame: rebuild the sampler only when the setting really changed (Round 13).
++    if (n == filter_ && samp_wrap_) return;
++    filter_ = n;
+     samp_wrap_ = n > 1 ? device_->sampler({eng::Filter::Anisotropic, eng::Address::Wrap, eng::u8(n)}) : device_->sampler({eng::Filter::Linear, eng::Address::Wrap});
+ }
+ 

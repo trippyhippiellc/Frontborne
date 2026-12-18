@@ -1,0 +1,59 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -31,6 +31,9 @@
+ // server's own ray hit must be. A ray outside the body at every recent pose is a miss.
+ constexpr double kPoseHistorySeconds = 0.45;
+ constexpr float kHitLagTolerance = 40.0f;
++// Round 13: the server ticks at 120 Hz; soldier poses are advanced at the 20 Hz snapshot rate
++// (9 poses inside the 0.45 s lag window), not on every server tick.
++constexpr double kPoseInterval = 1.0 / 20.0;
+ 
+ // The skinning matrices of a body at bind pose (no pose yet): the plain body's own frame.
+ const std::vector<eng::Mat4>& bind_skin(size_t bones) {
+@@ -381,6 +384,7 @@
+     // Each side's spawn points taken in turn, starting from the seat, so nobody lands on anybody.
+     s.index = u8((p.slot + p.spawns * 3 + (mode_.respawn ? rng_() % 8 : 0)) & 0xFF);
+     ++p.spawns;
++    if (p.bot && p.bot->skill != BotSkill::Target) s.index = bot_spawn_index(p, s.index);
+     s.force = p.force;
+     s.loadout = p.own_loadout;
+     s.health = kMaxHealth;
+@@ -400,6 +404,7 @@
+         p.bot->follow.clear();
+         p.bot->repath_at = 0;
+         p.bot->target = 0;
++        p.bot->reset_round();
+         if (const WeaponDef* w = weapon(p.loadout[0])) p.bot->clip = w->magazine, p.bot->reload_until = 0;
+         p.bot->yaw = s.here ? s.yaw : float(p.bot->rng.next() % 360);
+     }
+@@ -653,6 +658,7 @@
+                 room_.phase = RoomPhase::Playing;
+                 started_at_ = now;
+                 for (Seat& s : room_.seats) s.state = SlotState::Playing;
++                warm_soldier_looks();   // read every soldier's body while still loading, not mid-fight
+                 MatchBegin mb;
+                 mb.tick = tick_;
+                 to_all(encode(mb));
+@@ -661,7 +667,7 @@
+             return;
+         }
+         case Phase::Live: {
+-            update_soldier_poses(now);
++            if (pose_now_ <= 0.0 || now - pose_now_ >= kPoseInterval - 1e-6) update_soldier_poses(now);
+             bots_tick(now);
+             // Back in: whoever the game type said comes back, when it said (Modes.cpp mode_kill).
+             for (auto& [id, p] : players_)
+@@ -700,7 +706,12 @@
+         case Phase::Done:
+             return;
+     }
+-    if (now - last_snapshot_ >= kSnapshotInterval) {
++    if (next_snapshot_ <= 0.0) next_snapshot_ = now + kSnapshotInterval;
++    if (now >= next_snapshot_) {
++        // Fixed 20 Hz schedule from the last slot, not from a late tick: snapshots keep an even
++        // 50 ms spacing through a busy tick instead of drifting and bunching.
++        next_snapshot_ += kSnapshotInterval;
++        if (next_snapshot_ < now) next_snapshot_ = now + kSnapshotInterval;   // a stall: no burst
+         last_snapshot_ = now;
+         send_snapshot(now);
+     }

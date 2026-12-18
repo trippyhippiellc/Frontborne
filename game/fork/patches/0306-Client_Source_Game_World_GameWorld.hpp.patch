@@ -1,0 +1,35 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -44,6 +44,15 @@
+ class App;
+ enum class Action : int;
+ 
++// Map less that lets a lookup take a std::string_view: the per-frame clip lookup composes its
++// key on the stack instead of allocating a string for every soldier, every frame.
++struct SvLess {
++    using is_transparent = void;
++    bool operator()(const std::string& a, const std::string& b) const { return a < b; }
++    bool operator()(const std::string& a, std::string_view b) const { return std::string_view(a) < b; }
++    bool operator()(std::string_view a, const std::string& b) const { return a < std::string_view(b); }
++};
++
+ // One soldier's animated body (a force's model and its clips) or a first-person weapon.
+ struct Animated {
+     std::shared_ptr<sf::Model> model;
+@@ -551,7 +560,7 @@
+     std::map<u16, std::shared_ptr<sf::Model>> weapon_models_;   // by weapon id
+     std::map<u16, Animated> view_models_;
+     std::map<std::string, std::shared_ptr<sf::Model>> force_models_;   // by look_of
+-    std::map<std::string, std::shared_ptr<sf::ModelAnimation>> motions_;   // "clip|look"
++    std::map<std::string, std::shared_ptr<sf::ModelAnimation>, SvLess> motions_;   // "clip|look"
+     mutable std::map<std::string, SoldierHitMesh> hit_meshes_;   // "look": the hit body (Round 11)
+     std::map<std::string, std::unique_ptr<ModelGpu>> force_gpu_;
+ 
+@@ -627,6 +636,7 @@
+     int slot_ = 0, last_slot_ = 0;   // the kit's cells (0..kLoadoutSlots-1): in hand, and the one before
+     double weapon_bar_at_ = -10;      // when a weapon was last taken out: the bar across the top shows a while
+     float draw_left_ = 0, reload_left_ = 0, fire_cooldown_ = 0;
++    float fire_overshoot_ = 0;      // time the last cooldown was overdue, carried into the next shot (exact rpm)
+     float spread_ = 0, moving_spread_ = 0, recoil_pitch_ = 0, recoil_yaw_ = 0;
+     float kick_pitch_ = 0, kick_yaw_ = 0;   // the kick as the view shows it, easing toward recoil_* in a few hundredths of a second
+     int kick_side_ = 1;                      // the way this burst's sideways kick drifts (-1 left, 1 right)

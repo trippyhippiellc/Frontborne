@@ -1,0 +1,32 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -17,6 +17,7 @@
+ #include "Game/Modes.hpp"
+ #include "Game/Movement.hpp"
+ #include "Game/Replay.hpp"
++#include "Game/Smoothness.hpp"
+ #include "Game/SoldierHit.hpp"
+ 
+ #include <deque>
+@@ -331,6 +332,10 @@
+     int bot_goal(Player& p, double now);
+     void bot_fire(Player& p, double now);
+     eng::Vec3 spawn_position(const Player& p, u8 index) const;
++    // Round 13: a bot's spawn point away from the soldiers already standing, and warming the
++    // soldier looks during the loading phase (not on the first live tick).
++    u8 bot_spawn_index(const Player& p, u8 fallback) const;
++    void warm_soldier_looks();
+     // The nearest soldier along a ray (a bot's shot): the same posed body the client traces.
+     bool trace_soldiers(const Player& shooter, const eng::Vec3& from, const eng::Vec3& dir, float max_dist, u32& victim, HitZone& zone,
+                         float& dist);
+@@ -420,8 +425,9 @@
+     // The map as the server knows it (Maps.hpp): null until read, and for good without client data.
+     std::shared_ptr<const ServerMap> map_;
+     MovementDef move_def_;
+-    double bot_acc_ = 0;
++    lsf::FixedStep bot_step_;   // bots think at a fixed 30 Hz, whatever the server tick rate
+     double bot_report_ = 0;
++    double next_snapshot_ = 0;  // the next fixed 20 Hz snapshot slot
+     double last_vision_ = 0;
+     u32 next_bot_ = 0;
+ 

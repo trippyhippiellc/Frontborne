@@ -1,0 +1,26 @@
+--- a/Server/Source/Bots.hpp
++++ b/Server/Source/Bots.hpp
+@@ -49,6 +49,23 @@
+     int clip = 0, reserve = 0;
+     double next_shot = 0, reload_until = 0;
+     float recoil = 0, cone = 0;
++
++    // Round 13 (gameplay smoothness): spacing, cover, peeking and keeping distance.
++    int cover_cell = -1;          // nav cell to fall back to when hurt or a sniper crowded
++    double retreat_until = 0;     // falling back to / holding that cell until then
++    double tactic_at = 0;         // next time cover and spacing are reconsidered
++    double peek_until = 0;        // next side change while peeking or strafing a fight
++    int peek_dir = 1;
++    double reload_from = 0;       // when the last reload started (tactical top-up)
++
++    // A new life: no cover to hold, no fall-back under way; the gun is full again.
++    void reset_round() {
++        cover_cell = -1;
++        retreat_until = 0;
++        tactic_at = 0;
++        peek_until = 0;
++        peek_dir = 1;
++    }
+ };
+ 
+ }  // namespace lsfs
