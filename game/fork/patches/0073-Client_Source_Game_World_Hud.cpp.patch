@@ -1,0 +1,161 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -171,26 +171,30 @@
+     char clock[16];
+     std::snprintf(clock, sizeof clock, "%d:%02d", secs / 60, secs % 60);
+     const float cx = W * 0.5f;
+-    dl->AddRectFilledMultiColor(ui::stage(cx - 170, 4), ui::stage(cx + 170, 64), VAN_COL32(26, 36, 30, 228), VAN_COL32(26, 36, 30, 228),
+-                                VAN_COL32(10, 15, 12, 170), VAN_COL32(10, 15, 12, 170));
+-    dl->AddRect(ui::stage(cx - 170, 4), ui::stage(cx + 170, 64), ui::col(pal.gold, 0.45f), 0, 0, ui::px(1.5f));
+-    dl->AddRectFilled(ui::stage(cx - 170, 4), ui::stage(cx + 170, 8), ui::col(pal.gold, 0.85f));
+-    ui::text(dl, ui::font_heading(), 30, cx, 8, ui::col(secs <= 30 ? pal.warn : pal.text), clock, ui::Align::Center);
+-    if (mode_info(settings_.mode).teams) {
+-        // The two shields, the score beside each.
+-        art_centred(dl, menu_art("inf/r.bmp"), cx - 118, 34, 44);
+-        art_centred(dl, menu_art("inf/b.bmp"), cx + 118, 34, 44);
+-        digits(dl, std::to_string(red_score_), cx - 88, 34, 26, ui::col(pal.red), ui::Align::Left);
+-        digits(dl, std::to_string(blue_score_), cx + 88, 34, 26, ui::col(pal.blue), ui::Align::Right);
++    const bool teams = mode_info(settings_.mode).teams;
++    // Frontborne's match header: a slate bar with an orange cap, the clock in the middle and the
++    // two sides' scores in their own colours at the ends.
++    const float hw = teams ? 190.0f : 132.0f;
++    const VanVec2 a = ui::stage(cx - hw, 8), b = ui::stage(cx + hw, 68);
++    dl->AddRectFilledMultiColor(a, b, VAN_COL32(24, 33, 45, 238), VAN_COL32(24, 33, 45, 238), VAN_COL32(9, 14, 20, 220), VAN_COL32(9, 14, 20, 220));
++    dl->AddRect(a, b, ui::col(pal.bevel, 0.85f), 0, 0, ui::px(1.2f));
++    dl->AddRectFilled(ui::stage(cx - 72, 8), ui::stage(cx + 72, 12), ui::col(pal.gold));
++    ui::text(dl, ui::font_heading(), 32, cx, 11, ui::col(secs <= 30 ? pal.warn : pal.text), clock, ui::Align::Center);
++    if (teams) {
++        dl->AddRectFilled(ui::stage(cx - hw + 1, 13), ui::stage(cx - hw + 7, 67), ui::col(pal.red, 0.9f));
++        dl->AddRectFilled(ui::stage(cx + hw - 7, 13), ui::stage(cx + hw - 1, 67), ui::col(pal.blue, 0.9f));
++        ui::text(dl, ui::font_heading(), 30, cx - hw + 22, 19, ui::col(pal.red), std::to_string(red_score_).c_str());
++        ui::text(dl, ui::font_heading(), 30, cx + hw - 22, 19, ui::col(pal.blue), std::to_string(blue_score_).c_str(), ui::Align::Right);
+         if (mode_info(settings_.mode).rounds)
+-            ui::text(dl, ui::font_bold(), 13, cx, 44, ui::col(pal.text_dim), eng::str::format("ROUND %u", unsigned(round_)), ui::Align::Center);
++            ui::text(dl, ui::font_bold(), 11, cx, 48, ui::col(pal.text_dim), eng::str::format("ROUND %u", unsigned(round_)), ui::Align::Center);
+     } else {
+-        ui::text(dl, ui::font_bold(), 14, cx, 42, ui::col(pal.text_dim), mode_name(settings_.mode), ui::Align::Center);
++        ui::text(dl, ui::font_bold(), 12, cx, 46, ui::col(pal.gold_bright), eng::str::upper(mode_name(settings_.mode)), ui::Align::Center);
+     }
+     const auto& rp = app_.session().ranked;
+     if (rp.known && !rp.label.empty() && app_.session().tv.signed_in) {
+-        dl->AddRectFilled(ui::stage(cx - 112, 68), ui::stage(cx + 112, 90), VAN_COL32(10, 15, 12, 185));
+-        ui::text(dl, ui::font_bold(), 13, cx, 71, ui::col(pal.gold_bright), rp.label + "   " + std::to_string(rp.rating), ui::Align::Center);
++        dl->AddRectFilled(ui::stage(cx - 112, 72), ui::stage(cx + 112, 94), VAN_COL32(10, 15, 22, 195));
++        dl->AddRectFilled(ui::stage(cx - 112, 72), ui::stage(cx - 108, 94), ui::col(pal.gold));
++        ui::text(dl, ui::font_bold(), 13, cx + 2, 75, ui::col(pal.gold_bright), rp.label + "   " + std::to_string(rp.rating), ui::Align::Center);
+     }
+ }
+ 
+@@ -222,10 +226,10 @@
+         const float mid = (icon_w > 0 ? icon_w : ui::text_size(ui::font_body(), 13, it->weapon).x / ui::scale()) + (headshot ? 26 : 0) + (wall ? 26 : 0) + tkw + 20;
+         const float total = kw + mid + vw + 16;
+         float x = W - 14 - total + slide;
+-        dl->AddRectFilled(ui::stage(x - 8, fy - 2), ui::stage(W - 8 + slide, fy + 30), VAN_COL32(12, 18, 14, int(165 * a)));
+-        dl->AddRectFilled(ui::stage(x - 8, fy - 2), ui::stage(x - 5, fy + 30), ui::col(pal.gold, 0.65f * a));
++        dl->AddRectFilled(ui::stage(x - 8, fy - 2), ui::stage(W - 8 + slide, fy + 30), VAN_COL32(11, 16, 23, int(180 * a)));
++        dl->AddRectFilled(ui::stage(x - 8, fy - 2), ui::stage(x - 5, fy + 30), ui::col(pal.gold, 0.8f * a));
+         const bool mine = it->killer_id == me_ || it->victim_id == me_;
+-        if (mine) dl->AddRect(ui::stage(x - 8, fy - 2), ui::stage(W - 8 + slide, fy + 30), ui::col(pal.gold_bright, 0.8f * a));
++        if (mine) dl->AddRect(ui::stage(x - 8, fy - 2), ui::stage(W - 8 + slide, fy + 30), ui::col(pal.gold_bright, 0.8f * a), 0, 0, ui::px(1.2f));
+         name_text(dl, ui::font_bold(), 15, x, fy + 5, ui::col(ui::team_colour(it->killer_team), a), it->killer, it->killer_colour);
+         x += kw + 10;
+         if (icon.valid()) {
+@@ -434,25 +438,26 @@
+     const ui::Palette& pal = ui::pal();
+     const float H = ui::stage_h();
+     const ForceDef* f = force(players_.contains(me_) ? players_.at(me_).force : 0);
+-    dl->AddRectFilledMultiColor(ui::stage(0, H - 124), ui::stage(310, H), VAN_COL32(0, 0, 0, 0), VAN_COL32(0, 0, 0, 0), VAN_COL32(10, 16, 12, 120),
+-                                VAN_COL32(10, 16, 12, 190));
+-    dl->AddRectFilled(ui::stage(0, H - 4), ui::stage(232, H), ui::col(pal.gold, 0.65f));
+-    if (f) ui::picture(dl, menu_art(silhouette_key(art_model(*f), move_.ducked)), 12, H - 112, 50, 100, 0xFFFFFFFF, false);
++    // Frontborne's vitals plate: slate card, orange edge, one big health number and a clean bar.
++    const float x0 = 18, y0 = H - 112, x1 = 312, y1 = H - 18;
++    dl->AddRectFilledMultiColor(ui::stage(x0, y0), ui::stage(x1, y1), VAN_COL32(24, 33, 45, 232), VAN_COL32(24, 33, 45, 232), VAN_COL32(9, 14, 20, 215),
++                                VAN_COL32(9, 14, 20, 215));
++    dl->AddRect(ui::stage(x0, y0), ui::stage(x1, y1), ui::col(pal.bevel, 0.8f), 0, 0, ui::px(1.2f));
++    dl->AddRectFilled(ui::stage(x0, y0), ui::stage(x0 + 104, y0 + 3), ui::col(pal.gold));
+     const int hp = std::max(0, health_);
+     const float frac = std::clamp(float(hp) / float(kMaxHealth), 0.0f, 1.0f);
+-    const VanU32 ink = frac < 0.3f ? ui::col(pal.bad, ui::pulse(3.0f, 0.55f)) : VAN_COL32(245, 245, 240, 255);
+-    digits(dl, std::to_string(hp), 66, H - 90, 52, ink);
+-    if (f) {
+-        // A pack character's stand-in art spells a base force's name: its own is written instead.
+-        const ui::Picture name = f->id >= kFirstPackForce ? ui::Picture{} : menu_art(std::string("inf/") + art_model(*f) + ".tga");
+-        if (name.valid()) ui::picture(dl, name, 36, H - 40, 128, 32, VAN_COL32(230, 230, 224, 255), false);
+-        else ui::text(dl, ui::font_heading(), 16, 72, H - 34, ui::col(pal.text), f->name);
+-    }
++    const VanU32 ink = frac < 0.3f ? ui::col(pal.bad, ui::pulse(3.0f, 0.55f)) : ui::col(pal.text);
++    if (f) ui::picture(dl, menu_art(silhouette_key(art_model(*f), move_.ducked)), x0 + 10, y0 + 10, 34, 68, VAN_COL32(210, 220, 232, 255), false);
++    ui::text(dl, ui::font_heading(), 48, x0 + 54, y0 + 12, ink, std::to_string(hp).c_str());
++    ui::text(dl, ui::font_bold(), 11, x0 + 54, y0 + 64, ui::col(pal.text_dim), f ? eng::str::upper(f->name) : "HEALTH");
+     // The ghost of what was lost, then what is left.
+     const float ghost = ui::follow("hpghost", frac, 0.6f);
+-    dl->AddRectFilled(ui::stage(72, H - 12), ui::stage(232, H - 8), VAN_COL32(10, 10, 8, 200));
+-    dl->AddRectFilled(ui::stage(72, H - 12), ui::stage(72 + 160 * ghost, H - 8), VAN_COL32(200, 60, 40, 200));
+-    dl->AddRectFilled(ui::stage(72, H - 12), ui::stage(72 + 160 * frac, H - 8), ui::col(frac < 0.3f ? pal.bad : pal.good));
++    const float bx0 = x0 + 180, bx1 = x1 - 16, by0 = y0 + 44, by1 = by0 + 10;
++    dl->AddRectFilled(ui::stage(bx0, by0), ui::stage(bx1, by1), VAN_COL32(7, 10, 14, 230));
++    dl->AddRectFilled(ui::stage(bx0, by0), ui::stage(bx0 + (bx1 - bx0) * ghost, by1), VAN_COL32(190, 60, 40, 190));
++    dl->AddRectFilled(ui::stage(bx0, by0), ui::stage(bx0 + (bx1 - bx0) * frac, by1), ui::col(frac < 0.3f ? pal.bad : frac < 0.6f ? pal.warn : pal.good));
++    dl->AddRect(ui::stage(bx0, by0), ui::stage(bx1, by1), ui::col(pal.bevel, 0.7f), 0, 0, ui::px(1.0f));
++    ui::text(dl, ui::font_bold(), 11, bx1, y0 + 62, ui::col(pal.text_dim), "VITALS", ui::Align::Right);
+ }
+ 
+ // ── Bottom right: the weapon ───────────────────────────────────────────────────
+@@ -463,34 +468,33 @@
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
+     const float W = ui::stage_w(), H = ui::stage_h();
+-    dl->AddRectFilledMultiColor(ui::stage(W - 324, H - 174), ui::stage(W, H), VAN_COL32(0, 0, 0, 0), VAN_COL32(0, 0, 0, 0), VAN_COL32(10, 16, 12, 170),
+-                                VAN_COL32(10, 16, 12, 0));
+-    dl->AddRectFilled(ui::stage(W - 234, H - 4), ui::stage(W, H), ui::col(pal.gold, 0.65f));
+-    // The magazine and the reserve, or the blade's infinity.
++    // Frontborne's ammo plate: slate card, orange edge, big heading numbers.
++    const float x0 = W - 310, y0 = H - 114, x1 = W - 18, y1 = H - 18;
++    dl->AddRectFilledMultiColor(ui::stage(x0, y0), ui::stage(x1, y1), VAN_COL32(24, 33, 45, 232), VAN_COL32(24, 33, 45, 232), VAN_COL32(9, 14, 20, 215),
++                                VAN_COL32(9, 14, 20, 215));
++    dl->AddRect(ui::stage(x0, y0), ui::stage(x1, y1), ui::col(pal.bevel, 0.8f), 0, 0, ui::px(1.2f));
++    dl->AddRectFilled(ui::stage(x0, y0), ui::stage(x0 + 104, y0 + 3), ui::col(pal.gold));
+     if (w->klass == WeaponClass::Knife) {
+-        art_centred(dl, menu_art("inf/infinity.tga"), W - 88, H - 150, 34);
++        art_centred(dl, menu_art("inf/infinity.tga"), x1 - 62, y0 + 46, 34);
+     } else {
+         const int c = clip_[size_t(slot_)], r = reserve_[size_t(slot_)];
+         const bool low = w->magazine > 0 && c <= std::max(1, w->magazine / 5);
+-        const std::string text = w->klass == WeaponClass::Grenade ? std::to_string(c) : std::to_string(c) + "/" + std::to_string(r);
+-        digits(dl, text, W - 22, H - 170, 42, low ? ui::col(pal.warn, ui::pulse(2.5f, 0.6f)) : VAN_COL32(245, 245, 240, 255), ui::Align::Right);
++        const std::string ammo = w->klass == WeaponClass::Grenade ? std::to_string(c) : std::to_string(c) + " / " + std::to_string(r);
++        ui::text(dl, ui::font_heading(), 38, x1 - 18, y0 + 12, low ? ui::col(pal.warn, ui::pulse(2.5f, 0.6f)) : ui::col(pal.text), ammo.c_str(), ui::Align::Right);
+     }
+-    // The weapon's picture, its name drawn into it; ours for the guns without one. A server's own
+-    // gun stands in another's art, whose name would be wrong: its own name is written instead.
++    ui::text(dl, ui::font_bold(), 12, x0 + 18, y0 + 18, ui::col(pal.text_dim), eng::str::upper(w->name).c_str());
+     const ui::Picture art = w->id >= kFirstPackWeapon ? ui::Picture{} : weapon_art(*w, 'b');
+     if (art.valid()) {
+-        const float h = 110, aw = std::min(260.0f, h * art.w / std::max(1.0f, art.h));
++        const float h = 58, aw = std::min(200.0f, h * art.w / std::max(1.0f, art.h));
+         const float ah = aw * art.h / std::max(1.0f, art.w);
+-        ui::picture(dl, art, W - 16 - aw, H - 8 - ah, aw, ah, 0xFFFFFFFF, false);
++        ui::picture(dl, art, x0 + 16, y1 - 10 - ah, aw, ah, 0xFFFFFFFF, false);
+     }
+-    if (!art.valid())
+-        ui::text(dl, ui::font_heading(), 16, W - 24, H - 28, ui::col(pal.gold_bright), w->name, ui::Align::Right);
+     if (reload_left_ > 0) {
+         const float f = 1.0f - reload_left_ / std::max(0.1f, w->reload_time);
+         ui::progress(VanGui::GetForegroundDrawList(), f, W * 0.5f - 90, H * 0.5f + 60, 180, 8, "RELOADING");
+     }
+     // The kit, its icons stacked above: the key each is on (the throwables all on 4).
+-    float y = H - 206;
++    float y = H - 132;
+     for (int k = int(kLoadoutSlots) - 1; k >= 0; --k) {
+         const WeaponDef* s = my_weapon(k);
+         if (!s) continue;
+@@ -498,7 +502,7 @@
+         const ui::Picture icon = weapon_art(*s, 'w');
+         const float ih = on ? 30 : 24, iw = icon.valid() ? ih * icon.w / std::max(1.0f, icon.h) : 0;
+         if (icon.valid()) ui::picture(dl, icon, W - 40 - iw, y - ih, iw, ih, on ? 0xFFFFFFFF : VAN_COL32(255, 255, 255, 110), false);
+-        ui::text(dl, ui::font_bold(), 13, W - 22, y - ih + 4, ui::col(on ? pal.lime : pal.text_mute), std::to_string(int(cell_slot(size_t(k))) + 1), ui::Align::Right);
++        ui::text(dl, ui::font_bold(), 13, W - 22, y - ih + 4, ui::col(on ? pal.gold_bright : pal.text_mute), std::to_string(int(cell_slot(size_t(k))) + 1), ui::Align::Right);
+         y -= ih + 4;
+     }
+ }
