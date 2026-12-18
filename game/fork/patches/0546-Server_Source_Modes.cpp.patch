@@ -1,0 +1,556 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -220,6 +220,17 @@
+         p.zone_hurt_at = 0;
+         p.br_placement = 0;
+         p.damage_dealt = 0;
++        p.downed = false;
++        p.finishing = false;
++        p.bleed_until = 0;
++        p.downed_by = 0;
++        p.revive_from = 0;
++        p.bandages = 0;
++        p.medkits_large = 0;
++        p.heal_kind = 0;
++        p.heal_total = 0;
++        p.armor_tier = 0;
++        p.gun_tier = {0, 0};
+         if (battle_royale()) p.team = p.team == Team::Observer ? Team::Observer : Team::None;
+         if (horror() && p.team != Team::Observer) p.team = Team::Blue;
+     }
+@@ -479,9 +490,19 @@
+             s.health = kMaxHealth;
+             s.loadout = kNoLoadout;
+             p.armor = 0;
++            p.armor_tier = 0;
+             p.medkits = 0;
++            p.bandages = 0;
++            p.medkits_large = 0;
++            p.heal_kind = 0;
++            p.heal_total = 0;
++            p.gun_tier = {0, 0};
+             p.medkit_using = false;
+             p.br_placement = 0;
++            p.downed = false;
++            p.bleed_until = 0;
++            p.revive_from = 0;
++            p.downed_by = 0;
+             p.zone_hurt_at = now + kBrZoneDamageEvery;
+             s.here = true;
+             const auto it = br_spawn_slot_.find(p.id);
+@@ -729,13 +750,16 @@
+     const int red_n = count_side(Team::Red, false), blue_n = count_side(Team::Blue, false);
+     int red_alive = count_side(Team::Red, true), blue_alive = count_side(Team::Blue, true);
+     if (battle_royale()) {
+-        int total = 0, alive = 0;
++        // Living soldiers include the downed (a teammate may still revive them); when everyone
++        // left is down and nobody stands, the match is over. Solo has no downed state.
++        int total = 0, alive = 0, standing = 0;
+         for (const auto& [id, p] : players_) {
+             if (p.left || !p.loaded || p.team == Team::Observer) continue;
+             ++total;
+-            alive += p.alive ? 1 : 0;
+-        }
+-        if (total >= 2 && alive <= 1) finish(now);
++            if (p.alive) ++alive;
++            if (p.alive && !p.downed) ++standing;
++        }
++        if (total >= 2 && (alive <= 1 || standing == 0)) finish(now);
+         return;
+     }
+     switch (settings_.mode) {
+@@ -1549,6 +1573,161 @@
+     }
+ }
+ 
++namespace {
++// The throwables Battle Royale drops: a frag (m67 or rgd5) and the m18 smoke.
++u16 br_frag_weapon() {
++    for (const char* m : {"m67", "rgd5"})
++        if (const WeaponDef* w = weapon_by_model(m); w && w->klass == WeaponClass::Grenade) return w->id;
++    return kNoWeapon;
++}
++u16 br_smoke_weapon() {
++    if (const WeaponDef* w = weapon_by_model("m18"); w && w->klass == WeaponClass::Grenade) return w->id;
++    return kNoWeapon;
++}
++}  // namespace
++
++// Split the humans and bots into squads of the room's br_squad size (solo: nobody has a squad).
++// Seats are taken in id order, so humans and bots are mixed evenly.
++void Match::br_assign_squads() {
++    if (!battle_royale()) return;
++    const int size = br_squad_size(settings_.br_squad);
++    if (size <= 1) {
++        for (auto& [id, p] : players_) p.squad = 0;
++        return;
++    }
++    u8 squad = 1;
++    int in = 0;
++    for (auto& [id, p] : players_) {
++        if (p.left || p.team == Team::Observer) continue;
++        p.squad = squad;
++        if (++in >= size) in = 0, ++squad;
++    }
++}
++
++// A squad soldier whose health ran out goes down: alive, crawling, bleeding out for
++// kBrBleedSeconds. A teammate beside him holding Use revives him; otherwise he bleeds out.
++void Match::br_down(Player& victim, Player& attacker, u16 weapon_id, u16 flags, double now) {
++    (void)weapon_id;
++    (void)flags;
++    victim.downed = true;
++    victim.health = 0;
++    victim.bleed_until = now + double(kBrBleedSeconds);
++    victim.downed_by = attacker.id;
++    victim.revive_from = 0;
++    victim.medkit_using = false;
++    victim.heal_kind = 0;
++    victim.respawn_at = -1;
++    mode_event(ModeEventKind::BrDowned, victim.id, Team::None, victim.squad, victim.position, attacker.id == victim.id ? 0 : attacker.id);
++    mode_dirty_ = true;
++}
++
++void Match::br_bleed_out(Player& victim, double now) {
++    if (!victim.alive || !victim.downed) return;
++    Player* by = player(victim.downed_by);
++    victim.downed = false;
++    victim.revive_from = 0;
++    victim.finishing = true;
++    if (by && by != &victim) kill(*by, victim, kNoWeapon, 0, now);
++    else kill(victim, victim, kNoWeapon, 0, now);
++    victim.finishing = false;
++}
++
++void Match::br_revive(Player& p, Player& by) {
++    p.downed = false;
++    p.health = std::min(p.health_max, kBrReviveHealth);
++    p.bleed_until = 0;
++    p.revive_from = 0;
++    p.downed_by = 0;
++    mode_event(ModeEventKind::BrRevived, p.id, Team::None, p.squad, p.position, by.id);
++    mode_dirty_ = true;
++}
++
++// Squad downed state each tick: bleed-out timers, and a teammate holding Use beside a downed
++// soldier for kBrReviveSeconds brings him back.
++void Match::br_squads_tick(double now) {
++    if (!battle_royale()) return;
++    for (auto& [id, p] : players_) {
++        if (p.left || !p.loaded || !p.alive) continue;
++        if (!p.downed) {
++            p.revive_from = 0;
++            continue;
++        }
++        if (p.bleed_until <= 0) p.bleed_until = now + double(kBrBleedSeconds);
++        Player* reviver = nullptr;
++        if (p.squad)
++            for (auto& [mid, m] : players_) {
++                if (mid == id || m.left || !m.loaded || !m.alive || m.downed || m.team == Team::Observer) continue;
++                if (m.squad != p.squad || m.use_from <= 0) continue;
++                if (flat_distance(m.position, p.position) > kBrReviveReach || std::fabs(m.position.y - p.position.y) > 170.0f) continue;
++                reviver = &m;
++                break;
++            }
++        if (reviver) {
++            if (p.revive_from <= 0) p.revive_from = now;
++            if (br_revive_complete(p.revive_from, now)) br_revive(p, *reviver);
++        } else {
++            p.revive_from = 0;
++        }
++        if (p.downed && br_bleed_due(p.bleed_until, now)) br_bleed_out(p, now);
++    }
++}
++
++// Supply drops: a timed drop falls inside the safe circle (state 0, timer the fall left), then
++// lands as an Epic cache (state 1, smoke marker kept) of a gun, armour, a large medkit and smoke.
++void Match::br_supply_tick(double now) {
++    if (br_steps_.empty() || br_cfg_.supply_max <= 0 || br_cfg_.supply_first_s <= 0.0f) return;
++    for (Obj& o : objs_) {
++        if (o.kind != Objective::SupplyDrop || o.state != 0 || now < o.until) continue;
++        o.state = 1;
++        o.until = 0;
++        const Vec3 at = o.at;
++        std::vector<u16> guns;
++        for (const WeaponDef& w : weapons())
++            if (!w.admin_only && w.id < kFirstPackWeapon && w.slot == Slot::Primary && w.klass != WeaponClass::Knife && w.klass != WeaponClass::Grenade) guns.push_back(w.id);
++        static constexpr BrItem kLoot[] = {BrItem::Weapon, BrItem::Armor, BrItem::MedkitLarge, BrItem::Throwable};
++        const Vec3 offs[] = {{0, 0, 0}, {90, 0, 0}, {-90, 0, 0}, {0, 0, 90}};
++        for (size_t k = 0; k < std::size(kLoot) && br_crate_seq_ < 250; ++k) {
++            Obj c;
++            c.kind = Objective::Crate;
++            c.index = u8(br_crate_seq_++);
++            c.state = u8(kLoot[k]);
++            c.tier = kBrSupplyTier;
++            c.aux = u8(BrAmmo::Medium);
++            c.at = c.home = c.stand = at + offs[k];
++            c.radius = kBrPickupReach;
++            if (kLoot[k] == BrItem::Weapon && !guns.empty()) c.who = guns[size_t(rng_() % guns.size())];
++            else if (kLoot[k] == BrItem::Throwable) c.who = (rng_() % 2) ? br_smoke_weapon() : br_frag_weapon();
++            objs_.push_back(c);
++        }
++        mode_event(ModeEventKind::BrSupplyLanded, 0, Team::None, 0, at);
++        mode_dirty_ = true;
++    }
++    if (!br_supply_due(br_supply_count_, br_cfg_.supply_max, br_next_supply_, now) || br_in_drop(now)) return;
++    const Vec3 sc = br_next_radius_ > 1.0f ? br_next_center_ : br_center_;
++    const float sr = br_next_radius_ > 1.0f ? br_next_radius_ : br_radius_;
++    Vec3 at = sc;
++    if (map_ && !br_safe_nodes_.empty()) {
++        const int cell = br_safe_nodes_[size_t(rng_() % br_safe_nodes_.size())];
++        at = settle_spawn(move_def_, map_->collision, map_->nav.node(cell).pos);
++    } else if (sr > 1.0f) {
++        const float a = float(rng_() % 6283) / 1000.0f;
++        const float d = sr * 0.6f * float(rng_() % 1000) / 1000.0f;
++        at = Vec3{sc.x + std::cos(a) * d, sc.y, sc.z + std::sin(a) * d};
++    }
++    Obj o;
++    o.kind = Objective::SupplyDrop;
++    o.index = u8(br_supply_seq_++);
++    o.state = 0;
++    o.tier = kBrSupplyTier;
++    o.at = o.home = o.stand = at;
++    o.radius = 0;
++    o.until = now + double(kBrSupplyFallSeconds);
++    objs_.push_back(o);
++    ++br_supply_count_;
++    br_next_supply_ = now + double(br_cfg_.supply_every_s);
++    mode_dirty_ = true;
++}
++
+ void Match::br_start(double now) {
+     br_center_ = br_next_center_ = {};
+     br_radius_ = br_next_radius_ = br_start_radius_ = 0;
+@@ -1562,12 +1741,17 @@
+     br_safe_key_ = -999;
+     br_drop_ends_ = 0;
+     br_match_seconds_ = 0;
++    br_next_supply_ = 0;
++    br_supply_count_ = 0;
++    br_supply_seq_ = 0;
++    br_winning_squad_ = 0;
+     mode_phase_ = 0;
+     mode_phase_ends_ = 0;
+-    std::erase_if(objs_, [](const Obj& o) { return o.kind == Objective::Crate; });
++    std::erase_if(objs_, [](const Obj& o) { return o.kind == Objective::Crate || o.kind == Objective::SupplyDrop; });
+     if (!map_) return;
+     br_cfg_ = lsf::br_load_config(settings_.map);
+     br_match_seconds_ = std::max(60.0f, br_cfg_.match_seconds);
++    br_assign_squads();
+     const ServerMap& m = *map_;
+     std::vector<int> nodes;
+     for (size_t i = 0; i < m.nav.size(); ++i) {
+@@ -1619,12 +1803,15 @@
+     br_next_center_ = br_steps_[0].c1;
+     br_next_radius_ = br_steps_[0].r1;
+     br_drop_ends_ = now + double(br_cfg_.drop_seconds);
++    if (br_cfg_.supply_first_s > 0.0f && br_cfg_.supply_max > 0)
++        br_next_supply_ = now + std::max(double(br_cfg_.drop_seconds) + 30.0, double(br_cfg_.supply_first_s));
+     mode_phase_ = 0;
+     mode_phase_ends_ = br_drop_ends_ + br_steps_[0].wait;
+     br_build_spawns(pool, avg, centroid_reach);
+ 
+-    // Loot across the whole map: guns, ammo, armour, medkits and throwables, from the map's
+-    // nav cells (or the map agent's loot_points).
++    // Loot across the whole map: guns, typed ammo, tiered armour, two heal sizes and throwables,
++    // from the map's loot_points, extra caches at its named points of interest, and the rest on
++    // the walkable nav cells.
+     std::vector<u16> guns, throwables;
+     for (const WeaponDef& w : weapons()) {
+         if (w.admin_only || w.id >= kFirstPackWeapon) continue;
+@@ -1634,32 +1821,60 @@
+     if (guns.empty())
+         if (const WeaponDef* w = weapon(starter_loadout()[0])) guns.push_back(w->id);
+     const float dens = std::clamp(br_cfg_.loot_density, 0.1f, 3.0f);
+-    const int target = std::clamp(int(std::lround(float(br_cfg_.loot_max) * dens)), 1, std::min(br_cfg_.loot_max, 200));
++    const int target = std::clamp(int(std::lround(float(br_cfg_.loot_max) * dens)), 1, std::min(br_cfg_.loot_max, 180));
+     static constexpr BrItem kKinds[] = {BrItem::Weapon, BrItem::Ammo, BrItem::Weapon, BrItem::Armor, BrItem::Medkit, BrItem::Throwable,
+-                                        BrItem::Weapon, BrItem::Ammo, BrItem::Medkit, BrItem::Weapon, BrItem::Armor, BrItem::Ammo};
++                                        BrItem::Weapon, BrItem::MedkitLarge, BrItem::Ammo, BrItem::Weapon, BrItem::Armor, BrItem::Throwable,
++                                        BrItem::Medkit, BrItem::Weapon, BrItem::Ammo, BrItem::MedkitLarge};
+     std::vector<BrItem> kinds;
+     kinds.reserve(size_t(target));
+     for (int i = 0; i < target; ++i) kinds.push_back(kKinds[size_t(i) % std::size(kKinds)]);
+     std::shuffle(kinds.begin(), kinds.end(), rng_);
+     std::vector<Vec3> placed;
+-    auto add_at = [&](const Vec3& at) -> bool {
+-        if (int(placed.size()) >= target) return false;
+-        const int idx = int(placed.size());
+-        const BrItem it = kinds[size_t(idx)];
++    auto roll_tier = [&](int bonus) -> u8 {
++        const int r = int(rng_() % 100) + bonus;
++        return r < 58 ? 0 : (r < 88 ? 1 : 2);
++    };
++    auto add_crate = [&](const Vec3& at, BrItem it, u8 tier, u8 aux) -> bool {
++        if (br_crate_seq_ >= 250) return false;
+         Obj o;
+         o.kind = Objective::Crate;
+-        o.index = u8(idx);
++        o.index = u8(br_crate_seq_++);
+         o.state = u8(it);
++        o.tier = br_tier_clamp(tier);
++        o.aux = u8(std::min<u8>(aux, u8(BrAmmo::Count) - 1));
+         o.at = o.home = o.stand = at;
+         o.radius = kBrPickupReach;
+         if (it == BrItem::Weapon && !guns.empty()) o.who = guns[size_t(rng_() % guns.size())];
+-        else if (it == BrItem::Throwable && !throwables.empty()) o.who = throwables[size_t(rng_() % throwables.size())];
++        else if (it == BrItem::Throwable) {
++            // Smoke and frags, with a fallback to any throwable the game has.
++            const u16 frag = br_frag_weapon(), smoke = br_smoke_weapon();
++            if ((rng_() % 100) < 45 && smoke != kNoWeapon) o.who = smoke;
++            else if (frag != kNoWeapon) o.who = frag;
++            else if (smoke != kNoWeapon) o.who = smoke;
++            else if (!throwables.empty()) o.who = throwables[size_t(rng_() % throwables.size())];
++        }
+         objs_.push_back(o);
+         placed.push_back(at);
+         return true;
+     };
+-    for (const Vec3& p : br_cfg_.loot_points)
+-        if (!add_at(settle_spawn(move_def_, m.collision, p))) break;
++    // The map's hand-placed loot spots first (the map's named landmarks).
++    for (size_t k = 0; k < br_cfg_.loot_points.size() && int(placed.size()) < target; ++k) {
++        const BrItem it = kinds[placed.size() % kinds.size()];
++        add_crate(settle_spawn(move_def_, m.collision, br_cfg_.loot_points[k]), it, roll_tier(0), u8(rng_() % u8(BrAmmo::Count)));
++    }
++    // Named points of interest: an Epic cache at the centre plus extra loot around it.
++    for (const BrPoi& poi : br_cfg_.pois) {
++        add_crate(settle_spawn(move_def_, m.collision, poi.at), BrItem::Weapon, kBrSupplyTier, u8(rng_() % u8(BrAmmo::Count)));
++        const int extra = std::clamp(br_cfg_.poi_crates, 0, 16);
++        for (int k = 0; k < extra; ++k) {
++            const float a = float(rng_() % 6283) / 1000.0f;
++            const float d = poi.radius * (0.12f + 0.45f * float(rng_() % 1000) / 1000.0f);
++            const Vec3 p{poi.at.x + std::cos(a) * d, poi.at.y, poi.at.z + std::sin(a) * d};
++            const BrItem it = kKinds[size_t(rng_() % 8)];
++            add_crate(settle_spawn(move_def_, m.collision, p), it, roll_tier(15), u8(rng_() % u8(BrAmmo::Count)));
++        }
++    }
++    // The rest spread over the walkable cells, as far apart as the spacing allows.
+     std::vector<int> cells = pool;
+     std::shuffle(cells.begin(), cells.end(), rng_);
+     const float area = 3.14159265f * br_start_radius_ * br_start_radius_;
+@@ -1674,7 +1889,8 @@
+                     ok = false;
+                     break;
+                 }
+-            if (ok) add_at(at);
++            if (!ok) continue;
++            add_crate(at, kinds[placed.size() % kinds.size()], roll_tier(0), u8(rng_() % u8(BrAmmo::Count)));
+         }
+         spacing *= 0.5f;
+     }
+@@ -1687,9 +1903,8 @@
+                 dup = true;
+                 break;
+             }
+-        if (!dup) add_at(at);
+-    }
+-    br_crate_seq_ = u16(placed.size());
++        if (!dup) add_crate(at, kinds[placed.size() % kinds.size()], roll_tier(0), u8(rng_() % u8(BrAmmo::Count)));
++    }
+     br_rebuild_safe_nodes();
+     mode_dirty_ = true;
+     mode_ready_ = true;
+@@ -1748,7 +1963,7 @@
+ 
+ bool Match::br_take_crate(Player& p, u16 index, double now) {
+     (void)now;
+-    if (!p.alive) return false;
++    if (!p.alive || p.downed) return false;
+     const Obj* crate = nullptr;
+     for (const Obj& o : objs_)
+         if (o.kind == Objective::Crate && o.index == u16(index)) { crate = &o; break; }
+@@ -1756,9 +1971,13 @@
+     if (flat_distance(p.position, crate->at) > kBrPickupReach || std::fabs(p.position.y - crate->at.y) > 200.0f) return false;
+     const BrItem item = BrItem(crate->state);
+     const u16 gun_id = u16(crate->who);
++    const u8 tier = br_tier_clamp(crate->tier);
++    const BrAmmo ammo_type = BrAmmo(std::min<u8>(crate->aux, u8(BrAmmo::Count) - 1));
++    // An ammo crate only helps a gun that takes its type.
+     if (item == BrItem::Ammo) {
+         bool any = false;
+-        for (size_t s = 0; s < 2; ++s) any = any || weapon(p.loadout[s]) != nullptr;
++        for (size_t s = 0; s < 2; ++s)
++            if (const WeaponDef* w = weapon(p.loadout[s]); w && br_ammo_for(w->klass) == ammo_type) any = true;
+         if (!any) return false;
+     }
+     const u16 ci = crate->index;
+@@ -1781,18 +2000,30 @@
+         case BrItem::Weapon:
+             if (const WeaponDef* w = weapon(gun_id)) {
+                 give(0, gun_id, w->magazine, w->reserve);
++                p.gun_tier[0] = tier;
+                 if (p.bot) p.bot->clip = w->magazine, p.bot->reload_until = 0;
+             }
+             break;
+         case BrItem::Ammo:
+             for (size_t s = 0; s < 2; ++s)
+-                if (const WeaponDef* w = weapon(p.loadout[s])) {
++                if (const WeaponDef* w = weapon(p.loadout[s]); w && br_ammo_for(w->klass) == ammo_type) {
+                     give(s, w->id, w->magazine, w->reserve);
+                     if (p.bot && s == 0) p.bot->clip = w->magazine, p.bot->reload_until = 0;
+                 }
+             break;
+-        case BrItem::Armor: p.armor = u16(std::min<int>(kBrArmorMax, int(p.armor) + kBrArmorPerCrate)); break;
+-        case BrItem::Medkit: p.medkits = u8(std::min<int>(3, int(p.medkits) + 1)); break;
++        case BrItem::Armor: {
++            // Tiered armour: taking a better tier replaces what you wear; a worse one tops it up a little.
++            const int give_armor = br_tier_armour(tier);
++            if (give_armor > p.armor || tier > p.armor_tier) {
++                p.armor = u16(std::min<int>(kBrArmorMax, std::max<int>(p.armor, give_armor)));
++                p.armor_tier = std::max(p.armor_tier, tier);
++            } else {
++                p.armor = u16(std::min<int>(kBrArmorMax, int(p.armor) + 10));
++            }
++            break;
++        }
++        case BrItem::Medkit: p.medkits = u8(std::min<int>(kBrMaxHeals, int(p.medkits) + 1)); break;
++        case BrItem::MedkitLarge: p.medkits_large = u8(std::min<int>(kBrMaxHeals, int(p.medkits_large) + 1)); break;
+         case BrItem::Throwable:
+             if (const WeaponDef* w = weapon(gun_id)) {
+                 size_t slot = kLoadoutSlots;
+@@ -1812,10 +2043,18 @@
+     if (m.op == 0) {
+         if (!br_take_crate(p, m.index, now)) ++p.bad_actions;
+     } else if (m.op == 1) {
+-        if (p.medkits > 0 && !p.medkit_using && p.alive && p.health < p.health_max) {
+-            p.medkit_using = true;
+-            p.medkit_until = now + kBrMedkitSeconds;
+-            mode_dirty_ = true;
++        // Item1 heals: the large medkit when it would help most, else a small bandage.
++        if (!p.downed && !p.medkit_using && p.alive && p.health < p.health_max) {
++            const bool want_large = p.medkits_large > 0 && (p.medkits == 0 || p.health + kBrMedkitHeal <= p.health_max);
++            if (want_large || p.medkits > 0) {
++                p.medkit_using = true;
++                p.heal_kind = want_large ? 2 : 1;
++                p.heal_total = want_large ? kBrMedkitSeconds : kBrBandageSeconds;
++                p.medkit_until = now + double(p.heal_total);
++                mode_dirty_ = true;
++            } else {
++                ++p.bad_actions;
++            }
+         } else {
+             ++p.bad_actions;
+         }
+@@ -1827,15 +2066,28 @@
+ void Match::br_tick(double now) {
+     br_zone(now);
+     const bool drop = br_in_drop(now);
++    br_supply_tick(now);
++    br_squads_tick(now);
+     for (auto& [id, p] : players_) {
+         if (p.left || !p.loaded || !p.alive) {
+             p.medkit_using = false;
++            p.heal_kind = 0;
++            continue;
++        }
++        if (p.downed) {
++            p.medkit_using = false;
++            p.heal_kind = 0;
+             continue;
+         }
+         if (p.medkit_using && now >= p.medkit_until) {
+             p.medkit_using = false;
+-            if (p.medkits > 0) --p.medkits;
+-            p.health = std::min(std::max(p.health_max, kMaxHealth), p.health + kBrMedkitHeal);
++            const bool large = p.heal_kind >= 2;
++            if (large ? p.medkits_large > 0 : p.medkits > 0) {
++                if (large) --p.medkits_large;
++                else --p.medkits;
++            }
++            p.health = std::min(std::max(p.health_max, kMaxHealth), p.health + (large ? kBrMedkitHeal : kBrBandageHeal));
++            p.heal_kind = 0;
+         }
+         if (p.zone_hurt_at <= 0) p.zone_hurt_at = now + kBrZoneDamageEvery;
+         // The storm only bites after the drop grace.
+@@ -1844,9 +2096,9 @@
+             apply_damage(p, p, int(br_damage_), HitZone::Chest, kNoWeapon, false, now, 0);
+         }
+     }
+-    // Bots take what they walk onto, and use a medkit when hurt and not in a fight.
++    // Bots take what they walk onto, and use a heal when hurt and not in a fight.
+     for (auto& [id, p] : players_) {
+-        if (!p.bot || p.left || !p.alive) continue;
++        if (!p.bot || p.left || !p.alive || p.downed) continue;
+         u16 take = 0xFFFF;
+         for (const Obj& o : objs_)
+             if (o.kind == Objective::Crate && flat_distance(p.position, o.at) <= kBrPickupReach + 20.0f && std::fabs(p.position.y - o.at.y) <= 180.0f) {
+@@ -1855,13 +2107,18 @@
+                 break;
+             }
+         if (take != 0xFFFF) br_take_crate(p, take, now);
+-        if (!drop && p.medkits > 0 && !p.medkit_using && p.health > 0 && p.health <= p.health_max / 2) {
+-            bool seen = false;
+-            for (const auto& [tid, until] : p.sees)
+-                if (until > now) { seen = true; break; }
+-            if (!seen) {
+-                p.medkit_using = true;
+-                p.medkit_until = now + kBrMedkitSeconds;
++        if (!drop && !p.medkit_using && p.health > 0 && p.health <= p.health_max / 2) {
++            const bool want_large = p.medkits_large > 0 && (p.medkits == 0 || p.health + kBrMedkitHeal <= p.health_max);
++            if (want_large || p.medkits > 0) {
++                bool seen = false;
++                for (const auto& [tid, until] : p.sees)
++                    if (until > now) { seen = true; break; }
++                if (!seen) {
++                    p.medkit_using = true;
++                    p.heal_kind = want_large ? 2 : 1;
++                    p.heal_total = want_large ? kBrMedkitSeconds : kBrBandageSeconds;
++                    p.medkit_until = now + double(p.heal_total);
++                }
+             }
+         }
+     }
+@@ -1915,6 +2172,8 @@
+         n.radius = o.radius;
+         n.progress = o.progress;
+         n.timer = o.until > now ? float(o.until - now) : 0.0f;
++        n.tier = o.tier;
++        n.aux = o.aux;
+         base.objectives.push_back(n);
+     }
+     auto role_of = [&](const Player& p, const Player& viewer) {
+@@ -1954,6 +2213,28 @@
+             s.br_medkits = v.medkits;
+             s.br_medkit_left = v.medkit_using ? float(std::max(0.0, v.medkit_until - now)) : 0.0f;
+             s.br_kills = v.kills;
++            s.br_squad = u8(std::clamp<int>(settings_.br_squad, 0, 3));
++            s.br_downed = v.downed ? 1 : 0;
++            s.br_bleed_left = v.downed ? float(std::max(0.0, v.bleed_until - now)) : 0.0f;
++            s.br_revive_left = v.downed && v.revive_from > 0 ? float(std::clamp((now - v.revive_from) / double(kBrReviveSeconds), 0.0, 1.0)) : 0.0f;
++            s.br_bandages = v.medkits;
++            s.br_medkits_large = v.medkits_large;
++            s.br_heal_kind = v.medkit_using ? v.heal_kind : 0;
++            s.br_heal_total = v.heal_total;
++            s.br_armor_tier = v.armor_tier;
++            s.br_gun_tier = v.gun_tier[0];
++            if (v.squad)
++                for (const auto& [mid, m] : players_) {
++                    if (mid == vid || m.left || !m.loaded || m.team == Team::Observer || m.squad != v.squad) continue;
++                    BrMateNow mate;
++                    mate.player = mid;
++                    mate.health = u16(std::clamp(m.health, 0, 65535));
++                    mate.squad = m.squad;
++                    mate.flags = u8((m.alive ? 1 : 0) | (m.downed ? 2 : 0));
++                    mate.bleed_left = m.downed ? float(std::max(0.0, m.bleed_until - now)) : 0.0f;
++                    mate.revive = m.downed && m.revive_from > 0 ? float(std::clamp((now - m.revive_from) / double(kBrReviveSeconds), 0.0, 1.0)) : 0.0f;
++                    s.br_mates.push_back(mate);
++                }
+         }
+         if (v.last_killer)
+             if (auto it = v.vs.find(v.last_killer); it != v.vs.end()) s.vs_mine = u8(std::min<int>(it->second[0], 255)), s.vs_theirs = u8(std::min<int>(it->second[1], 255));
+@@ -2065,6 +2346,14 @@
+             // helps (a gun if empty-handed, ammo, armour, medkits, better guns), then move around
+             // inside the safe circle. No running across the map at enemy spawns.
+             const bool drop = br_in_drop(now);
++            // A downed squad mate: go to him and hold Use to revive.
++            if (p.squad)
++                for (const auto& [mid, m] : players_)
++                    if (mid != p.id && !m.left && m.alive && m.downed && m.squad == p.squad) {
++                        goal = m.position;
++                        use = within(p.position, m.position, kBrReviveReach * 0.8f);
++                        return true;
++                    }
+             const Vec3 safe_c = br_next_radius_ > 1.0f ? br_next_center_ : br_center_;
+             const float safe_r = br_next_radius_ > 1.0f ? br_next_radius_ : br_radius_;
+             if (!drop && safe_r > 1.0f && flat_distance(p.position, safe_c) > 0.85f * safe_r) {
