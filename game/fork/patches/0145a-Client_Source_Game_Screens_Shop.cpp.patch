@@ -1,0 +1,449 @@
+--- a/Client/Source/Game/Screens/Shop.cpp
++++ b/Client/Source/Game/Screens/Shop.cpp
+@@ -1,260 +1,186 @@
+-// The shops and the inventory, drawn from the client's own pages (Game/Ui/Page.hpp) under
+-// pagecommon's plates: PageWPShop (the weapon shop), PageCharShop (the character shop and its
+-// parts), PageItemShop (the Item Shop and its sprays), and PageWeapon / PageCharacter / PageItem
+-// (what you own). What is on sale, for how long and for how much is the server's catalog
+-// (Game/Shop.hpp: a Game Master keeps it): a gun is rented for 7, 30 or 90 days or bought for
+-// good, as the catalog has it. The item grids are the kit's own cards; what a card's Buy / Use does
+-// is ours. A gun you own shows its wear (Game/Wear.hpp) as the bar on its card, mended by Repair,
+-// and Sell takes it back for SP.
+-#include "Game/Screens/Screens.hpp"
+-
+-#include "Game/Items.hpp"
+-#include "Game/Render/ModelStage.hpp"
+-#include "Game/Ui/Page.hpp"
+-#include "Game/Ui/Ui.hpp"
+-
+-#include "Engine/Core/Strings.hpp"
+-
+-#include <vangui/vangui.h>
+-
+-#include <algorithm>
+-#include <cmath>
+-
+-namespace lsf {
+-
+-ui::Picture weapon_icon(App& app, const WeaponDef& w);
+-
+-std::string time_left(u32 left) {
+-    if (left == proto::OwnedItem::kForGood) return "For good";
+-    // Rounded up: a gun rented for 7 days says 7 until a whole day of it has gone.
+-    if (left > 86400) return eng::str::format("%u days left", unsigned((left + 86399) / 86400));
+-    if (left >= 3600) return eng::str::format("%u hours left", unsigned((left + 3599) / 3600));
+-    return eng::str::format("%u min left", unsigned(std::max(1u, left / 60)));
+-}
+-
+-ui::Picture spray_picture(App& app, const SprayDef& s) {
+-    ui::Atlas& a = app.atlas();
+-    if (*s.picture)
+-        if (ui::Picture p = a.picture(sf::Pack::Lobby, s.picture); p.valid()) return p;
+-    return a.picture(sf::Pack::Effect, s.texture);
+-}
+-
+-namespace {
+-
+-using ui::Align;
+-using proto::OwnedItem;
+-
+-constexpr VanU32 kWhite = VAN_COL32(236, 236, 232, 255);
+-constexpr VanU32 kSoft = VAN_COL32(200, 200, 194, 255);
+-constexpr VanU32 kDim = VAN_COL32(128, 128, 122, 255);
+-constexpr VanU32 kLime = VAN_COL32(173, 239, 16, 255);    // "Total SP:" (255 173 239 16 in the scripts)
+-constexpr VanU32 kGreen = VAN_COL32(96, 208, 72, 255);
+-constexpr VanU32 kOrange = VAN_COL32(236, 160, 48, 255);
+-constexpr VanU32 kRed = VAN_COL32(236, 80, 64, 255);
+-
+-// The Gift tab's pick (ScreenState::gift_sel): a box kind below this, a friend's gift's id above,
+-// a shop's Duffle Bag (ShopConfig::bags) above that.
+-constexpr int kGiftPick = 1000;
+-constexpr int kBagPick = 1000000;
+-
+-// The 3D viewer a card's View button opens: the weapon (its carried model), the soldier in the
+-// force or part, or the 2D picture for items that have no 3D model (boosts, sprays). It is modal,
+-// turns by dragging across the picture, and turns slowly by itself while it is open.
+-struct Viewer {
+-    bool open = false;
+-    ShopKind kind = ShopKind::Weapon;
+-    u16 id = 0;
+-    float turn = 0;             // degrees added to the three-quarter view
+-    double last = 0;
+-    bool dragging = false;
+-    float mouse_x = 0;
+-};
+-Viewer g_viewer;
+-
+-void open_viewer(ShopKind kind, u16 id) {
+-    g_viewer = Viewer{};
+-    g_viewer.open = true;
+-    g_viewer.kind = kind;
+-    g_viewer.id = id;
+-}
+-
+-// What a Duffle Bag (or a capsule) may hold, a line each with how often it comes out.
+-std::string holds_text(const CapsuleDef& c) {
+-    u32 total = 0;
+-    for (const CapsulePrize& p : c.prizes) total += p.weight;
+-    std::string t;
+-    for (const CapsulePrize& p : c.prizes) t += eng::str::format("\n  %.1f%%  ", 100.0 * double(p.weight) / double(std::max(1u, total))) + capsule_prize_text(p);
+-    return t;
+-}
+-
+-VanU32 rgb_ink(u32 rgb) { return VAN_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255); }
+-
+-// The weapon shop's tabs: Primary-Rifle (rifles and SMGs), Primary-Snipe, Primary-Machine Gun
+-// (machine guns and shotguns), Secondary, Melee, Throwing.
+-bool in_shop_tab(int tab, WeaponClass c) {
+-    switch (tab) {
+-        case 0: return c == WeaponClass::Rifle || c == WeaponClass::Smg;
+-        case 1: return c == WeaponClass::Sniper;
+-        case 2: return c == WeaponClass::MachineGun || c == WeaponClass::Shotgun;
+-        case 3: return c == WeaponClass::Pistol;
+-        case 4: return c == WeaponClass::Knife;
+-        default: return c == WeaponClass::Grenade;
+-    }
+-}
+-
+-// The inventory's: All, Primary, Secondary, Knife, Throwing.
+-bool in_inventory_tab(int tab, const WeaponDef& w) {
+-    switch (tab) {
+-        case 1: return w.slot == Slot::Primary;
+-        case 2: return w.slot == Slot::Secondary;
+-        case 3: return w.slot == Slot::Melee;
+-        case 4: return w.slot == Slot::Throw;
+-        default: return true;
+-    }
+-}
+-
+-// Each force's emblem (75x71, its name on it).
+-const char* emblem_of(const ForceDef& f) {
+-    const std::string_view m = art_model(f);
+-    if (m == "delta") return "mark_deltaforce";
+-    if (m == "rokmc") return "mark_rok";
+-    static std::string name;
+-    name = "mark_" + std::string(m);
+-    return name.c_str();
+-}
+-
+-void equip(App& app, const WeaponDef& w) {
+-    Session& s = app.session();
+-    auto lo = s.profile.loadout;
+-    // A throwable takes the first of the three throwable cells that is free; with all three full,
+-    // the first one's place.
+-    const size_t cell = equip_cell(lo, w);
+-    const WeaponDef* was = w.slot == Slot::Throw ? weapon(lo[cell]) : nullptr;
+-    lo[cell] = w.id;
+-    s.set_loadout(s.profile.force, lo);
+-    app.sounds().play(Sounds::Menu::WeaponEquip);
+-    if (was && was->id != w.id) ui::toast(ui::Toast::Good, "%s equipped in place of the %s.", w.name.c_str(), was->name.c_str());
+-    else ui::toast(ui::Toast::Good, "%s equipped as your %s weapon.", w.name.c_str(), slot_name(w.slot));
+-}
+-
+-// A throwable out of the kit, its cell left free (the others close up behind it).
+-void unequip_throwable(App& app, const WeaponDef& w) {
+-    Session& s = app.session();
+-    Loadout lo = s.profile.loadout;
+-    std::vector<u16> kept;
+-    for (size_t c = kFirstThrowCell; c < kLoadoutSlots; ++c)
+-        if (lo[c] != kNoWeapon && lo[c] != w.id) kept.push_back(lo[c]);
+-    for (size_t c = kFirstThrowCell; c < kLoadoutSlots; ++c) lo[c] = c - kFirstThrowCell < kept.size() ? kept[c - kFirstThrowCell] : kNoWeapon;
+-    s.set_loadout(s.profile.force, lo);
+-    app.sounds().play(Sounds::Menu::WeaponEquip);
+-    ui::toast(ui::Toast::Good, "%s taken out of your kit.", w.name.c_str());
+-}
+-
+-// The parts a force wears, with `trying` (a part picked in the shop) in place of whatever its
+-// slot holds.
+-std::vector<u16> preview_parts(App& app, u8 force_id, u16 trying) {
+-    std::vector<u16> parts = app.session().worn(force_id);
+-    if (const ItemDef* t = trying ? item(trying) : nullptr; t && t->kind == ItemKind::Part && t->force == force_id) {
+-        std::erase_if(parts, [&](u16 id) {
+-            const ItemDef* o = item(id);
+-            return o && o->slot == t->slot;
+-        });
+-        parts.push_back(t->id);
+-    }
+-    return parts;
+-}
+-
+-// The soldier turning in a page's preview, in the parts he wears (and `trying`, a part picked in
+-// the shop, in place of whatever its slot holds).
+-void preview(App& app, u8 force_id, float x0, float y0, float x1, float y1, u16 trying = 0) {
+-    const std::vector<u16> parts = preview_parts(app, force_id, trying);
+-    const ui::Picture pic = app.stage().live(force_id, 12.0f * std::sin(float(app.now()) * 0.6f), parts);
+-    VanDrawList* dl = VanGui::GetWindowDrawList();
+-    dl->PushClipRect(ui::pg(x0, y0), ui::pg(x1, y1), true);
+-    if (pic.valid()) ui::picture_at(pic, x0, y0, x1, y1, 0xFFFFFFFF, true);
+-    else if (app.stage().loading(force_id, parts)) ui::text_at(x0, y0, x1, y1, "Loading...", kDim, Align::Center, true);
+-    dl->PopClipRect();
+-}
+-
+-// A force's numbers in a stat box (the character pages' 201,533 - 341,653), with what the parts
+-// worn for it add (their best rolls).
+-void force_stats(const ForceDef& f, const PartTotals& parts, float x0, float y0, float x1) {
+-    const float speed = (f.speed - 1.0f) * 10.0f + parts.speed;
+-    const float head = f.avoid_headshot * 100 + parts.head, upper = f.upper_defense * 100 + parts.upper, legs = f.lower_defense * 100 + parts.legs;
+-    const struct {
+-        const char* label;
+-        std::string value;
+-        bool up;
+-    } lines[] = {{"Moving speed", eng::str::format("%+.1f", double(speed)), speed > 0},
+-                 {"Special point", eng::str::format("+%.0f%%", double(parts.point)), parts.point > 0},
+-                 {"Avoid headshot", eng::str::format("+%.0f%%", double(head)), head > 0},
+-                 {"Upper Defense", eng::str::format("+%.0f%%", double(upper)), upper > 0},
+-                 {"Legs Defense", eng::str::format("+%.0f%%", double(legs)), legs > 0}};
+-    for (int i = 0; i < 5; ++i) {
+-        const float y = y0 + 8 + 21.0f * float(i);
+-        ui::text_at(x0 + 6, y, x1, y + 18, lines[i].label, kSoft, Align::Left, true, 11.0f);
+-        ui::text_at(x0, y, x1 - 6, y + 18, lines[i].value, lines[i].up ? kGreen : kSoft, Align::Right, true, 11.0f);
+-    }
+-}
+-
+-// The "SP : ..." line along the bottom box. SP is the only currency: the page's second slot (its
+-// AP / eCoin) shows the capsule coins.
+-void holdings(App& app, const ui::Page& page, int sp_id, int coin_id) {
+-    ui::text(page, sp_id, eng::str::format("SP : %s", eng::str::thousands(app.session().profile.sp).c_str()), kWhite);
+-    ui::text(page, coin_id, eng::str::format("Coins : %u", app.session().coins), kSoft);
+-}
+-
+-// A card's name strip and price line.
+-void card_head(const ui::Card& c, std::string_view name, std::string_view price, VanU32 price_colour, VanU32 name_colour = kWhite) {
+-    ui::text_at(c.x0 + 4, c.y0 + 2, c.x1 - 4, c.y0 + 22, name, c.selected ? VAN_COL32(224, 232, 90, 255) : name_colour, Align::Center, true);
+-    ui::text_at(c.x0 + 6, c.y0 + 24, c.x1 - 6, c.y0 + 40, price, price_colour, Align::Left, true, 11.0f);
+-}
+-
+-// The cheapest way in, as a card says it: "SP 1,200 / 7 days", "SP 9,000".
+-std::string offer_text(ShopKind kind, u16 id, const ShopOffer& o) {
+-    if (kind == ShopKind::Item)
+-        if (const ItemDef* d = item(id); d && d->one_use()) return "SP " + eng::str::thousands(o.price);
+-    return o.days ? eng::str::format("SP %s / %s", eng::str::thousands(o.price).c_str(), offer_days_text(kind, id, o.days).c_str())
+-                  : "SP " + eng::str::thousands(o.price);
+-}
+-
+-std::string offers_lines(ShopKind kind, u16 id, const ShopLine& line) {
+-    std::string t;
+-    for (const ShopOffer& o : line.offers) t += "\n" + offer_days_text(kind, id, o.days) + ":  SP " + eng::str::thousands(o.price);
+-    return t;
+-}
+-
+-std::string weapon_tooltip(const WeaponDef& w, const ShopLine& line) {
+-    std::string t;
+-    if (w.klass == WeaponClass::Grenade)
+-        t = eng::str::format("%s\nDamage %.0f   Radius %.1f m   Fuse %.1f s", w.name.c_str(), double(w.damage), double(w.blast_radius / 100), double(w.fuse));
+-    else if (w.klass == WeaponClass::Knife)
+-        t = eng::str::format("%s\nDamage %.0f   Reach %.1f m", w.name.c_str(), double(w.damage), double(w.melee_range / 100));
+-    else
+-        t = eng::str::format("%s  (%s)\nDamage %.0f   Fire rate %.0f rpm   Magazine %u / %u\nRange %.0f m   Mobility %.0f%%", w.name.c_str(),
+-                             weapon_class_name(w.klass), double(w.damage), double(w.rpm), unsigned(w.magazine), unsigned(w.reserve), double(w.range / 100),
+-                             double(w.move_speed * 100));
+-    if (line.listed && !line.offers.empty()) t += "\n" + offers_lines(ShopKind::Weapon, w.id, line);
+-    return t;
+-}
+-
+-ui::Picture item_picture(const ItemDef& d) {
+-    ui::Atlas* a = ui::atlas();
+-    return a && *d.picture ? a->picture(sf::Pack::Lobby, d.picture) : ui::Picture{};
+-}
+-
+-void open_buy(App& app, ShopKind kind, u16 id) {
+-    ScreenState& st = app.state();
+-    st.buy_kind = int(kind);
+-    st.buy_item = id;
+-    st.buy_offer = 0;
+-    st.buy_gift = false;
+-    st.buy_friend.clear();
+-}
+-
+-// Mending and selling back are asked about first (deal_dialog): one spends SP, the other is for good.
+-void open_deal(App& app, ShopKind kind, u16 id, bool sell) {
+-    ScreenState& st = app.state();
+-    st.deal_kind = int(kind);
+-    st.deal_item = id;
+-    st.deal_op = sell ? 1 : 0;
++// Frontborne Armory: Weapon Shop, Character Shop, Item Shop and Inventory, drawn in the
++// Frontborne gunmetal/slate/orange look on the 1600x900 stage. One header, real tabs, a clear
++// three-pane layout (catalog grid, preview pane with the item card) and short labels.
++//
++// Online accounts buy through the Frontborne service (/v1/shop/buy), own what they bought on
++// their service profile, equip it with /v1/loadout, and the signed game server reads that same
++// profile when the player joins a match. Offline profiles keep the issued starter kit and can
++// change their local loadout, but buying needs the service.
++#include "Game/Screens/Screens.hpp"
++
++#include "Game/Items.hpp"
++#include "Game/Render/ModelStage.hpp"
++#include "Game/Ui/Ui.hpp"
++
++#include "Engine/Core/Strings.hpp"
++
++#include <vangui/vangui.h>
++
++#include <algorithm>
++#include <cmath>
++#include <functional>
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace lsf {
++
++ui::Picture weapon_icon(App& app, const WeaponDef& w);
++
++constexpr VanU32 kWhite = VAN_COL32(236, 236, 232, 255);
++constexpr VanU32 kSoft = VAN_COL32(200, 200, 194, 255);
++constexpr VanU32 kDim = VAN_COL32(128, 128, 122, 255);
++constexpr VanU32 kLime = VAN_COL32(173, 239, 16, 255);
++
++// The 3D viewer a card's View button opens: the weapon (its carried model), the soldier in the
++// force or part, or the 2D picture for items that have no 3D model (boosts, sprays). It is modal,
++// turns by dragging across the picture, and turns slowly by itself while it is open.
++struct Viewer {
++    bool open = false;
++    ShopKind kind = ShopKind::Weapon;
++    u16 id = 0;
++    float turn = 0;             // degrees added to the three-quarter view
++    double last = 0;
++    bool dragging = false;
++    float mouse_x = 0;
++};
++Viewer g_viewer;
++
++void open_viewer(ShopKind kind, u16 id) {
++    g_viewer = Viewer{};
++    g_viewer.open = true;
++    g_viewer.kind = kind;
++    g_viewer.id = id;
++}
++
++std::string time_left(u32 left) {
++    if (left == proto::OwnedItem::kForGood) return "For good";
++    if (left > 86400) return eng::str::format("%u days left", unsigned((left + 86399) / 86400));
++    if (left >= 3600) return eng::str::format("%u hours left", unsigned((left + 3599) / 3600));
++    return eng::str::format("%u min left", unsigned(std::max(1u, left / 60)));
++}
++
++ui::Picture spray_picture(App& app, const SprayDef& s) {
++    ui::Atlas& a = app.atlas();
++    if (*s.picture)
++        if (ui::Picture p = a.picture(sf::Pack::Lobby, s.picture); p.valid()) return p;
++    return a.picture(sf::Pack::Effect, s.texture);
++}
++
++namespace {
++
++using ui::Align;
++using ui::Picture;
++
++const ItemDef* item_by_code(const std::string& code) {
++    static std::vector<std::pair<std::string, const ItemDef*>> map;
++    if (map.empty()) {
++        for (const ItemDef& d : items())
++            if (d.code && *d.code) map.push_back({d.code, &d});
++    }
++    for (const auto& [c, d] : map)
++        if (c == code) return d;
++    return nullptr;
++}
++
++int force_id_of_code(const std::string& code) {
++    if (code.size() < 2 || (code[0] != 'F' && code[0] != 'f')) return -1;
++    int v = 0;
++    for (size_t i = 1; i < code.size(); ++i) {
++        if (code[i] < '0' || code[i] > '9') return -1;
++        v = v * 10 + (code[i] - '0');
++    }
++    return v;
++}
++
++std::string force_code(int id) { return eng::str::format("F%d", id); }
++
++Picture item_pic(const ItemDef* d) {
++    if (!d || !*d->picture) return {};
++    ui::Atlas* a = ui::atlas();
++    return a ? a->picture(sf::Pack::Lobby, d->picture) : Picture{};
++}
++
++// ── Frontborne controls on the 1600x900 stage ───────────────────────────────────
++
++bool hit(const std::string& id, float x, float y, float w, float h, bool enabled = true) {
++    VanGui::SetCursorScreenPos(ui::stage(x, y));
++    const bool pressed = VanGui::InvisibleButton(id.c_str(), {ui::px(w), ui::px(h)});
++    return pressed && enabled;
++}
++
++void rect(VanDrawList* dl, float x, float y, float w, float h, VanU32 fill, VanU32 line, float thick = 1.0f) {
++    dl->AddRectFilled(ui::stage(x, y), ui::stage(x + w, y + h), fill);
++    if (line) dl->AddRect(ui::stage(x, y), ui::stage(x + w, y + h), line, 0.0f, 0, ui::px(thick));
++}
++
++void label(VanDrawList* dl, float size, float x, float y, VanU32 ink, const std::string& s, Align a = Align::Left, VanFont* f = nullptr) {
++    ui::text(dl, f ? f : ui::font_bold(), size, x, y, ink, s, a);
++}
++
++bool tab_button(const std::string& id, float x, float y, float w, float h, const std::string& text, bool active) {
++    const ui::Palette& p = ui::pal();
++    const bool pressed = hit(id + "##hit", x, y, w, h);
++    const bool hov = VanGui::IsItemHovered();
++    const float warm = ui::follow((id + "##warm").c_str(), hov && !active ? 1.0f : 0.0f, 0.10f);
++    VanDrawList* dl = VanGui::GetWindowDrawList();
++    const VanVec4 base = active ? VanVec4(0.150f, 0.190f, 0.225f, 0.98f) : VanVec4(0.070f, 0.094f, 0.118f, 0.96f);
++    dl->AddRectFilled(ui::stage(x, y), ui::stage(x + w, y + h), ui::col(ui::mix(base, VanVec4(0.26f, 0.19f, 0.12f, 0.98f), warm * 0.5f)));
++    dl->AddRect(ui::stage(x, y), ui::stage(x + w, y + h), ui::col(ui::mix(active ? p.gold : p.bevel, p.gold_bright, warm)), 0.0f, 0, ui::px(1.2f));
++    if (active) dl->AddRectFilled(ui::stage(x, y + h - 4), ui::stage(x + w, y + h), ui::col(p.gold));
++    ui::text(dl, ui::font_bold(), 14, x + w * 0.5f, y + (h - 17.0f) * 0.5f, ui::col(active ? p.gold_bright : p.text_dim), text, Align::Center);
++    if (pressed) ui::click_sound();
++    return pressed;
++}
++
++bool action_button(const std::string& id, float x, float y, float w, float h, const std::string& text, bool enabled = true, bool primary = false) {
++    const ui::Palette& p = ui::pal();
++    const bool pressed = hit(id + "##hit", x, y, w, h, enabled);
++    const bool hov = VanGui::IsItemHovered() && enabled;
++    const float warm = ui::follow((id + "##warm").c_str(), hov ? 1.0f : 0.0f, 0.10f);
++    VanDrawList* dl = VanGui::GetWindowDrawList();
++    VanVec4 base = primary ? VanVec4(0.92f, 0.45f, 0.14f, 1.0f) : VanVec4(0.10f, 0.135f, 0.17f, 1.0f);
++    if (!enabled) base = VanVec4(0.055f, 0.070f, 0.086f, 0.9f);
++    const VanVec4 fill = ui::mix(base, primary ? VanVec4(1.0f, 0.66f, 0.32f, 1.0f) : VanVec4(0.24f, 0.18f, 0.12f, 1.0f), warm * (primary ? 0.8f : 0.6f));
++    dl->AddRectFilled(ui::stage(x, y), ui::stage(x + w, y + h), ui::col(fill));
++    dl->AddRect(ui::stage(x, y), ui::stage(x + w, y + h),
++                ui::col(enabled ? (primary ? p.gold_bright : ui::mix(p.bevel, p.gold_bright, warm)) : VanVec4(0.14f, 0.17f, 0.20f, 1.0f)), 0.0f, 0, ui::px(1.1f));
++    const VanU32 ink = ui::col(enabled ? (primary ? VanVec4(0.055f, 0.065f, 0.075f, 1.0f) : p.text) : p.text_mute);
++    const float fs = std::min(14.0f, h * 0.40f);
++    ui::text(dl, ui::font_bold(), fs, x + w * 0.5f, y + (h - fs) * 0.5f, ink, text, Align::Center);
++    if (pressed) ui::click_sound();
++    return pressed;
++}
++
++void preview_pane(App& app, VanDrawList* dl, float x, float y, float w, float h, const Picture& pic, bool loading, const std::string& title,
++                  const std::string& sub, const std::string& button_label, bool button_on, bool button_primary,
++                  const std::function<void()>& on_button, const std::string& second_label, bool second_on, const std::function<void()>& on_second) {
++    const ui::Palette& p = ui::pal();
++    (void)app;
++    rect(dl, x, y, w, h, VAN_COL32(13, 19, 27, 235), ui::col(p.bevel, 0.65f));
++    dl->AddRectFilled(ui::stage(x, y), ui::stage(x + 92, y + 3), ui::col(p.gold));
++    const float bx = x + 14, by = y + 18, bw = w - 28, bh = h - 200;
++    rect(dl, bx, by, bw, bh, VAN_COL32(9, 13, 18, 235), ui::col(p.bevel, 0.55f));
++    dl->PushClipRect(ui::stage(bx + 2, by + 2), ui::stage(bx + bw - 2, by + bh - 2), true);
++    if (pic.valid()) {
++        const float sc = std::min((bw - 20.0f) / std::max(1.0f, pic.w), (bh - 20.0f) / std::max(1.0f, pic.h));
++        const float iw = pic.w * sc, ih = pic.h * sc;
++        ui::picture(dl, pic, bx + (bw - iw) * 0.5f, by + (bh - ih) * 0.5f, iw, ih, 0xFFFFFFFF, false);
++    } else {
++        ui::text(dl, ui::font_bold(), 13, bx + bw * 0.5f, by + bh * 0.5f - 8, ui::col(p.text_mute), loading ? "LOADING 3D..." : "NO PREVIEW", Align::Center);
++    }
++    dl->PopClipRect();
++    label(dl, 22, x + 18, y + bh + 34, ui::col(p.text), title, Align::Left, ui::font_heading());
++    label(dl, 12, x + 18, y + bh + 68, ui::col(p.text_dim), sub);
++    if (!button_label.empty()) {
++        const float bw2 = (w - 46.0f) * 0.5f;
++        if (!second_label.empty()) {
++            if (action_button("##pane_primary", x + 16, y + h - 56, bw2, 44, button_label, button_on, button_primary) && on_button) on_button();
++            if (action_button("##pane_second", x + 30 + bw2, y + h - 56, bw2, 44, second_label, second_on, !button_primary) && on_second) on_second();
++        } else {
++            if (action_button("##pane_primary", x + 16, y + h - 56, w - 32, 44, button_label, button_on, button_primary) && on_button) on_button();
++        }
++    }
++}
++
++constexpr const char* kSprayAbout =
