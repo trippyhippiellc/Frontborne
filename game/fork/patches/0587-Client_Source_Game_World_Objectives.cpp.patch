@@ -1,0 +1,35 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -16,6 +16,7 @@
+ #include "Game/World/GameWorld.hpp"
+ 
+ #include "Game/App.hpp"
++#include "Game/HudLayout.hpp"
+ #include "Game/Settings.hpp"
+ #include "Game/Ui/Ui.hpp"
+ 
+@@ -567,7 +568,8 @@
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
+     const float cx = ui::stage_w() * 0.5f;
+-    float y = 66;
++    const hud::Layout L = hud::layout(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
++    float y = L.objectives_top;
+     const std::string line = mode_line();
+     if (!line.empty()) {
+         ui::text(dl, ui::font_bold(), 15, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), line, ui::Align::Center);
+@@ -628,10 +630,10 @@
+                 std::string what = br_item_name(item);
+                 if (item == BrItem::Weapon || item == BrItem::Throwable)
+                     if (const WeaponDef* w = weapon(u16(nearby->who))) what = w->name;
+-                const unsigned use = app_.settings().bind(Action::Use);
+-                const std::string key = use ? eng::Input::binding_name(use) : std::string("Use");
+-                ui::text(dl, ui::font_bold(), 16, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), key + "   Take " + what, ui::Align::Center);
+-                ui::text(dl, ui::font_bold(), 16, cx, y, ui::col(pal.gold_bright), key + "   Take " + what, ui::Align::Center);
++                const std::string key = prompt_label(Action::Use);
++                const std::string take = (key.empty() ? std::string() : key + "   ") + "TAKE " + eng::str::upper(what);
++                ui::text(dl, ui::font_bold(), 16, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), take, ui::Align::Center);
++                ui::text(dl, ui::font_bold(), 16, cx, y, ui::col(pal.gold_bright), take, ui::Align::Center);
+                 y += 22;
+             }
+         }

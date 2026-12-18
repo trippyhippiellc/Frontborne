@@ -1,0 +1,22 @@
+--- a/Client/Source/Game/Ui/Crosshair.hpp
++++ b/Client/Source/Game/Ui/Crosshair.hpp
+@@ -2,6 +2,7 @@
+ // and in the options' preview.
+ #pragma once
+ 
++#include "Game/Rules.hpp"
+ #include "Game/Settings.hpp"
+ 
+ #include <vangui/vangui.h>
+@@ -14,6 +15,11 @@
+ // picture pulled over a wide screen): the side ticks stand out by as much, as the cone does.
+ void draw_crosshair(VanDrawList* dl, const VanVec2& centre, float unit, const Crosshair& c, float open = 0.0f, float wide = 1.0f);
+ 
++// The crosshair for a weapon class (Round 14): the player's own shape is used as it is, except
++// when it is still the plain Classic preset, which is tuned per class (an SMG's tight, a
++// shotgun's wide with a ring, a rifle's classic, a sniper's a fine dot, a blade's a small dot).
++Crosshair crosshair_for_weapon(const Crosshair& user, WeaponClass klass);
++
+ // A screen unit in pixels as the match's own stage has it, for a preview drawn outside a match.
+ float crosshair_unit();
+ 

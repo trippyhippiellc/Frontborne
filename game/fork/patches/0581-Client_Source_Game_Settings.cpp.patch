@@ -1,0 +1,35 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -37,7 +37,7 @@
+     {"last_weapon", "LAST_USED_WEAPON", "Last weapon", 'F', eng::kPadRB},
+     {"weapon_1", "WEAPON_1", "Primary", '1', 0},
+     {"weapon_2", "WEAPON_2", "Sidearm", '2', 0},
+-    {"weapon_3", "WEAPON_3", "Melee", '3', eng::kPadRThumb},
++    {"weapon_3", "WEAPON_3", "Melee", '3', 0},
+     {"weapon_4", "WEAPON_4", "Throwing", '4', eng::kPadLB},
+     {"camera", "CAMERA_MODE", "View mode (set by room)", 'Q', eng::kPadDown},
+     {"scores", "SCORE_VIEW", "Scores", VK_TAB, eng::kPadBack},
+@@ -55,6 +55,7 @@
+     {"hide_hud", "HIDE_HUD", "Hide the HUD", 'H', 0},
+     {"blood", "BLOOD", "Blood on / off", 'B', 0},
+     {"center_view", "CENTER_VIEW", "Level the view", VK_END, 0},
++    {"shoulder_swap", "SHOULDER_SWAP", "Swap shoulder (3P)", 'V', eng::kPadRThumb},
+     {"turn_left", "ROTATE_LEFT", "Turn left", VK_LEFT, 0},
+     {"turn_right", "ROTATE_RIGHT", "Turn right", VK_RIGHT, 0},
+     {"look_up", "LOOK_UP", "Look up", VK_UP, 0},
+@@ -302,6 +303,7 @@
+     hide_weapon = r.get_bool("hide_weapon", hide_weapon);
+     auto_switch = r.get_bool("auto_switch", auto_switch);
+     always_run = r.get_bool("always_run", always_run);
++    third_person = r.get_bool("third_person", third_person);
+     scope_hold = r.get_bool("scope_hold", scope_hold);
+     scope_speed = std::clamp(r.get_float("scope_speed", scope_speed), 0.2f, 3.0f);
+     show_netgraph = r.get_bool("show_netgraph", show_netgraph);
+@@ -482,6 +484,7 @@
+     flag("hide_weapon", hide_weapon);
+     flag("auto_switch", auto_switch);
+     flag("always_run", always_run);
++    flag("third_person", third_person);
+     flag("scope_hold", scope_hold);
+     r.set("scope_speed", eng::str::format("%.2f", double(scope_speed)));
+     flag("show_netgraph", show_netgraph);

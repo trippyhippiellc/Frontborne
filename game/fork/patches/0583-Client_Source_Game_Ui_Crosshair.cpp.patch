@@ -1,0 +1,28 @@
+--- a/Client/Source/Game/Ui/Crosshair.cpp
++++ b/Client/Source/Game/Ui/Crosshair.cpp
+@@ -9,6 +9,25 @@
+ 
+ float crosshair_unit() { return std::max(0.5f, view().h / kStageH); }
+ 
++Crosshair crosshair_for_weapon(const Crosshair& user, WeaponClass klass) {
++    // Classic, the out-of-the-box shape, is the one that follows the gun; any other preset or the
++    // player's own shape is theirs and stays as it is.
++    if (crosshair_preset_of(user) != 0) return user;
++    Crosshair c = user;
++    switch (klass) {
++        case WeaponClass::Smg: c.length = 7.0f; c.gap = 2.0f; break;
++        case WeaponClass::Rifle: c.length = 9.0f; c.gap = 3.0f; break;
++        case WeaponClass::MachineGun: c.length = 10.0f; c.gap = 4.0f; break;
++        case WeaponClass::Pistol: c.length = 8.0f; c.gap = 3.0f; c.thickness = 1.6f; break;
++        case WeaponClass::Shotgun: c.length = 7.0f; c.gap = 6.0f; c.ring = true; c.ring_size = 9.0f; break;
++        case WeaponClass::Sniper: c.lines = false; c.dot = true; c.dot_size = 2.2f; break;
++        case WeaponClass::Knife: c.lines = false; c.dot = true; c.dot_size = 2.0f; break;
++        case WeaponClass::Grenade: c.lines = false; c.dot = true; c.dot_size = 1.4f; break;
++        default: break;
++    }
++    return c;
++}
++
+ void draw_crosshair(VanDrawList* dl, const VanVec2& centre, float unit, const Crosshair& c, float open, float wide) {
+     const VanU32 ink = VAN_COL32(c.r, c.g, c.b, c.a);
+     const VanU32 edge = VAN_COL32(0, 0, 0, c.a * 170 / 255);

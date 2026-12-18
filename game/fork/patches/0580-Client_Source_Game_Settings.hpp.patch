@@ -1,0 +1,26 @@
+--- a/Client/Source/Game/Settings.hpp
++++ b/Client/Source/Game/Settings.hpp
+@@ -18,6 +18,7 @@
+ //   hide_weapon = false      # the original's "invisible weapon": no gun drawn in your hands
+ //   always_run = true        # false: walk, and the Walk key runs
+ //   auto_switch = true       # a gun taken up off the floor comes to hand (false: it is slung, and you keep what you hold)
++//   third_person = true      # in a Third Person room: the over-the-shoulder camera (Q toggles it there)
+ //   scope_hold = false       # true: scoped while the Scope key is held (false: a press in, a press out)
+ //   scope_speed = 1.0        # the aim's speed through a scope, against the weapon's own
+ //   ads_sensitivity = 1.0    # aiming down a sight: times the hip-fire sensitivity
+@@ -82,6 +83,7 @@
+     HideHud,                  // the original's H: the HUD off and on again
+     Blood,                    // the original's B: blood on and off
+     CenterView,               // config.cfg CENTER_VIEW: the aim back level
++    ShoulderSwap,             // third person: the camera over the other shoulder (pad R3)
+     TurnLeft, TurnRight,      // config.cfg ROTATE_LEFT, ROTATE_RIGHT: turning by key
+     LookUp, LookDown,         // config.cfg LOOK_UP, LOOK_DOWN
+     Item1, Item2, Item3,      // Horror Mode's items (Game/Rules.hpp HorrorItem): your side's three
+@@ -278,6 +280,7 @@
+     bool hide_weapon = false;                  // config.cfg *setinvisibleweapon
+     bool auto_switch = true;                   // config.cfg *setautoswitch: a gun picked up comes to hand
+     bool always_run = false;                   // config.cfg *setalwaysrun: off, the Walk (Sprint) key runs
++    bool third_person = true;                  // in a Third Person room: over-the-shoulder camera (off: first person there too)
+     bool scope_hold = false;                   // scoped while Scope is held (the original: a press in, a press out)
+     float scope_speed = 1.0f;                  // the aim through a scope, times the weapon's own (weapon.kst SCOPE_MOVEFACTOR)
+     float ads_sensitivity = 1.0f;              // aiming down a sight: times the hip-fire sensitivity

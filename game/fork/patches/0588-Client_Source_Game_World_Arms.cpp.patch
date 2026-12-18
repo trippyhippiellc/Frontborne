@@ -1,0 +1,32 @@
+--- a/Client/Source/Game/World/Arms.cpp
++++ b/Client/Source/Game/World/Arms.cpp
+@@ -5,6 +5,7 @@
+ #include "Game/World/GameWorld.hpp"
+ 
+ #include "Game/App.hpp"
++#include "Game/HudLayout.hpp"
+ #include "Game/Settings.hpp"
+ #include "Game/Ui/Ui.hpp"
+ 
+@@ -99,11 +100,16 @@
+     if (!w) return;
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const float W = ui::stage_w(), H = ui::stage_h();
+-    const std::string key = eng::Input::binding_name(app_.settings().bind(Action::PickUpWeapon));
+-    const std::string line = key.empty() ? "Bind a key to Pick up a weapon to take the " + w->name : key + "   Pick up the " + w->name;
+-    const float y = H - 238;
+-    ui::text(dl, ui::font_bold(), 17, W * 0.5f + 1.5f, y + 1.5f, VAN_COL32(0, 0, 0, 200), line, ui::Align::Center, false);
+-    ui::text(dl, ui::font_bold(), 17, W * 0.5f, y, VAN_COL32(255, 222, 96, 255), line, ui::Align::Center, false);
++    const hud::Layout L = hud::layout(W, H, mode_info(settings_.mode).teams, 0);
++    const std::string key = prompt_label(Action::PickUpWeapon);
++    const std::string line = key.empty() ? "Bind a key to Pick up a weapon to take the " + w->name : key + "   PICK UP " + eng::str::upper(w->name);
++    const float y = L.prompt.y0;
++    // A slate pill behind the prompt so it reads over any wall.
++    const float tw = ui::text_size(ui::font_bold(), 16, line).x / ui::scale() + 44;
++    dl->AddRectFilled(ui::stage(W * 0.5f - tw * 0.5f, y - 4), ui::stage(W * 0.5f + tw * 0.5f, y + 26), VAN_COL32(11, 16, 23, 215), ui::px(4));
++    dl->AddRect(ui::stage(W * 0.5f - tw * 0.5f, y - 4), ui::stage(W * 0.5f + tw * 0.5f, y + 26), VAN_COL32(255, 120, 36, 160), ui::px(4), 0, ui::px(1.2f));
++    ui::text(dl, ui::font_bold(), 16, W * 0.5f + 1.5f, y + 1.5f, VAN_COL32(0, 0, 0, 200), line, ui::Align::Center, false);
++    ui::text(dl, ui::font_bold(), 16, W * 0.5f, y, VAN_COL32(255, 222, 96, 255), line, ui::Align::Center, false);
+ }
+ 
+ }  // namespace lsf

@@ -1,0 +1,43 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -223,7 +223,14 @@
+     }
+     float tracer_gap_px() const { return tracer_gap_px_; }
+     float aim_blend() const { return ads_blend_; }
+-    void toggle_third_person() { third_person_ = !third_person_; }   // tests (screenshots) only: players get the room's view
++    void toggle_third_person() { third_person_ = !third_person_; tp_blend_ = third_person_ ? 1.0f : 0.0f; }   // tests (screenshots) only: players get the room's view
++    // Third person (Round 14): the room's view, and in a Third Person room the player's own switch
++    // (Settings::third_person). tp_blend_ eases 0..1 between first and third person; the shoulder
++    // (+1 right, -1 left) eases too. `aim_point` is where the aim ray meets the world.
++    void swap_shoulder() { tp_right_ = !tp_right_; }
++    float third_person_blend() const { return tp_blend_; }
++    float shoulder_side() const { return tp_shoulder_; }
++    eng::Vec3 aim_point() const { return aim_point_; }
+     // Tests: turn to the longest clear line from here (a run that is not into a wall), and swing
+     // the third-person camera round the soldier by this many degrees (0: behind him).
+     void face_open_space();
+@@ -478,7 +485,11 @@
+     void draw_hit_zone(double now);
+     void draw_damage_arcs(double now);
+     void draw_health();
++    void draw_team_list();
+     void draw_weapon_box();
++    // A prompt's key, as the input in hand names it: the pad's button in its own family when a
++    // controller is in hand, else the key's name.
++    std::string prompt_label(Action a) const;
+     // Centred along the top for a moment after a weapon is taken out: a panel a key, the other
+     // throwables under the fourth, the one in hand lit (the original's switch bar: inf/weapon/1..4.bmp).
+     void draw_weapon_bar(double now);
+@@ -659,7 +670,11 @@
+     std::map<std::string, ScopeArt> scope_art_;
+     float zoom_now() const;        // the magnification looked through now (1: none)
+     void draw_scope();
+-    bool third_person_ = false;   // from the room's ViewMode (MatchLoad); not switched locally
++    bool third_person_ = false;   // the view wanted now (the room's ViewMode, or the player's 1P switch in a 3P room); a scope forces first person
++    float tp_blend_ = 0.0f;       // 0 first person .. 1 over the shoulder (eased)
++    bool tp_right_ = true;        // the shoulder the camera is over
++    float tp_shoulder_ = 1.0f;    // +1 right .. -1 left (eased)
++    eng::Vec3 aim_point_;         // where the aim ray meets the world (the crosshair's point in 3P)
+     float ads_blend_ = 0.0f;      // 0: hip, 1: aiming down a sight (eased)
+     // The view model's clip, and how fast it plays (a reload's and its shots follow their timers).
+     std::string vm_clip_ = "draw";
