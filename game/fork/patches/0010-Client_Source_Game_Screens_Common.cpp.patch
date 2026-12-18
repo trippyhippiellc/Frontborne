@@ -59,7 +59,7 @@
      if (where && *where) left += std::string("  \xC2\xB7  ") + where;
      text(dl, font_bold(), 14, 16, 876, col(p.gold), left);
      marquee(dl, marquee_text(s), 480, 875, 640, 15);
-@@ -146,6 +155,10 @@
+@@ -146,10 +155,29 @@
  void handle_nav(App& app, Nav nav) {
      ScreenState& st = app.state();
      switch (nav) {
@@ -70,7 +70,26 @@
          case Nav::CharShop:
          case Nav::WeaponShop:
          case Nav::ItemShop:
-@@ -182,9 +195,9 @@
+         case Nav::Inventory:
++            // Online Frontborne accounts use the real service shop and loadout on Home.
++            if (!app.session().dev_profile() && app.session().tv.signed_in) {
++                st.home_social = 0;
++                st.home_ranked = false;
++                st.home_br = false;
++                st.home_shop_page = 0;
++                if (nav == Nav::Inventory) st.home_account = 2;
++                else {
++                    st.home_account = 3;
++                    st.home_shop_cat = nav == Nav::ItemShop ? 3 : 0;
++                }
++                if (app.screen() != Screen::Home && app.screen() != Screen::Shop && app.screen() != Screen::Recordings) st.shop_return = app.screen();
++                if (app.screen() != Screen::Home) app.go(Screen::Home);
++                break;
++            }
+             st.shop_tab = nav == Nav::CharShop ? 1 : nav == Nav::Inventory ? 2 : nav == Nav::ItemShop ? 3 : 0;
+             st.item_sel = -1;
+             st.shop_sel = -1;
+@@ -182,9 +210,9 @@
      // Opened here, where it is drawn: a popup is found by its name within the window that opened
      // it, so one opened inside a page's window and drawn out here never showed (the server and
      // channel lists' Exit did nothing).
