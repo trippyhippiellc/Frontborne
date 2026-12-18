@@ -1,18 +1,28 @@
 # Frontborne Dev Console
 
-A separate tool (not part of the game exe) to browse and export game assets in bulk, import
-meshes and textures back into the game's formats, and label/place them through one JSON
-registry the game reads in dev mode.
+A separate local tool (not part of the game exe) to export game assets in bulk, import meshes
+and textures back into the game's formats, and label/place things through one JSON registry
+the game reads in dev mode.
 
 - Python 3.12 standard library only (`py -3`). No internet, no npm, no third-party modules.
 - Local web tool: the server binds `127.0.0.1` only; the page is one inline HTML file
   (dark gunmetal + orange, no CDN).
-- Files: `app.py` (server + UI), `sfexport.py` (shared engine: formats, export, import,
-  registry), `blender/` (bpy scripts), `tests/` (unit + server tests).
+- Files: `app.py` (server + UI), `launcher.py` (Windows start), `offline.html` ("console not
+  running" page), `sfexport.py` + `sfcore/sfgeo/sfdata/sfregistry.py` (formats, export,
+  import, registry), `blender/` (bpy scripts), `tests/` (unit + server tests, loader check).
 
-## Start it
+## Start it (Windows)
 
-Double-click **`game\Dev Console.cmd`**, or from `game\`:
+Double-click **`game\Dev Console.cmd`**.
+
+1. The cmd window runs `devconsole\launcher.py`, which starts `devconsole\app.py`
+   (`py -3`) in the same window.
+2. The launcher waits until `http://127.0.0.1:8790/api/status` answers, then opens the
+   browser. It never opens the page before the port is ready.
+3. If the server stops, the browser is sent to `devconsole\offline.html`, which says the
+   console is not running and how to start it again.
+
+Keep the cmd window open while you use the tool. `Ctrl+C` stops it. Manual start:
 
 ```powershell
 py -3 devconsole\app.py
@@ -20,7 +30,6 @@ py -3 devconsole\app.py --data "..\play-soldier-front\data" --no-browser
 py -3 devconsole\app.py --port 8790 --out "D:\export"
 ```
 
-It opens `http://127.0.0.1:8790/` in the browser (the next free port if 8790 is busy).
 The default data folder is `game\bin\data` when present (the junction to
 `..\play-soldier-front\data`), else `..\play-soldier-front\data`. Use **Browse** or the
 top bar to pick any data folder (`area\` and `lobby\` inside it).
@@ -32,6 +41,7 @@ Paths the console writes (created when first needed):
 | Registry (one JSON the game reads) | `game\bin\dev_registry.json` |
 | Dev data layer (`.sff` archives) | `game\bin\devdata\<pack>\x001.sff` |
 | Default export folder | `game\devconsole_export\` |
+| Dropped folder / zip inbox | `game\devconsole_import\drop-<time>-<n>\` |
 
 ## 1. Browse and export
 
@@ -39,47 +49,60 @@ Paths the console writes (created when first needed):
    textures, sounds, maps) and by text.
 2. Tick rows, or **Select all shown**. Pick an output folder (default
    `game\devconsole_export`).
-3. **Export selected**. A job runs in the background; progress and every per-file error stay
-   in **Jobs & Log**. One bad archive entry never stops the batch.
+3. **Export selected**. A job runs in the background with a progress bar and counts; every
+   per-file error stays in **Jobs & Log**. One bad archive entry never stops the batch.
 
-Each model (`.lma`, `.fxa`, `.fxm`) becomes, in `<out>\<name>\`:
+Each model (`.lma`, `.fxa`, `.fxm`) becomes, in `<out>\`:
 
 ```
-<name>.obj    <name>.mtl    <name>.png (textures)    <name>.gltf    <name>.glb    <name>.json
+<name>.obj    <name>.mtl    <name>.png (or .jpg)    <name>.gltf    <name>.glb    <name>.json
 ```
 
 - **Scale**: exported in metres = native model units x the game's cm-per-unit (weapons 0.233,
   characters/props 0.5) / 100. The sidecar records `scale.export_scale`; import divides by it.
   Override in the Scale box (blank = automatic).
+- **Blender preset** in every sidecar (`"blender"`): unit system METRIC, unit scale 1.0
+  (metres), Y up, -Z forward, triangulate on. The OBJ is written in metres with normals, UVs
+  and triangles; the MTL points at the PNG/JPG beside it.
 - **Textures**: TGA, BMP and DDS (DXT1/DXT3/DXT5, uncompressed RGB/RGBA) are decoded to PNG
   with the stdlib; PNG is copied; JPEG stays `.jpg` and the MTL points at it.
-- **Sidecar JSON** (`<name>.json`): source key/archive/bytes, type, scale, bones (name and
-  parent for every node), textures, materials, stats (vertices, triangles, submeshes,
-  skinned, animations).
+- **Sidecar JSON** (`<name>.json`): source key/archive/bytes, type, scale, Blender preset,
+  bones (name and parent for every node), textures, materials, stats.
 - Textures export as `<name>.png` + sidecar. Sounds export as their original file (`.wav`
   etc.). Maps export the `.map` plus a list of neighbouring keys in the sidecar.
 
-## 2. Edit in Blender
+## 2. Edit in Blender 4.x (no add-ons)
 
-In Blender: **Scripting** workspace > **Open** > `game\devconsole\blender\fb_import.py` >
-**Run Script** (Alt+P). Then **File > Import > Frontborne Asset (.obj/.gltf/.glb)** and pick an
-exported file (it reads the sidecar beside it). Or simply use Blender's own
-**File > Import > Wavefront (.obj)** / **glTF 2.0** — the MTL, PNGs and glTF sit beside the OBJ.
+1. Start Blender 4.x. **Scripting** workspace > **Open** > `game\devconsole\blender\fb_import.py` >
+   **Run Script** (Alt+P). The import picker opens. If it is already open, use
+   **File > Import > Frontborne Asset (.obj/.gltf/.glb)** instead (running the script again is safe).
+2. Pick the exported `sf_a_g_ak74.obj` (or `.gltf`/`.glb`). It arrives in metres, Y up, with
+   its MTL, PNG texture and sidecar scale. Edit the mesh, or build a new one around the same rig.
+   To keep the game's size, do not rescale the imported object; use **S** only for a real
+   size change.
+3. Open `game\devconsole\blender\fb_export.py` > **Run Script**. The export picker opens
+   (or **File > Export > Frontborne Asset (.obj + sidecar)**).
+4. Save as `<name>.obj` beside the textures. It writes `<name>.obj`, `<name>.mtl`, copies
+   textures beside it and writes `<name>.json`. A scene that came in through `fb_import.py`
+   keeps the source key and export scale; a fresh scene is written at metres and the console
+   divides by its template's scale on import.
 
-Edit the mesh (or build a new one). To export back:
-
-1. Open `game\devconsole\blender\fb_export.py` in the Scripting workspace and **Run Script**.
-2. **File > Export > Frontborne Asset (.obj + sidecar)**.
-3. Save as `<name>.obj` beside the textures. It writes `<name>.obj`, `<name>.mtl`, copies
-   textures beside it and writes `<name>.json`. When the scene came in through
-   `fb_import.py`, the sidecar keeps the original source key and **export scale**, so the
-   console's Import puts the mesh back at the game's native size. A fresh scene is written at
-   metres; the console divides by its template's scale on import.
-
-Textures: edit the PNG/JPG in any image editor; keep it beside the mesh or pick it in the
-console's import form.
+Blender's own **File > Import > Wavefront (.obj)** (default Y up, -Z forward) and **glTF 2.0**
+also open the console's exports.
 
 ## 3. Import into the game
+
+### Drag-and-drop folder or zip (batch)
+
+On the **Import** tab, drop a **folder**, a **.zip**, or a set of `.obj`/`.gltf`/`.glb` +
+texture files on the dashed box (or use **Pick a folder...** / **Pick files / zip...**).
+The console copies the files into `game\devconsole_import\drop-...`, unzips `.zip`
+(safe paths only), lists the found meshes/textures, and fills the single-import form from
+the first mesh. For bulk work use **Batch import**: pick Kind, Template (and piece for
+characters), optional name prefix and replace code, then **Batch import all meshes**. Each
+mesh becomes one asset in a job with a progress bar; failures are listed per file.
+
+### Single import
 
 **Import** tab. Choose the kind:
 
@@ -87,26 +110,29 @@ console's import form.
   config are borrowed — e.g. `ak74`), mesh file (`.obj` / `.gltf` / `.glb`), optional texture
   (PNG/JPG/TGA/BMP/DDS), and **Replace base weapon code** (`A013` = AK-74) to take over that
   slot, or leave blank for a new weapon registered as `x:dev:<name>`. Fill stats (damage, rpm,
-  range, spread, magazine, reload, melee range, slot) and sound name. → LMA in
-  `devdata\weapon\x001.sff` under `x/dev/bhw/sf_a_<name>/`, entry in `dev_registry.json`.
+  range, spread, magazine, reload, melee range, slot) and sound name. The new gun becomes an
+  LMA in `devdata\weapon\x001.sff` under `x/dev/bhw/sf_a_<name>/` (gun, rig, hands, clips,
+  `sf_a_<name>.sfc`, `sf_a_<name>.sfm`, template textures), with an entry in
+  `dev_registry.json`.
 - **Character**: name, template character (`delta`, `sas`, ...), the piece the mesh replaces
-  (e.g. `body`), mesh and optional texture. → the whole template folder is copied into
+  (e.g. `body`), mesh and optional texture. The whole template folder is copied into
   `devdata\force\x001.sff` under `x/dev/sf_c_<name>/` with that piece replaced by the imported
   LMA; registered as `x:dev:<name>` with the base force's HUD art and voice.
 - **Prop**: name, label, mesh, optional texture, map, behaviour (`static`, `pickup`,
-  `weapon_spawn`), x/y/z (cm), yaw (deg), scale. → LMA in `devdata\force\x001.sff` under
-  `x/dev/props/<name>.lma` plus the prop entry in the registry (empty map = imported but not
-  placed yet).
+  `weapon_spawn`, `loot_spawn`, `door`, `cover`), optional weapon code, x/y/z (cm), yaw (deg),
+  scale. The LMA goes to `devdata\force\x001.sff` under `x/dev/props/<name>.lma`; the registry
+  stores the model key **without** extension (`x/dev/props/<name>`) because the game's
+  `load_force_prop()` appends `.lma` itself.
 - **Texture**: converts to PNG (or keeps JPEG) into `devdata\<pack>\x001.sff` under the
   folder key you give (e.g. `x/dev/bhw/sf_a_texture`), registered in `textures`.
 - **Sound**: copies the file into `devdata\sound\x001.sff` as `x/dev/sound/<name>.<ext>`,
-  registered in `sounds` (labelling only: the game's sound table does not read dev sounds yet).
+  registered in `sounds` (label only; the game's sound table does not read dev sounds yet).
 - **Item / Label only**: a registry entry with slot/notes (no game object yet).
 
 Every import adds a manifest entry to `assets` (name, type, target slot, stats, sounds) and
 saves the registry. Failed imports are shown in Result / Jobs & Log with the error text.
 
-## 4. In the game (dev mode)
+## 4. Label and place in the game (dev mode)
 
 The game reads the registry and mounts `bin\devdata` **only** when started with a dev flag:
 
@@ -118,30 +144,53 @@ bin\FrontborneServer.exe --dev-console   # dedicated server, same dev_registry.j
 Without the flag (or with no registry) nothing is loaded and the game is exactly as before.
 
 - **Weapon** entry with `replace`: overrides the base weapon's model, display name and stats
-  on both client and server (same shared registry/rules). Without `replace`: a new slot with
-  code `x:dev:<name>` in the session weapon list.
-- **Character** entry: adds a soldier skin (code `x:dev:<name>`) whose model folder is the dev
-  folder. Optional `replace` (base force model or id, edit in the Registry JSON editor) turns
-  it into a replacement for that base force.
+  on both client and server. Sounds and HUD art keep using the base gun. Without `replace`:
+  a new slot `x:dev:<name>` that borrows the template gun's handling, carried model, HUD art
+  and sounds.
+- **Character** entry: adds a soldier skin (`x:dev:<name>`) whose model folder is the dev
+  folder. Optional `replace` (base force model or id, edit in Registry JSON) replaces that force.
 - **Props**: placed entries for the current map are loaded and drawn at x/y/z (+ yaw, scale)
   with the prop model from `devdata\force\x001.sff`.
-- **Placement mode** (in a map, with `--dev`; a model must be imported as a Prop first):
+- **Placement mode** (in a map, with `--dev`; import a model as a Prop first):
   - `F8` toggle placement mode
-  - `F10` spawn a new prop at your feet (uses the first prop model in the registry)
+  - `F10` spawn a prop at your feet (uses the currently selected prop model)
   - `F9` select the next prop (selected prop is tinted orange)
   - arrow keys move on the floor, `PgUp`/`PgDn` height
-  - `Z`/`X` rotate, `-`/`+` scale, `B` cycle behaviour
-  - `Enter` save position/label/behaviour to `bin\dev_registry.json`
+  - `Z`/`X` rotate, `-`/`+` scale
+  - `B` cycle behaviour: `static` -> `pickup` -> `weapon_spawn` -> `loot_spawn` -> `door` -> `cover`
+  - `G` cycle the prop model (from imported prop models)
+  - `V` cycle the prop's weapon code (dev weapons, then `ak74`, `m4a1`, `mp5`, `awp`, `m9`)
+  - `L` type a label (letters, digits, space; `Backspace` erase; `Enter` keep and save; `Esc` cancel)
+  - `Enter` save position/label/behaviour/weapon/model to `bin\dev_registry.json`
   - `Backspace` delete the selected prop
-- **Registry & Labels** and **Props & Placement** tabs edit the same JSON from outside the
-  game: click a row, edit the JSON, Apply, Save registry.
-- **Server authority**: dev stats and ids are read from the same shared files on client and
-  server; the server still owns movement, hits and damage. Props are visual placements saved
-  with their behaviour label; `pickup` and `weapon_spawn` are not executed as gameplay yet,
-  and the client can spawn/save props only in single-player/local hosting (no client-to-server
-  prop message is sent).
 
-## 5. Tests and command line
+  The HUD line at the bottom shows the selected prop, its behaviour, weapon and label.
+- **Server use of placed props**: with `--dev-console` (or `FRONTBORNE_DEV=1`) and the shared
+  registry, the server checks every 5 seconds during a live round: each prop on the current
+  map with behaviour `weapon_spawn` or `pickup` and a weapon code puts that weapon on the
+  floor at the prop (the game's own floor-gun objective). Walk to it and press the Pick up
+  key: the server's normal `PickUpWeapon`/`Rearm` path puts it in your slot, and you can fire it
+  with its registry stats, model, texture and sounds. At most one gun per prop is down at a
+  time; it vanishes after the normal floor-gun time and respawns on the next 5 s check.
+  `static`, `loot_spawn`, `door` and `cover` are saved labels only (no gameplay yet).
+  The client loads the view model and sounds for prop weapons on the map at match start.
+- **Registry & Labels** tab: search box (matches any field: label, name, slot, stats,
+  sounds), section tabs, quick fields for label/display, slot, class, behaviour, stats JSON
+  and sounds JSON, and a whole-entry JSON box. **Apply & save** writes the registry.
+- **Props & Placement** tab: edit the same props from outside the game (map, behaviour,
+  weapon, x/y/z, yaw, scale).
+
+## 5. Speed: jobs, shortcuts, batch progress
+
+- Every export, single import, batch import and zip drop runs in a background job. **Jobs &
+  Log** shows one card per job with a progress bar, ok/failed counts, summary and the
+  per-file error list.
+- Shortcuts: `Ctrl+E` export selected, `Ctrl+F` focus the filter, `Ctrl+S` save registry
+  (or export on the Export tab), `Ctrl+J` Jobs & Log, `?` How it works.
+- Drag-and-drop folders/zips go through `PUT /api/upload?name=...`; batch import uses
+  `POST /api/import_batch`.
+
+## 6. Tests and command line
 
 ```powershell
 # from game\
@@ -149,6 +198,8 @@ py -3 -m unittest discover -s devconsole\tests -v
 py -3 devconsole\sfexport.py info <file.lma>
 py -3 devconsole\sfexport.py obj <file.lma> <out_dir> --gltf
 py -3 devconsole\sfexport.py browse <data_dir> --kind weapon_model --filter ak74
+# round trip through the game's own loader Shared\SF\Lma.cpp (needs g++/clang++; prepared tree)
+py -3 devconsole\tests\check_with_game_loader.py
 ```
 
 `tests\sample_data.py` builds a synthetic data folder in the real `.sff`/`.mrg` and
@@ -160,15 +211,16 @@ set FRONTBORNE_DATA=C:\path\to\play-soldier-front\data
 py -3 -m unittest discover -s devconsole\tests -v
 ```
 
-## Limits (what is not done yet)
+## Limits (not done yet)
 
-- Dev-added weapons get a new id/code, but the stock profile/shop ownership UI and the
-  server's kit validation are not changed to grant them automatically; use `replace` on a
-  base weapon you already carry (e.g. `A013` AK-74) to test an imported model in a match.
+- Dev-added weapons with `replace` use a base slot you already carry (e.g. `A013` AK-74);
+  the stock profile/shop UI and server kit validation do not grant new `x:dev:` slots.
 - Character replacement of a base force and HUD art for dev characters are registered but
   were not tried in a running game.
-- Props' `pickup` / `weapon_spawn` behaviours are saved and labelled, not executed; there is
-  no client-to-server placement message, so in multiplayer placement mode is local only.
-- Sounds and items imported through the console are registered/labelled; the game's sound
-  tables and item system do not consume dev entries yet.
-- A real-data round trip and the Windows build were not run in the Linux workspace.
+- `door`, `cover`, `loot_spawn` and `static` props are saved labels only; `pickup` and
+  `weapon_spawn` spawn a floor gun on the server (see §4).
+- Sounds imported through the console are registered/labelled; the game's sound tables do
+  not consume dev sounds yet. A weapon's registry `sounds` map is stored, not played.
+- The console's UI (drag-and-drop, registry editor, shortcuts) was checked by API tests and a
+  headless page fetch, not by clicking in a browser. The Windows `.cmd`/launcher path and the
+  Blender scripts were reviewed, not run on Windows or in Blender in this workspace.

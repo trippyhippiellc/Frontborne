@@ -250,21 +250,32 @@ def import_weapon(index: DataIndex, reg: dict, layer_dir, name: str, template_id
     entries: list[tuple[str, bytes]] = []
     gun_key = f"{folder}/sf_a_g_{name}.lma"
     entries.append((gun_key, write_lma(new_gun)))
-    # Copy the template's rig, hands, clips, config and manifest bytes (same leaf names, new folder).
+    # Copy the template's rig, hands, clips, config and manifest bytes (new folder, own names).
     for what in ("rig", "hands", "config", "manifest"):
         k = tmpl.get(what, "")
         if k:
             blob = index.read_key(k)
             if blob is not None:
-                entries.append((f"{folder}/{leaf_of(k)}", blob))
+                leaf = leaf_of(k)
+                if what == "config":
+                    leaf = f"sf_a_{name}.sfc"
+                elif what == "manifest":
+                    leaf = f"sf_a_{name}.sfm"
+                entries.append((f"{folder}/{leaf}", blob))
     for action, k in tmpl.get("clips", {}).items():
         blob = index.read_key(k)
         if blob is not None:
             entries.append((f"{folder}/{leaf_of(k)}", blob))
-    # Rename the template .sfc to the new gun's id when it names the template inside (config is only read for the view eye).
+    # The template's own textures: copy them into the dev folder too, so an import without a
+    # new texture still resolves the material layer (folder/<layer>.<ext>) in the game.
+    for layer in model_textures(tgun):
+        found = index.resolve_texture(layer, tmpl["gun"], "weapon")
+        if found:
+            tex_key, tbytes = found
+            entries.append((f"{folder}/{leaf_of(tex_key)}", tbytes))
     layer_replace_folder(layer_dir, "weapon", folder, entries)
-    # Texture entries were placed by import_texture_into before layer_replace_folder; re-add them.
-    if stem:
+    # Texture entries for an imported texture were placed before layer_replace_folder; re-add them.
+    if stem and texture_paths:
         mode, data, ext_out = image_to_png(Path(texture_paths[0]).read_bytes())
         layer_put_file(layer_dir, "weapon", f"{folder}/{stem}{ext_out}", data)
     new_stats = dict(stats or {})
@@ -390,13 +401,18 @@ def import_prop(index: DataIndex | None, reg: dict, layer_dir, name: str, mesh_p
         for sub in sm["submeshes"]:
             for v in sub["vertices"]:
                 v["pos"] = (v["pos"][0] * inv, v["pos"][1] * inv, v["pos"][2] * inv)
-    key = f"x/dev/props/{name}.lma"
+    # The game's load_force_prop() asks for <model>.lma, so the registry stores the key without
+    # the extension (e.g. "x/dev/props/crate"); the layer file itself keeps it.
+    model_key = f"x/dev/props/{name}"
+    key = model_key + ".lma"
     layer_put_file(layer_dir, "force", key, write_lma(new_model))
     if texture_paths:
         mode, data, ext_out = image_to_png(Path(texture_paths[0]).read_bytes())
         layer_put_file(layer_dir, "force", f"{stem}{ext_out}", data)
+    if behaviour not in PROP_BEHAVIOURS:
+        behaviour = "static"
     entry = {
-        "id": f"prop_{name}", "name": name, "label": label or name, "type": "prop", "model": key, "behaviour": behaviour or "static",
+        "id": f"prop_{name}", "name": name, "label": label or name, "type": "prop", "model": model_key, "behaviour": behaviour,
         "weapon": "", "map": (placement or {}).get("map", "") or "",
         "x": float((placement or {}).get("x", 0.0)), "y": float((placement or {}).get("y", 0.0)),
         "z": float((placement or {}).get("z", 0.0)), "yaw": float((placement or {}).get("yaw", 0.0)),
