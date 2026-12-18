@@ -9,6 +9,23 @@
  //   LegacySFServer.exe --register CODE     the one-time code from the UCP: registers this server's
  //                                          key with Team Vanilla and writes its id in server.cfg
  //   LegacySFServer.exe --key               prints this server's public key (made on the first run)
+@@ -357,13 +359,13 @@
+     if (!res.ok()) {
+         const eng::json::Value& r2 = reply;
+         const std::string why = parsed && r2.is_object() && r2.has("error") ? r2["error"].str() :
+-                                !res.error.empty()                                ? "Team Vanilla cannot be reached (" + res.error + ")" :
+-                                                                                    eng::str::format("Team Vanilla answered %d", res.status);
++                                !res.error.empty()                                ? "The online service cannot be reached (" + res.error + ")" :
++                                                                                    eng::str::format("The online service answered %d", res.status);
+         return refuse("the registration failed: " + why);
+     }
+     const eng::json::Value& got = reply;
+     const u64 id = parsed ? got["server_id"].as_uint() : 0;
+-    if (!id) return refuse("Team Vanilla's answer to the registration cannot be read.");
++    if (!id) return refuse("The registration answer cannot be read.");
+     if (!write_server_id(g_dir / "server.cfg", id)) return refuse("server.cfg cannot be written.");
+     const std::string owner = got["owner"].str();
+     say(eng::str::format("Registered: \"%s\" is server %llu%s. Its id is in server.cfg; start the server without --register now.", got["name"].str().c_str(),
 @@ -461,7 +463,7 @@
  int main(int argc, char** argv) {
      g_dir = eng::fs::executable_directory();
@@ -34,6 +51,7 @@
      if (!read_config(config, opts, log_days, &why)) return refuse(why);
      prune_logs(g_dir / "logs", log_days);
 -    if (!opts.server_id) {
+-        return refuse("server.cfg has no server_id. Register the server on the UCP (teamvanilla.dev), then run\n  " + std::string(exe_name()) +
 +    if (offline) {
 +        // Frontborne dev bypass: no registration, no Team Vanilla identity, local only.
 +        opts.dev_mode = true;
@@ -44,9 +62,9 @@
 +        opts.listed = false;
 +        opts.no_progress = true;
 +        loopback = true;
-+        say("Offline dev mode: no Team Vanilla registration, no Team Vanilla account service. Local players only.");
++        say("Offline dev mode: no registration, no online account service. Local players only.");
 +    } else if (!opts.server_id) {
-         return refuse("server.cfg has no server_id. Register the server on the UCP (teamvanilla.dev), then run\n  " + std::string(exe_name()) +
++        return refuse("server.cfg has no server_id. Register the server with the online service, then run\n  " + std::string(exe_name()) +
                        " --register CODE\nwith the code it gives, or paste this public key into the registration:\n  " + public_hex(key));
      }
      opts.tvas = tvas;

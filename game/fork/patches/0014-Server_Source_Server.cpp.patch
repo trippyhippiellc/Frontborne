@@ -14,7 +14,7 @@
          if (!eng::net::url_allowed(options_.tvas, &bad)) return refuse("Team Vanilla's address in server.cfg is not usable: " + bad);
      }
 @@ -93,7 +94,7 @@
-         return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options.port)));
+         return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options_.port)));
      net_.on_foreign = [this](const eng::net::Address& from, std::span<const u8> d) { on_foreign(from, d); };
      started_ = eng::time::now();
 -    if (options_.server_id && options_.key.valid) {
@@ -22,7 +22,7 @@
          tvas_.configure(options_.tvas, options_.server_id, options_.key, options_.recordings.empty() ? std::filesystem::path("reports") : options_.recordings / "pending");
          // A test's TVAS on this machine: its keys are trusted for this run (Game/Tvas.hpp).
          if (lsf::tvas::loopback(options_.tvas)) {
-@@ -359,6 +360,41 @@
+@@ -359,9 +360,44 @@
  }
  
  void Server::handle_join(Peer& p, const Join& m) {
@@ -63,4 +63,47 @@
 +    }
      lsf::tvas::Ticket t;
      std::string why;
-     if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not Team Vanilla's (" + why + ").");
+-    if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not Team Vanilla's (" + why + ").");
++    if (!lsf::tvas::read_ticket(m.ticket, t, &why)) return disconnect(p.id, "That ticket is not from the online service (" + why + ").");
+     // ID-4: for this server only, not run out, never seen before.
+     const double now = double(wall_now());
+     if (t.server != options_.server_id) return disconnect(p.id, "That ticket is for another server.");
+@@ -383,7 +419,7 @@
+         notice(oid, NoticeKind::Bad, "Your account joined this server somewhere else.");
+         net_.disconnect(oid, "signed in elsewhere");
+     }
+-    if (!tvas_.enabled()) return disconnect(p.id, "This server cannot reach Team Vanilla's services: try again shortly.");
++    if (!tvas_.enabled()) return disconnect(p.id, "This server cannot reach the online services: try again shortly.");
+     fetch_profile(p.id, t.account, true);
+ }
+ 
+@@ -395,7 +431,7 @@
+         Peer* p = peer(peer_id);
+         if (!p) return;
+         if (!r.ok()) {
+-            if (joining) return disconnect(peer_id, r.down() ? "Team Vanilla's services are down; try again shortly." : r.error);
++            if (joining) return disconnect(peer_id, r.down() ? "Online services are down; try again shortly." : r.error);
+             return;
+         }
+         if (r.body["id"].as_uint() != account) return;
+@@ -1517,7 +1553,7 @@
+     line.role = u8(p.account->effective_role());
+     const ChatScope scope = ChatScope(m.scope);
+     // Whispers and clan chat are the game's with TVAS (SO-1): a server never carries them.
+-    if (scope == ChatScope::Whisper || scope == ChatScope::Clan) return notice(p.id, NoticeKind::Info, "Whispers and clan chat go through Team Vanilla, not this server.");
++    if (scope == ChatScope::Whisper || scope == ChatScope::Clan) return notice(p.id, NoticeKind::Info, "Whispers and clan chat go through the online service, not this server.");
+     if (scope == ChatScope::Global) return global_chat(p, std::move(line), now);
+     Room* r = find_room(p.room);
+     if (r) {
+@@ -1797,9 +1833,9 @@
+             fetch_profile(p->id, account, false);
+         }
+     } else if (r.down()) {
+-        out.note = "Team Vanilla's services are down: this match is kept and counted as soon as they are back.";
++        out.note = "Online services are down: this match is kept and counted as soon as they are back.";
+     } else {
+-        out.note = "Team Vanilla refused this match's report: " + r.error;
++        out.note = "The online service refused this match's report: " + r.error;
+         recording_reported(match);
+         LOG_ERROR("TVAS: match %u's report refused: %s", match, r.error.c_str());
+     }

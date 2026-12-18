@@ -1,0 +1,36 @@
+--- a/Client/Source/Game/Ui/Ui.hpp
++++ b/Client/Source/Game/Ui/Ui.hpp
+@@ -26,21 +26,21 @@
+ 
+ // ── Palette ────────────────────────────────────────────────────────────────────
+ struct Palette {
+-    VanVec4 ink{0.031f, 0.035f, 0.027f, 1.0f};
+-    VanVec4 panel{0.118f, 0.118f, 0.110f, 0.86f};        // bg_gray_1
+-    VanVec4 panel_brown{0.184f, 0.165f, 0.106f, 0.88f};  // bg_brown_1
+-    VanVec4 panel_title{0.243f, 0.243f, 0.220f, 0.95f};  // title_box_1
++    VanVec4 ink{0.027f, 0.039f, 0.031f, 1.0f};
++    VanVec4 panel{0.075f, 0.102f, 0.086f, 0.94f};        // dark military green panel
++    VanVec4 panel_brown{0.095f, 0.115f, 0.085f, 0.95f};  // warm olive-brown plate
++    VanVec4 panel_title{0.122f, 0.161f, 0.130f, 0.97f};  // header band
+     VanVec4 keyline{0.0f, 0.0f, 0.0f, 1.0f};             // *LINEFRAME 255 0 0 0
+-    VanVec4 bevel{0.310f, 0.300f, 0.220f, 0.55f};
+-    VanVec4 select{0.251f, 0.294f, 0.110f, 0.90f};       // list_selected_1
+-    VanVec4 hover{0.300f, 0.300f, 0.230f, 0.45f};
+-    VanVec4 steel{0.302f, 0.290f, 0.247f, 1.0f};         // the button plates
++    VanVec4 bevel{0.290f, 0.345f, 0.290f, 0.65f};
++    VanVec4 select{0.275f, 0.235f, 0.110f, 0.90f};       // gold-brown selection band
++    VanVec4 hover{0.320f, 0.270f, 0.150f, 0.45f};
++    VanVec4 steel{0.150f, 0.185f, 0.155f, 1.0f};
+     VanVec4 gold{0.839f, 0.675f, 0.337f, 1.0f};          // launcher gold
+     VanVec4 gold_bright{0.953f, 0.827f, 0.557f, 1.0f};
+-    VanVec4 lime{0.878f, 0.867f, 0.369f, 1.0f};          // the kit's highlighted lettering
+-    VanVec4 text{0.886f, 0.890f, 0.863f, 1.0f};
+-    VanVec4 text_dim{0.588f, 0.588f, 0.550f, 1.0f};
+-    VanVec4 text_mute{0.388f, 0.388f, 0.360f, 1.0f};
++    VanVec4 lime{0.878f, 0.827f, 0.557f, 1.0f};
++    VanVec4 text{0.906f, 0.918f, 0.886f, 1.0f};
++    VanVec4 text_dim{0.647f, 0.678f, 0.639f, 1.0f};
++    VanVec4 text_mute{0.420f, 0.455f, 0.416f, 1.0f};
+     VanVec4 red{0.800f, 0.137f, 0.059f, 1.0f};           // teambar_red_1
+     VanVec4 blue{0.169f, 0.263f, 0.827f, 1.0f};          // teambar_blue_1
+     VanVec4 good{0.439f, 0.753f, 0.478f, 1.0f};

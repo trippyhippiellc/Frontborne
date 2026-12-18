@@ -1,0 +1,77 @@
+--- a/Client/Source/Game/Ui/Ui.cpp
++++ b/Client/Source/Game/Ui/Ui.cpp
+@@ -96,41 +96,41 @@
+     VanVec4* c = s.Colors;
+     c[VanGuiCol_Text] = p.text;
+     c[VanGuiCol_TextDisabled] = p.text_mute;
+-    c[VanGuiCol_WindowBg] = VanVec4(0.08f, 0.08f, 0.07f, 0.96f);
++    c[VanGuiCol_WindowBg] = VanVec4(0.075f, 0.102f, 0.086f, 0.97f);
+     c[VanGuiCol_ChildBg] = VanVec4(0, 0, 0, 0);
+-    c[VanGuiCol_PopupBg] = VanVec4(0.10f, 0.10f, 0.09f, 0.98f);
++    c[VanGuiCol_PopupBg] = VanVec4(0.070f, 0.095f, 0.080f, 0.98f);
+     c[VanGuiCol_Border] = VanVec4(0.0f, 0.0f, 0.0f, 0.9f);
+     c[VanGuiCol_BorderShadow] = VanVec4(0, 0, 0, 0);
+-    c[VanGuiCol_FrameBg] = VanVec4(0.05f, 0.05f, 0.045f, 0.95f);
+-    c[VanGuiCol_FrameBgHovered] = VanVec4(0.12f, 0.12f, 0.10f, 0.95f);
+-    c[VanGuiCol_FrameBgActive] = VanVec4(0.16f, 0.16f, 0.12f, 0.95f);
++    c[VanGuiCol_FrameBg] = VanVec4(0.040f, 0.055f, 0.045f, 0.95f);
++    c[VanGuiCol_FrameBgHovered] = VanVec4(0.095f, 0.125f, 0.100f, 0.95f);
++    c[VanGuiCol_FrameBgActive] = VanVec4(0.145f, 0.175f, 0.125f, 0.95f);
+     c[VanGuiCol_TitleBg] = p.panel_title;
+     c[VanGuiCol_TitleBgActive] = p.panel_title;
+     c[VanGuiCol_TitleBgCollapsed] = p.panel_title;
+     c[VanGuiCol_MenuBarBg] = p.panel;
+     c[VanGuiCol_ScrollbarBg] = VanVec4(0.02f, 0.02f, 0.02f, 0.6f);
+-    c[VanGuiCol_ScrollbarGrab] = VanVec4(0.36f, 0.34f, 0.25f, 1.0f);
+-    c[VanGuiCol_ScrollbarGrabHovered] = VanVec4(0.50f, 0.46f, 0.30f, 1.0f);
++    c[VanGuiCol_ScrollbarGrab] = VanVec4(0.42f, 0.37f, 0.24f, 1.0f);
++    c[VanGuiCol_ScrollbarGrabHovered] = VanVec4(0.62f, 0.52f, 0.30f, 1.0f);
+     c[VanGuiCol_ScrollbarGrabActive] = p.gold;
+     c[VanGuiCol_CheckMark] = p.lime;
+     c[VanGuiCol_SliderGrab] = p.gold;
+     c[VanGuiCol_SliderGrabActive] = p.gold_bright;
+-    c[VanGuiCol_Button] = VanVec4(0.20f, 0.19f, 0.16f, 1.0f);
+-    c[VanGuiCol_ButtonHovered] = VanVec4(0.33f, 0.30f, 0.20f, 1.0f);
+-    c[VanGuiCol_ButtonActive] = VanVec4(0.45f, 0.39f, 0.22f, 1.0f);
++    c[VanGuiCol_Button] = VanVec4(0.140f, 0.170f, 0.140f, 1.0f);
++    c[VanGuiCol_ButtonHovered] = VanVec4(0.260f, 0.235f, 0.150f, 1.0f);
++    c[VanGuiCol_ButtonActive] = VanVec4(0.420f, 0.340f, 0.160f, 1.0f);
+     c[VanGuiCol_Header] = p.select;
+     c[VanGuiCol_HeaderHovered] = p.hover;
+-    c[VanGuiCol_HeaderActive] = VanVec4(0.33f, 0.38f, 0.14f, 1.0f);
++    c[VanGuiCol_HeaderActive] = VanVec4(0.36f, 0.30f, 0.14f, 1.0f);
+     c[VanGuiCol_Separator] = VanVec4(0.0f, 0.0f, 0.0f, 0.8f);
+-    c[VanGuiCol_Tab] = VanVec4(0.16f, 0.16f, 0.14f, 1.0f);
+-    c[VanGuiCol_TabHovered] = VanVec4(0.30f, 0.29f, 0.20f, 1.0f);
++    c[VanGuiCol_Tab] = VanVec4(0.105f, 0.135f, 0.115f, 1.0f);
++    c[VanGuiCol_TabHovered] = VanVec4(0.270f, 0.240f, 0.150f, 1.0f);
+     c[VanGuiCol_TabSelected] = p.select;
+     c[VanGuiCol_TableHeaderBg] = p.panel_title;
+     c[VanGuiCol_TableBorderStrong] = VanVec4(0, 0, 0, 1);
+-    c[VanGuiCol_TableBorderLight] = VanVec4(0.2f, 0.2f, 0.17f, 0.6f);
++    c[VanGuiCol_TableBorderLight] = VanVec4(0.24f, 0.28f, 0.24f, 0.6f);
+     c[VanGuiCol_TableRowBg] = VanVec4(0, 0, 0, 0);
+     c[VanGuiCol_TableRowBgAlt] = VanVec4(1, 1, 1, 0.025f);
+-    c[VanGuiCol_TextSelectedBg] = VanVec4(0.45f, 0.39f, 0.22f, 0.6f);
++    c[VanGuiCol_TextSelectedBg] = VanVec4(0.48f, 0.39f, 0.20f, 0.6f);
+     c[VanGuiCol_ModalWindowDimBg] = VanVec4(0, 0, 0, 0.55f);
+     c[VanGuiCol_NavCursor] = p.gold;
+ }
+@@ -355,7 +355,7 @@
+     VanGui::EndDisabled();
+     const float warm = hover_ease(VanGui::GetID(label), hovered && enabled);
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+-    VanVec4 top = VanVec4(0.24f, 0.23f, 0.19f, 1), bot = VanVec4(0.10f, 0.10f, 0.08f, 1), edge = VanVec4(0.02f, 0.02f, 0.02f, 1);
++    VanVec4 top = VanVec4(0.155f, 0.195f, 0.160f, 1), bot = VanVec4(0.065f, 0.090f, 0.072f, 1), edge = VanVec4(0.0f, 0.0f, 0.0f, 1);
+     VanVec4 label_col = p.text;
+     switch (style) {
+         case Style::Primary: top = VanVec4(0.47f, 0.38f, 0.17f, 1), bot = VanVec4(0.24f, 0.19f, 0.08f, 1), label_col = p.gold_bright; break;
+@@ -409,7 +409,7 @@
+         const float on = follow("##on", selected == int(i) ? 1.0f : 0.0f, 0.15f);
+         const float warm = hover_ease(VanGui::GetID("##h"), hov);
+         const VanVec2 b{pos.x + px(tw), pos.y + px(h)};
+-        dl->AddRectFilled(pos, b, col(mix(VanVec4(0.12f, 0.12f, 0.10f, 0.95f), p.select, on)));
++        dl->AddRectFilled(pos, b, col(mix(VanVec4(0.085f, 0.110f, 0.092f, 0.95f), p.select, on)));
+         dl->AddRect(pos, b, col(p.keycol), 0, 0, 1.0f);
+         if (on > 0.01f) dl->AddRectFilled({pos.x + 2, b.y - px(3)}, {pos.x + 2 + (px(tw) - 4) * on, b.y - 1}, col(p.lime, on));
+         const std::string& l = labels[i];
