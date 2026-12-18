@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Screens/Pages.cpp
++++ b/Client/Source/Game/Screens/Pages.cpp
+@@ -385,6 +385,7 @@
+             rs.team_balance = true;
+             rs.bots = u8(std::max(0, int(rs.max_players) - 1));
+             if (mode == Mode::BattleRoyale) rs.goal = rs.bots;
++            if (mode == Mode::BattleRoyale) rs.br_squad = u8(std::clamp(st.home_br_squad, 0, 3));
+             rs.bot_skill = st.home_bot_skill;
+             sanitize(rs);
+             st.create = rs;

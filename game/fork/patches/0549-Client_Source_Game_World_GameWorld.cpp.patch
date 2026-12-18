@@ -1,0 +1,30 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -105,6 +105,11 @@
+     app_.sounds().stop_world();
+ }
+ 
++bool GameWorld::same_squad(u32 a, u32 b) const {
++    const auto ia = players_.find(a), ib = players_.find(b);
++    return ia != players_.end() && ib != players_.end() && ia->second.squad && ia->second.squad == ib->second.squad;
++}
++
+ void GameWorld::start_loading(const MatchLoad& load, bool offline) {
+     settings_ = load.settings;
+     offline_ = offline;
+@@ -122,6 +127,7 @@
+         p.xp = mp.xp;
+         p.name_colour = mp.name_colour;
+         p.marks = mp.marks;
++        p.squad = mp.squad;
+         p.parts = mp.parts;
+         p.look = look_of(mp.force, mp.parts);
+         p.own = p.brought = mp.loadout;
+@@ -730,6 +736,7 @@
+                 if (s.id == me_) {
+                     // The server's word on health and life; the position is ours.
+                     health_ = s.health;
++                    downed_ = (s.flags & kFlagDowned) != 0;
+                     if (!(s.flags & kFlagAlive) && alive_) alive_ = false;
+                     continue;
+                 }

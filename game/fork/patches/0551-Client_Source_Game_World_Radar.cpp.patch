@@ -1,0 +1,32 @@
+--- a/Client/Source/Game/World/Radar.cpp
++++ b/Client/Source/Game/World/Radar.cpp
+@@ -237,6 +237,29 @@
+             const VanVec2 zn = to_dial(mode_state_.br_next_center);
+             dl->AddCircle(VanVec2(c.x + zn.x, c.y + zn.y), mode_state_.br_next_radius * ppc, VAN_COL32(255, 236, 160, 190), 64, 1.4f);
+         }
++        // Named points of interest: their names on the dial where they fall inside it.
++        if (!br_pois_loaded_) {
++            br_pois_ = br_load_config(settings_.map).pois;
++            br_pois_loaded_ = true;
++        }
++        for (const BrPoi& poi : br_pois_) {
++            const VanVec2 o = to_dial(poi.at);
++            const float d = std::sqrt(o.x * o.x + o.y * o.y);
++            if (d > r - ui::px(8)) continue;
++            VanFont* f = ui::font_bold();
++            const VanVec2 ts = f->CalcTextSizeA(ui::px(10), FLT_MAX, 0.0f, poi.name.c_str());
++            dl->AddText(f, ui::px(10), VanVec2(c.x + o.x - ts.x * 0.5f, c.y + o.y - ts.y * 0.5f), VAN_COL32(255, 236, 160, 220), poi.name.c_str());
++        }
++        // Supply drops: a gold diamond while falling and a smoke mark once landed.
++        for (const proto::ObjectiveNow& o : mode_state_.objectives) {
++            if (Objective(o.kind) != Objective::SupplyDrop) continue;
++            const VanVec2 p = to_dial(o.at);
++            const float d = std::sqrt(p.x * p.x + p.y * p.y);
++            if (d > r - ui::px(4)) continue;
++            const VanVec2 at(c.x + p.x, c.y + p.y);
++            dl->AddCircleFilled(at, ui::px(5.0f), o.state == 0 ? VAN_COL32(255, 236, 160, 240) : VAN_COL32(230, 230, 230, 220), 12);
++            dl->AddCircle(at, ui::px(7.0f), VAN_COL32(255, 96, 40, 230), 12, 1.4f);
++        }
+         dl->PopClipRect();
+     }
+ 

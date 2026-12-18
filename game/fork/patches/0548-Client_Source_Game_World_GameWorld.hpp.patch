@@ -1,0 +1,34 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -143,6 +143,7 @@
+         u32 xp = 0;
+         u8 name_colour = 0;          // Colored Codename (Game/Items.hpp)
+         u16 marks = 0;               // his row's marks on the Tab board (Game/Items.hpp RowMark)
++        u8 squad = 0;                // Battle Royale squad (0 solo; squads share a colour and victory)
+         std::vector<u16> parts;      // the character parts worn
+         std::string look;            // the model he is drawn with: his force in those parts (look_of)
+         // What the server last said of him, oldest first: he is drawn a little behind the newest,
+@@ -444,6 +445,10 @@
+     void draw_scoreboard();
+ public:
+     bool is_battle_royale() const { return settings_.mode == Mode::BattleRoyale; }
++    // Battle Royale squads: the room plays in teams of two or more, and whether two soldiers
++    // (you and the winner) are squadmates.
++    bool br_squad_mode() const { return settings_.mode == Mode::BattleRoyale && settings_.br_squad > 0; }
++    bool same_squad(u32 a, u32 b) const;
+     std::string name_of(u32 id) const;
+     // Where the scoreboard's result strip is on the stage (the match over: the Result screen puts its
+     // XP, SP and Back to the room in it). False while the board is not up.
+@@ -853,6 +858,12 @@
+         double at = 0;
+     };
+     std::deque<ModeNote> mode_notes_;
++    // Battle Royale (phase 30): named points of interest read from br_maps.cfg, where the local
++    // soldier stands (the landing callout), and whether the server has him downed.
++    std::vector<lsf::BrPoi> br_pois_;
++    bool br_pois_loaded_ = false;
++    std::string br_poi_here_;
++    bool downed_ = false;
+     void mode_note(std::string text, VanU32 colour);
+     int pick_index_ = 0;                 // Horror Mode 2's select window: the class shown
+     bool pick_sent_ = false;

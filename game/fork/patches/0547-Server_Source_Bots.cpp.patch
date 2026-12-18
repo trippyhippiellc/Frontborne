@@ -1,0 +1,20 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -229,7 +229,7 @@
+     const int steps = bot_step_.take(now, 2);
+     for (int s = 0; s < steps; ++s)
+         for (auto& [id, p] : players_)
+-            if (p.bot && !p.left && p.alive && phase_ == Phase::Live) bot_think(p, float(kBotStep), now);
++            if (p.bot && !p.left && p.alive && !p.downed && phase_ == Phase::Live) bot_think(p, float(kBotStep), now);
+ }
+ 
+ int Match::bot_goal(Player& p, double now) {
+@@ -287,7 +287,7 @@
+ void Match::bot_fire(Player& p, double now) {
+     BotBrain& b = *p.bot;
+     const WeaponDef* w = weapon(p.loadout[0]);
+-    if (!w || w->magazine <= 0) return;
++    if (!w || w->magazine <= 0 || p.downed) return;
+     if (now < b.reload_until || now < b.next_shot) return;
+     if (b.clip <= 0) {
+         b.reload_until = now + w->reload_time;

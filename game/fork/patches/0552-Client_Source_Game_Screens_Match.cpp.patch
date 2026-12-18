@@ -1,0 +1,19 @@
+--- a/Client/Source/Game/Screens/Match.cpp
++++ b/Client/Source/Game/Screens/Match.cpp
+@@ -89,9 +89,13 @@
+             for (const proto::ScoreRow& r : over->rows)
+                 if (r.id == app.session().session_id) place = r.extra[0], kills = r.kills, damage = r.damage;
+             if (over->winner_player) winner = world->name_of(over->winner_player);
+-            const std::string line = place == 1 ? std::string("VICTORY  /  LAST ONE STANDING")
+-                                                : eng::str::format("PLACED #%u  /  WINNER: %s", unsigned(place), winner.empty() ? "?" : winner.c_str());
+-            text(dl, font_display(), 30, x0 + 28, y, col(place == 1 ? p.gold_bright : p.text), line);
++            const bool squad = world->br_squad_mode();
++            const bool our_win = squad ? (over->winner_player && world->same_squad(app.session().session_id, over->winner_player)) : place == 1;
++            const std::string line = squad ? eng::str::format(place == 1 ? "SQUAD VICTORY  /  #1 OF %u SQUADS" : "SQUAD PLACED #%u  /  WINNING SQUAD: %s", unsigned(place),
++                                                                                  winner.empty() ? "?" : winner.c_str())
++                                           : place == 1 ? std::string("VICTORY  /  LAST ONE STANDING")
++                                                        : eng::str::format("PLACED #%u  /  WINNER: %s", unsigned(place), winner.empty() ? "?" : winner.c_str());
++            text(dl, font_display(), 30, x0 + 28, y, col(our_win ? p.gold_bright : p.text), line);
+             text(dl, font_bold(), 14, x0 + 28, y + 42, col(p.text_dim),
+                  eng::str::format("%u KILLS   /   %u DAMAGE DEALT   /   %u PLAYERS", unsigned(kills), unsigned(damage), unsigned(over->rows.size())));
+             y += 76;
