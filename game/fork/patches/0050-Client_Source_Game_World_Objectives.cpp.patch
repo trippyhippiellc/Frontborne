@@ -80,16 +80,16 @@
 +        if (alive_ && mode_state_.br_medkit_left > 0.0f)
 +            bar("Using medkit - do not get hit", 1.0f - mode_state_.br_medkit_left / kBrMedkitSeconds, ui::col(pal.good));
 +        if (alive_) {
-+            const ObjectiveNow* near = nullptr;
++            const ObjectiveNow* nearby = nullptr;
 +            float best_d = kBrPickupReach + 40.0f;
 +            for (const ObjectiveNow& o : mode_state_.objectives)
 +                if (Objective(o.kind) == Objective::Crate)
-+                    if (const float d = eng::length(o.at - move_.origin); d <= best_d) best_d = d, near = &o;
-+            if (near) {
-+                const BrItem item = BrItem(near->state);
++                    if (const float d = eng::length(o.at - move_.origin); d <= best_d) best_d = d, nearby = &o;
++            if (nearby) {
++                const BrItem item = BrItem(nearby->state);
 +                std::string what = br_item_name(item);
 +                if (item == BrItem::Weapon)
-+                    if (const WeaponDef* w = weapon(u16(near->who))) what = w->name;
++                    if (const WeaponDef* w = weapon(u16(nearby->who))) what = w->name;
 +                const unsigned use = app_.settings().bind(Action::Use);
 +                const std::string key = use ? eng::Input::binding_name(use) : std::string("Use");
 +                ui::text(dl, ui::font_bold(), 16, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), key + "   Take " + what, ui::Align::Center);
