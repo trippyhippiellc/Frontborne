@@ -97,6 +97,17 @@ class Store:
         self.register_code = register_code
         self.registration_open = registration_open
         self.ranked_dev_bots = False
+        # In-memory abuse guards (not persisted): per-window request limits and used server nonces.
+        self.rate_limits = {
+            "register": (20, 60),
+            "login": (20, 60),
+            "queue": (30, 60),
+            "report": (120, 60),
+            "server": (600, 60),
+            "redeem": (20, 60),
+        }
+        self._rate_buckets = {}
+        self._nonces = {}
         self.db = self._load_db()
         self.key_id = 1
         self.seed, self.pub = self._load_key()
@@ -158,6 +169,30 @@ class Store:
         temp = self.db_file.with_suffix(".tmp")
         temp.write_text(json.dumps(self.db, indent=1, sort_keys=True), encoding="utf-8")
         os.replace(temp, self.db_file)
+
+    # -- abuse guards ------------------------------------------------------
+    def rate_allowed(self, scope, key, limit, window):
+        t = time.time()
+        cutoff = t - float(window)
+        if len(self._rate_buckets) > 4096:
+            self._rate_buckets = {k: v for k, v in self._rate_buckets.items() if v and v[-1] > cutoff}
+        bucket = self._rate_buckets.setdefault((scope, str(key)), [])
+        bucket[:] = [x for x in bucket if x > cutoff]
+        if len(bucket) >= int(limit):
+            return False
+        bucket.append(t)
+        return True
+
+    def nonce_used(self, server_id, nonce):
+        t = time.time()
+        if len(self._nonces) > 4096:
+            self._nonces = {k: v for k, v in self._nonces.items() if v > t}
+        key = (int(server_id), str(nonce))
+        if self._nonces.get(key, 0) > t:
+            return True
+        # Remember it for the whole accepted clock window (600 s) plus a little slack.
+        self._nonces[key] = t + 620.0
+        return False
 
     # -- signing -----------------------------------------------------------
     def sign_bytes(self, data):

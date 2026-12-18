@@ -144,9 +144,13 @@ no registration, no service, local tickets only.
 - Ranked team queue is not implemented (solo only). Ranked has no seasonal
   resets, placement matches, rank decay, leaver penalties or skill-based
   pairing beyond arrival order on the same server.
-- No rate limiting, no email verification, no account recovery by email, no
-  built-in TLS (use a reverse proxy for the internet), no nonce replay cache for
-  server requests (only a 600 second time window is checked).
+- In-memory rate limits are applied per process (register/sign-in per IP,
+  ranked queue per account, server requests and reports per server); they reset
+  on restart and are not shared between instances. Server request nonces are
+  remembered in memory for the accepted 600-second time window, so an exact
+  replay is rejected with 401; duplicates with a fresh nonce are still handled
+  by the one-result-per-match rule (409). There is no email verification, no
+  account recovery by email and no built-in TLS (use a reverse proxy).
 - The Home social summary and the old Friends window (friends, requests,
   blocked, inbox, whisper) use live service data. The clan summary on Home and
   the old lobby clan panels call the real clan endpoints, but the clan screens
