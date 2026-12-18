@@ -126,15 +126,39 @@ no registration, no service, local tickets only.
   mark, disband, clan chat events, clan directory.
 - Ranked: `/v1/ranked/profile`, `/v1/ranked/leaderboard`, `/v1/ranked/queue`
   (join/status/cancel) and ranked result handling in `/v1/server/report`.
-  Solo queue only; two waiting players on the same listed server are assigned a
-  standard First Person Team Deathmatch room with a service title and password.
-  With `--ranked-dev-bots` on, a solo queue with the client's dev-bot opt-in
-  gets one bot on This PC. Ratings start at 1000 (Elo, K=32) and map to visible
-  tiers Bronze, Silver, Gold, Platinum and Diamond with three divisions each
-  (Silver II at 1000). Ranked results are applied only from a signed game-server
-  report for an existing assigned match, once per match; the service checks the
-  server id and the exact assigned players. Ranked records, queue and matches
-  persist in `frontborne.json` and survive restarts.
+  Modes: Team Deathmatch (`tdm`), Search & Destroy (`sd`) and Battle Royale
+  (`br`, placement-based). Queue fields `mode`, `team_size` (1-5) and `view`
+  (0=1P, 1=3P) are respected; players on the same listed server with the same
+  options are paired. With `--ranked-dev-bots` on, a solo queue with the
+  client's dev-bot opt-in gets one bot on This PC. Team modes use Elo (start
+  1000, K=32) by winner; ranked BR rates by placement against the average
+  opponent rating (`(n - place) / (n - 1)` score, K=32). Tiers: Bronze, Silver,
+  Gold, Platinum, Diamond and Master with three divisions each (Silver II at
+  1000). Seasons are 90-day blocks counted from 2026-01-01; profile and
+  leaderboard return season number, name and days left. Leaderboard supports
+  pagination (`?page=1&per_page=12` or `limit=`) and returns `leaderboard`,
+  `page`, `per_page`, `pages`, `total` and season fields. Ranked results are
+  applied only from a signed game-server report for an existing assigned match,
+  once per match; the service checks the server id and the exact assigned
+  players. Ranked records, queue and matches persist in `frontborne.json` and
+  survive restarts.
+- XP, SP and challenges (Round 8): signed match reports grant XP from match
+  result and play: base 100, kills 25 each (cap 100), assists 15 each,
+  objectives 40, headshots 5 each, win 150, forfeit 25, BR placement 300/150/75/25
+  for 1st/2nd/3rd/top-half. XP uses the game's own 75-rank military table so
+  service level matches the client; each level-up pays +100 SP, and every 5th
+  level pays one crate. Each match also pays SP = XP // 10. `/v1/me` and
+  `/v1/rewards` return level, rank name, xp, xp_next, sp, crates and the active
+  challenges. Challenges: 3 daily and 3 weekly, picked by deterministic
+  date-based rotation with no duplicates in a set; progress comes from signed
+  match reports (kills, rifle kills, headshots, wins, matches, BR matches,
+  top-10 finishes, etc.), all server-side. `POST /v1/challenges/claim` with
+  `id` pays coins and XP once when complete. Rotation uses UTC day and ISO week.
+- Quick Play: `POST /v1/queue/quick` (join), `GET /v1/queue/quick` (status),
+  `POST /v1/queue/quick/cancel`. Unranked only; fields `mode`, `team_size`,
+  `view`, `server_id`, `bot_fill` (default true). Two humans with identical
+  options on the same server are paired; otherwise the player is bot-filled
+  immediately. `ranked: true` is rejected with 409.
 - Progression (Round 7): signed server match reports update per-account stats (matches, wins,
   losses, draws, kills, deaths, headshots, shots, hits, play seconds) and pay coins: 10 per
   reported match, +10 for a win, +25 for the first reported match of the UTC day. Reports use the
@@ -159,24 +183,23 @@ no registration, no service, local tickets only.
 
 ## What is stubbed or still old
 
-- Capsules, bag opens, reward boxes, item use, recharge and quests still return
+- Capsules, bag opens, reward boxes, item use and recharge still return
   "not enabled on this Frontborne service yet". They do not take or give currency.
   The old lobby shop/inventory screens are still legacy screens for offline/guest
   profiles; signed-in online players are sent from them to the Home Shop/Loadout
-  panels. The old `record.xp`/`sp` profile fields are still updated only by old
-  data/rules for the game's original files; Round 7 progression uses coins,
-  stats and loadout, not a new XP level curve.
+  panels. The old `record.xp`/`sp` profile fields are mirrored from XP/SP; the
+  active progression is `/v1/me` (level, rank name, xp, sp, crates, challenges).
 - Staff tools are not enabled (`/v1/staff/*` returns 403). There is no admin
   ban tool or web admin page; the service data file can be edited by the host.
   Password reset is the host CLI `--reset-token USERNAME` plus launcher panel.
-- Normal (non-ranked) match reports now update stats and pay coins, and ranked
-  reports do both plus rated rating/history. XP level-up bonuses were cut (no big
-  XP system); the reward chosen is the daily claim plus first-match-of-day coin
-  bonus. Server reachability jobs return an empty list, and the server shop
-  price table (`/v1/server/tvshop`) is not served.
-- Ranked team queue is not implemented (solo only). Ranked has no seasonal
-  resets, placement matches, rank decay, leaver penalties or skill-based
-  pairing beyond arrival order on the same server.
+- Normal (non-ranked) match reports now update stats, pay coins, grant XP/SP
+  and advance daily/weekly challenges; ranked reports do all of that plus
+  rated rating/history. Rewards are claimable through the daily claim and
+  challenge claim. Server reachability jobs return an empty list, and the
+  server shop price table (`/v1/server/tvshop`) is not served.
+- Ranked has no rank decay or leaver penalties, and pairing is by arrival order
+  on the same server and options (no hidden MMR). Seasons are reported as
+  fields for display; there is no end-of-season reset or reward pass yet.
 - In-memory rate limits are applied per process (register/sign-in per IP,
   ranked queue per account, server requests and reports per server); they reset
   on restart and are not shared between instances. Server request nonces are
@@ -204,8 +227,12 @@ py -3 -m unittest test_service
 or on Linux:
 
 ```bash
-cd game/service && python3 -m unittest test_service
+cd game/service && python3 -m unittest test_service test_hosting test_lan_discovery test_meta test_armory
 ```
+
+`test_meta.py` covers XP/SP/level-up rewards, challenge rotation and claiming,
+ranked BR placement rating, leaderboard pagination, seasons and Quick Play
+matchmaking.
 
 The tests start the service on a temporary port and data folder and cover
 status/keys, Ed25519 signing, registration (including duplicate and bad input),
