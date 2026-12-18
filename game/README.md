@@ -20,7 +20,10 @@ placement results. Round 6 adds server-authority checks (movement clamping, serv
 weapon ownership, hit-zone validation) and service rate limits plus signed-request nonce replay
 protection. The game and launcher still wait for the first Windows build. Round 8 fixes the
 missing weapon models, swaps to Ctrl crouch / Shift sprint, rebuilds the launcher and Home
-mode flow, and adds D-pad menu input.
+mode flow, and adds D-pad menu input. Round 9 fixes the Home VanGUI `Missing End()` error,
+widens the hitboxes to the drawn soldier and tightens server hit checks, fixes first-person
+ADS placement and FOV, fixes the 3D preview renderer and adds weapon previews, and gives the
+menus and HUD the Frontborne gunmetal/slate/orange look.
 
 ## Where it came from
 
@@ -36,7 +39,7 @@ upstream protocol is 25; Frontborne's protocol version is 28 (Battle Royale's zo
 The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(60 small unified diffs against the pinned upstream base), the new
+(74 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `CMakeLists.txt`, the launcher, build/setup scripts
 and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
 repo; `Get-Source.ps1` downloads the pinned archive above, extracts the complete source tree
@@ -400,8 +403,9 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 ```
 game/
   service/                      Frontborne online service (Python 3, tests, README)
-  fork/patches/                 60 unified diffs against the pinned upstream base
+  fork/patches/                 74 unified diffs against the pinned upstream base
   fork/Apply-Fork.py            applies the patches with py -3
+  fork/hitbox_selftest.cpp      standalone hitbox check (Round 9, not part of the build)
   fork/UPSTREAM.txt             upstream URLs and commit SHAs
   launcher/                     FrontborneLauncher.ps1 (service sign-in + offline fallback)
   Get-Source.ps1                fetches pinned base + vendor, applies the fork
@@ -420,23 +424,43 @@ game/
 
 ## Checks done here and known risks for the first compile
 
-- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 60 patches
-  applied, and the result matched the edited tree byte-for-byte (including `Home.cpp` and
-  `service/`). Round 8 added patches 0053-0060 on top of the Round 7 set.
-- Every changed C++ file that can be checked on Linux passed `g++ -std=c++23 -fsyntax-only` with
-  the dev-bypass define (Round 8 changed files: `Accounts.cpp`, `Match.cpp`, `Settings.cpp`,
-  `Settings.hpp`, `Options.cpp`, `App.cpp`, `Screens.hpp`, `Pages.cpp`, `Home.cpp`). This checks
-  C++ syntax and types, not MSVC linking or runtime.
-- Round 7 service tests pass on Linux (`python3 -m unittest test_service`, 14 tests: Ranked
+- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 74 patches
+  applied (Round 9 added patches 0061-0074 on top of the Round 8 set), and the result matched
+  the edited tree byte-for-byte (including `Home.cpp` and `service/`).
+- Every changed C++ file that can be checked on Linux passed `g++ -std=c++23 -fsyntax-only`
+  (Round 9 changed files: `Ballistics.cpp`, `Match.cpp`, `GameWorld.cpp`, `GameWorld.hpp`,
+  `ModelStage.cpp`, `ModelStage.hpp`, `Shop.cpp`, `Screens.hpp`, `Ui.cpp`, `Ui.hpp`, `Kit.cpp`,
+  `Page.cpp`, `Hud.cpp`, `Radar.cpp`, `Home.cpp`). This checks C++ syntax and types, not MSVC
+  linking or runtime.
+- Round 9 hitbox self-test (`fork/hitbox_selftest.cpp`, built with `Ballistics.cpp`,
+  `Movement.cpp` and `CollisionMesh.cpp`): 21 checks pass on Linux - center-mass hits at 20 m
+  and 50 m, head, legs, shoulder edges at +/-24 cm and leg stance at 20 cm, the top of the head
+  at 177 cm, neck and waist seams, miss outside the body and beyond range, crouch (141 cm) and
+  air-tuck (118 cm) zones, and a side shot. It tests `ray_soldier` only, not the live server.
+- Service tests pass on Linux (`python3 -m unittest test_service`, 14 tests: Ranked
   queue/match, rating, leaderboard, duplicate/invalid report rejection, nonce replay rejection,
   rate limits, match stats/coins/report dedupe, daily reward claim, shop balance/ownership and
   racing buys, loadout save/load/ownership validation, signed password reset and account
-  deletion). Round 8 did not change the service.
+  deletion). Round 9 did not change the service.
 - The launcher script is ASCII-only and its XAML parses as XML; it was not run in WPF.
   PowerShell scripts were brace/paren checked but not run on Windows.
 - Nothing here was compiled with MSVC or run on Windows. Watch for MSVC-only warnings/errors,
   especially in `Home.cpp`, `App.cpp`, `Pages.cpp` and the scripts.
 - The launcher's WPF window and the Home menu layout have not been viewed on Windows yet.
+- Round 9 Home: check no red VanGUI error box appears on Home, and open/close every Home panel
+  (Profile, Loadout, Shop, Ranked, Social, Settings, Servers, Exit, all mode screens) and the
+  other screens. Check the new landing cards and footer labels.
+- Round 9 hitboxes: in a bot match shoot bots at center mass, head, legs and shoulders at normal
+  range and in third person, and stab with the knife in first and third person. Hits must
+  register every time at center mass. If a bot hit is still refused, note the weapon, range and
+  stance; the server still validates range, spread allowance and line of sight.
+- Round 9 ADS: check each gun in first person (rifle, SMG, pistol, sniper) - the gun must stay
+  solid, point at the screen center and shots must land on the reticle; check the sniper scope
+  still opens; check third-person ADS still centers and fires.
+- Round 9 3D viewers: check Profile (soldier preview), Loadout (weapon preview changes with the
+  slot), Shop (selected item preview) and the old model/weapon viewer. A slow box showing
+  `LOADING 3D...` must turn into the model; `NO 3D PREVIEW` / `NO WEAPON IN SLOT` means the data
+  pack or model is missing (`bin\data\weapon` and `bin\data` must exist).
 - Round 8 weapon fix: check on Windows that the player's first-person viewmodel and every bot's
   third-person gun show in Quick Play and Training, and that a fresh local profile still starts
   with the starter kit. If a gun is still invisible, check `bin\data\weapon` exists and that the
@@ -488,3 +512,60 @@ old layout; only the landing screen, mode screens and launcher got the clean pas
 new art. Controller menu navigation is a virtual pointer, not focus-based highlight navigation.
 Battle Royale squads and Ranked Battle Royale are not implemented. Weapon visuals depend on the
 Soldier Front `bin\data` pack.
+
+## Round 9: Home error, hitboxes, ADS, 3D viewers and the Frontborne look
+
+**A. VanGUI `Missing End()` on Home.** `Home.cpp` called `begin_area("##frontborne_home", ...)` but
+never called `end_area()` (`VanGui::End`), and its `if (!begin_area(...)) return;` path skipped
+any close too. The new `draw_home` always calls `end_area()` after the body, including when
+`begin_area` returns false, and every panel uses the same pattern.
+
+**B. Hitboxes and hit registration.** Three separate causes:
+- The shared shapes in `Shared/Game/Ballistics.cpp` were narrower and shorter than the drawn
+  soldier: head +/-10 cm, chest +/-20 cm, legs +/-18 cm with the top at `h - 2`, and the chest
+  ended at `h - 26` while the head started at `h - 28`. Shots at the head top, shoulders, arms,
+  leg edges and the tiny seams could miss. Now: head +/-13 cm from `h - 30` to `h`, chest
+  +/-26 cm from `0.45h` to `h - 28`, legs +/-21 cm from `0` to `0.47h`; the shapes overlap so
+  there is no gap. Heights follow the hull (standing 178, crouch 141, air tuck 118).
+- The server's own hit check in `Server/Source/Match.cpp` used different zone thresholds
+  (`hh - 45` / `h * 0.48`) than the client (`h - 26` / `h * 0.48`), so a hit the client drew as
+  a head shot could be re-zoned or rejected. Both now use `hh - 30` and `hh * 0.45`; the
+  server's line-of-sight check now tests each body point it validates instead of only the five
+  old points, so limb and shoulder hits are not rejected by a wall corner.
+- Knife/stab: the server's cone was `dot < 0.2` and the reach was too short when the attacker
+  was in third person, where the client traced from the chase camera 180 cm behind the player
+  instead of the player. The server knife check is now `dot < 0.0` with reach
+  `melee_range * 1.35 + 150`, and the client's melee trace adds 240 cm when in third person.
+  The client's fire trace gets the same third-person allowance.
+`fork/hitbox_selftest.cpp` checks the shared shapes (21 checks, passes on Linux).
+
+**C. ADS.** The viewmodel ADS shift was applied as a world-axis translation
+(`Mat4::translation(shift) * vm_world_`), so it depended on yaw, pulled the gun toward and
+below the near plane, and the gun's butt came forward and its parts clipped (see-through). The
+viewmodel was also drawn with the fixed `viewmodel_fov` while the world FOV narrowed, so it
+looked twisted and did not line up with the reticle. Now the sight is placed in camera-local
+axes so the bore line lands at the screen center, the gun is pushed 8 cm away from the eye so
+it stays solid, and the viewmodel FOV blends to the world vertical FOV while aiming
+(`vm_fov_deg_`, passed to `begin_view_model`). The sniper scope path is unchanged.
+
+**D. 3D viewers.** `ModelStage` could render a posed soldier but not a weapon, and its MSAA
+fallback returned before drawing (`samples_ > 1 && !shot.msaa`), which left previews blank on
+render targets that did not get MSAA. It now has `weapon_live(id, yaw)` / `weapon_loading(id)`
+and loads weapon view models from the Soldier Front data pack (`bin\data\weapon`), falls back
+to non-MSAA, and skips a missing picture instead of failing. The Shop preview shows a clear
+`LOADING 3D...` / `3D PREVIEW UNAVAILABLE` fallback instead of an empty box. Home Profile shows
+the player's soldier, Loadout the weapon of the selected slot, Shop the selected item's weapon.
+Previews still need the Soldier Front data pack (`bin\data\weapon`) for weapon models; without
+it they show `NO WEAPON IN SLOT` / `NO 3D PREVIEW`.
+
+**E. Look overhaul.** One palette in `Ui.hpp` (gunmetal blue-black background, slate panels,
+signal orange accent, ice-white text, signal colours for teams and states) applied to the
+buttons, panels, page kit and old pages (`Ui.cpp`, `Kit.cpp`, `Page.cpp`). `Home.cpp` is rebuilt
+with drawn icons and an emblem made in code, shaped cards with corner brackets, a grid and
+emblem backdrop, a profile card in the header, three mode cards (Quick Play / Battle Royale /
+Training), Account panels (Profile stats + soldier preview, Loadout rows + weapon preview,
+Shop categories/list + preview + BUY), and a footer of icon nav items with short labels. The in
+match HUD was restyled to match: match header (slate bar, orange cap, team colour strips and
+scores), vitals plate (health number, silhouette, HP bar), ammo plate (round counts, weapon
+name/art), kill-feed rows, and a dark slate radar with an orange sweep. Long description text
+was removed from Home.
