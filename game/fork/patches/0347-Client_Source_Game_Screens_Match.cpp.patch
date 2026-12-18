@@ -1,0 +1,114 @@
+--- a/Client/Source/Game/Screens/Match.cpp
++++ b/Client/Source/Game/Screens/Match.cpp
+@@ -69,28 +69,38 @@
+     ScreenState& st = app.state();
+     if (app.screen_time() < 0.05) st.result_since = app.now();
+     if (world) world->draw_hud();
+-    // Background list: the "Back to the room" button's window must sit above the panel.
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const auto& over = app.session().match_over;
+     if (over) {
+-        // In the scoreboard's own result strip (the client's tab_underbar_result, under the board).
+-        float sx0 = stage_w() * 0.5f - 322, sy0 = 657, sx1 = sx0 + 645, sy1 = sy0 + 140;
+-        // Battle Royale winner screen: your placement, kills, damage dealt and who won.
++        const float sw = stage_w(), sh = stage_h();
++        // Slate result card under the scoreboard: title, ranked change, rewards, countdown.
++        const float cw = std::min(720.0f, sw - 120.0f), ch = 238.0f;
++        const float x0 = (sw - cw) * 0.5f + slide("result.panel", 26), y0 = sh - ch - 46.0f;
++        dl->AddRectFilled(stage(x0 + 5, y0 + 7), stage(x0 + cw + 5, y0 + ch + 7), VAN_COL32(0, 0, 0, 130));
++        dl->AddRectFilled(stage(x0, y0), stage(x0 + cw, y0 + ch), VAN_COL32(14, 21, 32, 246));
++        dl->AddRect(stage(x0, y0), stage(x0 + cw, y0 + ch), col(p.bevel, 0.8f), 0.0f, 0, px(1.2f));
++        dl->AddRectFilled(stage(x0, y0), stage(x0 + cw, y0 + 4), col(p.gold));
++        dl->AddRectFilled(stage(x0, y0), stage(x0 + 5, y0 + ch), col(p.gold));
++
++        float y = y0 + 18;
+         if (world && world->is_battle_royale()) {
+             u16 place = 0, kills = 0, damage = 0;
+             std::string winner;
+-            for (const proto::ScoreRow& r : over->rows) {
++            for (const proto::ScoreRow& r : over->rows)
+                 if (r.id == app.session().session_id) place = r.extra[0], kills = r.kills, damage = r.damage;
+-            }
+             if (over->winner_player) winner = world->name_of(over->winner_player);
+-            const std::string line = place ? eng::str::format("PLACED #%u   /   WINNER: %s", unsigned(place), winner.empty() ? "?" : winner.c_str())
+-                                           : std::string("MATCH OVER");
+-            text(dl, font_heading(), 26, (sx0 + sx1) * 0.5f, sy0 - 98, col(place == 1 ? p.gold_bright : p.warn), line, Align::Center);
+-            const std::string stats = eng::str::format("%u KILLS   /   %u DAMAGE DEALT   /   %u PLAYERS", unsigned(kills), unsigned(damage),
+-                                                       unsigned(over->rows.size()));
+-            text(dl, font_bold(), 18, (sx0 + sx1) * 0.5f, sy0 - 62, col(p.text), stats, Align::Center);
++            const std::string line = place == 1 ? std::string("VICTORY  /  LAST ONE STANDING")
++                                                : eng::str::format("PLACED #%u  /  WINNER: %s", unsigned(place), winner.empty() ? "?" : winner.c_str());
++            text(dl, font_display(), 30, x0 + 28, y, col(place == 1 ? p.gold_bright : p.text), line);
++            text(dl, font_bold(), 14, x0 + 28, y + 42, col(p.text_dim),
++                 eng::str::format("%u KILLS   /   %u DAMAGE DEALT   /   %u PLAYERS", unsigned(kills), unsigned(damage), unsigned(over->rows.size())));
++            y += 76;
++        } else {
++            text(dl, font_display(), 32, x0 + 28, y, col(p.text), "MATCH COMPLETE");
++            text(dl, font_bold(), 13, x0 + 30, y + 44, col(p.text_dim), "SCOREBOARD ABOVE  /  YOUR RESULT");
++            y += 78;
+         }
+-        // Ranked result: the service's rating change for this match, once the server's report arrives.
++        // Ranked result: the service's rating change for this match, once the report arrives.
+         if (app.session().ranked_active_match) {
+             const u32 rm = app.session().ranked_active_match;
+             app.session().request_ranked_profile(true);
+@@ -100,43 +110,39 @@
+             std::string line = "RANKED";
+             if (hit) {
+                 std::string d = hit->delta >= 0 ? "+" + std::to_string(hit->delta) : std::to_string(hit->delta);
+-                line += "  " + hit->result + "  " + d + "  ->  " + std::to_string(hit->rating);
+-                if (!app.session().ranked.label.empty()) line += "  " + app.session().ranked.label;
++                line += "   " + hit->result + "   " + d + "   ->   " + std::to_string(hit->rating);
++                if (!app.session().ranked.label.empty()) line += "   " + app.session().ranked.label;
+             } else {
+-                line += "  result pending...";
++                line += "   result pending...";
+             }
+-            text(dl, font_heading(), 22, (sx0 + sx1) * 0.5f, sy0 - 34, col(hit ? p.gold_bright : p.text_dim), line, Align::Center);
++            text(dl, font_heading(), 22, x0 + 30, y, col(hit ? p.gold_bright : p.text_dim), line);
++            y += 38;
+         }
+-        if (world) (void)world->result_strip(sx0, sy0, sx1, sy1);
+-        const float k = (sx1 - sx0) / 576.0f;
+-        const float y = sy0 - 4 + slide("result.panel", 30);
+-        const float lx = sx0 + 152 * k;
+         for (const proto::Reward& r : over->rewards) {
+             if (r.id != app.session().session_id) continue;
+-            text(dl, font_heading(), 24, lx, y + 36, col(p.lime), eng::str::format("+%u XP", r.xp));
+-            text(dl, font_heading(), 24, lx + 150, y + 36, col(p.gold_bright), eng::str::format("+%u SP", r.sp));
+-            if (r.ranked_up) text(dl, font_heading(), 24, lx + 300, y + 36, col(p.warn), "PROMOTED!");
++            text(dl, font_heading(), 26, x0 + 30, y, col(p.text), eng::str::format("+%u XP", r.xp));
++            text(dl, font_heading(), 26, x0 + 178, y, col(p.gold_bright), eng::str::format("+%u SP", r.sp));
++            if (r.ranked_up) text(dl, font_heading(), 26, x0 + 326, y, col(p.good), "PROMOTED");
+             // What the rewards added: an event's pay, a promotion's duffle bags, a box dropped.
+             std::string extra;
+             if (r.sp_pct > 100 || r.xp_pct > 100) {
+                 if (r.sp_pct > 100) extra += eng::str::format("Event SP x%.2g   ", double(r.sp_pct) / 100.0);
+                 if (r.xp_pct > 100) extra += eng::str::format("Event XP x%.2g   ", double(r.xp_pct) / 100.0);
+             }
+-            if (r.clan_points) extra += eng::str::format("Clan Point : +%u   ", unsigned(r.clan_points));
++            if (r.clan_points) extra += eng::str::format("Clan Point +%u   ", unsigned(r.clan_points));
+             if (r.special) extra += eng::str::format("Special points +%u SP   ", unsigned(r.special));
+             if (const SetInfo& set = set_info(ItemSet(r.set)); set.xp_pct > 0) extra += eng::str::format("%s set: XP +%d%%   ", set.name, set.xp_pct);
+             if (r.bags) extra += eng::str::format("%u Duffle Bag%s   ", unsigned(r.bags), r.bags == 1 ? "" : "s");
+             if (r.dropped < kBoxKinds) extra += std::string("Found: ") + box_info(r.dropped).name;
+-            if (!extra.empty()) text(dl, font_body(), 14, lx, y + 68, col(p.gold_bright), extra);
+-            // TVAS works the pay out (PR-3); the day's limit is said plainly (PR-13).
+-            const float ly = extra.empty() ? y + 68 : y + 88;
+-            if (r.pending) text(dl, font_body(), 13, lx, ly, col(p.text_dim), "Counting this match's pay...");
+-            else if (r.xp_capped) text(dl, font_body(), 13, lx, ly, col(p.warn), "Daily experience limit reached: SP still counts; resets at 00:00 UTC");
+-            else if (r.levels_left < 25) text(dl, font_body(), 13, lx, ly, col(p.text_dim), eng::str::format("%u of today's 25 levels left", unsigned(r.levels_left)));
++            if (!extra.empty()) text(dl, font_body(), 14, x0 + 30, y + 34, col(p.gold_bright), extra);
++            const float ly = extra.empty() ? y + 34 : y + 56;
++            if (r.pending) text(dl, font_body(), 13, x0 + 30, ly, col(p.text_dim), "Counting this match's pay...");
++            else if (r.xp_capped) text(dl, font_body(), 13, x0 + 30, ly, col(p.warn), "Daily XP limit reached: SP still counts.");
++            else if (r.levels_left < 25) text(dl, font_body(), 13, x0 + 30, ly, col(p.text_dim), eng::str::format("%u of today's 25 levels left", unsigned(r.levels_left)));
+         }
+         const float left = std::max(0.0f, 12.0f - float(app.now() - st.result_since));
+-        text(dl, font_body(), 13, sx0 + 16 * k, sy1 - 30, col(p.text_dim), eng::str::format("Back to the room in %.0f s", double(left)));
+-        if (button_at("##backroom", "Back to the room", sx1 - 236, sy1 - 52, 220, 40, Style::Primary) || left <= 0) {
++        text(dl, font_body(), 13, x0 + 30, y0 + ch - 30, col(p.text_dim), eng::str::format("Back to the room in %.0f s", double(left)));
++        if (button_at("##backroom", "Back to the room", x0 + cw - 236, y0 + ch - 58, 210, 42, Style::Primary) || left <= 0) {
+             app.session().match_over.reset();
+             app.leave_match();
+         }

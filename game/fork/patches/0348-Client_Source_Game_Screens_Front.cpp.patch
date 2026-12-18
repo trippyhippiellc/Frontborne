@@ -1,0 +1,53 @@
+--- a/Client/Source/Game/Screens/Front.cpp
++++ b/Client/Source/Game/Screens/Front.cpp
+@@ -1,4 +1,4 @@
+-// Boot, signing in to Team Vanilla (the server select itself is drawn from PageServer,
++// Boot, signing in to Frontborne (the server select itself is drawn from PageServer,
+ // Screens/Pages.cpp), the first sign-in's code name, and joining a server: the ticket, the server's
+ // packs on their way, a switch to a friend's server (Docs/UniversalServerDeploy.md §5, §11.7, §14.3).
+ #include "Game/Screens/Screens.hpp"
+@@ -34,7 +34,7 @@
+         app.go(app.options().autotest.empty() ? Screen::Home : Screen::Servers);
+ }
+ 
+-// ── Signing in: a Team Vanilla account, by username and password (ID-11) ───────
++// ── Signing in: a Frontborne account, by username and password (ID-11) ───────
+ 
+ void sign_in_modal(App& app) {
+     ScreenState& st = app.state();
+@@ -82,7 +82,7 @@
+         else if (st.registering && !st.password2.empty() && st.password != st.password2) VanGui::TextColored(p.text_dim, "The two passwords are not the same.");
+     }
+     if (!st.registering) {
+-        // ID-12: no email reset and no recovery code: a member of Team Vanilla restores it.
++        // ID-12: no email reset and no recovery code: a member of Frontborne restores it.
+         VanGui::Dummy({0, px(8)});
+         VanGui::PushTextWrapPos(0);
+         VanGui::TextColored(p.text_dim, "Forgot your password? %s", s.tv.forgot_password.empty() ? "Contact Frontborne support." : s.tv.forgot_password.c_str());
+@@ -284,14 +284,24 @@
+     if (!open) s.switch_request.reset();
+ }
+ 
+-// ── The first sign-in: a code name and a force (ID-8: chosen once, at Team Vanilla) ──
++// ── The first sign-in: a code name and a force (ID-8: chosen once, at Frontborne) ──
+ 
+ void draw_code_name(App& app) {
+     ScreenState& st = app.state();
+     const Palette& p = pal();
+     backdrop(app, 0.45f);
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+-    sprite(dl, app.atlas().sprite("sf_mark_1"), 14, 7, 258, 64);
++    // Frontborne mark and word, drawn in code (no old Soldier Front logo art).
++    {
++        const VanVec2 c = stage(48, 44);
++        const float u = px(19.0f);
++        const VanVec2 pts[4] = {{c.x, c.y - u}, {c.x + u * 0.86f, c.y}, {c.x, c.y + u}, {c.x - u * 0.86f, c.y}};
++        for (int k = 0; k < 4; ++k) dl->AddLine(pts[k], pts[(k + 1) % 4], col(pal().gold), px(2.4f));
++        dl->AddLine({c.x - px(4.5f), c.y - px(7.5f)}, {c.x + px(6.5f), c.y - px(7.5f)}, 0xFFFFFFFF, px(2.6f));
++        dl->AddLine({c.x - px(4.5f), c.y - px(7.5f)}, {c.x - px(4.5f), c.y + px(8.0f)}, 0xFFFFFFFF, px(2.6f));
++        dl->AddLine({c.x - px(4.5f), c.y + px(0.5f)}, {c.x + px(4.0f), c.y + px(0.5f)}, 0xFFFFFFFF, px(2.3f));
++    }
++    text(dl, font_display(), 28, 84, 26, col(pal().text), "FRONTBORNE");
+     const float y = 120 + slide("codename.panel", 40);
+     panel(dl, 300, y, 1000, 640, "CREATE YOUR SOLDIER");
+     begin_area("##codename", 320, y + 44, 960, 580);
