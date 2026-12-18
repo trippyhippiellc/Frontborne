@@ -512,7 +512,7 @@
      auto role_of = [&](const Player& p, const Player& viewer) {
 @@ -1954,6 +2213,28 @@
              s.br_medkits = v.medkits;
-             s.br_medkit_left = v.medkit_using ? float(std::max(0.0, v.medkit_until - now)) : 0.0f;
+             s.br_medkit_left = v.medkit_using ? float(std::max(0.0, v.medkits && v.medkit_until - now)) : 0.0f;
              s.br_kills = v.kills;
 +            s.br_squad = u8(std::clamp<int>(settings_.br_squad, 0, 3));
 +            s.br_downed = v.downed ? 1 : 0;
