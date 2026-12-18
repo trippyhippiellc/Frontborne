@@ -1,0 +1,39 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -1,5 +1,6 @@
+ #include "Game/App.hpp"
+ 
++#include "Game/DevContent.hpp"
+ #include "Game/Replay.hpp"
+ 
+ #include "Game/Render/ModelStage.hpp"
+@@ -32,6 +33,7 @@
+ #include <algorithm>
+ #include <bit>
+ #include <cmath>
++#include <cstdlib>
+ 
+ namespace lsf {
+ 
+@@ -138,6 +140,21 @@
+                                      "Frontborne could not open the Soldier Front game data.\nRun the play kit once or copy the data folder beside Frontborne.exe.\nSee game.log for details.", window_.hwnd());
+         return false;
+     }
++    // Dev Console content (Round 10): only with --dev or FRONTBORNE_DEV=1, and only when a
++    // registry sits beside the exe. Without either, nothing here is read and the game is unchanged.
++    {
++        const char* env = std::getenv("FRONTBORNE_DEV");
++        dev::enable(opts.dev_mode || (env && std::string_view(env) == "1"));
++        std::string dev_why;
++        if (dev::load_near(eng::fs::executable_directory(), &dev_why)) {
++            const std::filesystem::path layer = dev::layer_dir();
++            std::error_code ec;
++            if (std::filesystem::is_directory(layer, ec)) data_.add_layer(layer);
++            LOG_INFO("Dev Console: dev content on, layer %s", layer.string().c_str());
++        } else if (dev::enabled()) {
++            LOG_INFO("Dev Console: no dev registry (%s)", dev_why.c_str());
++        }
++    }
+     sounds_.attach(&mixer_, &data_);
+     sounds_.apply(settings_);
+     session_.set_global_chat(settings_.global_chat);
