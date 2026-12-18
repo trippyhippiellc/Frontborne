@@ -1,0 +1,126 @@
+--- a/Client/Source/Game/Render/ModelStage.cpp
++++ b/Client/Source/Game/Render/ModelStage.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
+ 
+ namespace lsf {
+ 
+@@ -75,6 +76,12 @@
+     return it == soldiers_.end() || (!it->second.gpu && !it->second.failed);
+ }
+ 
++bool ModelStage::weapon_loading(u16 weapon_id) const {
++    std::lock_guard lock(mutex_);
++    auto it = soldiers_.find("w:" + std::to_string(weapon_id));
++    return it == soldiers_.end() || (!it->second.gpu && !it->second.failed);
++}
++
+ void ModelStage::load_thread() {
+     std::vector<sf::ForceSet> sets;
+     for (;;) {
+@@ -88,8 +95,28 @@
+             queue_.pop_front();
+             look = looks_[key];
+         }
+-        if (sets.empty()) sets = sf::discover_forces(app_.data());
+         Loaded out;
++        if (key.starts_with("w:")) {
++            // A weapon's view model, the same one the match draws in your hands.
++            const u16 wid = u16(std::atoi(key.c_str() + 2));
++            const WeaponDef* wd = weapon(wid);
++            if (wd) {
++                const auto weapons = sf::discover_weapons(app_.data());
++                for (const sf::WeaponSet& s : weapons)
++                    if (s.id == wd->model) {
++                        std::string err;
++                        if (auto m = sf::load_weapon(app_.data(), s, 0, &err)) out.model = std::make_shared<sf::Model>(std::move(*m));
++                        else LOG_WARN("Model stage: weapon %s: %s", wd->name.c_str(), err.c_str());
++                        break;
++                    }
++                if (!out.model) LOG_WARN("Model stage: no weapon model for %s", wd->name.c_str());
++            }
++            out.weapon = true;
++            std::lock_guard lock(mutex_);
++            loaded_[key] = std::move(out);
++            continue;
++        }
++        if (sets.empty()) sets = sf::discover_forces(app_.data());
+         std::vector<std::string> worn;
+         for (u16 id : look.parts)
+             if (const ItemDef* d = item(id); d && d->kind == ItemKind::Part && d->force == look.force) worn.push_back(sf::lower(d->model));
+@@ -153,11 +180,11 @@
+     s.model = std::move(got.model);
+     s.pose = std::move(got.pose);
+     if (s.model) {
+-        s.gpu = renderer_.upload_model(*s.model, sf::Pack::Force);
++        s.gpu = renderer_.upload_model(*s.model, got.weapon ? sf::Pack::Weapon : sf::Pack::Force);
+         // Framed by where the posed soldier really is: the bind pose's box is a different size
+         // from one force to the next (and cuts some heads off), so skin the vertices once here.
+         std::vector<Mat4> skin;
+-        pose(s, kPhotoTime, skin);
++        if (!got.weapon) pose(s, kPhotoTime, skin);
+         const auto& meshes = s.model->meshes;
+         for (size_t i = 0; i < meshes.size(); ++i) {
+             // Only what is drawn: a part with no texture is skipped by the renderer.
+@@ -207,13 +234,15 @@
+     cd.height = h;
+     cd.target = true;
+     s.picture = d.create_texture(cd);
+-    if (samples_ > 1) {
+-        cd.samples = samples_;
++    int samples = samples_;
++    if (samples > 1) {
++        cd.samples = samples;
+         s.msaa = d.create_texture(cd);
++        if (!s.msaa) samples = 1;   // no MSAA on this card: draw straight into the picture
+     }
+     eng::TextureDesc dd = cd;
+     dd.format = eng::Format::D32F;
+-    dd.samples = samples_ > 1 ? samples_ : 1;
++    dd.samples = samples > 1 ? samples : 1;
+     s.depth = d.create_texture(dd);
+     s.w = w;
+     s.h = h;
+@@ -222,7 +251,7 @@
+ }
+ 
+ void ModelStage::draw(Soldier& s, Shot& shot, float yaw, double time) {
+-    if (!shot.picture || !shot.depth || (samples_ > 1 && !shot.msaa)) return;
++    if (!shot.picture || !shot.depth || !s.gpu) return;
+     eng::Device& d = app_.device();
+     const eng::Device::Targets saved = d.targets();
+     const eng::Device::Viewport saved_vp = d.viewport();
+@@ -280,6 +309,7 @@
+     Soldier* s = soldier(id);
+     if (!s) return {};
+     Shot& shot = shot_for(photos_, id, kPhotoW, kPhotoH);
++    if (!shot.picture) return {};
+     if (!shot.drawn) {
+         draw(*s, shot, 0.0f, kPhotoTime);
+         shot.drawn = true;
+@@ -299,9 +329,22 @@
+     }
+     // One turning picture a force: the look drawn into it is whichever was asked for last.
+     Shot& shot = shot_for(lives_, std::to_string(force), kLiveW, kLiveH);
++    if (!shot.picture) return {};
+     draw(*s, shot, yaw, app_.now());
+     shot.drawn = true;
+     return {shot.picture->ui_id(), float(shot.w), float(shot.h)};
+ }
+ 
++ui::Picture ModelStage::weapon_live(u16 weapon_id, float yaw) {
++    if (!ready()) return {};
++    const std::string id = "w:" + std::to_string(weapon_id);
++    request(id, 0, {});
++    Soldier* s = soldier(id);
++    if (!s) return {};
++    Shot& shot = shot_for(weapon_shots_, id, kLiveW, kLiveW * 3 / 4);
++    if (!shot.picture) return {};
++    draw(*s, shot, yaw, app_.now());
++    return {shot.picture->ui_id(), float(shot.w), float(shot.h)};
++}
++
+ }  // namespace lsf
