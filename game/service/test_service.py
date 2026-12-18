@@ -566,5 +566,217 @@ class ServiceTests(unittest.TestCase):
             httpd.server_close()
 
 
+    def test_match_stats_coins_rewards_loadout_and_profile(self):
+        alice = self.register("alice")
+        bob = self.register("bob")
+        at, bt = alice["token"], bob["token"]
+        aid, bid = alice["me"]["id"], bob["me"]["id"]
+        # New account starts with the starter kit and no coins.
+        code, me, _, _ = self.c.call("GET", "/v1/me", token=at)
+        self.assertEqual(code, 200, me)
+        self.assertEqual(me["coins"], 0)
+        self.assertEqual(me["stats"]["matches"], 0)
+        for starter in ("A006", "A002", "K001", "A010"):
+            self.assertIn(starter, me["owned"])
+        self.assertEqual(me["loadout"], ["A006", "A002", "K001", "A010", "", ""])
+        self.assertTrue(me["daily"]["available"])
+
+        # A signed server reports a normal match with fuller stats.
+        seed = b"\x31" * 32
+        pub = ed25519.public_key(seed).hex()
+        code, body, _, _ = self.c.call("POST", "/v1/server/redeem", {"code": "secret-code", "pubkey": pub})
+        sid = body["server_id"]
+        hb = json.dumps({"name": "Stats Server", "port": 27260, "players": 0, "slots": 16, "listed": True}).encode("utf-8")
+        h = signed_server_headers(seed, sid, "POST", "/v1/server/heartbeat", hb)
+        self.assertEqual(self.c.call("POST", "/v1/server/heartbeat", raw_body=hb, headers=h)[0], 200)
+        report = json.dumps({
+            "match_id": 1001, "mode": 0, "seconds": 300, "winner": 0,
+            "players": [
+                {"account": aid, "team": 0, "won": True, "kills": 7, "deaths": 3, "headshots": 2, "shots": 40, "hits": 15},
+                {"account": bid, "team": 1, "won": False, "kills": 2, "deaths": 5, "shots": 10, "hits": 3},
+            ],
+        }).encode("utf-8")
+        h = signed_server_headers(seed, sid, "POST", "/v1/server/report", report)
+        code, body, _, _ = self.c.call("POST", "/v1/server/report", raw_body=report, headers=h)
+        self.assertEqual(code, 200, body)
+        rewards = {r["account"]: r for r in body["rewards"]}
+        self.assertEqual(rewards[aid]["coins"], 45)   # 10 match + 10 win + 25 first of day
+        self.assertTrue(rewards[aid]["first_match"])
+        self.assertEqual(rewards[bid]["coins"], 35)   # 10 match + 25 first of day
+        code, me, _, _ = self.c.call("GET", "/v1/me", token=at)
+        st = me["stats"]
+        self.assertEqual((st["matches"], st["wins"], st["losses"]), (1, 1, 0))
+        self.assertEqual((st["kills"], st["deaths"], st["headshots"]), (7, 3, 2))
+        self.assertEqual((st["shots"], st["hits"], st["play_seconds"]), (40, 15, 300))
+        self.assertEqual(me["coins"], 45)
+        # The same report sent again (fresh nonce) cannot pay twice.
+        h = signed_server_headers(seed, sid, "POST", "/v1/server/report", report)
+        code, body, _, _ = self.c.call("POST", "/v1/server/report", raw_body=report, headers=h)
+        self.assertEqual(code, 200, body)
+        self.assertEqual(body["rewards"], [])
+        code, me, _, _ = self.c.call("GET", "/v1/me", token=at)
+        self.assertEqual(me["coins"], 45)
+        self.assertEqual(me["stats"]["matches"], 1)
+        # Daily reward is stored once per UTC day.
+        code, rew, _, _ = self.c.call("GET", "/v1/rewards", token=at)
+        self.assertEqual(code, 200, rew)
+        self.assertTrue(rew["daily"]["available"])
+        self.assertEqual(rew["daily"]["amount"], 25)
+        code, body, _, _ = self.c.call("POST", "/v1/rewards/claim", {"kind": "daily"}, token=at)
+        self.assertEqual(code, 200, body)
+        self.assertTrue(body["ok"])
+        code, body, _, _ = self.c.call("POST", "/v1/rewards/claim", {"kind": "daily"}, token=at)
+        self.assertEqual(code, 409, body)
+        code, me, _, _ = self.c.call("GET", "/v1/me", token=at)
+        self.assertEqual(me["coins"], 70)
+        self.assertTrue(me["daily"]["claimed"])
+        # A second match on the same day pays the match and win coins only, and a loss counts.
+        report2 = json.dumps({
+            "match_id": 1002, "mode": 0, "seconds": 120, "winner": 1,
+            "players": [
+                {"account": aid, "team": 0, "won": False, "kills": 1, "deaths": 2, "shots": 5, "hits": 1},
+                {"account": bid, "team": 1, "won": True, "kills": 4, "deaths": 1, "shots": 8, "hits": 4},
+            ],
+        }).encode("utf-8")
+        h2 = signed_server_headers(seed, sid, "POST", "/v1/server/report", report2)
+        code, body, _, _ = self.c.call("POST", "/v1/server/report", raw_body=report2, headers=h2)
+        self.assertEqual(code, 200, body)
+        r2 = {r["account"]: r for r in body["rewards"]}
+        self.assertEqual(r2[aid]["coins"], 10)
+        self.assertFalse(r2[aid]["first_match"])
+        code, me, _, _ = self.c.call("GET", "/v1/me", token=at)
+        self.assertEqual(me["coins"], 80)
+        self.assertEqual((me["stats"]["matches"], me["stats"]["wins"], me["stats"]["losses"]), (2, 1, 1))
+        # The signed server profile endpoint carries stats and owned weapons for the game server.
+        prof = json.dumps({"account": aid}).encode("utf-8")
+        hp = signed_server_headers(seed, sid, "POST", "/v1/server/profile", prof)
+        code, prof_body, _, _ = self.c.call("POST", "/v1/server/profile", raw_body=prof, headers=hp)
+        self.assertEqual(code, 200, prof_body)
+        self.assertEqual(prof_body["stats"]["kills"], 8)
+        self.assertIn("A006", prof_body["record"]["weapons"])
+        self.assertEqual(prof_body["loadout"][3], "A010")
+
+    def test_shop_purchase_balance_race_and_loadout_validation(self):
+        alice = self.register("alice")
+        at = alice["token"]
+        aid = alice["me"]["id"]
+        # The catalog reuses the game's own weapons, with the starter kit owned.
+        code, shop, _, _ = self.c.call("GET", "/v1/shop", token=at)
+        self.assertEqual(code, 200, shop)
+        items = {i["code"]: i for i in shop["items"]}
+        self.assertGreaterEqual(len(items), 60)
+        self.assertTrue(items["A006"]["owned"])
+        self.assertFalse(items["A013"]["owned"])
+        self.assertEqual(items["A015"]["price"], 20)
+        # No coins yet: a purchase is refused and the balance stays zero.
+        code, body, _, _ = self.c.call("POST", "/v1/shop/buy", {"item": "A013"}, token=at)
+        self.assertEqual(code, 402, body)
+        code, me, _, _ = self.c.call("GET", "/v1/me", token=at)
+        self.assertEqual(me["coins"], 0)
+        self.assertNotIn("A013", me["owned"])
+        # One signed match report gives 45 coins (win + first match of day).
+        seed = b"\x32" * 32
+        pub = ed25519.public_key(seed).hex()
+        code, body, _, _ = self.c.call("POST", "/v1/server/redeem", {"code": "secret-code", "pubkey": pub})
+        sid = body["server_id"]
+        hb = json.dumps({"name": "Shop Server", "port": 27261, "players": 0, "slots": 16, "listed": True}).encode("utf-8")
+        h = signed_server_headers(seed, sid, "POST", "/v1/server/heartbeat", hb)
+        self.assertEqual(self.c.call("POST", "/v1/server/heartbeat", raw_body=hb, headers=h)[0], 200)
+        rep = json.dumps({"match_id": 2001, "mode": 0, "seconds": 90, "winner": 0,
+                          "players": [{"account": aid, "team": 0, "won": True, "kills": 1, "deaths": 0}]}).encode("utf-8")
+        h = signed_server_headers(seed, sid, "POST", "/v1/server/report", rep)
+        self.assertEqual(self.c.call("POST", "/v1/server/report", raw_body=rep, headers=h)[0], 200)
+        # Two racing buys of the same throwable: one succeeds, one is refused; coins drop once.
+        results = []
+        def buy_once():
+            results.append(self.c.call("POST", "/v1/shop/buy", {"item": "A015"}, token=at)[0])
+        threads = [threading.Thread(target=buy_once) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(sorted(results), [200, 409], results)
+        code, me, _, _ = self.c.call("GET", "/v1/me", token=at)
+        self.assertEqual(me["coins"], 25)
+        self.assertEqual(me["owned"].count("A015"), 1)
+        # Already owned (including starter items) cannot be bought again.
+        code, body, _, _ = self.c.call("POST", "/v1/shop/buy", {"item": "A015"}, token=at)
+        self.assertEqual(code, 409, body)
+        code, body, _, _ = self.c.call("POST", "/v1/shop/buy", {"item": "A010"}, token=at)
+        self.assertEqual(code, 409, body)
+        code, body, _, _ = self.c.call("POST", "/v1/shop/buy", {"item": "NOPE"}, token=at)
+        self.assertEqual(code, 404, body)
+        # Buy one more throwable, leaving 5 coins; an expensive gun is refused with no negative balance.
+        code, body, _, _ = self.c.call("POST", "/v1/shop/buy", {"item": "A016"}, token=at)
+        self.assertEqual(code, 200, body)
+        code, body, _, _ = self.c.call("POST", "/v1/shop/buy", {"item": "A013"}, token=at)
+        self.assertEqual(code, 402, body)
+        code, me, _, _ = self.c.call("GET", "/v1/me", token=at)
+        self.assertEqual(me["coins"], 5)
+        self.assertNotIn("A013", me["owned"])
+        # Loadout: only owned weapons in fitting cells; throwables may not repeat.
+        code, body, _, _ = self.c.call("POST", "/v1/loadout", {"weapons": ["A013", "A002", "K001", "A010", "", ""]}, token=at)
+        self.assertEqual(code, 400, body)
+        code, body, _, _ = self.c.call("POST", "/v1/loadout", {"weapons": ["A006", "A015", "K001", "A010", "", ""]}, token=at)
+        self.assertEqual(code, 400, body)
+        code, body, _, _ = self.c.call("POST", "/v1/loadout", {"weapons": ["A006", "A002", "K001", "A015", "A015", ""]}, token=at)
+        self.assertEqual(code, 400, body)
+        code, body, _, _ = self.c.call("POST", "/v1/loadout", {"weapons": ["A006", "A002", "K001", "A015", "A016", ""]}, token=at)
+        self.assertEqual(code, 200, body)
+        self.assertEqual(body["loadout"], ["A006", "A002", "K001", "A015", "A016", ""])
+        code, me, _, _ = self.c.call("GET", "/v1/me", token=at)
+        self.assertEqual(me["loadout"], ["A006", "A002", "K001", "A015", "A016", ""])
+        self.assertEqual(me["record"]["loadout"], ["A006", "A002", "K001", "A015", "A016", ""])
+        self.assertIn("A015", me["record"]["weapons"])
+        self.assertIn("A016", me["record"]["weapons"])
+        # The game server reads the saved loadout through its signed profile request.
+        prof = json.dumps({"account": aid}).encode("utf-8")
+        hp = signed_server_headers(seed, sid, "POST", "/v1/server/profile", prof)
+        code, pb, _, _ = self.c.call("POST", "/v1/server/profile", raw_body=prof, headers=hp)
+        self.assertEqual(code, 200, pb)
+        self.assertEqual(pb["record"]["loadout"], ["A006", "A002", "K001", "A015", "A016", ""])
+        self.assertIn("A015", pb["record"]["weapons"])
+
+    def test_password_reset_and_account_deletion(self):
+        alice = self.register("alice", "secret1")
+        at = alice["token"]
+        aid = alice["me"]["id"]
+        # The host prints a signed reset code; the launcher submits it with a new password.
+        store = self.httpd.store
+        acc = store.find_account("alice")
+        reset = svc.progression.make_reset_token(store, acc)
+        code, body, _, _ = self.c.call("POST", "/v1/account/reset/confirm", {"username": "alice", "token": reset + "x", "new_password": "newpass9"})
+        self.assertEqual(code, 400, body)
+        code, body, _, _ = self.c.call("POST", "/v1/account/reset/confirm", {"username": "bob", "token": reset, "new_password": "newpass9"})
+        self.assertEqual(code, 400, body)
+        code, body, _, _ = self.c.call("POST", "/v1/account/reset/confirm", {"username": "alice", "token": reset, "new_password": "123"})
+        self.assertEqual(code, 400, body)
+        code, body, _, _ = self.c.call("POST", "/v1/account/reset/confirm", {"username": "alice", "token": reset, "new_password": "newpass9"})
+        self.assertEqual(code, 200, body)
+        # The old sign-in and old password are gone, and the reset code cannot be used twice.
+        code, body, _, _ = self.c.call("GET", "/v1/me", token=at)
+        self.assertEqual(code, 401, body)
+        code, body, _, _ = self.c.call("POST", "/v1/session", {"username": "alice", "password": "secret1"})
+        self.assertEqual(code, 401, body)
+        code, body, _, _ = self.c.call("POST", "/v1/account/reset/confirm", {"username": "alice", "token": reset, "new_password": "otherpass"})
+        self.assertEqual(code, 400, body)
+        code, body, _, _ = self.c.call("POST", "/v1/session", {"username": "alice", "password": "newpass9"})
+        self.assertEqual(code, 200, body)
+        new_token = body["token"]
+        # Account deletion needs the right password, then removes the account and its sessions.
+        code, body, _, _ = self.c.call("POST", "/v1/account/delete", {"password": "wrongpw"}, token=new_token)
+        self.assertEqual(code, 403, body)
+        code, body, _, _ = self.c.call("POST", "/v1/account/delete", {"password": "newpass9"}, token=new_token)
+        self.assertEqual(code, 200, body)
+        self.assertTrue(body["ok"])
+        self.assertNotIn(str(aid), store.db["accounts"])
+        code, body, _, _ = self.c.call("GET", "/v1/me", token=new_token)
+        self.assertEqual(code, 401, body)
+        code, body, _, _ = self.c.call("POST", "/v1/session", {"username": "alice", "password": "newpass9"})
+        self.assertEqual(code, 401, body)
+        code, body, _, _ = self.c.call("POST", "/v1/account/create", {"username": "alice", "password": "secret1"})
+        self.assertEqual(code, 200, body)
+
+
 if __name__ == "__main__":
     unittest.main()
