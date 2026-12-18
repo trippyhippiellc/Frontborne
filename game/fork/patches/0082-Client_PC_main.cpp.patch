@@ -1,0 +1,10 @@
+--- a/Client/PC/main.cpp
++++ b/Client/PC/main.cpp
+@@ -145,6 +145,7 @@
+         else if (a == "--angle") opts.angle_backend = next();
+         else if (a == "--d3ddebug") opts.d3d_debug = true;
+         else if (a == "--warp") opts.warp = true;
++        else if (a == "--dev" || a == "--dev-console") opts.dev_mode = true;
+         else if (a == "--size") std::sscanf(next().c_str(), "%dx%d", &opts.width, &opts.height);
+         else if (a == "--shot") opts.shot = next();
+         else if (a == "--shot-frames") opts.shot_frames = std::atoi(next().c_str());
