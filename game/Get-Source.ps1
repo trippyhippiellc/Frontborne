@@ -30,6 +30,8 @@ function Test-SourceReady {
         'Client\PC\legacysf.ico',
         'Client\Content\fidelity',
         'vendor\VanGUI\cmake',
+        'audio\manifest.json',
+        'audio\menu_theme.wav',
         'fork\.ready'
     )
     foreach ($c in $checks) {
@@ -189,6 +191,13 @@ try {
     & $py.Source -3 (Join-Path $Root 'fork\Apply-Fork.py') $Root
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not apply the Frontborne fork patches to the pinned source.'
+    }
+    # Original audio (Round 13): game\audio\manifest.json is in the repo; the 26 small WAV cues are
+    # written by the generator into game\audio (deterministic, about 4 s, standard library only).
+    Write-Host 'Generating the original sound cues (game\audio)...'
+    & $py.Source -3 (Join-Path $Root 'tools\gen_audio.py')
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not generate the original sound cues (game\audio).'
     }
     # Marker: only a complete setup (base copied, Home.cpp written, all patches applied) counts as ready.
     [System.IO.File]::WriteAllText((Join-Path $Root 'fork\.ready'), "ready`r`n")
