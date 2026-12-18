@@ -8,7 +8,7 @@
 -        // Never a blank box: say what is happening, or that the 3D model could not be loaded.
 -        ui::fill_at(x0, y0, x1, y1, VAN_COL32(10, 14, 18, 225));
 -        ui::fill_at(x0, y0, x1, y0 + 1, VAN_COL32(48, 62, 76, 255));
--        ui::fill_at(x0, y1 - 1, x1, y1, VAN_COL32(48, 62, 76, 225));
+-        ui::fill_at(x0, y1 - 1, x1, y1, VAN_COL32(48, 62, 76, 255));
 -        ui::fill_at(x0, y0, x0 + 1, y1, VAN_COL32(48, 62, 76, 255));
 -        ui::fill_at(x1 - 1, y0, x1, y1, VAN_COL32(48, 62, 76, 255));
 -        ui::text_at(x0, y0, x1, y1, app.stage().loading(force_id, parts) ? "LOADING 3D..." : "3D PREVIEW UNAVAILABLE", kDim, Align::Center, true);
@@ -174,7 +174,7 @@
 +    VanDrawList* dl = VanGui::GetWindowDrawList();
 +    VanVec4 base = primary ? VanVec4(0.92f, 0.45f, 0.14f, 1.0f) : VanVec4(0.10f, 0.135f, 0.17f, 1.0f);
 +    if (!enabled) base = VanVec4(0.055f, 0.070f, 0.086f, 0.9f);
-+    const VanVec4 fill = ui::mix(base, primary ? VanVec4(1.0f, 0.66f, 0.32f, 1.0f) : VanVec4(0.24f, 0.18f, 0.12f, 0.95f), warm * (primary ? 0.8f : 0.6f));
++    const VanVec4 fill = ui::mix(base, primary ? VanVec4(1.0f, 0.66f, 0.32f, 1.0f) : VanVec4(0.24f, 0.18f, 0.12f, 1.0f), warm * (primary ? 0.8f : 0.6f));
 +    dl->AddRectFilled(ui::stage(x, y), ui::stage(x + w, y + h), ui::col(fill));
 +    dl->AddRect(ui::stage(x, y), ui::stage(x + w, y + h),
 +                ui::col(enabled ? (primary ? p.gold_bright : ui::mix(p.bevel, p.gold_bright, warm)) : VanVec4(0.14f, 0.17f, 0.20f, 1.0f)), 0.0f, 0, ui::px(1.1f));
