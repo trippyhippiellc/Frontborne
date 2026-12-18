@@ -10,7 +10,10 @@ Windows or Visual Studio, so the owner must run the build on their PC. Read "Bui
 below. Round 2 adds Frontborne's own online service in `game\service\` (Python 3, tested here)
 and wires the launcher, game and dedicated server to it. Round 3 adds aiming down sights (right
 mouse on guns with sights), separate hip-fire, ADS and scope sensitivity settings, and First
-Person / Third Person as server-enforced room view modes. Round 4 makes Ranked real: solo queue,
+Person / Third Person as server-enforced room view modes. Round 7 replaces the stubbed account
+progression on the service and Home menu: player stats and profile, saved loadouts, a real coin
+shop, daily/first-match rewards, and password reset / account deletion in the service and
+launcher. Round 4 makes Ranked real: solo queue,
 Elo rating and visible tiers, a leaderboard, server-reported results and ranked history. Round 5
 adds solo Battle Royale: server-owned shrinking zone, loot crates, timed medkits, bot fill and
 placement results. Round 6 adds server-authority checks (movement clamping, server ammo/reload,
@@ -262,11 +265,63 @@ This is a plain-language summary. It is not a claim that the game is hack proof.
   clan endpoints but keep their old layout.
 - In the offline dev profile the Sign in / Sign out button is replaced by "Offline profile".
   `This PC` works; other servers do not.
-- Shop purchases, rewards, capsules, loadout changes and staff tools are stubbed on the service
-  (see `service/README.md`). Normal match reports are still accepted without changing XP, SP,
-  coins or stats; only **ranked** match reports change ranked rating and history.
+- Online accounts now have a real **Profile**, **Loadout** and **Shop** panel on the Home menu
+  (buttons at the bottom of the left status box), and the old lobby Shop/Inventory buttons send
+  signed-in online players to those panels. Offline/guest profiles keep the old screens and
+  cannot use the online shop or loadout.
+- Capsules, reward boxes, item use, recharge, staff tools and XP level rewards are still not
+  enabled (see `service/README.md`). Normal match reports now update stats and coins through
+  signed server reports; only **ranked** reports also change ranked rating and history.
 - Anti-cheat is basic server authority plus the ranked service checks above; see
   **Security and anti-cheat (Round 6)** for what is enforced and what is still not covered.
+
+## Account progression, loadout, shop and rewards (Round 7)
+
+Everything below is server/service-side: clients ask, and the signed game server plus the
+Frontborne service decide and store the result. Offline/guest profiles have none of it.
+
+- **Profile** (Home left status box, `PROFILE`): shows your code name, rank tier, XP, coins,
+  matches, wins/losses, kills/deaths, headshots, accuracy and play time from `/v1/me`. A
+  **Claim Daily** button grants 25 coins once per UTC day.
+- **Match stats and coins**: when a normal or Ranked match ends, the game server sends its
+  signed report to `/v1/server/report`. The service adds matches/wins/losses/kills/deaths/
+  headshots/shots/hits/play time and pays coins: 10 per reported match, +10 for a win, +25 for
+  your first reported match of the UTC day. Reports are deduplicated by match id (or ranked
+  match id) so a retry cannot pay twice, and only the registered server's signature counts.
+- **Loadout** (Home left status box, `LOADOUT`): six slots (primary, secondary, melee, three
+  throwable cells). Click a slot to cycle through weapons your account owns that fit that cell;
+  throwables cannot repeat. Saving sends `/v1/loadout`; the service validates ownership, cell
+  fit and uniqueness, stores the codes in the account record and returns them on
+  `/v1/server/profile`. The game server still checks ownership and fits each weapon into the
+  right cell when the player joins a match, and replaces anything unowned with the starter kit.
+  Battle Royale still starts with only a knife. The old inventory equip button also uses the
+  same saved loadout endpoint.
+- **Shop** (Home left status box, `SHOP`): the catalog is generated from the game's own weapon
+  table (65 non-admin weapons: primaries, secondaries, melee and throwables). The starter kit
+  (M4A1, Glock23, M9, M67) is owned by default; other items cost coins, priced from the game's
+  SP price (`max(20, sp_price / 100)`). Buying calls `/v1/shop/buy`; the service checks the
+  item exists, is not already owned, and your balance covers the price, then deducts and marks
+  it owned in one locked step, so racing requests cannot go negative or buy twice. Coins show
+  on the shop tabs.
+- **Password reset**: on the service host run
+  `py -3 service\frontborne_service.py --reset-token USERNAME --data service\data`. It prints a
+  signed 15-minute reset code bound to that account (the service's Ed25519 key). In the
+  launcher click **Forgot password? (reset code)**, type username, code and a new password, and
+  press **Set new password**. Old sessions are signed out.
+- **Account deletion**: in the launcher type your username and password and click **Delete
+  account**. The launcher signs in, then calls `/v1/account/delete` with the password
+  confirmation and session token; the service removes the account and its sessions.
+
+Still missing or stubbed (not faked): capsules and reward boxes, item use/recharge, staff tools
+(`/v1/staff/*` still 403) and admin ban tooling, XP level-up bonuses, and ranked team queue.
+Levels were cut: rank tiers come from Ranked rating, and the cheap reward chosen is the daily
+claim plus first-match-of-day bonus. The old lobby shop/inventory screens remain as legacy
+screens for offline/guest profiles and still show old local data.
+
+How to use it from Home: sign in on the launcher, open the game, then use the `PROFILE`,
+`LOADOUT` and `SHOP` buttons at the bottom of the left status box. `BACK TO PLAY` closes the
+panel. Profile needs a moment to load after sign-in; the shop loads when opened (tabs:
+Primary, Secondary, Melee, Throw; 8 items per page).
 
 ## Build on your PC
 
@@ -361,8 +416,8 @@ game/
 ## Checks done here and known risks for the first compile
 
 - `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 52 patches
-  applied, and the result matched the edited tree byte-for-byte (including `Home.cpp` and
-  `service/`). Re-run after Round 5: all 52 patches apply cleanly with the Battle Royale changes.
+  applied, and the result matched the edited tree byte-for-byte (including   `Home.cpp` and `service/`). Re-run after Round 7: all 52 patches apply cleanly with the account
+  progression, loadout, shop, reward, password reset/deletion and Home panel changes.
 - Every changed C++ file that can be checked on Linux (`Home.cpp`, `App.cpp`, `App.hpp`,
   `SessionTvas.cpp`, `Session.hpp`, `Tvas.hpp`, `Tvas.cpp`, `Https.cpp`, `Server.cpp`,
   `Pages.cpp`, `Common.cpp`, `Front.cpp`, `Screens.hpp`, `TvasClient.cpp/.hpp`, `Ui.hpp`,
@@ -382,6 +437,12 @@ game/
   and the service's Ed25519 signatures were checked against the game's C++ Ed25519 code both ways.
 - Round 6 re-ran `g++ -std=c++23 -fsyntax-only` on the changed server/shared files
   (`Server/Source/Match.cpp`, `Match.hpp`, `Modes.cpp`, `Server.cpp`, `Shared/Game/Rules.cpp`).
+- Round 7 service tests pass on Linux (`python3 -m unittest test_service`, 14 tests: the earlier
+  11 plus match stats/coins/report dedupe, daily reward claim, shop balance/ownership and racing
+  buys, loadout save/load/ownership validation, signed password reset and account deletion).
+  Round 7 changed C++ files (`Session.hpp`, `SessionTvas.cpp`, `Screens.hpp`, `Home.cpp`,
+  `Common.cpp`, `Match.cpp`, `Server.cpp`) passed `g++ -std=c++23 -fsyntax-only` with the
+  dev-bypass define. The launcher additions were not run in WPF.
 - The launcher script is ASCII-only and its XAML parses as XML; it was not run in WPF.
   PowerShell scripts were brace/paren checked but not run on Windows.
 - Nothing here was compiled with MSVC or run on Windows. Watch for MSVC-only warnings/errors,
@@ -405,3 +466,12 @@ game/
   two clients and protocol 28 handshake; and that Ranked/other modes still start as before.
 - Round 6 server authority and service hardening have not been compiled, linked or played on
   Windows either. Use the **What to test on Windows** list in the security section above.
+- Round 7 account progression, loadout, shop, rewards and password reset/deletion have not been
+  compiled, linked, viewed or played on Windows. Check on Windows: Home Profile/Loadout/Shop
+  button layout and panel heights; Profile loading after sign-in and daily claim; Loadout clicks
+  cycling owned weapons and saving; Shop tabs/pages and BUY with enough/too few coins; old lobby
+  Shop/Inventory redirect for signed-in players; a normal and a Ranked match paying coins and
+  updating Profile stats (and no double pay on retry); the saved loadout appearing in the next
+  match on a dedicated server and an unowned code being refused/replaced; launcher Forgot
+  password and Delete account against the service; and that offline/guest still opens the old
+  screens. Re-run `--reset-token USERNAME` on the service host to get a code for the launcher.
