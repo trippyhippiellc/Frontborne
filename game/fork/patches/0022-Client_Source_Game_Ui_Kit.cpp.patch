@@ -1,0 +1,71 @@
+--- a/Client/Source/Game/Ui/Kit.cpp
++++ b/Client/Source/Game/Ui/Kit.cpp
+@@ -20,12 +20,12 @@
+ // Measured off sourceNewAlpha03 (October 2026): a plate runs (48, 46, 31) to (57, 55, 37) top to
+ // bottom in a one-pixel frame (98, 100, 94); its word is (202, 202, 198), or the kit's lime
+ // (217, 246, 94) when lit. The sub tabs' plates are a shade lighter, the small plates flat.
+-constexpr VanU32 kPlateTop = VAN_COL32(48, 46, 31, 255), kPlateBottom = VAN_COL32(57, 55, 37, 255);
+-constexpr VanU32 kTabTop = VAN_COL32(59, 55, 38, 255), kTabBottom = VAN_COL32(68, 65, 45, 255);
+-constexpr VanU32 kSmallPlate = VAN_COL32(56, 54, 38, 255);
+-constexpr VanU32 kFrame = VAN_COL32(98, 100, 94, 255), kFrameHover = VAN_COL32(222, 222, 214, 255), kFrameLit = VAN_COL32(202, 228, 80, 255);
+-constexpr VanU32 kInk = VAN_COL32(202, 202, 198, 255), kInkHover = VAN_COL32(244, 244, 240, 255), kInkLit = VAN_COL32(217, 246, 94, 255);
+-constexpr VanU32 kOrange = VAN_COL32(232, 150, 30, 255), kOrangeHover = VAN_COL32(246, 196, 40, 255), kOrangeLit = VAN_COL32(250, 226, 60, 255);
++constexpr VanU32 kPlateTop = VAN_COL32(28, 37, 31, 255), kPlateBottom = VAN_COL32(17, 24, 20, 255);
++constexpr VanU32 kTabTop = VAN_COL32(33, 43, 35, 255), kTabBottom = VAN_COL32(20, 28, 23, 255);
++constexpr VanU32 kSmallPlate = VAN_COL32(20, 28, 23, 255);
++constexpr VanU32 kFrame = VAN_COL32(62, 78, 64, 255), kFrameHover = VAN_COL32(243, 211, 142, 255), kFrameLit = VAN_COL32(214, 172, 86, 255);
++constexpr VanU32 kInk = VAN_COL32(222, 228, 216, 255), kInkHover = VAN_COL32(255, 255, 250, 255), kInkLit = VAN_COL32(243, 211, 142, 255);
++constexpr VanU32 kOrange = VAN_COL32(196, 150, 66, 255), kOrangeHover = VAN_COL32(243, 211, 142, 255), kOrangeLit = VAN_COL32(255, 232, 170, 255);
+ 
+ enum class Kind : unsigned char {
+     Nav,       // the top row's plates: four states (resting, hover, chosen, chosen and hovered)
+@@ -412,7 +412,7 @@
+             return true;
+         }
+         case Kind::Small: {
+-            plate(dl, a, b, kSmallPlate, kSmallPlate, state >= 2 ? kFrameLit : VAN_COL32(60, 61, 59, 255), w, alpha);
++            plate(dl, a, b, kSmallPlate, kSmallPlate, state >= 2 ? kFrameLit : VAN_COL32(58, 74, 60, 255), w, alpha);
+             words(dl, a, b, unit, sp.label, sp.icon, faded(state >= 1 ? kInkLit : kInk, alpha), 9.6f);
+             return true;
+         }
+@@ -439,9 +439,9 @@
+         case Kind::Back:
+         case Kind::Power: {
+             const bool hover = state == 1, pressed = state >= 2;
+-            const VanU32 top = pressed ? VAN_COL32(96, 104, 60, 255) : VAN_COL32(54, 52, 47, 255), bottom = pressed ? VAN_COL32(84, 88, 58, 255) : VAN_COL32(84, 78, 62, 255);
++            const VanU32 top = pressed ? VAN_COL32(96, 86, 48, 255) : VAN_COL32(32, 42, 35, 255), bottom = pressed ? VAN_COL32(74, 66, 40, 255) : VAN_COL32(46, 48, 36, 255);
+             plate(dl, a, b, top, bottom, pressed ? kOrangeLit : kOrange, w * 2.0f, alpha);
+-            const VanU32 ink = faded(pressed ? VAN_COL32(247, 253, 220, 255) : hover ? kInkLit : VAN_COL32(210, 210, 209, 255), alpha);
++            const VanU32 ink = faded(pressed ? VAN_COL32(255, 245, 215, 255) : hover ? kInkLit : VAN_COL32(222, 228, 216, 255), alpha);
+             const float s = std::min(b.x - a.x, b.y - a.y);
+             if (sp.kind == Kind::Power) {
+                 icon(dl, VanGui::VanIcon_Power, c, s * 0.56f, ink);
+@@ -497,8 +497,8 @@
+         }
+         case Kind::Check: {
+             const VanVec2 ia{std::floor(a0.x), std::floor(a0.y)}, ib{std::floor(b0.x), std::floor(b0.y)};
+-            dl->AddRectFilled(ia, ib, faded(VAN_COL32(18, 18, 16, 255), alpha));
+-            dl->AddRect({ia.x + w * 0.5f, ia.y + w * 0.5f}, {ib.x - w * 0.5f, ib.y - w * 0.5f}, faded(VAN_COL32(170, 172, 164, 255), alpha), 0, 0, w);
++            dl->AddRectFilled(ia, ib, faded(VAN_COL32(14, 21, 17, 255), alpha));
++            dl->AddRect({ia.x + w * 0.5f, ia.y + w * 0.5f}, {ib.x - w * 0.5f, ib.y - w * 0.5f}, faded(VAN_COL32(86, 108, 90, 255), alpha), 0, 0, w);
+             if (state >= 1) {
+                 const float s = ib.x - ia.x;
+                 const VanVec2 p[3] = {{ia.x + s * 0.22f, ia.y + s * 0.52f}, {ia.x + s * 0.43f, ia.y + s * 0.73f}, {ia.x + s * 0.80f, ia.y + s * 0.27f}};
+@@ -508,7 +508,7 @@
+         }
+         case Kind::Thumb: {
+             const float r = (b0.x - a0.x) * 0.3f;
+-            dl->AddRectFilled(a0, b0, faded(VAN_COL32(22, 22, 20, 255), alpha), r);
++            dl->AddRectFilled(a0, b0, faded(VAN_COL32(16, 24, 19, 255), alpha), r);
+             dl->AddRectFilledMultiColor({a0.x + w, a0.y + w}, {b0.x - w, b0.y - w}, tint, tint, faded(VAN_COL32(150, 150, 146, 255), alpha), faded(VAN_COL32(150, 150, 146, 255), alpha));
+             return true;
+         }
+@@ -520,7 +520,7 @@
+             dl->AddCircleFilled(bc, r, faded(sp.colour, alpha), 24);
+             dl->AddCircleFilled({bc.x - r * 0.28f, bc.y - r * 0.32f}, r * 0.34f, faded(VAN_COL32(255, 255, 255, 150), alpha), 14);
+             draw_line(dl, font_kit(), 11.5f * unit * kLine, bc.x + r + 4.0f * unit, c.y - 11.5f * unit * kLine * kCapMid, sp.label,
+-                      faded(VAN_COL32(250, 240, 180, 255), alpha));
++                      faded(VAN_COL32(243, 211, 142, 255), alpha));
+             return true;
+         }
+         case Kind::Title:

@@ -1,0 +1,81 @@
+--- a/Client/Source/Game/Screens/Options.cpp
++++ b/Client/Source/Game/Screens/Options.cpp
+@@ -45,20 +45,20 @@
+ 
+ namespace {
+ 
+-constexpr VanU32 kOptLabel = VAN_COL32(206, 206, 200, 255);
+-constexpr VanU32 kOptDim = VAN_COL32(128, 128, 122, 255);
+-constexpr VanU32 kKeyInk = VAN_COL32(224, 221, 94, 255);
+-constexpr VanU32 kRule = VAN_COL32(80, 80, 78, 255);
++constexpr VanU32 kOptLabel = VAN_COL32(226, 231, 218, 255);
++constexpr VanU32 kOptDim = VAN_COL32(150, 162, 148, 255);
++constexpr VanU32 kKeyInk = VAN_COL32(243, 211, 142, 255);
++constexpr VanU32 kRule = VAN_COL32(58, 74, 62, 255);
+ constexpr float kRow = 22.0f;
+ 
+ // A section of the options: the kit's own heading sprite (a bead and a word: GRAPHICS, SOUND,
+ // ...) and a keyline running on to x1.
+ void option_heading(const char* sprite, float x0, float y, float x1) {
+-    ui::Atlas* a = ui::atlas();
+-    const ui::SpriteRef s = a ? a->sprite(sprite) : ui::SpriteRef{};
+-    const float w = s.valid() ? s.w : 60, h = s.valid() ? s.h : 15;
+-    if (s.valid()) ui::sprite_at(sprite, 0, 1, x0, y, x0 + w, y + h);
+-    ui::fill_at(x0 + w + 6, y + h * 0.5f, x1, y + h * 0.5f + 1, kRule);
++    const std::string_view key(sprite);
++    const char* label = key == "graphic_text" ? "GRAPHICS" : key == "advanced_text" ? "ADVANCED" : key == "sound_text" ? "SOUND"
++                      : key == "move_text" ? "MOVEMENT" : key == "weapon_text" ? "WEAPONS" : key == "view_text" ? "VIEW"
++                      : key == "macro_text" ? "MACRO" : "OPTIONS";
++    ui::heading(x0, y + 1, x1, label);
+ }
+ 
+ void label(float x, float y, std::string_view s, bool enabled = true) {
+@@ -449,7 +449,7 @@
+     ry = privacy_rows(app, R0, ry + 24, R1, true);
+     if (app.session().tv.signed_in) {
+         note(R0, ry, R1, "Kept with your account, the same on every server.");
+-        note(R0, ry + 15, R1, "Staff and Team Vanilla's own mail always reach you.");
++        note(R0, ry + 15, R1, "Staff and system mail always reach you.");
+     } else {
+         note(R0, ry, R1, "Sign in to choose these: they are kept with your account.");
+     }
+@@ -904,24 +904,20 @@
+         return;
+     }
+     Settings& e = st.edit;
+-    ui::sprite_at("title_option", 0, 1, X0 + 18, Y0 + 6, X0 + 18 + 86, Y0 + 19);
++    ui::text_at(X0 + 18, Y0 + 5, X0 + 220, Y0 + 24, "USER SETTING", kKeyInk, ui::Align::Left, true, 14.0f);
+     // What the control under the pointer is for: said along the bottom, not in a tooltip.
+     static std::string about;
+     about.clear();
+     ui::set_tip_sink(&about);
+ 
+-    // The three tabs: the kit's two-state plates (the lit word when chosen).
+-    const char* tab_sprites[] = {"system", "controls", "macro"};
++    // The three tabs: Frontborne's dark gold plates.
++    static const char* tab_labels[] = {"System", "Controls", "Macro"};
+     for (int t = 0; t < 3; ++t) {
+         const float tx = X0 + 12 + 86.0f * float(t), ty = Y0 + 32;
+-        bool hovered = false;
+-        if (ui::region(9100 + t, tx, ty, tx + 82, ty + 30, &hovered) && st.settings_tab != t) {
++        if (ui::tab_button(9100 + t, tx, ty, tx + 82, ty + 30, tab_labels[t], st.settings_tab == t) && st.settings_tab != t) {
+             st.settings_tab = t;
+             st.binding = st.pad_binding = -1;
+-            ui::click_sound();
+         }
+-        ui::sprite_at(tab_sprites[t], st.settings_tab == t ? 1 : 0, 2, tx, ty, tx + 82, ty + 30,
+-                      st.settings_tab == t || hovered ? 0xFFFFFFFF : VAN_COL32(255, 255, 255, 190));
+     }
+     ui::fill_at(X0 + 10, Y0 + 63, X1 - 10, Y0 + 64, kRule);
+ 
+@@ -1024,8 +1020,8 @@
+     const bool cancel = ui::kit_button(9502, "cancel_1", X1 - 87, BY, X1 - 14, BY + 41);
+     {
+         const float ax0 = X0 + 182, ax1 = X1 - 182;
+-        ui::fill_at(ax0, BY + 2, ax1, BY + 39, VAN_COL32(0, 0, 0, 70));
+-        ui::fill_at(ax0, BY + 2, ax0 + 2, BY + 39, about.empty() ? kRule : VAN_COL32(202, 228, 80, 255));
++        ui::fill_at(ax0, BY + 2, ax1, BY + 39, VAN_COL32(8, 12, 10, 150));
++        ui::fill_at(ax0, BY + 2, ax0 + 2, BY + 39, about.empty() ? kRule : VAN_COL32(243, 211, 142, 255));
+         if (about.empty()) ui::text_at(ax0 + 8, BY + 2, ax1, BY + 39, "Point at a setting to read what it does.", kOptDim, ui::Align::Left, true, 11.0f);
+         else ui::text_wrapped(ax0 + 6, BY + 4, ax1 - 2, BY + 39, about, kOptLabel, 11.0f);
+     }
