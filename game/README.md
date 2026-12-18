@@ -10,8 +10,9 @@ Windows or Visual Studio, so the owner must run the build on their PC. Read "Bui
 below. Round 2 adds Frontborne's own online service in `game\service\` (Python 3, tested here)
 and wires the launcher, game and dedicated server to it. Round 3 adds aiming down sights (right
 mouse on guns with sights), separate hip-fire, ADS and scope sensitivity settings, and First
-Person / Third Person as server-enforced room view modes. The game and launcher still wait for
-the first Windows build.
+Person / Third Person as server-enforced room view modes. Round 4 makes Ranked real: solo queue,
+Elo rating and visible tiers, a leaderboard, server-reported results and ranked history. The
+game and launcher still wait for the first Windows build.
 
 ## Where it came from
 
@@ -22,11 +23,12 @@ the first Windows build.
 
 The two upstream trees have identical `Shared/` and `Server/Source/` files, so this fork keeps one
 copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same core. The
-upstream protocol is 25; Frontborne's protocol version is 26 (room view mode and the aiming flag).
+upstream protocol is 25; Frontborne's protocol version is 27 (Ranked match id in room settings;
+26 added the room view mode and the aiming flag).
 The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(44 small unified diffs against the pinned upstream base), the new
+(45 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `CMakeLists.txt`, the launcher, build/setup scripts
 and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
 repo; `Get-Source.ps1` downloads the pinned archive above, extracts the complete source tree
@@ -76,13 +78,58 @@ this repo.
    hash) and starts `--offline --profile NAME`. **Continue as guest** starts offline `Recruit`.
 6. **New Home menu.** After boot you land on a clean dark/gold deployment menu (`Screens/Home.cpp`):
    large tiles for Team Deathmatch, Single Battle, Team Battle, Sniper Mode and Training, plus
-   Settings and a Social / Friends / Clan area. A play tile starts This PC, enters a channel that
-   plays that mode, opens New Room with the mode already set, then you confirm and play. The old
-   channels, lobby, room, bots, shops and matches still run behind it. A HOME button on the old
-   top bar returns to the new menu.
+   Settings, a Ranked panel and a Social / Friends / Clan area. A play tile starts This PC, enters
+   a channel that plays that mode, opens New Room with the mode already set, then you confirm and
+   play. The old channels, lobby, room, bots, shops and matches still run behind it. A HOME button
+   on the old top bar returns to the new menu. The Home profile chip and status panel show the
+   player's ranked tier, rating and win/loss/draw record while signed in to the Frontborne service.
 
-Battle Royale and Ranked are not game modes in this upstream protocol, so they are not offered as
-buttons. The Home screen says so.
+Battle Royale is not a game mode here yet and is not offered. Ranked is real: the Home Ranked
+panel is the entry point (see "Ranked mode" below).
+
+## Ranked mode (Round 4)
+
+Ranked is solo queue only. Team queue is not implemented; it is cut rather than stubbed. From the
+Home menu, open **Ranked**, check your rank and press **QUEUE SOLO**. The panel shows the search
+state (position, size, elapsed time) and a **Cancel** button. If no second human is queued, the
+queue keeps waiting and says so; the player is not dropped.
+
+- **Match:** the service assigns two solo players to one standard Team Deathmatch room with
+  First Person view, two seats, standard TDM goal and duration, and a service-generated room
+  title (`Ranked #<id>`) and password. The service picks the listed dedicated server the clients
+  pass when queueing. The host client creates the room on that server; the guest client joins it
+  by title and password; the guest readies and the host starts when all are ready. If there is no
+  listed ranked server online, the queue waits (or the dev-only bot fill can be used).
+- **Dev bot fill:** start the service with `--ranked-dev-bots` (or env
+  `FRONTBORNE_RANKED_DEV_BOTS=1`; default off). Then a dev-only checkbox appears in the Ranked
+  panel. With it ticked, one queued player gets one bot as the opponent on their own This PC
+  local server. The dev bypass default is unchanged.
+- **Rating:** hidden Elo MMR starts at 1000; K factor 32; expected score
+  `1 / (1 + 10^((opponent - own) / 400))`; win score 1, draw 0.5, loss 0. Every win or loss
+  moves the rating by at least 1 point. A solo-vs-bot dev match treats the bot side as rating
+  1000. A human vs human match uses the opponent's rating. Rating never drops below 100.
+- **Tiers:** Bronze (0-899, three 300-point divisions), Silver (900-1199), Gold (1200-1499),
+  Platinum (1500-1799) and Diamond (1800+, divisions III at 1800-1999, II at 2000-2199, I at
+  2200+). Silver, Gold and Platinum have three 100-point divisions (III, II, I). Starting rating
+  1000 is Silver II. The client shows the tier name (for example `Silver II`), rating, best
+  rating, wins/losses/draws, last results, and the rating change on the match result screen and
+  again on Home. The rank is also shown under the in-game clock.
+- **Leaderboard:** the client's Ranked panel has a Leaderboard tab with rank, code name, tier,
+  rating and wins/losses, served from `/v1/ranked/leaderboard` (top 100, sorted by rating, then
+  wins, then fewer losses).
+- **Anti-cheat basics:** ranked results are applied only from the signed game-server report
+  (`/v1/server/report`, server credentials verified like other server requests), never from a
+  client request. The service checks the match exists, is still assigned, belongs to that server
+  (or for a local dev-bot match, to a This PC server registered to the assigned player) and names
+  exactly the assigned players. Only the first result is applied; a duplicate is rejected with
+  409. The client cannot submit a ranked result.
+- **History and persistence:** each player's rating, best, wins/losses/draws, last 50 results
+  and the queue/matches live in `service/data/frontborne.json` (`ranked_records`,
+  `ranked_queue`, `ranked_matches`) and survive restarts.
+- **Still missing:** team queue, skill-based opponent matching (the queue pairs the two waiting
+  players on the same server in arrival order), placement matches, seasonal resets, rank decay,
+  leaver/abandon penalties, a separate ranked server pool, and any UI beyond the Home Ranked
+  panel plus the result/HUD/Home rank lines.
 
 ## Look and wording
 
@@ -111,8 +158,11 @@ buttons. The Home screen says so.
 - In the offline dev profile the Sign in / Sign out button is replaced by "Offline profile".
   `This PC` works; other servers do not.
 - Shop purchases, rewards, capsules, loadout changes and staff tools are stubbed on the service
-  (see `service/README.md`). Match reports are accepted but do not update stats yet.
-- No anti-cheat work was done.
+  (see `service/README.md`). Normal match reports are still accepted without changing XP, SP,
+  coins or stats; only **ranked** match reports change ranked rating and history.
+- Anti-cheat is limited to the ranked basics above: server-signed ranked reports, assigned-match
+  and player checks, and one result per match. There is no general anti-cheat, replay validation
+  or rate limiting.
 
 ## Build on your PC
 
@@ -142,6 +192,8 @@ Steps:
    ```powershell
    py -3 service\frontborne_service.py --host 127.0.0.1 --port 8787 --data service\data
    ```
+
+   For dev-only ranked bot fill, add `--ranked-dev-bots` to that command (default off).
 
 5. Double-click **`game\Play Frontborne.cmd`**. Leave SERVICE URL at
    `http://127.0.0.1:8787/` (or enter the URL of your service PC), create an account or sign in,
@@ -184,7 +236,7 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 ```
 game/
   service/                      Frontborne online service (Python 3, tests, README)
-  fork/patches/                 44 unified diffs against the pinned upstream base
+  fork/patches/                 45 unified diffs against the pinned upstream base
   fork/Apply-Fork.py            applies the patches with py -3
   fork/UPSTREAM.txt             upstream URLs and commit SHAs
   launcher/                     FrontborneLauncher.ps1 (service sign-in + offline fallback)
@@ -204,9 +256,9 @@ game/
 
 ## Checks done here and known risks for the first compile
 
-- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 44 patches
+- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 45 patches
   applied, and the result matched the edited tree byte-for-byte (including `Home.cpp` and
-  `service/`).
+  `service/`). Re-run after Round 4: all 45 patches apply cleanly with the Ranked changes.
 - Every changed C++ file that can be checked on Linux (`Home.cpp`, `App.cpp`, `App.hpp`,
   `SessionTvas.cpp`, `Session.hpp`, `Tvas.hpp`, `Tvas.cpp`, `Https.cpp`, `Server.cpp`,
   `Pages.cpp`, `Common.cpp`, `Front.cpp`, `Screens.hpp`, `TvasClient.cpp/.hpp`, `Ui.hpp`,
@@ -217,8 +269,10 @@ game/
   `g++ -std=c++23 -fsyntax-only` with the dev-bypass define. `Client/PC/main.cpp` includes
   `windows.h` and was not re-checked here (only `--service` and `--token` parsing lines changed).
   This checks C++ syntax and types, not MSVC linking or runtime.
-- The service's own tests pass on Linux (`python3 -m unittest test_service`), and the service's
-  Ed25519 signatures were checked against the game's C++ Ed25519 code both ways.
+- The service's own tests pass on Linux (`python3 -m unittest test_service`, 9 tests including
+  Ranked queue/match, win/loss/draw rating, leaderboard, duplicate/invalid report rejection and
+  restart persistence), and the service's Ed25519 signatures were checked against the game's C++
+  Ed25519 code both ways.
 - The launcher script is ASCII-only and its XAML parses as XML; it was not run in WPF.
   PowerShell scripts were brace/paren checked but not run on Windows.
 - Nothing here was compiled with MSVC or run on Windows. Watch for MSVC-only warnings/errors,
@@ -226,3 +280,9 @@ game/
 - The launcher's WPF window and the Home menu layout have not been viewed yet.
 - `This PC` online flow, dedicated server registration/listing and friends/whisper/clan in the
   game UI should be tested first on Windows.
+- Ranked in the game UI has not been compiled, linked, viewed or played on Windows. Check on
+  Windows: Home Ranked panel layout and buttons; solo queue searching/cancel and waiting state;
+  two-client match assignment on a listed dedicated server; host room creation and guest join by
+  `Ranked #` title/password; guest auto-ready and host auto-start; dev-bot fill with
+  `--ranked-dev-bots`; rank line in Home/profile/in-game HUD/result screen; leaderboard tab;
+  and that the service receives one signed ranked report per match.

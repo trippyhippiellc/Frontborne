@@ -1,14 +1,88 @@
 --- a/Client/Source/Game/Net/SessionTvas.cpp
 +++ b/Client/Source/Game/Net/SessionTvas.cpp
-@@ -82,10 +82,31 @@
+@@ -55,6 +55,73 @@
+     return o;
+ }
+ 
++RankedProfile ranked_profile_of(const eng::json::Value& p) {
++    RankedProfile out;
++    if (!p.is_object()) return out;
++    out.known = true;
++    out.rating = int(p["rating"].as_int(1000));
++    out.best = int(p["best"].as_int(out.rating));
++    out.wins = int(p["wins"].as_int());
++    out.losses = int(p["losses"].as_int());
++    out.draws = int(p["draws"].as_int());
++    out.matches = int(p["matches"].as_int());
++    out.tier = p["tier"].str();
++    out.label = p["label"].str();
++    for (const auto& h : p["history"].elements()) {
++        if (!h.is_object()) continue;
++        RankedHistoryEntry e;
++        e.match = u32_of(h["match"]);
++        e.result = h["result"].str();
++        e.delta = int(h["delta"].as_int());
++        e.rating = int(h["rating"].as_int(out.rating));
++        e.opponent = int(h["opponent"].as_int());
++        e.time = h["time"].as_uint();
++        out.history.push_back(std::move(e));
++    }
++    return out;
++}
++
++RankedMatch ranked_match_of(const eng::json::Value& m) {
++    RankedMatch out;
++    if (!m.is_object()) return out;
++    out.valid = true;
++    out.id = u32_of(m["id"]);
++    out.host = m["host"].as_bool();
++    out.room_title = m["room_title"].str();
++    out.room_password = m["room_password"].str();
++    out.bots = u8_of(m["bots"]);
++    out.dev_bots = m["dev_bots"].as_bool();
++    const auto& srv = m["server"];
++    if (srv.is_object()) {
++        out.server_id = srv["id"].as_uint();
++        out.server_name = srv["name"].str();
++        out.address = srv["address"].str();
++        out.port = u16_of(srv["port"], kDefaultPort);
++        out.local = srv["local"].as_bool() || out.server_id == 0;
++    }
++    return out;
++}
++
++void ranked_apply_queue(Session& s, const eng::json::Value& b) {
++    const std::string state = b["state"].str();
++    s.ranked_error.clear();
++    if (state == "searching") {
++        RankedQueue q;
++        q.searching = true;
++        q.position = int(b["position"].as_int(1));
++        q.size = int(b["size"].as_int(1));
++        q.since = b["elapsed"].as_uint();
++        q.message = b["message"].str();
++        s.ranked_queue = std::move(q);
++        s.ranked_match.reset();
++    } else if (state == "matched") {
++        s.ranked_queue = {};
++        s.ranked_match = ranked_match_of(b["match"]);
++    } else {
++        s.ranked_queue = {};
++    }
++}
++
+ using tvproto::weapon_of;
+ 
+ // A pack thing's saved code (NM-7), empty for base content.
+@@ -82,8 +149,29 @@
  // ── The account ────────────────────────────────────────────────────────────────
  
  void Session::set_tvas(const std::string& address, std::filesystem::path token_file) {
 +    if (dev_profile_) return;
      tvas_.configure(address);
      token_file_ = std::move(token_file);
- }
- 
++}
++
 +void Session::enable_dev_profile(const std::string& code_name) {
 +    dev_profile_ = true;
 +    dev_name_ = eng::str::sanitize_line(code_name, kNameMax);
@@ -27,12 +101,17 @@
 +    tv.news.clear();
 +    tv_error.clear();
 +    ev_tv_signed_in = ev_tv_refused = ev_tv_signed_out = false;
-+}
-+
- u64 Session::tv_now() const { return u64(eng::i64(std::time(nullptr)) + tv.clock_skew); }
- u64 Session::server_now(double) const { return tv_now(); }
+ }
  
-@@ -99,11 +120,12 @@
+ u64 Session::tv_now() const { return u64(eng::i64(std::time(nullptr)) + tv.clock_skew); }
+@@ -93,17 +181,117 @@
+     tv.status_known = true;
+     tv.down = false;
+     tv.registration_open = s["registration_open"].as_bool(true);
++    if (s.has("ranked_dev_bots")) tv.ranked_dev_bots = s["ranked_dev_bots"].as_bool(false);
+     tv.min_build = u32_of(s["min_build"]);
+     tv.forgot_password = s["forgot_password"].str();
+     tv.news = s["news"].str();
      if (s["time"].as_uint()) tv.clock_skew = eng::i64(s["time"].as_uint()) - eng::i64(std::time(nullptr));
      const Json& iv = s["poll_intervals"];
      if (iv.is_object()) intervals_ = {std::clamp(iv["chat"].as_double(3), 1.0, 60.0), std::clamp(iv["menu"].as_double(6), 2.0, 120.0), std::clamp(iv["match"].as_double(15), 5.0, 300.0)};
@@ -40,6 +119,104 @@
 -    if (tvas::loopback(tvas_.address())) tvas::trust_test_keys(tvas_.address(), s["keys"]);
 +    // The configured Frontborne service says which keys it signs with; trust them for this run.
 +    tvas::trust_test_keys(tvas_.address(), s["keys"]);
++}
++
++void Session::request_ranked_profile(bool force) {
++    if (dev_profile_ || !tv.signed_in || ranked.loading) return;
++    const double wait = force ? 1.0 : 3.0;
++    if (now_ - ranked_profile_asked_ < wait) return;
++    ranked.loading = true;
++    ranked_profile_asked_ = now_;
++    tvas_.get("/v1/ranked/profile", [this](const TvReply& r) {
++        ranked.loading = false;
++        if (!r.ok()) {
++            ranked_error = r.text();
++            return;
++        }
++        ranked = ranked_profile_of(r.body["profile"]);
++        ranked_error.clear();
++    });
++}
++
++void Session::request_ranked_leaderboard() {
++    if (dev_profile_ || !tv.signed_in || ranked_board_loading) return;
++    if (now_ - ranked_board_asked_ < 3.0) return;
++    ranked_board_loading = true;
++    ranked_board_asked_ = now_;
++    tvas_.get("/v1/ranked/leaderboard", [this](const TvReply& r) {
++        ranked_board_loading = false;
++        if (!r.ok()) {
++            ranked_error = r.text();
++            return;
++        }
++        ranked_board.clear();
++        for (const auto& row : r.body["leaderboard"].elements()) {
++            if (!row.is_object()) continue;
++            RankedBoardRow out;
++            out.rank = int(row["rank"].as_int());
++            out.name = row["name"].str();
++            out.label = row["label"].str();
++            out.rating = int(row["rating"].as_int());
++            out.wins = int(row["wins"].as_int());
++            out.losses = int(row["losses"].as_int());
++            ranked_board.push_back(std::move(out));
++        }
++        ranked_board_known = true;
++        ranked_error.clear();
++    });
++}
++
++void Session::ranked_queue_join(u64 server_id, bool dev_bots) {
++    if (dev_profile_ || !tv.signed_in) {
++        ranked_error = "Ranked needs a Frontborne account and the online service.";
++        return;
++    }
++    if (ranked_queue_busy_) return;
++    ranked_queue_busy_ = true;
++    ranked_error.clear();
++    Json b;
++    b["op"] = std::string("join");
++    b["server_id"] = server_id;
++    b["dev_bots"] = dev_bots;
++    tv_post("/v1/ranked/queue", b, [this](const TvReply& r) {
++        ranked_queue_busy_ = false;
++        if (!r.ok()) {
++            ranked_error = r.text();
++            return;
++        }
++        ranked_apply_queue(*this, r.body);
++    });
++}
++
++void Session::ranked_queue_status() {
++    if (dev_profile_ || !tv.signed_in || ranked_queue_busy_) return;
++    ranked_queue_busy_ = true;
++    Json b;
++    b["op"] = std::string("status");
++    tv_post("/v1/ranked/queue", b, [this](const TvReply& r) {
++        ranked_queue_busy_ = false;
++        if (!r.ok()) {
++            ranked_error = r.text();
++            return;
++        }
++        ranked_apply_queue(*this, r.body);
++    });
++}
++
++void Session::ranked_queue_cancel() {
++    if (dev_profile_ || !tv.signed_in) return;
++    if (ranked_queue_busy_) return;
++    ranked_queue_busy_ = true;
++    Json b;
++    b["op"] = std::string("cancel");
++    tv_post("/v1/ranked/queue", b, [this](const TvReply& r) {
++        ranked_queue_busy_ = false;
++        if (!r.ok()) {
++            ranked_error = r.text();
++            return;
++        }
++        ranked_apply_queue(*this, r.body);
++    });
  }
  
  void Session::tv_status() {
@@ -47,7 +224,7 @@
      tvas_.get("/v1/status", [this](const TvReply& r) {
          tv.status_known = true;
          tv.down = !r.ok();
-@@ -119,7 +141,7 @@
+@@ -119,7 +307,7 @@
  }
  
  void Session::tv_lost() {
@@ -56,7 +233,20 @@
      tvas_.set_token({});
      forget_session_token(token_file_);
      tv.signed_in = false;
-@@ -183,6 +205,7 @@
+@@ -176,6 +364,12 @@
+     first_poll_ = true;
+     last_poll_ = -1000;
+     ev_tv_signed_in = true;
++    ranked = {};
++    ranked_board_known = false;
++    ranked_board.clear();
++    ranked_queue = {};
++    ranked_match.reset();
++    ranked_active_match = 0;
+     friends.reset(), mailbox.reset(), clan.reset(), rewards.reset();
+     request_friends();
+     request_mail();
+@@ -183,6 +377,7 @@
  }
  
  void Session::tv_sign_in(const std::string& username, const std::string& password, bool create, bool remember) {
@@ -64,7 +254,7 @@
      if (tv.busy) return;
      tv.busy = true;
      tv_error.clear();
-@@ -203,19 +226,28 @@
+@@ -203,19 +398,28 @@
  }
  
  bool Session::tv_resume() {
@@ -88,14 +278,16 @@
 +            tv_error = r.text();
              if (!r.down()) forget_session_token(token_file_);
              tvas_.set_token({});
+-            return;
+-        }
 +            ev_tv_refused = true;
-             return;
-         }
++            return;
++        }
 +        if (remember) save_session_token(token_file_, token);
          tv.signed_in = true;
          tv.rev = 0;
          tv_apply_me(r.body);
-@@ -223,6 +255,7 @@
+@@ -223,6 +427,7 @@
          first_poll_ = true;
          last_poll_ = -1000;
          ev_tv_signed_in = true;
@@ -103,7 +295,7 @@
          request_friends();
          request_mail();
          request_clan();
-@@ -232,6 +265,7 @@
+@@ -232,6 +437,7 @@
  
  // The game closing: friends see this soldier away at once, not a minute on. The sign-in is kept.
  void Session::tv_away() {
@@ -111,7 +303,7 @@
      if (!tv.signed_in || tvas_.token().empty()) return;
      Json b;
      b["away"] = true;
-@@ -240,6 +274,7 @@
+@@ -240,6 +446,7 @@
  }
  
  void Session::tv_sign_out() {
@@ -119,7 +311,7 @@
      if (state_ != State::Offline) disconnect("signed out");
      tv_away();
      if (!tvas_.token().empty()) tvas_.post("/v1/session/end", Json(), {});
-@@ -305,6 +340,13 @@
+@@ -305,6 +512,13 @@
  // ── The list (§8) ──────────────────────────────────────────────────────────────
  
  void Session::request_servers(double now) {
@@ -133,7 +325,7 @@
      if (servers_loading) return;
      servers_loading = true;
      servers_error.clear();
-@@ -318,7 +360,7 @@
+@@ -318,7 +532,7 @@
              }
              // SL-4: every entry TVAS serves is signed; a list that is not is not shown at all.
              if (!tvas::reply_signed(r.raw, r.signature)) {
@@ -142,7 +334,7 @@
                  return;
              }
              std::vector<ListedServer> out;
-@@ -358,6 +400,16 @@
+@@ -358,6 +572,16 @@
  
  void Session::ask_ticket() {
      if (!server_info) return;
@@ -159,7 +351,7 @@
      Json b;
      b["server"] = server_info->server_id;
      const u64 server = server_info->server_id;
-@@ -377,7 +429,7 @@
+@@ -377,7 +601,7 @@
  // ── News (TV-8) ────────────────────────────────────────────────────────────────
  
  void Session::tv_poll(double now) {
@@ -168,7 +360,7 @@
      if (now - last_poll_ < intervals_[size_t(pace_)]) return;
      last_poll_ = now;
      poll_in_flight_ = true;
-@@ -417,7 +469,7 @@
+@@ -417,7 +641,7 @@
          add_chat(std::move(l), now);
      } else if (kind == "mail") {
          request_mail();
@@ -177,7 +369,7 @@
                                                                     : eng::str::sanitize_line(d["from"].str(), kNameMax) + " left you a message: see your inbox."});
      } else if (kind == "friends") {
          request_friends();
-@@ -872,7 +924,7 @@
+@@ -872,7 +1096,7 @@
          ServiceResult g;
          g.op = u8(RequestOp::Repair);
          g.weapon = weapon_id;
@@ -186,7 +378,7 @@
          service_results.push_back(std::move(g));
          return;
      }
-@@ -930,7 +982,7 @@
+@@ -930,7 +1154,7 @@
  }
  
  void Session::refresh_tv_shop() {

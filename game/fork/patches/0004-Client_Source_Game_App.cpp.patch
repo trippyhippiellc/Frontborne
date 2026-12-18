@@ -182,16 +182,34 @@
      });
  #else
      failed("This game cannot host.");
-@@ -741,6 +785,8 @@
+@@ -676,6 +720,8 @@
+ 
+ void App::begin_match_load() {
+     if (!session_.match_load) return;
++    if (state_) state_->ranked_flow = false;
++    session_.ranked_active_match = session_.match_load->settings.ranked_match;
+     world_ = std::make_unique<GameWorld>(*this);
+     world_->start_loading(*session_.match_load, false);
+     session_.match_load.reset();
+@@ -730,6 +776,7 @@
+     if (s.ev_tv_signed_out) {
+         s.ev_tv_signed_out = false;
+         st.joining = false;
++        st.ranked_flow = false;
+         if (!s.tv_error.empty()) ui::toast(ui::Toast::Warning, "%s", s.tv_error.c_str());
+         if (screen_ != Screen::Boot) {
+             world_.reset();
+@@ -741,6 +788,9 @@
      if (s.ev_refused) {
          s.ev_refused = false;
          st.joining = false;
 +        st.home_auto_join = false;
 +        st.home_auto_room = false;
++        st.ranked_flow = false;
          st.login_error = s.refused;
          if (st.join_toast) ui::resolve(st.join_toast, false, s.refused), st.join_toast = 0;
          else ui::toast(ui::Toast::Bad, "%s", s.refused.c_str());
-@@ -764,6 +810,7 @@
+@@ -764,6 +814,7 @@
      }
      if (s.ev_channel_joined) {
          s.ev_channel_joined = false;
@@ -199,7 +217,7 @@
          ui::toast(ui::Toast::Info, "Entered %s", s.channel_name.c_str());
          if (screen_ == Screen::Channels) go(Screen::Lobby);
      }
-@@ -786,8 +833,11 @@
+@@ -786,8 +837,12 @@
          s.ev_disconnected = false;
          world_.reset();
          window_.set_mouse_captured(false);
@@ -207,13 +225,14 @@
 -        go(Screen::Servers);
 +        st.home_auto_join = false;
 +        st.home_auto_room = false;
++        st.ranked_flow = false;
 +        if (!s.disconnect_reason.empty() && s.disconnect_reason != "left" && s.disconnect_reason != "closed")
 +            ui::toast(ui::Toast::Bad, "Disconnected from the server%s%s", s.disconnect_reason.empty() ? "" : ": ", s.disconnect_reason.c_str());
 +        go(s.dev_profile() ? Screen::Home : Screen::Servers);
      }
      while (!s.notices.empty()) {
          const auto n = s.notices.front();
-@@ -836,6 +886,7 @@
+@@ -836,6 +891,7 @@
  void App::draw_screen() {
      switch (screen_) {
          case Screen::Boot: draw_boot(*this); break;
@@ -221,7 +240,7 @@
          case Screen::Servers: draw_servers(*this); break;
          case Screen::CodeName: draw_code_name(*this); break;
          case Screen::Channels: draw_channels(*this); break;
-@@ -866,7 +917,7 @@
+@@ -866,7 +922,7 @@
      if (session_.room) vote_banner(*this);
      if (screen_ != Screen::Room) state_->invite_open = false;   // the room's Invite dialog goes with the room
      // Clans: the Clan Lobby plate's dialog, and an officer's invitation (not over a match).
@@ -230,7 +249,7 @@
      if (state_->emblem_open && front_end) emblem_modal(*this);
      else if (state_->clan_open && front_end) clan_modal(*this);
      else if (state_->rewards_open && front_end) rewards_modal(*this);
-@@ -963,7 +1014,7 @@
+@@ -963,7 +1019,7 @@
          world_.reset();
          window_.set_mouse_captured(false);
          if (session_.signed_in()) go(session_.room ? Screen::Room : Screen::Lobby);
@@ -239,7 +258,7 @@
      }
      if (!pending_shot_.empty()) {
          const std::string dir = !opts_.autotest.empty() ? opts_.autotest : ".";
-@@ -4130,7 +4181,7 @@
+@@ -4130,7 +4186,7 @@
                  rs.map = opts_.map.empty() ? "killhouse" : opts_.map;
                  rs.minutes = 5;
                  rs.bots = 0;
