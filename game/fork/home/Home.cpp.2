@@ -1,0 +1,238 @@
+                              st.home_ranked_dev ? "DEV BOTS ON" : "DEV BOTS OFF", "Dev testing only", st.home_ranked_dev))
+                    st.home_ranked_dev = !st.home_ranked_dev;
+            }
+            if (home_chip("##ranked_queue", x + 28, y + h - 110, 250, 56, "QUEUE SOLO", "Find a ranked match", false)) {
+                s.ranked_queue_join(sid, s.tv.ranked_dev_bots && st.home_ranked_dev);
+                st.ranked_poll_at = app.now() + 1.0;
+            }
+        }
+    }
+    if (!s.ranked_error.empty()) text(dl, font_body(), 13, x + 28, y + h - 36, col(p.warn), s.ranked_error.c_str());
+    else if (st.home_ranked_tab == 0 && s.ranked_queue.searching)
+        text(dl, font_body(), 13, x + 28, y + h - 36, col(p.text_mute), "Cancel stops the search; you stay on the Home menu.");
+    if (home_chip("##ranked_back", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_ranked = false;
+}
+
+void draw_br_panel(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 520.0f;
+    dl->AddRectFilled(stage(x + 4, y + 5), stage(x + w + 4, y + h + 5), VAN_COL32(0, 0, 0, 120));
+    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)),
+                                col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)), col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)));
+    dl->AddRectFilled(stage(x + 1, y + 1), stage(x + w - 1, y + 4), col(p.gold));
+    dl->AddRect(stage(x, y), stage(x + w, y + h), col(p.bevel), 0.0f, 0, px(1.5f));
+    text(dl, font_bold(), 13, x + 28, y + 24, col(p.gold), "BATTLE ROYALE / LAST ONE STANDING");
+    text(dl, font_heading(), 34, x + 28, y + 48, col(p.text), "Battle Royale");
+    dl->AddLine(stage(x + 28, y + 104), stage(x + w - 28, y + 104), col(p.gold, 0.35f), px(1.0f));
+    text(dl, font_body(), 18, x + 28, y + 128, col(p.text), "Start with only a knife. Loot crates for guns, ammo, armor and medkits.");
+    text(dl, font_body(), 18, x + 28, y + 158, col(p.text), "The zone shrinks in phases and hurts anyone outside it. No respawn.");
+    text(dl, font_body(), 18, x + 28, y + 188, col(p.text), "The last soldier standing wins. Bots fill the room on This PC.");
+    text(dl, font_body(), 15, x + 28, y + 230, col(p.text_dim), "First Person or Third Person is chosen per room, like any other mode.");
+    text(dl, font_body(), 15, x + 28, y + 256, col(p.text_dim), "Create: This PC fills the room with bots; set the bot count, map and view in the room card.");
+    text(dl, font_body(), 15, x + 28, y + 282, col(p.text_dim), "Join: browse the room list (all servers use the same Battle Royale rooms).");
+    if (home_chip("##br_create", x + 28, y + 340, 410, 84, "CREATE A BR ROOM", "This PC: pick map, bots, view", false)) {
+        start_mode(app, Mode::BattleRoyale);
+    }
+    if (home_chip("##br_join", x + 490, y + 340, 410, 84, "JOIN A BR ROOM", "Open the room list on This PC", false)) {
+        st.home_br = false;
+        st.home_social = 0;
+        st.home_mode = Mode::BattleRoyale;
+        st.home_auto_join = true;
+        st.home_auto_room = false;
+        bool ok = false;
+        for (const App::ServerRow& row : app.servers())
+            if (row.local) {
+                app.connect(row);
+                ok = true;
+                break;
+            }
+        if (!ok) {
+            st.home_auto_join = false;
+            toast(Toast::Bad, "This build cannot start a local This PC server.");
+        }
+    }
+    if (home_chip("##br_back", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_br = false;
+}
+
+void draw_social(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 500.0f;
+    dl->AddRectFilled(stage(x + 4, y + 5), stage(x + w + 4, y + h + 5), VAN_COL32(0, 0, 0, 120));
+    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)),
+                                col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)), col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)));
+    dl->AddRectFilled(stage(x + 1, y + 1), stage(x + w - 1, y + 4), col(p.gold));
+    dl->AddRect(stage(x, y), stage(x + w, y + h), col(p.bevel), 0.0f, 0, px(1.5f));
+    text(dl, font_bold(), 13, x + 28, y + 24, col(p.gold), st.home_social == 1 ? "SOCIAL / FRIENDS" : "SOCIAL / CLAN");
+    text(dl, font_heading(), 34, x + 28, y + 48, col(p.text), st.home_social == 1 ? "Friends" : "Clan");
+    dl->AddLine(stage(x + 28, y + 104), stage(x + w - 28, y + 104), col(p.gold, 0.35f), px(1.0f));
+    const bool offline_social = s.dev_profile();
+    text(dl, font_body(), 18, x + 28, y + 132, col(p.text), eng::str::format("%s profile: %s", offline_social ? "Local dev" : "Frontborne", s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str()).c_str());
+    if (offline_social) {
+        text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim),
+             st.home_social == 1 ? "No friends list is available in the offline dev profile."
+                                 : "No clan is available in the offline dev profile.");
+        text(dl, font_body(), 17, x + 28, y + 204, col(p.text_dim), "Friends, messages and clans need a Frontborne account and an online service.");
+        text(dl, font_body(), 17, x + 28, y + 236, col(p.text_dim), "Start the Frontborne service and sign in on the launcher to use them.");
+        text(dl, font_body(), 15, x + 28, y + 300, col(p.text_mute), "Offline mode makes no network calls.");
+    } else if (st.home_social == 1) {
+        if (!s.friends) {
+            text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim), "Loading your friends list from the Frontborne service...");
+        } else if (s.friends->entries.empty()) {
+            text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim), "No friends yet. Open Friends and add a soldier by code name.");
+        } else {
+            int shown = 0;
+            for (const proto::FriendEntry& e : s.friends->entries) {
+                if (shown >= 7) break;
+                const char* state = e.state == u8(proto::FriendState::Friend) ? (e.online ? (e.where.empty() ? "Online" : e.where.c_str()) : "Offline")
+                                  : e.state == u8(proto::FriendState::Incoming) ? "Friend request"
+                                  : e.state == u8(proto::FriendState::Outgoing) ? "Request sent" : "Blocked";
+                const std::string line = e.name + "  -  " + state + (e.clan.empty() ? "" : "  [" + e.clan + "]");
+                text(dl, font_body(), 16, x + 28, y + 170 + float(shown) * 27, e.online ? col(p.lime) : col(p.text_dim), line.c_str());
+                ++shown;
+            }
+        }
+        text(dl, font_body(), 14, x + 28, y + 390, col(p.text_mute), "Whispers, requests, blocks and the inbox work in the Friends window.");
+    } else {
+        if (s.clan && s.clan->member) {
+            text(dl, font_body(), 18, x + 28, y + 170, col(p.text), eng::str::format("Clan: %s", s.clan->name.c_str()).c_str());
+            text(dl, font_body(), 16, x + 28, y + 204, col(p.text_dim), eng::str::format("Members: %zu   Your rank: %u", s.clan->members.size(), unsigned(s.clan->my_rank)).c_str());
+            text(dl, font_body(), 16, x + 28, y + 236, col(p.text_dim), ("Notice: " + (s.clan->notice.empty() ? std::string("(none)") : s.clan->notice)).c_str());
+        } else {
+            text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim), "You are not in a clan. Ask an officer for an invite or use the old Lobby clan panel.");
+        }
+        text(dl, font_body(), 14, x + 28, y + 390, col(p.text_mute), "Clan data is live from the service; the old Lobby clan panels keep their old layout.");
+    }
+    if (home_chip("##social_friends", x + 28, y + h - 84, 230, 58, offline_social ? "FRIENDS" : "OPEN FRIENDS", offline_social ? "Offline" : "Real list", st.home_social == 1)) {
+        if (!offline_social) open_social(app, 0);
+        else st.home_social = 1;
+    }
+    if (home_chip("##social_clan", x + 278, y + h - 84, 230, 58, "CLAN", offline_social ? "Offline" : "Summary", st.home_social == 2)) st.home_social = 2;
+    if (home_chip("##social_back", x + w - 258, y + h - 84, 230, 58, "BACK TO PLAY", "Deploy tiles", false)) st.home_social = 0;
+}
+
+std::string home_weapon_name(const std::string& code) {
+    if (code.empty()) return "(empty)";
+    const u16 id = weapon_from_saved(code);
+    if (id) if (const WeaponDef* w = weapon(id)) return w->name;
+    return code;
+}
+
+int home_weapon_cell_slot(const std::string& code) {
+    const u16 id = weapon_from_saved(code);
+    const WeaponDef* w = id ? weapon(id) : nullptr;
+    if (!w) return -1;
+    switch (w->slot) {
+        case Slot::Primary: return 0;
+        case Slot::Secondary: return 1;
+        case Slot::Melee: return 2;
+        default: return 3;
+    }
+}
+
+void draw_account(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 610.0f;
+    const u32 tab = st.home_account == 1 ? 0 : st.home_account == 2 ? 1 : 2;
+    dl->AddRectFilled(stage(x + 4, y + 5), stage(x + w + 4, y + h + 5), VAN_COL32(0, 0, 0, 120));
+    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)),
+                                col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)), col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)));
+    dl->AddRectFilled(stage(x + 1, y + 1), stage(x + w - 1, y + 4), col(p.gold));
+    dl->AddRect(stage(x, y), stage(x + w, y + h), col(p.bevel), 0.0f, 0, px(1.5f));
+    const char* kicker = tab == 0 ? "ACCOUNT / PROFILE" : tab == 1 ? "ACCOUNT / LOADOUT" : "ACCOUNT / SHOP";
+    const char* title = tab == 0 ? "Profile" : tab == 1 ? "Loadout" : "Shop";
+    text(dl, font_bold(), 13, x + 28, y + 24, col(p.gold), kicker);
+    text(dl, font_heading(), 34, x + 28, y + 48, col(p.text), title);
+    if (home_chip("##acct_tab_profile", x + w - 560, y + 32, 160, 54, "PROFILE", "Stats", tab == 0)) st.home_account = 1;
+    if (home_chip("##acct_tab_loadout", x + w - 388, y + 32, 160, 54, "LOADOUT", "Your kit", tab == 1)) st.home_account = 2;
+    if (home_chip("##acct_tab_shop", x + w - 216, y + 32, 160, 54, "SHOP", "Coins", tab == 2)) {
+        st.home_account = 3;
+        s.request_account_shop(true);
+    }
+    dl->AddLine(stage(x + 28, y + 104), stage(x + w - 28, y + 104), col(p.gold, 0.35f), px(1.0f));
+    const bool online = !s.dev_profile() && s.tv.signed_in;
+    if (!online) {
+        text(dl, font_body(), 17, x + 28, y + 146, col(p.text_dim), "Profile, loadout and shop need a Frontborne account and the online service.");
+        text(dl, font_body(), 15, x + 28, y + 178, col(p.text_mute), "Sign in on the launcher, then open Profile again.");
+        if (home_chip("##acct_back_offline", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_account = 0;
+        return;
+    }
+    const AccountProfile& ap = s.account;
+    if (tab == 0) {
+        s.request_account_profile();
+        float cy = y + 122;
+        if (!ap.known) {
+            text(dl, font_body(), 16, x + 28, cy, col(p.text_dim), s.account.error.empty() ? "Loading your profile..." : s.account.error.c_str());
+        } else {
+            text(dl, font_bold(), 16, x + 28, cy, col(p.gold_bright), s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str());
+            text(dl, font_body(), 15, x + 240, cy, col(p.text),
+                 eng::str::format("Rank %s   XP %u", rank_name(s.rank()), unsigned(s.tv.xp)).c_str());
+            text(dl, font_body(), 15, x + 560, cy, col(p.gold_bright), eng::str::format("Coins %u", unsigned(ap.coins)).c_str());
+            cy += 38;
+            const float col1 = x + 28, col2 = x + 400;
+            text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Matches  %u", unsigned(ap.matches)).c_str());
+            text(dl, font_body(), 16, col2, cy, col(p.text), eng::str::format("Wins  %u   Losses  %u", unsigned(ap.wins), unsigned(ap.losses)).c_str());
+            cy += 30;
+            text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Kills  %u   Deaths  %u", unsigned(ap.kills), unsigned(ap.deaths)).c_str());
+            text(dl, font_body(), 16, col2, cy, col(p.text),
+                 eng::str::format("Headshots  %u   Accuracy  %.1f%%", unsigned(ap.headshots), ap.shots ? 100.0 * double(ap.hits) / double(ap.shots) : 0.0).c_str());
+            cy += 30;
+            const u64 mins = ap.play_seconds / 60;
+            text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Play time  %uh %02um", unsigned(mins / 60), unsigned(mins % 60)).c_str());
+            cy += 44;
+            dl->AddLine(stage(x + 28, cy), stage(x + w - 28, cy), col(p.text_mute, 0.5f), px(1.0f));
+            cy += 20;
+            text(dl, font_bold(), 13, col1, cy, col(p.gold), "DAILY REWARD");
+            cy += 24;
+            if (ap.daily_available)
+                text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Claim %u coins once a day. Matches also pay coins; the first match of the day pays extra.", unsigned(ap.daily_amount)).c_str());
+            else
+                text(dl, font_body(), 16, col1, cy, col(p.text_dim), eng::str::format("Daily reward claimed today (%u coins).", unsigned(ap.daily_amount)).c_str());
+            if (ap.daily_available && home_chip("##acct_claim_daily", x + w - 240, cy - 8, 210, 48, "CLAIM DAILY", "Add coins", false)) s.claim_daily_reward();
+        }
+    } else if (tab == 1) {
+        s.request_account_profile();
+        if (!ap.known) {
+            text(dl, font_body(), 16, x + 28, y + 130, col(p.text_dim), s.account.error.empty() ? "Loading your loadout..." : s.account.error.c_str());
+        } else {
+            text(dl, font_body(), 15, x + 28, y + 122, col(p.text_dim), "Pick what you carry in normal and Ranked rooms. Battle Royale still starts with only a knife.");
+            static const char* const kCells[6] = {"PRIMARY", "SECONDARY", "MELEE", "THROW 1", "THROW 2", "THROW 3"};
+            for (int cell = 0; cell < 6; ++cell) {
+                const std::string current = ap.loadout[size_t(cell)];
+                std::vector<std::string> opts;
+                if (cell >= 3) opts.push_back("");
+                for (const std::string& code : ap.owned) {
+                    const int slot = home_weapon_cell_slot(code);
+                    const bool fits = cell < 3 ? slot == cell : slot == 3;
+                    if (!fits) continue;
+                    if (cell >= 3) {
+                        bool used = false;
+                        for (int o = 3; o < 6; ++o)
+                            if (o != cell && ap.loadout[size_t(o)] == code) used = true;
+                        if (used) continue;
+                    }
+                    opts.push_back(code);
+                }
+                const float row_y = y + 158 + float(cell) * 62;
+                const std::string label = std::string(kCells[cell]) + ": " + home_weapon_name(current);
+                const std::string id = std::string("##acct_loadout_") + std::to_string(cell);
+                if (home_chip(id.c_str(), x + 32, row_y, 560, 52, label.c_str(), opts.empty() ? "No owned weapon for this slot" : "Click to change", false) && !opts.empty()) {
+                    auto it = std::find(opts.begin(), opts.end(), current);
+                    const size_t next = it == opts.end() ? 0 : (size_t(it - opts.begin()) + 1) % opts.size();
+                    auto codes = ap.loadout;
+                    codes[size_t(cell)] = opts[next];
+                    s.save_account_loadout(codes);
+                }
+            }
+            text(dl, font_body(), 13, x + 640, y + 190, col(p.text_dim), "Owned weapons:");
+            int shown = 0;
+            for (const std::string& code : ap.owned) {
+                if (shown >= 8) break;
+                const std::string line = std::string("- ") + home_weapon_name(code);
+                text(dl, font_body(), 14, x + 640, y + 216 + float(shown) * 24, col(p.text_dim), line.c_str());
+                ++shown;
