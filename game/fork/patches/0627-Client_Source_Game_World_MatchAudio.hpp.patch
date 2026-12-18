@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/MatchAudio.hpp
++++ b/Client/Source/Game/World/MatchAudio.hpp
+@@ -45,7 +45,7 @@
+     u8 material_under(const eng::Vec3& feet) const;
+ 
+     // `at` null: yours, in your head.
+-    void fire(u32 who, u16 weapon, const eng::Vec3* at);
++    void fire(u32 who, u16 weapon, const eng::Vec3* at, u8 sound = 0);   // sound: muzzle attachment variant
+     Sounds& sounds() { return sounds_; }
+     void empty_click();
+     void reload(u32 who, u16 weapon, float seconds, const eng::Vec3* at);

@@ -1,0 +1,30 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -18,6 +18,7 @@
+ #include "Game/Protocol.hpp"
+ #include "Game/Render/WorldRenderer.hpp"
+ #include "Game/Rules.hpp"
++#include "Game/Attachments.hpp"
+ #include "Game/SoldierHit.hpp"
+ #include "Game/Ui/Atlas.hpp"
+ #include "Game/World/KillEffects.hpp"
+@@ -611,6 +612,10 @@
+     int health_ = 0;
+     Team team_ = Team::Red;
+     Loadout loadout_ = kNoLoadout;
++    std::array<u16, kAttachWire> attach_{};   // the account's attachment kits per kit cell (MatchLoad/Spawn)
++    mutable std::array<WeaponDef, kLoadoutSlots> armed_{};   // each cell's gun with its attachments (my_weapon)
++    mutable std::array<u16, kLoadoutSlots> armed_id_{kNoWeapon, kNoWeapon, kNoWeapon, kNoWeapon, kNoWeapon, kNoWeapon};   // the weapon id armed_ was built for
++    mutable std::array<std::array<u16, kAttachSlots>, kLoadoutSlots> armed_kit_{};   // and the kit it used
+     std::array<int, kLoadoutSlots> clip_{}, reserve_{};
+     Loadout own_loadout_ = kNoLoadout;   // the guns you brought (MatchLoad)
+     Loadout brought_ = kNoLoadout;   // own_loadout_ as the match began: a new life is in it again
+@@ -643,6 +648,8 @@
+     float kick_pitch_ = 0, kick_yaw_ = 0;   // the kick as the view shows it, easing toward recoil_* in a few hundredths of a second
+     int kick_side_ = 1;                      // the way this burst's sideways kick drifts (-1 left, 1 right)
+     bool trigger_released_ = true;
++    int burst_left_ = 0;           // shots still to leave from a burst trigger pull (a burst gun)
++    double bolt_at_ = -1;          // when the bolt action sounds, after a bolt rifle's shot
+     bool firing_ = false;          // the trigger held and shots leaving: told to the others
+     bool walking_ = false;
+     bool auto_run_ = false, auto_fire_ = false, auto_jump_ = false, auto_crouch_ = false, auto_walk_ = false;

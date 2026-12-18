@@ -1,0 +1,31 @@
+--- a/Client/Source/Game/World/MatchAudio.cpp
++++ b/Client/Source/Game/World/MatchAudio.cpp
+@@ -88,13 +88,26 @@
+     return tr.hit() ? tr.surface : u8(sf::kSoundConcrete);
+ }
+ 
+-void MatchAudio::fire(u32 who, u16 weapon, const Vec3* at) {
++void MatchAudio::fire(u32 who, u16 weapon, const Vec3* at, u8 sound) {
+     const WeaponDef* w = lsf::weapon(weapon);
+     if (!w) return;
+     const sf::WeaponSounds* ws = sounds_.weapon_sounds(weapon);
+     const sf::WeaponSound* f = ws && ws->fire.valid() ? &ws->fire : nullptr;
+     eng::audio::VoiceId v = 0;
+-    if (f && sounds_.get(f->file)) {
++    if (sound != 0) {
++        // A muzzle attachment's sound variant (patches 0620-0659): the class's original cue,
++        // shaped by pitch and volume: 1 sharp, 2 suppressed, 3 heavy, 4 muted.
++        const Sounds::Cue cue = fire_cue(w->klass);
++        const float pitch = sound == 2 ? 0.72f : sound == 3 ? 0.82f : sound == 4 ? 0.90f : 1.08f;
++        const float vol = sound == 2 ? 0.50f : sound == 3 ? 0.75f : sound == 4 ? 0.78f : 0.98f;
++        if (at) {
++            const float min = w->klass == WeaponClass::Knife ? 1.5f : w->klass == WeaponClass::Grenade ? 2.0f : 5.0f;
++            const float max = (w->klass == WeaponClass::Knife ? 16.0f : w->klass == WeaponClass::Grenade ? 20.0f : 48.0f) * (sound == 2 ? 0.45f : 1.0f);
++            v = sounds_.play_cue_at(cue, *at, min, max, 0.85f * vol, pitch);
++        } else {
++            v = sounds_.play_cue(cue, (w->klass == WeaponClass::Knife || w->klass == WeaponClass::Grenade ? 0.6f : 0.55f) * vol, pitch);
++        }
++    } else if (f && sounds_.get(f->file)) {
+         // The shipped sound from the client's own sound archives.
+         v = at ? sounds_.play_at(f->file, *at, f->min, f->max, f->volume * 0.8f) : sounds_.play_2d(f->file, f->volume * 0.5f);
+     } else {
