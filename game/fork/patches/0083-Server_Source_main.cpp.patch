@@ -1,0 +1,44 @@
+--- a/Server/Source/main.cpp
++++ b/Server/Source/main.cpp
+@@ -15,6 +15,8 @@
+ // Ctrl+C (SIGTERM on Linux) saves and stops it.
+ #include "Server.hpp"
+ 
++#include "Game/DevContent.hpp"
++
+ #include "Engine/Core/Config.hpp"
+ #include "Engine/Core/CrashHandler.hpp"
+ #include "Engine/Core/FileSystem.hpp"
+@@ -463,7 +465,7 @@
+ int main(int argc, char** argv) {
+     g_dir = eng::fs::executable_directory();
+     std::string tvas = lsf::tvas::kTvasAddress, register_code;
+-    bool check_only = false, print_key = false, firewall = false, loopback = false, defaults = false, offline = false;
++    bool check_only = false, print_key = false, firewall = false, loopback = false, defaults = false, offline = false, dev_console = false;
+     fs::path config = g_dir / "server.cfg";
+     for (int i = 1; i < argc; ++i) {
+         const std::string a = argv[i];
+@@ -477,6 +479,7 @@
+         else if (a == "--dir") g_dir = fs::path(eng::str::widen(next())), config = g_dir / "server.cfg";
+         else if (a == "--tvas") tvas = next();   // tests: a TVAS on this machine
+         else if (a == "--loopback") loopback = true;
++        else if (a == "--dev-console") dev_console = true;           // read dev_registry.json (Round 10)
+         else if (a == "--offline" || a == "--dev") offline = true;   // Frontborne dev bypass
+         else if (a == "--help" || a == "-h") {
+             std::printf("%s [--offline] [--register CODE] [--key] [--check] [--firewall] [--defaults]\n"
+@@ -583,6 +586,15 @@
+     if (!offline) opts.key = key;
+     opts.loopback_only = loopback || offline;
+     if (opts.data.empty()) opts.data = g_dir / "data";
++    // Dev Console content (Round 10): only with --dev-console or FRONTBORNE_DEV=1, so a dedicated
++    // server accepts the same dev weapons and characters its players' client was given.
++    {
++        const char* env = std::getenv("FRONTBORNE_DEV");
++        lsf::dev::enable(dev_console || (env && std::string_view(env) == "1"));
++        std::string dev_why;
++        if (lsf::dev::load_near(g_dir, &dev_why)) LOG_INFO("Dev Console: dev content on for this server");
++        else if (lsf::dev::enabled()) LOG_INFO("Dev Console: not loaded (%s)", dev_why.c_str());
++    }
+     opts.accounts_dir = g_dir / "accounts";
+     opts.staff_file = g_dir / "staff.cfg";
+     opts.channels_file = g_dir / "channels.cfg";
