@@ -1,0 +1,12 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -53,6 +53,9 @@
+         const WeaponDef* w = weapon(wid);
+         if (!w || !fits_cell(w->slot, s) || (!issued(wid) && !a.owns_weapon(wid))) p.loadout[s] = starter[s];
+     }
++    // Never empty-handed: the primary, sidearm and knife fall back to the issued starter kit.
++    for (size_t s = 0; s < 3; ++s)
++        if (p.loadout[s] == kNoWeapon) p.loadout[s] = starter[s];
+     sanitize_loadout(p.loadout);
+     p.own_loadout = p.loadout;
+     for (size_t s = 0; s < 2; ++s)
