@@ -1,0 +1,327 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -26,6 +26,18 @@
+ constexpr double kRespawnSeconds = 3.0;
+ constexpr double kSpawnProtection = 2.0;
+ constexpr float kMaxSpeed = 1600.0f;   // cm/s: faster than anything a soldier does, falling included
++// Round 11: how far back a reported shot is checked against the victim's posed body (the lag
++// between what the shooter saw and the server's tick), and how near the reported hit point the
++// server's own ray hit must be. A ray outside the body at every recent pose is a miss.
++constexpr double kPoseHistorySeconds = 0.45;
++constexpr float kHitLagTolerance = 40.0f;
++
++// The skinning matrices of a body at bind pose (no pose yet): the plain body's own frame.
++const std::vector<eng::Mat4>& bind_skin(size_t bones) {
++    static std::vector<eng::Mat4> skin;
++    if (skin.size() != bones) skin.assign(bones, eng::Mat4::identity());
++    return skin;
++}
+ 
+ }  // namespace
+ 
+@@ -391,9 +403,209 @@
+         p.bot->yaw = s.here ? s.yaw : float(p.bot->rng.next() % 360);
+     }
+     p.position = s.here ? s.at : spawn_position(p, s.index);
++    // A new life: no posed frames from the last one, and the clips start again from the new pose.
++    p.pose_hist.clear();
++    p.pose.reset_clips();
+     to_all(encode(s));
+ }
+ 
++// Round 11: the soldier's hit body (Game/SoldierHit.hpp), shared with the game. Each look (a
++// force with the parts worn, or an undead body) is loaded once from the server's own data: the
++// same character model the game draws that soldier with, its clips, and its hit mesh.
++std::string Match::look_key(const Player& p) const {
++    std::string key;
++    if (p.undead != Undead::None) {
++        key = std::string("undead:") + undead_def(p.undead).model;
++    } else {
++        key = std::to_string(int(p.force));
++        std::vector<u16> parts(p.parts.begin(), p.parts.end());
++        std::sort(parts.begin(), parts.end());
++        for (u16 part : parts) key += "," + std::to_string(int(part));
++    }
++    return key;
++}
++
++Match::HitLook* Match::soldier_look(const Player& p) {
++    const std::string key = look_key(p);
++    auto it = hit_looks_.find(key);
++    if (it != hit_looks_.end() && it->second.tried) return it->second.mesh.valid() ? &it->second : nullptr;
++    HitLook& look = hit_looks_[key];
++    look.tried = true;
++    if (!server_.maps().available()) return nullptr;
++    const sf::Data& data = server_.maps().data();
++    auto load_clips = [&](const sf::Model& model, const UndeadDef* ud) {
++        for (const std::string& c : soldier_pose_clips()) {
++            if (ud) {
++                const std::string uc = undead_pose_clip(c);
++                if (uc.empty()) continue;
++                if (auto a = sf::load_undead_motion(data, model, ud->motion, uc)) look.motions[c] = std::make_shared<sf::ModelAnimation>(std::move(*a));
++            } else if (auto a = sf::load_character_motion(data, model, c)) {
++                look.motions[c] = std::make_shared<sf::ModelAnimation>(std::move(*a));
++            }
++        }
++    };
++    if (p.undead != Undead::None) {
++        const UndeadDef& d = undead_def(p.undead);
++        std::string err;
++        auto model = sf::load_undead(data, d.model, &err);
++        if (!model) {
++            LOG_WARN("Server body %s: %s", d.model, err.c_str());
++            return nullptr;
++        }
++        look.model = std::make_shared<sf::Model>(std::move(*model));
++        load_clips(*look.model, &d);
++    } else {
++        const ForceDef* def = force(p.force);
++        if (!def) def = &forces()[0];
++        std::vector<std::string> worn;
++        for (u16 part : p.parts)
++            if (const ItemDef* d = item(part); d && d->kind == ItemKind::Part && d->force == p.force) worn.push_back(sf::lower(d->model));
++        for (const sf::ForceSet& fs : sf::discover_forces(data)) {
++            if (fs.id != def->model) continue;
++            std::string err;
++            if (auto model = sf::load_force(data, fs, "", worn, &err)) {
++                look.model = std::make_shared<sf::Model>(std::move(*model));
++                break;
++            }
++            LOG_WARN("Server force %s: %s", def->name, err.c_str());
++        }
++        if (!look.model) return nullptr;
++        load_clips(*look.model, nullptr);
++    }
++    look.mesh = build_hit_mesh(*look.model);
++    return look.mesh.valid() ? &look : nullptr;
++}
++
++// Round 11: advance every living soldier's pose (the same pose_soldier the game runs for what it
++// draws) and keep the recent posed bodies: the shooter sees a body a few frames behind the tick.
++void Match::update_soldier_poses(double now) {
++    const double step = pose_now_ > 0 ? std::clamp(now - pose_now_, 0.0, 0.1) : 0.0;
++    pose_now_ = now;
++    const float dt = float(step);
++    for (auto& [id, p] : players_) {
++        if (p.left || !p.alive) continue;
++        HitLook* look = soldier_look(p);
++        if (!look || !look->model) {
++            // No character data here: the plain body still stands at his feet for the hit test.
++            p.pose_hist.clear();
++            continue;
++        }
++        SoldierPoseIn in;
++        in.now = now;
++        in.dt = dt;
++        in.alive = true;
++        in.position = p.position;
++        in.velocity = p.velocity;
++        in.yaw = p.yaw;
++        in.pitch = p.pitch;
++        in.flags = p.flags;
++        in.weapon = p.loadout[std::min<size_t>(p.hand, kLoadoutSlots - 1)];
++        in.id = p.id;
++        in.deaths = p.deaths;
++        in.big_head = p.role == MatchRole::Captain;
++        in.undead = p.undead != Undead::None;
++        const HitLook* l = look;
++        pose_soldier(*look->model, p.pose, in, p.pose_local, p.pose_model, p.pose_skin,
++                     [l](const std::string& clip) -> const sf::ModelAnimation* {
++                         auto m = l->motions.find(clip);
++                         return m == l->motions.end() ? nullptr : m->second.get();
++                     });
++        Player::PoseFrame frame;
++        frame.t = now;
++        frame.position = p.position;
++        frame.yaw = p.yaw;
++        frame.skin = p.pose_skin;
++        p.pose_hist.push_back(std::move(frame));
++        while (!p.pose_hist.empty() && (now - p.pose_hist.front().t > kPoseHistorySeconds || p.pose_hist.size() > 24)) p.pose_hist.pop_front();
++    }
++}
++
++// A ray against a soldier's recent posed bodies (newest first): the nearest body hit.
++bool Match::hit_ray(const Player& v, const Vec3& from, const Vec3& dir, float max_dist, HitZone& zone, float& dist, Vec3* point) {
++    if (HitLook* look = soldier_look(v); look && !v.pose_hist.empty()) {
++        for (auto it = v.pose_hist.rbegin(); it != v.pose_hist.rend(); ++it) {
++            float at = 0;
++            HitZone z = HitZone::None;
++            if (ray_soldier_mesh(look->mesh, it->skin, it->position, it->yaw, from, dir, max_dist, at, z)) {
++                dist = at;
++                zone = z;
++                if (point) *point = from + dir * at;
++                return true;
++            }
++        }
++        return false;
++    }
++    // No posed body (no character data, or not posed yet): the plain 178 cm body at his feet.
++    const SoldierHitMesh& rep = representative_hit_mesh();
++    float at = 0;
++    HitZone z = HitZone::None;
++    if (ray_soldier_mesh(rep, bind_skin(rep.bones.size()), v.position, v.yaw, from, dir, max_dist, at, z)) {
++        dist = at;
++        zone = z;
++        if (point) *point = from + dir * at;
++        return true;
++    }
++    return false;
++}
++
++// A reported bullet hit: the shot's own ray against the victim's posed bodies within the lag
++// window. The hit point nearest the reported one is taken (the pose the shooter saw); the zone
++// comes from that body's part. A ray that passes outside every recent body is a miss.
++bool Match::hit_ray_recent(const Player& v, const Vec3& from, const Vec3& dir, float max_dist, const Vec3& reported, HitZone& zone, float& dist, Vec3* point) {
++    if (HitLook* look = soldier_look(v); look && !v.pose_hist.empty()) {
++        float best_err = kHitLagTolerance;
++        bool found = false;
++        for (auto it = v.pose_hist.rbegin(); it != v.pose_hist.rend(); ++it) {
++            if (pose_now_ - it->t > kPoseHistorySeconds) break;
++            float at = 0;
++            HitZone z = HitZone::None;
++            if (!ray_soldier_mesh(look->mesh, it->skin, it->position, it->yaw, from, dir, max_dist, at, z)) continue;
++            const Vec3 p = from + dir * at;
++            const float err = eng::length(p - reported);
++            if (err <= best_err) {
++                best_err = err;
++                found = true;
++                zone = z;
++                dist = at;
++                if (point) *point = p;
++            }
++        }
++        return found;
++    }
++    return hit_ray(v, from, dir, max_dist, zone, dist, point);
++}
++
++// A reported knife hit: the blade's arc around the attacker's own eye (Game/SoldierHit.hpp)
++// against the victim's recent posed bodies. Nothing behind the attacker, nothing on the ground.
++bool Match::knife_recent(const Player& v, const Vec3& eye, const Vec3& dir, float reach, HitZone& zone, float& dist, Vec3* point) {
++    if (HitLook* look = soldier_look(v); look && !v.pose_hist.empty()) {
++        for (auto it = v.pose_hist.rbegin(); it != v.pose_hist.rend(); ++it) {
++            if (pose_now_ - it->t > kPoseHistorySeconds) break;
++            float at = 0;
++            HitZone z = HitZone::None;
++            Vec3 p{};
++            if (knife_soldier_mesh(look->mesh, it->skin, it->position, it->yaw, eye, dir, reach, at, z, nullptr, &p)) {
++                dist = at;
++                zone = z;
++                if (point) *point = p;
++                return true;
++            }
++        }
++        return false;
++    }
++    const SoldierHitMesh& rep = representative_hit_mesh();
++    float at = 0;
++    HitZone z = HitZone::None;
++    Vec3 p{};
++    if (knife_soldier_mesh(rep, bind_skin(rep.bones.size()), v.position, v.yaw, eye, dir, reach, at, z, nullptr, &p)) {
++        dist = at;
++        zone = z;
++        if (point) *point = p;
++        return true;
++    }
++    return false;
++}
++
+ void Match::start_round(double now) {
+     ++round_;
+     phase_ = Phase::Live;
+@@ -446,6 +658,7 @@
+             return;
+         }
+         case Phase::Live: {
++            update_soldier_poses(now);
+             bots_tick(now);
+             // Back in: whoever the game type said comes back, when it said (Modes.cpp mode_kill).
+             for (auto& [id, p] : players_)
+@@ -956,7 +1169,7 @@
+         if (id == by.id || o.left || !o.alive || !enemies(by, o) || tells(by, o, now)) continue;
+         float t = 0;
+         HitZone zone = HitZone::None;
+-        if (ray_soldier(origin, dir, o.position, o.flags, move_def_, best_t, t, zone)) best = &o, best_t = t, best_zone = zone;
++        if (hit_ray(o, origin, dir, best_t, zone, t)) best = &o, best_t = t, best_zone = zone;
+     }
+     if (!best) return;
+     const float thick = wall_thickness(map_->collision, origin, origin + dir * best_t, limit);
+@@ -1196,6 +1409,9 @@
+             me->protected_until = 0;   // Team Slayer: the first shot ends being unbeatable
+             // Everyone else who could see or hear it sees the shot (tracer, flash, sound).
+             me->fired_at = now;
++            if (now - me->pose.fired_at > 0.35) me->pose.burst_from = now;
++            me->pose.fired_at = now;
++            ++me->pose.swings;
+             ++me->shots;
+             for (size_t c = 0; c < kLoadoutSlots; ++c)
+                 if (me->own_loadout[c] == s.weapon) {
+@@ -1220,50 +1436,34 @@
+             // More is a report made up (the same soldier listed sixteen times for one rifle shot).
+             const size_t most = std::max<size_t>(1, w->pellets);
+             if (s.hits.size() > most) ++me->blocked;
++            const bool knife = w->klass == WeaponClass::Knife;
++            const Vec3 shot_dir = eng::length(s.direction) > 1e-4f ? eng::normalize(s.direction) : Vec3{0, 0, 1};
+             for (const ShotHit& h : std::span(s.hits).first(std::min(s.hits.size(), most))) {
+                 Player* victim = player(h.victim);
+                 if (!victim || !victim->alive || !enemies(*me, *victim)) continue;
+                 const float dist = eng::length(victim->position - me->position);
+-                const float reach = w->klass == WeaponClass::Knife ? w->melee_range * 1.4f + 100.0f : w->range * 1.25f + 300.0f;
++                const float reach = knife ? w->melee_range * 1.4f + 100.0f : w->range * 1.25f + 300.0f;
+                 if (dist > reach) {
+                     ++me->blocked;
+                     continue;
+                 }
+-                // A knife hits only what is in front of the swing, within reach of the hand.
+-                if (w->klass == WeaponClass::Knife) {
+-                    const Vec3 look = eng::normalize(s.direction);
+-                    const Vec3 to = victim->position + Vec3{0, hull_height_by_flags(move_def_, victim->flags) * 0.55f, 0} - eye;
+-                    const float len = eng::length(to);
+-                    // The blade reaches the whole front half of a soldier in reach, not only a narrow cone:
+-                    // a stab at a shoulder or a side counts.
+-                    if (len > w->melee_range * 1.35f + 150.0f || (len > 1.0f && eng::dot(eng::normalize(to), look) < 0.0f)) {
+-                        ++me->blocked;
+-                        continue;
+-                    }
+-                }
+-                // The hit zone comes from where the hit point actually is on the victim (within a
+-                // lag allowance), not from the zone the client claims: a chest shot cannot be made
+-                // a head shot by editing the packet.
+-                HitZone hit_zone = HitZone(h.zone);
+-                const float hh = hull_height_by_flags(move_def_, victim->flags);
+-                Vec3 hit_point = h.point;
+-                const Vec3 centre = victim->position + Vec3{0, hh * 0.5f, 0};
+-                if (eng::length(hit_point - centre) > 260.0f) {
+-                    hit_point = victim->position + Vec3{0, hh * 0.6f, 0};
+-                    hit_zone = (HitZone(h.zone) == HitZone::Head) ? HitZone::Chest : HitZone(h.zone);
+-                    if (hit_zone == HitZone::None || int(h.zone) > int(HitZone::Legs)) hit_zone = HitZone::Chest;
+-                } else {
+-                    const Vec3 rel = hit_point - victim->position;
+-                    // The same seams as the hit shapes (Game/Ballistics.cpp): head from 30 cm under the
+-                    // crown, chest from 45 % of the height, legs below.
+-                    if (rel.y >= hh - 30.0f) hit_zone = HitZone::Head;
+-                    else if (rel.y >= hh * 0.45f) hit_zone = HitZone::Chest;
+-                    else hit_zone = HitZone::Legs;
++                // The part hit comes from the soldier's own body, not from the report: the shooter's
++                // ray (or a blade's swing arc around the attacker's own eye) against the victim's
++                // recent posed bodies (Game/SoldierHit.hpp, the same code and shapes the game uses).
++                // A ray that passes outside the body at every recent pose is a miss, and refused.
++                HitZone hit_zone = HitZone::None;
++                float hit_dist = 0;
++                Vec3 hit_point{};
++                const bool believed = knife ? knife_recent(*victim, eye, shot_dir, w->melee_range, hit_zone, hit_dist, &hit_point)
++                                            : hit_ray_recent(*victim, s.origin, shot_dir, w->range * 1.4f + 500.0f, h.point, hit_zone, hit_dist, &hit_point);
++                if (!believed || hit_zone == HitZone::None) {
++                    ++me->blocked;
++                    continue;
+                 }
+                 // In sight (or seen a moment ago: the lag's benefit), a plain hit. Through a wall the
+-                // bullet can pass (Game/Ballistics.hpp: measured here, to where the shooter's game put
+-                // the hit when that is on the victim), a wall shot: the wall takes its share. Through
+-                // anything more, not believed -- the shooter's game was never told where they were.
++                // bullet can pass (Game/Ballistics.hpp: measured here, to where the hit is on the
++                // victim), a wall shot: the wall takes its share. Through anything more, not believed
++                // -- the shooter's game was never told where they were.
+                 float scale = 1.0f;
+                 u16 how = 0;
+                 if (map_) {
