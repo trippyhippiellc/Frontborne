@@ -32,7 +32,14 @@
  u64 Session::tv_now() const { return u64(eng::i64(std::time(nullptr)) + tv.clock_skew); }
  u64 Session::server_now(double) const { return tv_now(); }
  
-@@ -104,6 +125,7 @@
+@@ -99,11 +120,12 @@
+     if (s["time"].as_uint()) tv.clock_skew = eng::i64(s["time"].as_uint()) - eng::i64(std::time(nullptr));
+     const Json& iv = s["poll_intervals"];
+     if (iv.is_object()) intervals_ = {std::clamp(iv["chat"].as_double(3), 1.0, 60.0), std::clamp(iv["menu"].as_double(6), 2.0, 120.0), std::clamp(iv["match"].as_double(15), 5.0, 300.0)};
+-    // A test's own TVAS on this machine says which keys it signs with (never any other address).
+-    if (tvas::loopback(tvas_.address())) tvas::trust_test_keys(tvas_.address(), s["keys"]);
++    // The configured Frontborne service says which keys it signs with; trust them for this run.
++    tvas::trust_test_keys(tvas_.address(), s["keys"]);
  }
  
  void Session::tv_status() {
@@ -57,15 +64,46 @@
      if (tv.busy) return;
      tv.busy = true;
      tv_error.clear();
-@@ -203,6 +226,7 @@
+@@ -203,19 +226,28 @@
  }
  
  bool Session::tv_resume() {
 +    if (dev_profile_) return false;
      const std::string token = load_session_token(token_file_);
      if (token.empty()) return false;
++    return tv_resume_token(token, false);
++}
++
++// Frontborne: sign in with a session token the launcher got from our service.
++bool Session::tv_resume_token(const std::string& token, bool remember) {
++    if (dev_profile_ || token.empty()) return false;
      tvas_.set_token(token);
-@@ -232,6 +256,7 @@
+     tv.busy = true;
+-    tvas_.get("/v1/me", [this](const TvReply& r) {
++    tvas_.get("/v1/me", [this, token, remember](const TvReply& r) {
+         tv.busy = false;
+         if (!r.ok()) {
+             tv.down = r.down();
+-            // A sign-in that has run out is forgotten; one TVAS could not answer for is kept for next time.
++            tv_error = r.text();
+             if (!r.down()) forget_session_token(token_file_);
+             tvas_.set_token({});
++            ev_tv_refused = true;
+             return;
+         }
++        if (remember) save_session_token(token_file_, token);
+         tv.signed_in = true;
+         tv.rev = 0;
+         tv_apply_me(r.body);
+@@ -223,6 +255,7 @@
+         first_poll_ = true;
+         last_poll_ = -1000;
+         ev_tv_signed_in = true;
++        friends.reset(), mailbox.reset(), clan.reset(), rewards.reset();
+         request_friends();
+         request_mail();
+         request_clan();
+@@ -232,6 +265,7 @@
  
  // The game closing: friends see this soldier away at once, not a minute on. The sign-in is kept.
  void Session::tv_away() {
@@ -73,7 +111,7 @@
      if (!tv.signed_in || tvas_.token().empty()) return;
      Json b;
      b["away"] = true;
-@@ -240,6 +265,7 @@
+@@ -240,6 +274,7 @@
  }
  
  void Session::tv_sign_out() {
@@ -81,7 +119,7 @@
      if (state_ != State::Offline) disconnect("signed out");
      tv_away();
      if (!tvas_.token().empty()) tvas_.post("/v1/session/end", Json(), {});
-@@ -305,6 +331,13 @@
+@@ -305,6 +340,13 @@
  // ── The list (§8) ──────────────────────────────────────────────────────────────
  
  void Session::request_servers(double now) {
@@ -95,7 +133,7 @@
      if (servers_loading) return;
      servers_loading = true;
      servers_error.clear();
-@@ -318,7 +351,7 @@
+@@ -318,7 +360,7 @@
              }
              // SL-4: every entry TVAS serves is signed; a list that is not is not shown at all.
              if (!tvas::reply_signed(r.raw, r.signature)) {
@@ -104,7 +142,7 @@
                  return;
              }
              std::vector<ListedServer> out;
-@@ -358,6 +391,16 @@
+@@ -358,6 +400,16 @@
  
  void Session::ask_ticket() {
      if (!server_info) return;
@@ -121,7 +159,7 @@
      Json b;
      b["server"] = server_info->server_id;
      const u64 server = server_info->server_id;
-@@ -377,7 +420,7 @@
+@@ -377,7 +429,7 @@
  // ── News (TV-8) ────────────────────────────────────────────────────────────────
  
  void Session::tv_poll(double now) {
@@ -130,7 +168,7 @@
      if (now - last_poll_ < intervals_[size_t(pace_)]) return;
      last_poll_ = now;
      poll_in_flight_ = true;
-@@ -417,7 +460,7 @@
+@@ -417,7 +469,7 @@
          add_chat(std::move(l), now);
      } else if (kind == "mail") {
          request_mail();
@@ -139,7 +177,7 @@
                                                                     : eng::str::sanitize_line(d["from"].str(), kNameMax) + " left you a message: see your inbox."});
      } else if (kind == "friends") {
          request_friends();
-@@ -872,7 +915,7 @@
+@@ -872,7 +924,7 @@
          ServiceResult g;
          g.op = u8(RequestOp::Repair);
          g.weapon = weapon_id;
@@ -148,7 +186,7 @@
          service_results.push_back(std::move(g));
          return;
      }
-@@ -930,7 +973,7 @@
+@@ -930,7 +982,7 @@
  }
  
  void Session::refresh_tv_shop() {

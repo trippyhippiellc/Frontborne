@@ -7,7 +7,9 @@ prebuilt game and the original game data to your PC.
 
 **Status: code changed and statically checked here, but not compiled yet.** This machine has no
 Windows or Visual Studio, so the owner must run the build on their PC. Read "Build on your PC"
-below.
+below. Round 2 adds Frontborne's own online service in `game\service\` (Python 3, tested here)
+and wires the launcher, game and dedicated server to it. The game and launcher still wait for
+the first Windows build.
 
 ## Where it came from
 
@@ -21,7 +23,7 @@ copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same
 upstream protocol is 25. The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(33 small unified diffs against the pinned upstream base), the new
+(36 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `CMakeLists.txt`, the launcher, build/setup scripts
 and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
 repo; `Get-Source.ps1` downloads the pinned archive above, extracts the complete source tree
@@ -36,21 +38,30 @@ this repo.
 
 ## What Frontborne changes
 
-1. **Offline dev profile (temporary).** `FRONTBORNE_DEV_BYPASS` is `ON` by default in CMake. The
-   game never signs in to Team Vanilla and never calls `api.teamvanilla.dev`. `TvasClient` has an
-   offline switch that answers every Team Vanilla call locally without opening a network request.
-   The local profile name comes from `--profile NAME` (2 to 16 letters, digits or underscore).
-   Replace this with Frontborne accounts later by changing `Session::enable_dev_profile`,
-   `TvasClient::set_offline` and the `--offline` argument path.
-2. **This PC without registration.** The local server core starts in `dev_mode`: no Team Vanilla
-   registration, no server key, no signed ticket. It accepts a local ticket string
-   `frontborne-dev:<name>` and makes a local Owner account for bots and rooms. The dedicated
-   server has the same path with `--offline`.
-3. **Frontborne launcher.** `Play Frontborne.cmd` opens `launcher\FrontborneLauncher.ps1`, a local
-   WPF sign-in window. You can create or sign in a local profile (salted PBKDF2 hash, stored in
-   `%LOCALAPPDATA%\Frontborne\accounts.json`) or continue as guest `Recruit`. The launcher starts
-   `bin\Frontborne.exe --offline --profile <name>`. Team Vanilla never sees it.
-4. **New Home menu.** After boot you land on a clean dark/gold deployment menu (`Screens/Home.cpp`):
+1. **Frontborne online service.** `service/` holds Frontborne's own account, ticket, server-list
+   and social service: Python 3 standard library only, JSON data in its own `data/` folder,
+   PBKDF2-SHA256 password hashes, Ed25519 signed tickets and server lists. Start it with
+   `py -3 service\frontborne_service.py`; see [service/README.md](service/README.md) for PC and
+   server setup, what is real and what is stubbed. The game's default service address is now
+   `http://127.0.0.1:8787/` (was Team Vanilla's hosted service). The launcher, game and
+   dedicated server talk to it.
+2. **Offline dev profile still works.** `FRONTBORNE_DEV_BYPASS` is `ON` by default. With
+   `--offline` (or the dev-bypass build with no service URL/token), the game skips every online
+   call, `TvasClient` stays offline, and the local profile comes from `--profile NAME` (2 to 16
+   letters, digits or underscore). This PC works offline exactly as before.
+3. **This PC without registration offline.** In the offline dev profile the local server core
+   starts in `dev_mode`: no service registration, no server key, no signed ticket. It accepts the
+   local ticket string `frontborne-dev:<name>` and makes a local Owner account. The dedicated
+   server has the same path with `--offline`. Online This PC registers with the Frontborne
+   service and uses a signed ticket and profile from it.
+4. **Frontborne launcher.** `Play Frontborne.cmd` opens `launcher\FrontborneLauncher.ps1`, a WPF
+   sign-in window. Set SERVICE URL to the Frontborne service (default
+   `http://127.0.0.1:8787/`, or env `FRONTBORNE_SERVICE`). Register or sign in: the launcher calls
+   the service, saves the token in `%LOCALAPPDATA%\Frontborne\session.json`, and starts
+   `bin\Frontborne.exe --service URL --profile NAME --token TOKEN`. If the service cannot be
+   reached, it falls back to local profiles (`%LOCALAPPDATA%\Frontborne\accounts.json`, PBKDF2
+   hash) and starts `--offline --profile NAME`. **Continue as guest** starts offline `Recruit`.
+5. **New Home menu.** After boot you land on a clean dark/gold deployment menu (`Screens/Home.cpp`):
    large tiles for Team Deathmatch, Single Battle, Team Battle, Sniper Mode and Training, plus
    Settings and a Social / Friends / Clan area. A play tile starts This PC, enters a channel that
    plays that mode, opens New Room with the mode already set, then you confirm and play. The old
@@ -70,8 +81,9 @@ buttons. The Home screen says so.
 - Player-facing Team Vanilla wording is replaced with Frontborne wording on every screen, dialog,
   launcher text and server chat notice. The Dragonfly / Soldier Front credits stay. The old
   importer and the OpenSF license notes still name the upstream project.
-- The offline dev profile never opens a request to `api.teamvanilla.dev`: the account client is
-  switched off and the local server uses local tickets.
+- The offline dev profile never opens a network request: the account client is switched off and
+  the local server uses local tickets. Online mode talks only to the configured Frontborne
+  service.
 
 ## What is still old
 
@@ -79,12 +91,14 @@ buttons. The Home screen says so.
   room, shop, inventory and options. They are rethemed in code, not rebuilt as new layouts, so
   some old art (map thumbnails, weapon pictures, icons, scroll arrows, in-match digits and scope
   art) and the old menu sounds remain.
-- The old social/clan/staff/editor dialogs use the same rethemed widgets, but their layouts are
-  unchanged. Friends, mail, whispers and clans still need an online service and are not faked.
+- The old social/clan/staff/editor dialogs use the same rethemed widgets, and their layouts are
+  unchanged. Friends, requests, blocked, inbox and whisper now use real data from the Frontborne
+  service. The Home Friends/Clan summary reads live data; the old lobby clan panels call the real
+  clan endpoints but keep their old layout.
 - In the offline dev profile the Sign in / Sign out button is replaced by "Offline profile".
   `This PC` works; other servers do not.
-- Accounts are local to one PC. There is no Frontborne account server, no cross-PC friends, and no
-  online play. The dedicated server's `--offline` mode is local only.
+- Shop purchases, rewards, capsules, loadout changes and staff tools are stubbed on the service
+  (see `service/README.md`). Match reports are accepted but do not update stats yet.
 - No anti-cheat work was done.
 
 ## Build on your PC
@@ -110,8 +124,17 @@ Steps:
    - configures with `-G "Visual Studio 18 2026" -A x64 -DFRONTBORNE_DEV_BYPASS=ON`;
    - builds `bin\Frontborne.exe` and `bin\FrontborneServer.exe` in Release;
    - links `bin\data` to `play-soldier-front\data` with a folder junction (no second 1.3 GB copy).
-4. Double-click **`game\Play Frontborne.cmd`**. Create a local profile or continue as guest, then
-   the game opens on the new Home menu.
+4. Start the Frontborne service in a terminal (keep it open):
+
+   ```powershell
+   py -3 service\frontborne_service.py --host 127.0.0.1 --port 8787 --data service\data
+   ```
+
+5. Double-click **`game\Play Frontborne.cmd`**. Leave SERVICE URL at
+   `http://127.0.0.1:8787/` (or enter the URL of your service PC), create an account or sign in,
+   then the game opens on the new Home menu signed in with that account. To play offline, close
+   the service and use a local profile or **Continue as guest**; the launcher falls back to
+   `--offline` automatically.
 
 Exact commands if you prefer a terminal (from `game\`):
 
@@ -127,7 +150,9 @@ If `bin\data` is missing after a manual build, create a junction or copy the dat
 New-Item -ItemType Junction -Path .\bin\data -Target ..\play-soldier-front\data
 ```
 
-Then start `game\Play Frontborne.cmd`. You do not need an online account.
+Then start the service (step 4 above) and `game\Play Frontborne.cmd`. Offline profiles and guest
+mode still work without the service. See [service/README.md](service/README.md) for the service
+commands, dedicated server registration and what is stubbed.
 
 ### Run the dedicated server offline (optional)
 
@@ -145,10 +170,11 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 
 ```
 game/
-  fork/patches/                 33 unified diffs against the pinned upstream base
+  service/                      Frontborne online service (Python 3, tests, README)
+  fork/patches/                 36 unified diffs against the pinned upstream base
   fork/Apply-Fork.py            applies the patches with py -3
   fork/UPSTREAM.txt             upstream URLs and commit SHAs
-  launcher/                     FrontborneLauncher.ps1 (local sign-in window)
+  launcher/                     FrontborneLauncher.ps1 (service sign-in + offline fallback)
   Get-Source.ps1                fetches pinned base + vendor, applies the fork
   Build-Frontborne.ps1, *.cmd    build and play entry points
   README.md, .gitignore          fork docs
@@ -165,19 +191,24 @@ game/
 
 ## Checks done here and known risks for the first compile
 
-- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 33 patches
-  applied, and the result matched the edited tree byte-for-byte (including the new `Home.cpp`).
-- Every changed C++ file (`Home.cpp`, `App.cpp`, `App.hpp`, `Pages.cpp`, `Common.cpp`,
-  `Front.cpp`, `Screens.hpp`, `Session.hpp`, `SessionTvas.cpp`, `TvasClient.cpp/.hpp`,
-  `Ui.hpp`, `Ui.cpp`, `Page.cpp`, `Kit.cpp`, `Options.cpp`, `Credits.cpp`, `Social.cpp`,
-  `Staff.cpp`, `ShopEditor.cpp`, `Match.cpp`, `Hud.cpp`, `Session.cpp`, `Server.cpp/.hpp`,
-  `Server/Shop.cpp`, `Server/Staff.cpp`, `Server/TvasLink.cpp`, server `main.cpp`, PC `main.cpp`)
-  passed `g++ -std=c++23 -fsyntax-only` with the dev-bypass defines. This checks C++ syntax and
-  types, not MSVC linking or runtime.
+- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 36 patches
+  applied, and the result matched the edited tree byte-for-byte (including `Home.cpp` and
+  `service/`).
+- Every changed C++ file that can be checked on Linux (`Home.cpp`, `App.cpp`, `App.hpp`,
+  `SessionTvas.cpp`, `Session.hpp`, `Tvas.hpp`, `Tvas.cpp`, `Https.cpp`, `Server.cpp`,
+  `Pages.cpp`, `Common.cpp`, `Front.cpp`, `Screens.hpp`, `TvasClient.cpp/.hpp`, `Ui.hpp`,
+  `Ui.cpp`, `Page.cpp`, `Kit.cpp`, `Options.cpp`, `Credits.cpp`, `Social.cpp`, `Staff.cpp`,
+  `ShopEditor.cpp`, `Match.cpp`, `Hud.cpp`, `Session.cpp`, `Server.hpp`, `Server/Shop.cpp`,
+  `Server/Staff.cpp`, `Server/TvasLink.cpp`, server `main.cpp`) passed
+  `g++ -std=c++23 -fsyntax-only` with the dev-bypass define. `Client/PC/main.cpp` includes
+  `windows.h` and was not re-checked here (only `--service` and `--token` parsing lines changed).
+  This checks C++ syntax and types, not MSVC linking or runtime.
+- The service's own tests pass on Linux (`python3 -m unittest test_service`), and the service's
+  Ed25519 signatures were checked against the game's C++ Ed25519 code both ways.
 - The launcher script is ASCII-only and its XAML parses as XML; it was not run in WPF.
   PowerShell scripts were brace/paren checked but not run on Windows.
-- Nothing here was compiled with MSVC or run. Watch for MSVC-only warnings/errors, especially
-  in `Home.cpp`, `App.cpp`, `Pages.cpp` and the scripts.
+- Nothing here was compiled with MSVC or run on Windows. Watch for MSVC-only warnings/errors,
+  especially in `Home.cpp`, `App.cpp`, `Pages.cpp` and the scripts.
 - The launcher's WPF window and the Home menu layout have not been viewed yet.
-- `This PC` rooms, bots and mode starts should be tested first: Team Deathmatch, Single Battle,
-  Team Battle, Sniper Mode and Training.
+- `This PC` online flow, dedicated server registration/listing and friends/whisper/clan in the
+  game UI should be tested first on Windows.

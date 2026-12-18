@@ -13,15 +13,20 @@
          std::string bad;
          if (!eng::net::url_allowed(options_.tvas, &bad)) return refuse("Team Vanilla's address in server.cfg is not usable: " + bad);
      }
-@@ -93,7 +94,7 @@
+@@ -93,10 +94,10 @@
          return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options.port)));
      net_.on_foreign = [this](const eng::net::Address& from, std::span<const u8> d) { on_foreign(from, d); };
      started_ = eng::time::now();
 -    if (options_.server_id && options_.key.valid) {
 +    if (!options_.dev_mode && options_.server_id && options_.key.valid) {
          tvas_.configure(options_.tvas, options_.server_id, options_.key, options_.recordings.empty() ? std::filesystem::path("reports") : options_.recordings / "pending");
-         // A test's TVAS on this machine: its keys are trusted for this run (Game/Tvas.hpp).
-         if (lsf::tvas::loopback(options_.tvas)) {
+-        // A test's TVAS on this machine: its keys are trusted for this run (Game/Tvas.hpp).
+-        if (lsf::tvas::loopback(options_.tvas)) {
++        // The configured Frontborne service says which keys it signs with; trust them for this run.
++        {
+             eng::net::HttpRequest r;
+             r.url = lsf::tvas::url(options_.tvas, "/v1/status");
+             r.timeout = 5;
 @@ -359,9 +360,44 @@
  }
  

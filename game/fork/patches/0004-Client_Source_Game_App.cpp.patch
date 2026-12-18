@@ -49,9 +49,9 @@
      session_.set_room_invites(settings_.room_invites);
 -    // Team Vanilla's account service (TV-15): the address is a setting with the built-in one as its
 -    // default; a test names its own. The sign-in kept from last time is tried at once (ID-9).
-+    // Frontborne dev bypass: --offline or the compile flag skips every Team Vanilla call and signs
-+    // in a local profile. Otherwise Team Vanilla's account service (TV-15) is used as upstream.
-+    const bool offline_profile = opts_.offline || kFrontborneDevBypass;
++    // Frontborne: --offline (or the dev-bypass build with no service token/URL) signs in a local
++    // profile. A launcher sign-in passes --tvas URL and --token TOKEN to use our online service.
++    const bool offline_profile = opts_.offline || (kFrontborneDevBypass && opts_.token.empty() && opts_.tvas.empty());
      {
 -        const std::string tvas_address = !opts.tvas.empty() ? opts.tvas : !settings_.tvas.empty() ? settings_.tvas : std::string(tvas::kTvasAddress);
 -        eng::net::set_user_agent(eng::str::format("LegacySF/%u (%s)", unsigned(kBuildNumber), proto::platform_name(u8(
@@ -69,7 +69,7 @@
          session_.cache_dir = automated ? eng::fs::executable_directory() / "content-cache-test" : cache_directory() / "content";
          session_.cache_cap = u64(settings_.cache_mb) << 20;
          session_.ask_over = u64(settings_.download_ask_mb) << 20;
-@@ -154,8 +154,26 @@
+@@ -154,8 +154,27 @@
          };
          // The player's own servers, by address (SL-8).
          for (const ServerEntry& e : settings_.servers) session_.servers.push_back(direct_server(e));
@@ -77,7 +77,7 @@
 -        if (!automated && settings_.remember) session_.tv_resume();
 +        if (offline_profile) {
 +            session_.enable_dev_profile(frontborne_profile_name(opts_.profile));
-+            LOG_INFO("Frontborne offline dev profile: %s (no Team Vanilla calls)", session_.tv.code_name.c_str());
++            LOG_INFO("Frontborne offline dev profile: %s (no online service calls)", session_.tv.code_name.c_str());
 +        } else {
 +            const std::string tvas_address = !opts.tvas.empty() ? opts.tvas : !settings_.tvas.empty() ? settings_.tvas : std::string(tvas::kTvasAddress);
 +            eng::net::set_user_agent(eng::str::format("LegacySF/%u (%s)", unsigned(kBuildNumber), proto::platform_name(u8(
@@ -93,12 +93,13 @@
 +                                                                                                        ))));
 +            session_.set_tvas(tvas_address, user_directory() / (automated ? "session-test.dat" : "session.dat"));
 +            session_.tv_status();
-+            if (!automated && settings_.remember) session_.tv_resume();
++            if (!opts_.token.empty()) session_.tv_resume_token(opts_.token, !automated && settings_.remember);
++            else if (!automated && settings_.remember) session_.tv_resume();
 +        }
      }
      sounds_.set_logging(!opts.autotest.empty());
      ui::set_click_sound([this] { sounds_.play(Sounds::Menu::Click); });
-@@ -366,10 +384,13 @@
+@@ -366,10 +385,13 @@
  // This PC's own server (SL-9): Team Vanilla gives this account an id for it, the server inside the
  // game starts with a key made for this run, and the game joins it like any other. Unlisted; nothing
  // played on it counts (D41).
@@ -112,7 +113,7 @@
          if (s.join_toast) ui::resolve(s.join_toast, false, why), s.join_toast = 0;
          else ui::toast(ui::Toast::Bad, "%s", why.c_str());
      };
-@@ -380,19 +401,10 @@
+@@ -380,19 +402,10 @@
      }
      if (local_pending_) return;
      local_pending_ = true;
@@ -134,7 +135,7 @@
          o.no_progress = true;
          o.listed = false;
          o.loopback_only = !opts_.autotest.empty();
-@@ -404,6 +416,9 @@
+@@ -404,6 +417,9 @@
          o.recordings = eng::fs::executable_directory() / "recordings";
          // The client's data, for the server's maps (bots, and what each soldier may be told of).
          o.data = data_.root();
@@ -144,7 +145,7 @@
          auto server = std::make_unique<lsfs::Server>();
          std::string why;
          if (!server->start_thread(o, &why)) {
-@@ -413,8 +428,36 @@
+@@ -413,8 +429,36 @@
              if (!server->start_thread(o, &why)) return failed("Could not start a server on this PC: " + why);
          }
          local_server_ = std::move(server);
@@ -181,7 +182,7 @@
      });
  #else
      failed("This game cannot host.");
-@@ -741,6 +784,8 @@
+@@ -741,6 +785,8 @@
      if (s.ev_refused) {
          s.ev_refused = false;
          st.joining = false;
@@ -190,7 +191,7 @@
          st.login_error = s.refused;
          if (st.join_toast) ui::resolve(st.join_toast, false, s.refused), st.join_toast = 0;
          else ui::toast(ui::Toast::Bad, "%s", s.refused.c_str());
-@@ -764,6 +809,7 @@
+@@ -764,6 +810,7 @@
      }
      if (s.ev_channel_joined) {
          s.ev_channel_joined = false;
@@ -198,7 +199,7 @@
          ui::toast(ui::Toast::Info, "Entered %s", s.channel_name.c_str());
          if (screen_ == Screen::Channels) go(Screen::Lobby);
      }
-@@ -786,8 +832,11 @@
+@@ -786,8 +833,11 @@
          s.ev_disconnected = false;
          world_.reset();
          window_.set_mouse_captured(false);
@@ -212,7 +213,7 @@
      }
      while (!s.notices.empty()) {
          const auto n = s.notices.front();
-@@ -836,6 +885,7 @@
+@@ -836,6 +886,7 @@
  void App::draw_screen() {
      switch (screen_) {
          case Screen::Boot: draw_boot(*this); break;
@@ -220,7 +221,7 @@
          case Screen::Servers: draw_servers(*this); break;
          case Screen::CodeName: draw_code_name(*this); break;
          case Screen::Channels: draw_channels(*this); break;
-@@ -866,7 +916,7 @@
+@@ -866,7 +917,7 @@
      if (session_.room) vote_banner(*this);
      if (screen_ != Screen::Room) state_->invite_open = false;   // the room's Invite dialog goes with the room
      // Clans: the Clan Lobby plate's dialog, and an officer's invitation (not over a match).
@@ -229,7 +230,7 @@
      if (state_->emblem_open && front_end) emblem_modal(*this);
      else if (state_->clan_open && front_end) clan_modal(*this);
      else if (state_->rewards_open && front_end) rewards_modal(*this);
-@@ -963,7 +1013,7 @@
+@@ -963,7 +1014,7 @@
          world_.reset();
          window_.set_mouse_captured(false);
          if (session_.signed_in()) go(session_.room ? Screen::Room : Screen::Lobby);
