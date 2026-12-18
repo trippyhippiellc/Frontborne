@@ -1,6 +1,6 @@
 --- a/Client/Source/Game/World/GameWorld.hpp
 +++ b/Client/Source/Game/World/GameWorld.hpp
-@@ -223,7 +223,14 @@
+@@ -224,7 +224,14 @@
      }
      float tracer_gap_px() const { return tracer_gap_px_; }
      float aim_blend() const { return ads_blend_; }
@@ -16,7 +16,7 @@
      // Tests: turn to the longest clear line from here (a run that is not into a wall), and swing
      // the third-person camera round the soldier by this many degrees (0: behind him).
      void face_open_space();
-@@ -478,7 +485,11 @@
+@@ -483,7 +490,11 @@
      void draw_hit_zone(double now);
      void draw_damage_arcs(double now);
      void draw_health();
@@ -28,7 +28,7 @@
      // Centred along the top for a moment after a weapon is taken out: a panel a key, the other
      // throwables under the fourth, the one in hand lit (the original's switch bar: inf/weapon/1..4.bmp).
      void draw_weapon_bar(double now);
-@@ -659,7 +670,11 @@
+@@ -664,7 +675,11 @@
      std::map<std::string, ScopeArt> scope_art_;
      float zoom_now() const;        // the magnification looked through now (1: none)
      void draw_scope();
@@ -39,5 +39,5 @@
 +    float tp_shoulder_ = 1.0f;    // +1 right .. -1 left (eased)
 +    eng::Vec3 aim_point_;         // where the aim ray meets the world (the crosshair's point in 3P)
      float ads_blend_ = 0.0f;      // 0: hip, 1: aiming down a sight (eased)
-     // The view model's clip, and how fast it plays (a reload's and its shots follow their timers).
+     // The view model's clip, and how fast it plays (a reload's and a draw's follow their timers).
      std::string vm_clip_ = "draw";

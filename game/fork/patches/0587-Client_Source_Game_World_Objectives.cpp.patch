@@ -8,7 +8,7 @@
  #include "Game/Settings.hpp"
  #include "Game/Ui/Ui.hpp"
  
-@@ -567,7 +568,8 @@
+@@ -603,7 +604,8 @@
      VanDrawList* dl = VanGui::GetBackgroundDrawList();
      const ui::Palette& pal = ui::pal();
      const float cx = ui::stage_w() * 0.5f;
@@ -18,10 +18,10 @@
      const std::string line = mode_line();
      if (!line.empty()) {
          ui::text(dl, ui::font_bold(), 15, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), line, ui::Align::Center);
-@@ -628,10 +630,10 @@
-                 std::string what = br_item_name(item);
-                 if (item == BrItem::Weapon || item == BrItem::Throwable)
-                     if (const WeaponDef* w = weapon(u16(nearby->who))) what = w->name;
+@@ -723,10 +725,10 @@
+                 else if (item == BrItem::MedkitLarge) what = "Large Medkit";
+                 else if (item == BrItem::Armor) what = std::string(br_tier_name(nearby->tier)) + " Armor";
+                 if (item == BrItem::Weapon) what = std::string(br_tier_name(nearby->tier)) + " " + what;
 -                const unsigned use = app_.settings().bind(Action::Use);
 -                const std::string key = use ? eng::Input::binding_name(use) : std::string("Use");
 -                ui::text(dl, ui::font_bold(), 16, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), key + "   Take " + what, ui::Align::Center);
