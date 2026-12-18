@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Screens/Options.cpp
++++ b/Client/Source/Game/Screens/Options.cpp
+@@ -414,7 +414,7 @@
+ void game_page(App& app, Settings& e, float L0, float L1, float R0, float R1, float y) {
+     ui::heading(L0, y, L1, "MATCH");
+     float ly = y + 24;
+-    (void)ui::check(9252, L0, ly, "Always run", e.always_run, true, "The original's always run. Off: you walk, and the Walk key runs.");
++    (void)ui::check(9252, L0, ly, "Always run", e.always_run, true, "Off: you walk, and Shift runs. On: you run all the time and Shift walks.");
+     ly += kRow;
+     (void)ui::check(9253, L0, ly, "Hide the weapon in my hands", e.hide_weapon, true, "The original's invisible weapon: nothing in your hands on screen. A clear view, the same aim.");
+     ly += kRow;
