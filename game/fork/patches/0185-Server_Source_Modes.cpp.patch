@@ -1,0 +1,532 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -219,6 +219,7 @@
+         p.medkit_until = 0;
+         p.zone_hurt_at = 0;
+         p.br_placement = 0;
++        p.damage_dealt = 0;
+         if (battle_royale()) p.team = p.team == Team::Observer ? Team::Observer : Team::None;
+         if (horror() && p.team != Team::Observer) p.team = Team::Blue;
+     }
+@@ -472,18 +473,23 @@
+             }
+             break;
+         case Mode::BattleRoyale: {
+-            // Almost nothing: a knife, and everything else comes from crates on the map.
++            // Land with nothing at all (bare hands): every gun, round, armour, medkit and
++            // throwable comes from the loot on the map and in the buildings. Each soldier drops
++            // at their own spread point far from the others, facing the map's centre.
+             s.health = kMaxHealth;
+             s.loadout = kNoLoadout;
+-            s.loadout[size_t(Slot::Melee)] = claws_weapon();
+             p.armor = 0;
+             p.medkits = 0;
+             p.medkit_using = false;
+             p.br_placement = 0;
+             p.zone_hurt_at = now + kBrZoneDamageEvery;
+             s.here = true;
+-            s.at = spawn_position(p, s.index);
+-            s.yaw = float(rng_() % 360);
++            const auto it = br_spawn_slot_.find(p.id);
++            if (it != br_spawn_slot_.end() && size_t(it->second) < br_spawns_.size()) s.at = br_spawns_[size_t(it->second)];
++            else s.at = spawn_position(p, s.index);
++            const Vec3 c = br_steps_.empty() ? s.at : br_steps_[0].c0;
++            const Vec3 to{c.x - s.at.x, 0, c.z - s.at.z};
++            s.yaw = eng::length_sq(to) > 1.0f ? eng::forward_to_yaw(eng::normalize(to)) : float(rng_() % 360);
+             break;
+         }
+         default:
+@@ -648,6 +654,8 @@
+ }
+ 
+ int Match::mode_damage(Player& attacker, Player& victim, int amount, u16 weapon_id, bool grenade, double now) {
++    // Battle Royale's drop grace: nobody can hurt anybody while the drop is under way.
++    if (battle_royale() && &attacker != &victim && br_in_drop(now)) return 0;
+     if (&attacker != &victim && now < victim.protected_until) return 0;   // Team Slayer: unbeatable
+     float a = float(amount);
+     if (undead(attacker) && !grenade)
+@@ -675,6 +683,10 @@
+ 
+ void Match::mode_time_up(double now) {
+     switch (settings_.mode) {
++        case Mode::BattleRoyale:
++            // The match clock (br_maps.cfg match_seconds) ran out with the final circle left.
++            finish(now);
++            return;
+         case Mode::TeamBattle: {
+             // A bomb set keeps the round going until it goes off or is made safe.
+             if (const Obj* b = find_obj(Objective::Bomb); b && (b->state == 2 || b->state == 3)) {
+@@ -1450,16 +1462,112 @@
+ }
+ 
+ // ── Battle Royale ──────────────────────────────────────────────────────────────
++//
++// The rules come from Game/Rules.hpp: br_maps.cfg (per map) sets the match length, the drop
++// grace, the participant count, the zone size, the spawn spread and the loot density. The map
++// agent fills spawn_points / loot_points there for a bigger BR map; on any normal map the
++// spawns, loot and circles are derived from the map's walkable nav cells.
++
++void Match::br_pick_next_center(const std::vector<int>& pool, Vec3& c, float r, float next_r) {
++    const float max_off = std::max(0.0f, r - next_r);
++    if (max_off <= 1.0f || pool.empty() || !map_) return;
++    auto inside = [&](const Vec3& p) {
++        for (int i : pool)
++            if (flat_distance(map_->nav.node(i).pos, p) <= next_r * 0.85f) return true;
++        return false;
++    };
++    for (int attempt = 0; attempt < 12; ++attempt) {
++        const float a = float(rng_() % 6283) / 1000.0f;
++        const float d = max_off * (0.35f + 0.65f * float(rng_() % 1000) / 1000.0f);
++        Vec3 cand{c.x + std::cos(a) * d, c.y, c.z + std::sin(a) * d};
++        if (!inside(cand)) continue;
++        // Snap the height to the nearest walkable node there.
++        float best = 1e30f;
++        Vec3 pos = cand;
++        for (int i : pool) {
++            const Vec3& np = map_->nav.node(i).pos;
++            const float dd = flat_distance(np, cand);
++            if (dd < best) best = dd, pos = np;
++        }
++        c = pos;
++        return;
++    }
++}
++
++void Match::br_build_spawns(const std::vector<int>& pool, const Vec3& centroid, float centroid_reach) {
++    br_spawns_.clear();
++    br_spawn_slot_.clear();
++    if (!map_ || pool.empty()) return;
++    const int want = std::clamp(br_cfg_.participants, 2, kMaxMatchPlayers) + 6;
++    if (!br_cfg_.spawn_points.empty()) {
++        // Hand-placed points from the map agent's config.
++        for (const Vec3& p : br_cfg_.spawn_points) br_spawns_.push_back(settle_spawn(move_def_, map_->collision, p));
++    } else {
++        // Farthest-point sampling over the whole walkable map: every next point is the one
++        // furthest from all points already chosen, so nobody lands near anybody.
++        std::vector<int> cand;
++        cand.reserve(pool.size());
++        const float allow = std::max(1.0f, centroid_reach * std::clamp(br_cfg_.spawn_spread, 0.1f, 1.5f));
++        for (int i : pool)
++            if (flat_distance(map_->nav.node(i).pos, centroid) <= allow) cand.push_back(i);
++        if (int(cand.size()) < want) cand = pool;
++        std::vector<Vec3> cand_pos;
++        cand_pos.reserve(cand.size());
++        for (int ci : cand) cand_pos.push_back(map_->nav.node(ci).pos);
++        for (int k : lsf::br_pick_spread_indices(cand_pos, want, rng_)) br_spawns_.push_back(cand_pos[size_t(k)]);
++    }
++    // Every participant gets a distinct point (shuffled, so humans and bots are mixed).
++    std::vector<u32> ids;
++    for (const auto& [id, p] : players_)
++        if (!p.left && p.team != Team::Observer) ids.push_back(id);
++    std::shuffle(ids.begin(), ids.end(), rng_);
++    for (size_t k = 0; k < ids.size() && k < br_spawns_.size(); ++k) br_spawn_slot_[ids[k]] = u16(k);
++    if (br_spawns_.empty()) {
++        const eng::Aabb b = map_->collision.bounds();
++        br_spawns_.push_back(b.valid() ? (b.min + b.max) * 0.5f : Vec3{});
++    }
++}
++
++void Match::br_rebuild_safe_nodes() {
++    if (!map_ || br_pool_.empty()) return;
++    const int key = int(mode_phase_) / 2 + (mode_phase_ >= u8(br_steps_.size() * 2) ? 100 : 0);
++    if (key == br_safe_key_ && !br_safe_nodes_.empty()) return;
++    br_safe_key_ = key;
++    br_safe_nodes_.clear();
++    const Vec3 sc = br_next_radius_ > 1.0f ? br_next_center_ : br_center_;
++    const float sr = br_next_radius_ > 1.0f ? br_next_radius_ : br_radius_;
++    for (int i : br_pool_)
++        if (flat_distance(map_->nav.node(i).pos, sc) <= sr * 0.85f) br_safe_nodes_.push_back(i);
++    if (br_safe_nodes_.empty()) {
++        int best = -1;
++        float bd = 1e30f;
++        for (int i : br_pool_) {
++            const float d = flat_distance(map_->nav.node(i).pos, sc);
++            if (d < bd) bd = d, best = i;
++        }
++        if (best >= 0) br_safe_nodes_.push_back(best);
++    }
++}
+ 
+ void Match::br_start(double now) {
+-    br_center_ = {};
++    br_center_ = br_next_center_ = {};
+     br_radius_ = br_next_radius_ = br_start_radius_ = 0;
+     br_damage_ = 0;
+     br_crate_seq_ = 0;
++    br_steps_.clear();
++    br_spawns_.clear();
++    br_spawn_slot_.clear();
++    br_pool_.clear();
++    br_safe_nodes_.clear();
++    br_safe_key_ = -999;
++    br_drop_ends_ = 0;
++    br_match_seconds_ = 0;
+     mode_phase_ = 0;
+-    mode_phase_ends_ = now + kBrPhases[0].wait;
++    mode_phase_ends_ = 0;
+     std::erase_if(objs_, [](const Obj& o) { return o.kind == Objective::Crate; });
+     if (!map_) return;
++    br_cfg_ = lsf::br_load_config(settings_.map);
++    br_match_seconds_ = std::max(60.0f, br_cfg_.match_seconds);
+     const ServerMap& m = *map_;
+     std::vector<int> nodes;
+     for (size_t i = 0; i < m.nav.size(); ++i) {
+@@ -1472,94 +1580,170 @@
+         for (size_t i = 0; i < m.nav.size(); ++i)
+             if (!m.nav.node(int(i)).crouch) nodes.push_back(int(i));
+     if (nodes.empty()) return;
++    // The map's centroid, for spawn spread and its reach.
+     Vec3 sum{};
+     for (int i : nodes) sum = sum + m.nav.node(i).pos;
+     const Vec3 avg = sum * (1.0f / float(nodes.size()));
+-    int center_cell = -1;
+-    float best = 1e30f;
+-    for (int i : nodes) {
+-        const float d = flat_distance(m.nav.node(i).pos, avg);
+-        if (d < best) best = d, center_cell = i;
+-    }
+-    if (center_cell < 0) return;
+-    br_center_ = m.nav.node(center_cell).pos;
+-    const int comp = m.nav.node(center_cell).component;
++    // A random walkable storm centre on the main component.
++    const int comp = m.nav.node(nodes[rng_() % nodes.size()]).component;
+     std::vector<int> pool;
+     for (int i : nodes)
+         if (m.nav.node(i).component == comp) pool.push_back(i);
+     if (pool.empty()) pool = nodes;
+-    float reach = 0;
+-    for (int i : pool) reach = std::max(reach, flat_distance(m.nav.node(i).pos, br_center_));
+-    br_start_radius_ = std::max(900.0f, reach * 0.95f);
++    br_pool_ = pool;
++    const Vec3 start = m.nav.node(pool[rng_() % pool.size()]).pos;
++    float reach_centre = 0, centroid_reach = 0;
++    for (int i : pool) {
++        const Vec3& np = m.nav.node(i).pos;
++        reach_centre = std::max(reach_centre, flat_distance(np, start));
++        centroid_reach = std::max(centroid_reach, flat_distance(np, avg));
++    }
++    br_start_radius_ = br_cfg_.zone_radius_m > 0 ? br_cfg_.zone_radius_m * 100.0f : std::max(1200.0f, reach_centre * br_cfg_.zone_scale);
+     br_radius_ = br_start_radius_;
+-    br_next_radius_ = br_start_radius_ * kBrPhases[0].radius_scale;
+-    br_damage_ = kBrPhases[0].dps;
+-    std::shuffle(pool.begin(), pool.end(), rng_);
+-    std::vector<u16> guns;
+-    for (const WeaponDef& w : weapons())
+-        if (w.id < kFirstPackWeapon && !w.admin_only && w.slot == Slot::Primary && w.klass != WeaponClass::Knife && w.klass != WeaponClass::Grenade)
+-            guns.push_back(w.id);
++    // The storm phases, each with a random next centre that keeps the next circle inside the
++    // current one.
++    const std::vector<BrZonePlan> plan = br_zone_plan(br_cfg_, br_start_radius_, br_cfg_.final_radius_m * 100.0f);
++    Vec3 c = start;
++    for (size_t i = 0; i < plan.size(); ++i) {
++        const BrZonePlan& p = plan[i];
++        BrZoneStep st;
++        st.wait = p.wait, st.shrink = p.shrink, st.r0 = p.r0, st.r1 = p.r1, st.dps = p.dps;
++        st.c0 = c;
++        if (p.r1 < p.r0 - 1.0f) br_pick_next_center(pool, c, p.r0, p.r1);
++        st.c1 = c;
++        br_steps_.push_back(st);
++    }
++    if (br_steps_.empty()) return;
++    br_center_ = br_steps_[0].c0;
++    br_radius_ = br_steps_[0].r0;
++    br_next_center_ = br_steps_[0].c1;
++    br_next_radius_ = br_steps_[0].r1;
++    br_drop_ends_ = now + double(br_cfg_.drop_seconds);
++    mode_phase_ = 0;
++    mode_phase_ends_ = br_drop_ends_ + br_steps_[0].wait;
++    br_build_spawns(pool, avg, centroid_reach);
++
++    // Loot across the whole map: guns, ammo, armour, medkits and throwables, from the map's
++    // nav cells (or the map agent's loot_points).
++    std::vector<u16> guns, throwables;
++    for (const WeaponDef& w : weapons()) {
++        if (w.admin_only || w.id >= kFirstPackWeapon) continue;
++        if (w.slot == Slot::Primary && w.klass != WeaponClass::Knife && w.klass != WeaponClass::Grenade) guns.push_back(w.id);
++        else if (w.klass == WeaponClass::Grenade) throwables.push_back(w.id);
++    }
+     if (guns.empty())
+         if (const WeaponDef* w = weapon(starter_loadout()[0])) guns.push_back(w->id);
+-    static constexpr BrItem kKinds[] = {BrItem::Weapon, BrItem::Ammo, BrItem::Weapon, BrItem::Armor, BrItem::Medkit, BrItem::Ammo, BrItem::Weapon, BrItem::Medkit};
++    const float dens = std::clamp(br_cfg_.loot_density, 0.1f, 3.0f);
++    const int target = std::clamp(int(std::lround(float(br_cfg_.loot_max) * dens)), 1, std::min(br_cfg_.loot_max, 200));
++    static constexpr BrItem kKinds[] = {BrItem::Weapon, BrItem::Ammo, BrItem::Weapon, BrItem::Armor, BrItem::Medkit, BrItem::Throwable,
++                                        BrItem::Weapon, BrItem::Ammo, BrItem::Medkit, BrItem::Weapon, BrItem::Armor, BrItem::Ammo};
++    std::vector<BrItem> kinds;
++    kinds.reserve(size_t(target));
++    for (int i = 0; i < target; ++i) kinds.push_back(kKinds[size_t(i) % std::size(kKinds)]);
++    std::shuffle(kinds.begin(), kinds.end(), rng_);
+     std::vector<Vec3> placed;
+-    auto add = [&](int cell, float spacing) -> bool {
+-        if (int(placed.size()) >= kBrCrates) return false;
+-        const Vec3 at = m.nav.node(cell).pos;
+-        if (flat_distance(at, br_center_) > br_start_radius_ * 0.92f) return false;
+-        for (const Vec3& p : placed)
+-            if (flat_distance(p, at) < spacing) return false;
++    auto add_at = [&](const Vec3& at) -> bool {
++        if (int(placed.size()) >= target) return false;
+         const int idx = int(placed.size());
++        const BrItem it = kinds[size_t(idx)];
+         Obj o;
+         o.kind = Objective::Crate;
+         o.index = u8(idx);
+-        o.state = u8(kKinds[size_t(idx) % std::size(kKinds)]);
++        o.state = u8(it);
+         o.at = o.home = o.stand = at;
+         o.radius = kBrPickupReach;
+-        if (BrItem(o.state) == BrItem::Weapon && !guns.empty()) o.who = guns[size_t(rng_() % guns.size())];
++        if (it == BrItem::Weapon && !guns.empty()) o.who = guns[size_t(rng_() % guns.size())];
++        else if (it == BrItem::Throwable && !throwables.empty()) o.who = throwables[size_t(rng_() % throwables.size())];
+         objs_.push_back(o);
+         placed.push_back(at);
+         return true;
+     };
+-    for (int cell : pool) add(cell, br_start_radius_ * 0.22f);
+-    for (int cell : pool) {
+-        if (placed.size() >= 8) break;
+-        add(cell, br_start_radius_ * 0.08f);
++    for (const Vec3& p : br_cfg_.loot_points)
++        if (!add_at(settle_spawn(move_def_, m.collision, p))) break;
++    std::vector<int> cells = pool;
++    std::shuffle(cells.begin(), cells.end(), rng_);
++    const float area = 3.14159265f * br_start_radius_ * br_start_radius_;
++    float spacing = std::max(150.0f, std::sqrt(area / float(std::max(1, target))) * 0.55f);
++    for (int pass = 0; pass < 3 && int(placed.size()) < target; ++pass) {
++        for (int cell : cells) {
++            if (int(placed.size()) >= target) break;
++            const Vec3 at = m.nav.node(cell).pos;
++            bool ok = true;
++            for (const Vec3& p : placed)
++                if (flat_distance(p, at) < spacing) {
++                    ok = false;
++                    break;
++                }
++            if (ok) add_at(at);
++        }
++        spacing *= 0.5f;
++    }
++    for (int cell : cells) {
++        if (int(placed.size()) >= target) break;
++        const Vec3 at = m.nav.node(cell).pos;
++        bool dup = false;
++        for (const Vec3& p : placed)
++            if (flat_distance(p, at) < 1.0f) {
++                dup = true;
++                break;
++            }
++        if (!dup) add_at(at);
+     }
+     br_crate_seq_ = u16(placed.size());
++    br_rebuild_safe_nodes();
+     mode_dirty_ = true;
+     mode_ready_ = true;
+ }
+ 
+ void Match::br_zone(double now) {
+-    if (mode_phase_ >= kBrPhaseCount * 2) {
+-        br_radius_ = br_start_radius_ * kBrPhases[kBrPhaseCount - 1].radius_scale;
+-        br_next_radius_ = br_radius_;
+-        br_damage_ = kBrPhases[kBrPhaseCount - 1].dps;
++    if (br_steps_.empty()) return;
++    const int n = int(br_steps_.size());
++    // The drop grace: the full circle stands, nobody takes damage.
++    if (now < br_drop_ends_) {
++        const BrZoneStep& s0 = br_steps_[0];
++        br_center_ = s0.c0;
++        br_radius_ = s0.r0;
++        br_next_center_ = s0.c1;
++        br_next_radius_ = s0.r1;
++        br_damage_ = 0;
++        return;
++    }
++    if (mode_phase_ >= n * 2) {
++        const BrZoneStep& last = br_steps_.back();
++        br_center_ = last.c1;
++        br_radius_ = last.r1;
++        br_next_center_ = last.c1;
++        br_next_radius_ = last.r1;
++        br_damage_ = last.dps;
+         return;
+     }
+     const int p = int(mode_phase_);
+     const int stage = p / 2;
+-    const BrPhase& ph = kBrPhases[stage];
+-    const float start = stage == 0 ? br_start_radius_ : br_start_radius_ * kBrPhases[stage - 1].radius_scale;
+-    const float end = br_start_radius_ * ph.radius_scale;
+-    br_damage_ = ph.dps;
+-    br_next_radius_ = end;
++    const BrZoneStep& st = br_steps_[stage];
++    br_damage_ = st.dps;
+     if ((p & 1) == 0) {
+-        br_radius_ = start;
++        br_center_ = st.c0;
++        br_radius_ = st.r0;
++        br_next_center_ = st.c1;
++        br_next_radius_ = st.r1;
+         if (now >= mode_phase_ends_) {
+             mode_phase_ = u8(p + 1);
+-            mode_phase_ends_ = now + ph.shrink;
++            mode_phase_ends_ = now + st.shrink;
+         }
+     } else {
+-        const float t = ph.shrink > 0 ? std::clamp(float(1.0 - (mode_phase_ends_ - now) / double(ph.shrink)), 0.0f, 1.0f) : 1.0f;
+-        br_radius_ = start + (end - start) * t;
++        const float t = st.shrink > 0 ? float(std::clamp(1.0 - (mode_phase_ends_ - now) / st.shrink, 0.0, 1.0)) : 1.0f;
++        br_center_ = st.c0 + (st.c1 - st.c0) * t;
++        br_radius_ = br_lerp_radius(st.r0, st.r1, t);
++        br_next_center_ = st.c1;
++        br_next_radius_ = st.r1;
+         if (now >= mode_phase_ends_) {
+-            br_radius_ = end;
++            br_center_ = st.c1;
++            br_radius_ = st.r1;
+             mode_phase_ = u8(p + 1);
+-            if (mode_phase_ < kBrPhaseCount * 2) mode_phase_ends_ = now + kBrPhases[stage + 1].wait;
+-        }
+-    }
++            if (mode_phase_ < n * 2) mode_phase_ends_ = now + br_steps_[stage + 1].wait;
++        }
++    }
++    br_rebuild_safe_nodes();
+ }
+ 
+ bool Match::br_take_crate(Player& p, u16 index, double now) {
+@@ -1609,6 +1793,15 @@
+             break;
+         case BrItem::Armor: p.armor = u16(std::min<int>(kBrArmorMax, int(p.armor) + kBrArmorPerCrate)); break;
+         case BrItem::Medkit: p.medkits = u8(std::min<int>(3, int(p.medkits) + 1)); break;
++        case BrItem::Throwable:
++            if (const WeaponDef* w = weapon(gun_id)) {
++                size_t slot = kLoadoutSlots;
++                for (size_t c = kFirstThrowCell; c < kLoadoutSlots; ++c)
++                    if (p.loadout[c] == kNoWeapon) { slot = c; break; }
++                if (slot == kLoadoutSlots) slot = kFirstThrowCell;
++                give(slot, gun_id, w->magazine, w->reserve);
++            }
++            break;
+         default: break;
+     }
+     mode_dirty_ = true;
+@@ -1633,6 +1826,7 @@
+ 
+ void Match::br_tick(double now) {
+     br_zone(now);
++    const bool drop = br_in_drop(now);
+     for (auto& [id, p] : players_) {
+         if (p.left || !p.loaded || !p.alive) {
+             p.medkit_using = false;
+@@ -1644,21 +1838,32 @@
+             p.health = std::min(std::max(p.health_max, kMaxHealth), p.health + kBrMedkitHeal);
+         }
+         if (p.zone_hurt_at <= 0) p.zone_hurt_at = now + kBrZoneDamageEvery;
+-        if (br_radius_ > 0 && br_damage_ > 0 && flat_distance(p.position, br_center_) > br_radius_ && now >= p.zone_hurt_at) {
++        // The storm only bites after the drop grace.
++        if (!drop && br_radius_ > 0 && br_damage_ > 0 && flat_distance(p.position, br_center_) > br_radius_ && now >= p.zone_hurt_at) {
+             p.zone_hurt_at = now + kBrZoneDamageEvery;
+             apply_damage(p, p, int(br_damage_), HitZone::Chest, kNoWeapon, false, now, 0);
+         }
+     }
+-    // Bots take what they walk onto.
++    // Bots take what they walk onto, and use a medkit when hurt and not in a fight.
+     for (auto& [id, p] : players_) {
+         if (!p.bot || p.left || !p.alive) continue;
+         u16 take = 0xFFFF;
+         for (const Obj& o : objs_)
+             if (o.kind == Objective::Crate && flat_distance(p.position, o.at) <= kBrPickupReach + 20.0f && std::fabs(p.position.y - o.at.y) <= 180.0f) {
++                if (BrItem(o.state) == BrItem::Throwable) continue;   // bots leave throwables to the humans
+                 take = o.index;
+                 break;
+             }
+         if (take != 0xFFFF) br_take_crate(p, take, now);
++        if (!drop && p.medkits > 0 && !p.medkit_using && p.health > 0 && p.health <= p.health_max / 2) {
++            bool seen = false;
++            for (const auto& [tid, until] : p.sees)
++                if (until > now) { seen = true; break; }
++            if (!seen) {
++                p.medkit_using = true;
++                p.medkit_until = now + kBrMedkitSeconds;
++            }
++        }
+     }
+     mode_dirty_ = true;
+ }
+@@ -1675,13 +1880,17 @@
+         int alive = 0;
+         for (const auto& [id, p] : players_)
+             if (!p.left && p.loaded && p.team != Team::Observer && p.alive) ++alive;
+-        base.counts[0] = u16(alive);
+         base.br_center = br_center_;
++        base.br_next_center = br_next_center_;
+         base.br_radius = br_radius_;
+         base.br_next_radius = br_next_radius_;
+         base.br_damage = br_damage_;
+         base.br_alive = u16(alive);
+-        base.phase_left = mode_phase_ < kBrPhaseCount * 2 ? float(std::max(0.0, mode_phase_ends_ - now)) : 0.0f;
++        base.br_phases = u8(br_steps_.size());
++        const bool drop = br_in_drop(now);
++        base.br_drop_left = drop ? u16(std::ceil(std::max(0.0, br_drop_ends_ - now))) : 0;
++        base.phase_left = drop ? float(std::max(0.0, br_drop_ends_ - now))
++                               : (mode_phase_ < br_steps_.size() * 2 ? float(std::max(0.0, mode_phase_ends_ - now)) : 0.0f);
+     }
+     int humans = 0, dead_undead = 0, undead_n = 0;
+     for (const auto& [id, p] : players_) {
+@@ -1852,16 +2061,52 @@
+                 if (const Obj* g = find_obj(Objective::Girl); g && g->state == 0) return go_to(*g, true, g->radius);
+             return false;
+         case Mode::BattleRoyale: {
+-            // Stay inside the circle (and the next one), run for a gun when empty-handed,
+-            // and otherwise look for a crate before hunting through bot_goal's usual fallback.
+-            if (br_radius_ > 0 && flat_distance(p.position, br_center_) > br_radius_ * 0.80f) {
+-                goal = br_center_;
++            // A BR player's loop: survive the storm (get inside the next circle first), loot what
++            // helps (a gun if empty-handed, ammo, armour, medkits, better guns), then move around
++            // inside the safe circle. No running across the map at enemy spawns.
++            const bool drop = br_in_drop(now);
++            const Vec3 safe_c = br_next_radius_ > 1.0f ? br_next_center_ : br_center_;
++            const float safe_r = br_next_radius_ > 1.0f ? br_next_radius_ : br_radius_;
++            if (!drop && safe_r > 1.0f && flat_distance(p.position, safe_c) > safe_r * 0.80f) {
++                goal = safe_c;
+                 return true;
+             }
+-            if (!weapon(p.loadout[0]))
++            const WeaponDef* cur = weapon(p.loadout[0]);
++            auto helps = [&](const Obj& o) {
++                const BrItem it = BrItem(o.state);
++                if (it == BrItem::Throwable) return false;   // bots leave throwables to the humans
++                if (it == BrItem::Weapon) {
++                    const WeaponDef* nw = weapon(u16(o.who));
++                    if (!nw) return false;
++                    if (!cur) return true;
++                    return nw->damage * nw->rpm > cur->damage * cur->rpm * 1.15f;
++                }
++                if (it == BrItem::Ammo) return cur && int(p.clip[0]) + int(p.reserve[0]) < int(cur->magazine) + int(cur->reserve);
++                if (it == BrItem::Armor) return p.armor < kBrArmorMax;
++                if (it == BrItem::Medkit) return p.medkits < 3;
++                return false;
++            };
++            const Obj* target = nullptr;
++            float best = cur ? 3200.0f : br_start_radius_ * 1.6f;
++            for (const Obj& o : objs_) {
++                if (o.kind != Objective::Crate || !helps(o)) continue;
++                if (drop && !cur && BrItem(o.state) != BrItem::Weapon) continue;   // land, get a gun first
++                if (!drop && safe_r > 1.0f && flat_distance(o.at, safe_c) > safe_r * 0.95f) continue;   // no looting outside the next circle
++                const float d = flat_distance(o.at, p.position);
++                if (d < best) best = d, target = &o;
++            }
++            if (target) return go_to(*target, false, 0);
++            if (drop) {
++                // Still in the drop: head for the map's middle, or the next crate if there is one.
+                 if (const Obj* c = near_obj(Objective::Crate, [](const Obj&) { return true; })) return go_to(*c, false, 0);
+-            if (const Obj* c = near_obj(Objective::Crate, [&](const Obj& o) { return flat_distance(o.at, p.position) < 2200.0f; }))
+-                if (c->state == u8(BrItem::Armor) || c->state == u8(BrItem::Medkit) || c->state == u8(BrItem::Ammo) || p.id == c->index) return go_to(*c, false, 0);
++                goal = br_steps_.empty() ? p.position : br_steps_[0].c0;
++                return true;
++            }
++            if (!br_safe_nodes_.empty() && map_) {
++                const size_t h = size_t(p.id) * 2654435761u + size_t(mode_phase_) * 40503u;
++                goal = map_->nav.node(br_safe_nodes_[h % br_safe_nodes_.size()]).pos;
++                return true;
++            }
+             return false;
+         }
+         default:

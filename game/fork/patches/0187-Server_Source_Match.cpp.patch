@@ -1,0 +1,69 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -103,6 +103,7 @@
+ Match::Match(Server& server, Room& room, const std::string& map)
+     : server_(server), room_(room), settings_(room.settings), mode_(mode_info(room.settings.mode)) {
+     settings_.map = map;
++    if (settings_.mode == Mode::BattleRoyale) br_cfg_ = lsf::br_load_config(map);
+     std::random_device rd;
+     seed_ = rd();
+     rng_.seed(seed_);
+@@ -615,6 +616,8 @@
+     for (auto& [id, p] : players_) p.round_kills = p.round_sidearm = p.round_knife = false, p.round_killer = 0;
+     if (round_ == 1) mode_begin(now);
+     mode_round_start(now);
++    // Battle Royale's clock is the map's config (br_maps.cfg match_seconds), not the room's time.
++    if (battle_royale() && br_match_seconds_ > 0.0f) round_ends_ = now + double(br_match_seconds_);
+     RoundStart rs;
+     rs.round = round_;
+     rs.seconds = float(round_ends_ - now);
+@@ -798,9 +801,10 @@
+         if (p.left) continue;
+         ScoreRow r;
+         r.id = id;
+-        r.kills = p.kills, r.deaths = p.deaths, r.assists = p.assists, r.score = p.score;
++        r.kills = p.kills, r.deaths = p.deaths,         r.assists = p.assists, r.score = p.score;
+         r.extra = p.extra;
+         r.headshots = p.headshots;
++        r.damage = u16(std::min<u32>(p.damage_dealt, 65535));
+         sc.rows.push_back(r);
+     }
+     to_all(encode(sc));
+@@ -819,11 +823,16 @@
+     u32 best = 0;
+     int best_kills = -1;
+     if (battle_royale()) {
+-        // The last soldier standing wins; everyone else's place was set when they fell.
+-        for (auto& [id, p] : players_) {
+-            if (p.left) continue;
+-            if (p.alive) p.br_placement = 1, best = id;
+-        }
++        // The last soldier standing wins; everyone else's place was set when they fell. If the
++        // match clock ran out with several still alive, the healthiest (then most kills, then
++        // most damage) takes first place and the rest place after him.
++        std::vector<BrAliveRank> alive;
++        for (auto& [id, p] : players_)
++            if (!p.left && p.loaded && p.team != Team::Observer && p.alive) alive.push_back({p.id, p.health, p.kills, p.damage_dealt});
++        const std::vector<u32> order = br_rank_alive(std::move(alive));
++        for (size_t k = 0; k < order.size(); ++k)
++            if (Player* p = player(order[k])) p->br_placement = u16(k + 1);
++        if (!order.empty()) best = order[0];
+         if (!best) {
+             u16 place = 0xFFFF;
+             for (auto& [id, p] : players_) {
+@@ -854,6 +863,7 @@
+         r.extra = p.extra;
+         if (battle_royale()) r.extra[0] = p.br_placement ? p.br_placement : 1;
+         r.headshots = p.headshots;
++        r.damage = u16(std::min<u32>(p.damage_dealt, 65535));
+         over.rows.push_back(r);
+         if (p.bot || !p.account || settings_.mode == Mode::Training || p.team == Team::Observer || over.no_progress) continue;
+         // TVAS works the pay out (PR-3): shown as pending until its answer comes (MatchRewards).
+@@ -1105,6 +1115,7 @@
+     }
+     // Prevent Team Kill: no friendly blast hurts (friendly fire being off, the only one is your own).
+     if (grenade && !enemies(attacker, victim) && victim.prevent_team_kill) return;
++    if (&attacker != &victim && attacker.team != Team::Observer) attacker.damage_dealt += u32(std::max(0, amount));
+     victim.health -= amount;
+     victim.damaged_by[attacker.id] += amount;
+     Damage d;

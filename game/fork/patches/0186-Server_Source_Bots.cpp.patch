@@ -1,0 +1,40 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -66,7 +66,16 @@
+ }  // namespace
+ 
+ void Match::add_bots() {
+-    const int want = std::min<int>(settings_.bots, std::max(0, int(settings_.max_players) - int(players_.size())));
++    // Battle Royale fills up to the map config's participant count (br_maps.cfg, 60 by default);
++    // other modes fill the room's remaining seats. Either way the last seat stays human.
++    int want = 0;
++    if (battle_royale()) {
++        // Always filled to the config's participant count, whatever the room's bot selector says.
++        want = std::clamp(br_cfg_.participants, 2, kMaxMatchPlayers) - int(players_.size());
++    } else {
++        want = std::min<int>(settings_.bots, std::max(0, int(settings_.max_players) - int(players_.size())));
++    }
++    want = std::clamp(want, 0, std::max(0, kMaxMatchPlayers - int(players_.size())));
+     if (want <= 0) return;
+     const BotSkill skill = BotSkill(std::min<int>(settings_.bot_skill, int(BotSkill::Target)));
+     for (int k = 0; k < want; ++k) {
+@@ -283,8 +292,11 @@
+     if (w) b.cone = std::max(0.0f, b.cone - w->spread_recover * dt);
+ 
+     // ── What it can see and hear ──
++    // Battle Royale's drop grace: nobody fights while everyone lands and starts looting.
++    const bool br_quiet = battle_royale() && br_in_drop(now);
+     Player* enemy = nullptr;
+     float enemy_d = 1e30f;
++    if (!br_quiet)
+     for (auto& [id, o] : players_) {
+         if (id == p.id || o.left || !o.alive || o.team == Team::Observer || !enemies(p, o)) continue;
+         const float d = eng::length(o.position - p.position);
+@@ -295,6 +307,7 @@
+             b.lead_until = now + 4.0;
+         }
+     }
++    if (br_quiet && b.target) b.target = 0;
+     if (enemy && b.target != enemy->id) {
+         b.target = enemy->id;
+         b.seen_since = now;

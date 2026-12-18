@@ -1,0 +1,34 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -551,9 +551,11 @@
+         clip_[size_t(i)] = w ? w->magazine : 0;
+         reserve_[size_t(i)] = w ? w->reserve : 0;
+     }
++    // First carried cell in hand; with no weapon at all (Battle Royale's drop) stay on 0.
+     slot_ = 0;
+-    while (slot_ < int(kLoadoutSlots) - 1 && loadout_[size_t(slot_)] == kNoWeapon) ++slot_;
+-    set_slot(slot_);
++    for (size_t k = 0; k < kLoadoutSlots; ++k)
++        if (loadout_[k] != kNoWeapon) { slot_ = int(k); break; }
++    if (loadout_[size_t(slot_)] != kNoWeapon) set_slot(slot_);
+     spread_ = moving_spread_ = 0;
+     recoil_pitch_ = recoil_yaw_ = kick_pitch_ = kick_yaw_ = 0;
+ }
+@@ -969,7 +971,7 @@
+             for (const ScoreRow& r : m.rows)
+                 if (auto it = players_.find(r.id); it != players_.end()) {
+                     it->second.kills = r.kills, it->second.deaths = r.deaths, it->second.assists = r.assists;
+-                    it->second.score = r.score, it->second.ping = r.ping, it->second.extra = r.extra, it->second.headshots = r.headshots;
++                    it->second.score = r.score, it->second.ping = r.ping, it->second.extra = r.extra, it->second.headshots = r.headshots, it->second.damage = r.damage;
+                 }
+             break;
+         }
+@@ -980,7 +982,7 @@
+                 for (const ScoreRow& r : m.rows)
+                     if (auto it = players_.find(r.id); it != players_.end()) {
+                         it->second.kills = r.kills, it->second.deaths = r.deaths, it->second.assists = r.assists, it->second.score = r.score;
+-                        it->second.extra = r.extra, it->second.headshots = r.headshots;
++                        it->second.extra = r.extra, it->second.headshots = r.headshots, it->second.damage = r.damage;
+                     }
+                 const Team me = team_;
+                 banner_ = settings_.mode == Mode::BattleRoyale ? (m.winner_player == me_ ? "VICTORY - LAST ONE STANDING" : "ELIMINATED")
