@@ -1,0 +1,28 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -206,6 +206,25 @@
+     light_.sun_colour = level->sun_colour;
+     light_.ambient = level->ambient;
+     light_.exposure = app_.settings().brightness;
++    // Big open maps (Iron Valley is 1.2 km across): a farther view and a haze that closes the
++    // horizon. The fog is the renderer's squared-distance haze, 1 - exp(-(d * density)^2), and
++    // 1.1 / diagonal leaves a landmark across the valley about half seen, its far corner in haze.
++    // Small arenas keep the stock 5 cm .. 600 m view and no fog.
++    {
++        const float span_x = level->bounds.max.x - level->bounds.min.x;
++        const float span_z = level->bounds.max.z - level->bounds.min.z;
++        if (std::max(span_x, span_z) > 60000.0f) {
++            const float diag = std::sqrt(span_x * span_x + span_z * span_z);
++            camera_.znear = 10.0f;
++            camera_.zfar = diag * 1.15f + 20000.0f;
++            light_.fog_density = 1.1f / std::max(diag, 1.0f);
++            light_.fog_colour = {0.62f, 0.70f, 0.80f};
++        } else {
++            camera_.znear = 5.0f;
++            camera_.zfar = 60000.0f;
++            light_.fog_density = 0.0f;
++        }
++    }
+     // The other hour than the bake's is a grade, normalised by how bright the bake is.
+     if ((settings_.time_of_day == TimeOfDay::Night) != baked_at_night(settings_.map)) {
+         say(0.4f, "Setting the hour");

@@ -1,0 +1,10 @@
+--- a/Shared/Game/Modes.hpp
++++ b/Shared/Game/Modes.hpp
+@@ -34,6 +34,7 @@
+     bool occupy = false;                      // the Silo's consoles
+     bool pirate = false;                      // the Pirate Ship's strongholds
+     bool deathmatch = false;                  // ObjectiveType Deathmatch (Factory, S.Center)
++    bool battle_royale = false;               // ObjectiveType BattleRoyale: an open map made for Battle Royale (Iron Valley)
+ };
+ MapRules map_rules(const sf::Level& level);
+ // Where a soldier stands to reach something at `at`: the nearest cell within `radius` of it that

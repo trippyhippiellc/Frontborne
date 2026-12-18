@@ -1,0 +1,16 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -305,6 +305,13 @@
+     for (const MapRules& r : map_rules_)
+         if (mode_offers(mode, r) && (switched_off_too || session_.games.takes_map(r.id))) ids.push_back(r.id);
+     std::sort(ids.begin(), ids.end(), [&](const std::string& a, const std::string& b) { return map_title(a) < map_title(b); });
++    // Battle Royale plays its own open maps first (MapRules::battle_royale, ObjectiveType BattleRoyale in
++    // the world script). The small arenas that offer Battle Royale too stay in the list, after them.
++    if (mode == Mode::BattleRoyale)
++        std::stable_partition(ids.begin(), ids.end(), [&](const std::string& id) {
++            return std::any_of(map_rules_.begin(), map_rules_.end(),
++                               [&](const MapRules& r) { return r.id == id && r.battle_royale; });
++        });
+     std::vector<std::string> out;
+     if (ids.size() > 1) {
+         out.emplace_back(kAllRandom);

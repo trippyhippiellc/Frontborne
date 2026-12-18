@@ -1,0 +1,10 @@
+--- a/Shared/Game/Modes.cpp
++++ b/Shared/Game/Modes.cpp
+@@ -25,6 +25,7 @@
+     r.occupy = o == "occupy";
+     r.pirate = o == "pirateship";
+     r.deathmatch = o == "deathmatch";
++    r.battle_royale = o == "battleroyale";
+     if ((o == "destroy" || o == "destory") && r.sites > 0) r.mission = Mission::Blast;
+     else if (o == "takeback" && r.item && r.red_zone) r.mission = Mission::Capture;
+     else if (o == "escape" && r.red_zone) r.mission = Mission::Escape;
