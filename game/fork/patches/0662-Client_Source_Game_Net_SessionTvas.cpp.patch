@@ -1,0 +1,204 @@
+--- a/Client/Source/Game/Net/SessionTvas.cpp
++++ b/Client/Source/Game/Net/SessionTvas.cpp
+@@ -69,6 +69,11 @@
+     out.matches = int(p["matches"].as_int());
+     out.tier = p["tier"].str();
+     out.label = p["label"].str();
++    out.next_label = p["next_label"].str();
++    out.to_next = int(p["to_next"].as_int());
++    out.season = int(p["season"].as_int());
++    out.season_days_left = int(p["season_days_left"].as_int());
++    out.season_name = p["season_name"].str();
+     for (const auto& h : p["history"].elements()) {
+         if (!h.is_object()) continue;
+         RankedHistoryEntry e;
+@@ -78,6 +83,9 @@
+         e.rating = int(h["rating"].as_int(out.rating));
+         e.opponent = int(h["opponent"].as_int());
+         e.time = h["time"].as_uint();
++        e.mode = h["mode"].str("tdm");
++        e.place = int(h["place"].as_int());
++        e.total = int(h["total"].as_int());
+         out.history.push_back(std::move(e));
+     }
+     return out;
+@@ -93,6 +101,11 @@
+     out.room_password = m["room_password"].str();
+     out.bots = u8_of(m["bots"]);
+     out.dev_bots = m["dev_bots"].as_bool();
++    out.mode = m["mode"].str("tdm");
++    out.mode_name = m["mode_name"].str();
++    out.team_size = int(m["team_size"].as_int(1));
++    out.view = int(m["view"].as_int());
++    out.max_players = int(m["max_players"].as_int(2));
+     const auto& srv = m["server"];
+     if (srv.is_object()) {
+         out.server_id = srv["id"].as_uint();
+@@ -114,6 +127,7 @@
+         q.size = int(b["size"].as_int(1));
+         q.since = b["elapsed"].as_uint();
+         q.message = b["message"].str();
++        q.mode = b["mode"].str("tdm");
+         s.ranked_queue = std::move(q);
+         s.ranked_match.reset();
+     } else if (state == "matched") {
+@@ -211,12 +225,16 @@
+     });
+ }
+ 
+-void Session::request_ranked_leaderboard() {
++void Session::request_ranked_leaderboard(int page) {
+     if (dev_profile_ || !tv.signed_in || ranked_board_loading) return;
+-    if (now_ - ranked_board_asked_ < 3.0) return;
++    if (page < 1) page = 1;
++    const bool new_page = page != ranked_board_asked_page_;
++    if (!new_page && now_ - ranked_board_asked_ < 3.0) return;
+     ranked_board_loading = true;
+     ranked_board_asked_ = now_;
+-    tvas_.get("/v1/ranked/leaderboard", [this](const TvReply& r) {
++    ranked_board_asked_page_ = page;
++    const std::string path = eng::str::format("/v1/ranked/leaderboard?page=%d&per_page=12", page);
++    tvas_.get(path, [this](const TvReply& r) {
+         ranked_board_loading = false;
+         if (!r.ok()) {
+             ranked_error = r.text();
+@@ -234,12 +252,16 @@
+             out.losses = int(row["losses"].as_int());
+             ranked_board.push_back(std::move(out));
+         }
++        ranked_board_page = int(r.body["page"].as_int(1));
++        ranked_board_pages = int(r.body["pages"].as_int(1));
++        ranked_board_total = int(r.body["total"].as_int());
++        ranked_board_season = r.body["season_name"].str();
+         ranked_board_known = true;
+         ranked_error.clear();
+     });
+ }
+ 
+-void Session::ranked_queue_join(u64 server_id, bool dev_bots) {
++void Session::ranked_queue_join(u64 server_id, bool dev_bots, const std::string& mode) {
+     if (dev_profile_ || !tv.signed_in) {
+         ranked_error = "Ranked needs a Frontborne account and the online service.";
+         return;
+@@ -251,6 +273,9 @@
+     b["op"] = std::string("join");
+     b["server_id"] = server_id;
+     b["dev_bots"] = dev_bots;
++    b["mode"] = mode.empty() ? std::string("tdm") : mode;
++    b["team_size"] = 1;
++    b["view"] = 0;
+     tv_post("/v1/ranked/queue", b, [this](const TvReply& r) {
+         ranked_queue_busy_ = false;
+         if (!r.ok()) {
+@@ -427,6 +452,69 @@
+     });
+ }
+ 
++void Session::claim_challenge(const std::string& id) {
++    if (dev_profile_ || !tv.signed_in || id.empty()) return;
++    Json b;
++    b["id"] = id;
++    tv_post("/v1/challenges/claim", b, [this](const TvReply& r) {
++        account.message_ok = r.ok();
++        if (r.ok()) {
++            account.message = r.body["text"].str("Challenge claimed.");
++            if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
++        } else {
++            account.message = r.text();
++        }
++    });
++}
++
++void Session::quick_queue_join(const std::string& mode, int team_size, int view, bool ranked) {
++    if (dev_profile_ || !tv.signed_in) {
++        quick_message = "Quick Play needs a Frontborne account and the online service.";
++        return;
++    }
++    if (quick_busy) return;
++    quick_busy = true;
++    quick_match = {};
++    quick_message = "Finding a match...";
++    Json b;
++    b["op"] = std::string("join");
++    b["mode"] = mode.empty() ? std::string("tdm") : mode;
++    b["team_size"] = team_size;
++    b["view"] = view;
++    b["ranked"] = ranked;
++    b["server_id"] = 0;
++    b["bot_fill"] = true;
++    tv_post("/v1/queue/quick", b, [this](const TvReply& r) {
++        quick_busy = false;
++        if (!r.ok()) {
++            quick_message = r.text();
++            quick_match = {};
++            return;
++        }
++        const std::string state = r.body["state"].str();
++        if (state == "matched") {
++            QuickMatch m;
++            m.valid = true;
++            const auto& j = r.body["match"];
++            m.id = int(j["id"].as_int());
++            m.mode = j["mode"].str("tdm");
++            m.team_size = int(j["team_size"].as_int(1));
++            m.view = int(j["view"].as_int());
++            m.max_players = int(j["max_players"].as_int(4));
++            m.bots = int(j["bots"].as_int());
++            m.server_id = int(j["server_id"].as_int());
++            m.ranked = j["ranked"].as_bool();
++            m.bot_fill = j["bot_fill"].as_bool();
++            quick_match = m;
++            quick_message = r.body["message"].str("Match ready.");
++        } else if (state == "searching") {
++            quick_message = r.body["message"].str("Waiting for another player...");
++        } else {
++            quick_message.clear();
++        }
++    });
++}
++
+ void Session::tv_status() {
+     if (dev_profile_) return;
+     tvas_.get("/v1/status", [this](const TvReply& r) {
+@@ -530,6 +618,29 @@
+         account.daily_amount = u32_of(daily["amount"], 25);
+         if (!account.daily_amount) account.daily_amount = 25;
+     }
++    account.challenges.clear();
++    const Json& ch = me["challenges"];
++    if (ch.is_object()) {
++        for (const char* kind : {"daily", "weekly"}) {
++            for (const Json& c : ch[kind].elements()) {
++                if (!c.is_object()) continue;
++                ChallengeEntry e;
++                e.id = c["id"].str();
++                e.kind = c["kind"].str(kind);
++                e.title = c["title"].str();
++                e.progress = int(c["progress"].as_int());
++                e.target = int(c["target"].as_int());
++                e.complete = c["complete"].as_bool();
++                e.claimed = c["claimed"].as_bool();
++                const Json& rw = c["reward"];
++                if (rw.is_object()) {
++                    e.coins = int(rw["coins"].as_int());
++                    e.xp = int(rw["xp"].as_int());
++                }
++                if (!e.id.empty()) account.challenges.push_back(std::move(e));
++            }
++        }
++    }
+ }
+ 
+ void Session::want_refresh(u32 rev) {
+@@ -559,6 +670,11 @@
+     ranked_queue = {};
+     ranked_match.reset();
+     ranked_active_match = 0;
++    ranked_board_page = ranked_board_asked_page_ = 1;
++    ranked_board_pages = 1;
++    ranked_board_total = 0;
++    quick_match = {};
++    quick_message.clear();
+     friends.reset(), mailbox.reset(), clan.reset(), rewards.reset();
+     request_friends();
+     request_mail();

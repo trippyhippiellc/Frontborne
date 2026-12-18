@@ -1,0 +1,22 @@
+--- a/Client/Source/Game/Screens/Pages.cpp
++++ b/Client/Source/Game/Screens/Pages.cpp
+@@ -412,16 +412,17 @@
+             RoomSettings rs;
+             rs.title = st.ranked_title;
+             rs.password = st.ranked_password;
+-            rs.mode = Mode::TeamDeathmatch;
++            rs.mode = st.ranked_mode == "br" ? Mode::BattleRoyale : (st.ranked_mode == "sd" ? Mode::TeamBattle : Mode::TeamDeathmatch);
+             rs.map = st.ranked_map.empty() ? std::string("killhouse") : st.ranked_map;
+             rs.goal = mode_info(rs.mode).goal_default;
+             rs.minutes = mode_info(rs.mode).minutes_default;
+-            rs.max_players = 2;
++            rs.max_players = u8(std::max(2, std::min(16, st.ranked_max_players > 0 ? st.ranked_max_players : 2)));
+             rs.view_mode = ViewMode::FirstPerson;
+             rs.observers = false;
+             rs.free_join = false;
+             rs.team_balance = false;
+             rs.bots = st.ranked_bots;
++            if (rs.mode == Mode::BattleRoyale) rs.goal = rs.bots;
+             rs.bot_skill = 1;
+             rs.ranked_match = st.ranked_match;
+             s.create_room(rs);

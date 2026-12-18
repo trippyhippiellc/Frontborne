@@ -1,0 +1,105 @@
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -61,6 +61,8 @@
+     int rating = 0;
+     int opponent = 0;
+     u64 time = 0;
++    std::string mode;
++    int place = 0, total = 0;
+ };
+ 
+ struct RankedProfile {
+@@ -69,6 +71,10 @@
+     int rating = 1000, best = 1000;
+     int wins = 0, losses = 0, draws = 0, matches = 0;
+     std::string tier, label;
++    std::string next_label;
++    int to_next = 0;
++    int season = 0, season_days_left = 0;
++    std::string season_name;
+     std::vector<RankedHistoryEntry> history;
+ };
+ 
+@@ -83,6 +89,7 @@
+     int position = 0, size = 0;
+     u64 since = 0;
+     std::string message;
++    std::string mode = "tdm";
+ };
+ 
+ struct RankedMatch {
+@@ -96,6 +103,25 @@
+     bool local = false;
+     u8 bots = 0;
+     bool dev_bots = false;
++    std::string mode = "tdm", mode_name;
++    int team_size = 1, view = 0, max_players = 2;
++};
++
++// One daily or weekly challenge from /v1/me and /v1/challenges.
++struct ChallengeEntry {
++    std::string id, kind, title;
++    int progress = 0, target = 0;
++    int coins = 0, xp = 0;
++    bool complete = false, claimed = false;
++};
++
++// A Quick Play match made by the service's /v1/queue/quick (mode, team size, view, bots).
++struct QuickMatch {
++    bool valid = false;
++    int id = 0;
++    std::string mode;
++    int team_size = 1, view = 0, max_players = 0, bots = 0, server_id = 0;
++    bool ranked = false, bot_fill = false;
++};
+ 
+ // Frontborne account progression from /v1/me, /v1/shop and /v1/loadout.
+@@ -113,6 +139,7 @@
+     int force = 0;                                  // current force id
+     bool daily_available = false, daily_claimed = false;
+     u32 daily_amount = 25;
++    std::vector<ChallengeEntry> challenges;         // today's daily and this week's weekly challenges
+     std::string message, error;
+     bool message_ok = true;
+ };
+@@ -197,15 +224,22 @@
+     RankedProfile ranked;
+     std::vector<RankedBoardRow> ranked_board;
+     bool ranked_board_known = false, ranked_board_loading = false;
++    int ranked_board_page = 1, ranked_board_pages = 1, ranked_board_total = 0;
++    std::string ranked_board_season;
+     std::string ranked_error;
+     RankedQueue ranked_queue;
+     std::optional<RankedMatch> ranked_match;   // match details waiting for Home to start the flow
+     u32 ranked_active_match = 0;               // the ranked match being played (for the result strip)
+     void request_ranked_profile(bool force = false);
+-    void request_ranked_leaderboard();
+-    void ranked_queue_join(u64 server_id, bool dev_bots);
++    void request_ranked_leaderboard(int page = 1);
++    void ranked_queue_join(u64 server_id, bool dev_bots, const std::string& mode = "tdm");
+     void ranked_queue_status();
+     void ranked_queue_cancel();
++    // Quick Play matchmaking (unranked; bots fill open seats when nobody waits).
++    QuickMatch quick_match;
++    std::string quick_message;
++    bool quick_busy = false;
++    void quick_queue_join(const std::string& mode, int team_size, int view, bool ranked);
+     // Frontborne progression, loadout, shop and daily reward (SessionTvas.cpp).
+     AccountProfile account;
+     std::vector<ShopItem> shop_items;
+@@ -217,6 +251,7 @@
+     void save_account_loadout(const std::array<std::string, 6>& codes);
+     void save_account_gear(int force, const std::vector<std::string>& equipped);
+     void claim_daily_reward();
++    void claim_challenge(const std::string& id);
+     // TVAS's clock now (UTC seconds).
+     u64 tv_now() const;
+     int rank() const { return rank_for_xp(tv.xp); }
+@@ -637,6 +672,7 @@
+     std::string dev_name_;
+     double account_profile_asked_ = -1000, account_shop_asked_ = -1000;
+     double ranked_profile_asked_ = -1000, ranked_board_asked_ = -1000;
++    int ranked_board_asked_page_ = 0;
+     bool ranked_queue_busy_ = false;
+ };
+ 

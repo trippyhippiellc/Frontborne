@@ -1,0 +1,13 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -948,7 +948,10 @@
+         e["bot_kills"] = unsigned(std::min<u16>(p.kills, p.bot_kills));
+         e["deaths"] = unsigned(p.deaths - std::min<u16>(p.deaths, p.bot_deaths));
+         e["bot_deaths"] = unsigned(std::min<u16>(p.deaths, p.bot_deaths));
++        e["assists"] = unsigned(p.assists);
+         e["headshots"] = unsigned(std::min<u16>(p.headshots, u16(p.kills - std::min<u16>(p.kills, p.bot_kills))));
++        // Battle Royale placement (1 = last one standing) for ranked placement ratings and challenges.
++        if (battle_royale()) e["place"] = unsigned(p.br_placement ? p.br_placement : 0);
+         e["score"] = unsigned(p.score);
+         e["rounds"] = unsigned(p.rounds);
+         e["survived"] = unsigned(p.survived);

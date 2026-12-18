@@ -1,0 +1,17 @@
+--- a/Client/Source/Game/Screens/Screens.hpp
++++ b/Client/Source/Game/Screens/Screens.hpp
+@@ -49,11 +49,14 @@
+     int home_shop_sel = 0;         // Shop panel: item index whose 3D preview is shown
+     int home_loadout_sel = 0;      // Loadout panel: slot whose 3D preview is shown
+     int home_ranked_tab = 0;       // 0 queue/profile, 1 leaderboard
++    int home_ranked_mode = 0;      // ranked queue mode: 0 TDM, 1 S&D
+     bool home_ranked_dev = false;  // dev-only bot fill opt-in (shown when the service allows it)
+     bool ranked_flow = false;      // auto create/join/ready/start the assigned ranked room
+     bool ranked_host = false;
+     u32 ranked_match = 0;
+     std::string ranked_title, ranked_password, ranked_map;
++    std::string ranked_mode = "tdm";
++    int ranked_max_players = 2;
+     u8 ranked_bots = 0;
+     double ranked_auto_at = 0;
+     double ranked_poll_at = 0;
