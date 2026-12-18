@@ -1,0 +1,84 @@
+--- a/Client/Source/Game/Screens/Pages.cpp
++++ b/Client/Source/Game/Screens/Pages.cpp
+@@ -503,21 +503,48 @@
+ void draw_lobby(App& app) {
+     ScreenState& st = app.state();
+     Session& s = app.session();
+-    // Frontborne Home tile: open New Room at once, already set to the chosen game type.
++    // Frontborne Home: quick play makes the room and starts it with bots, with no room screen.
+     if (st.home_auto_room && !st.create_open) {
+         st.home_auto_room = false;
+         const Mode mode = Mode(u8(std::min<int>(int(st.home_mode), int(Mode::Count) - 1)));
+-        st.create.mode = mode;
+-        st.create.no_snipers = false;
+-        st.create.goal = mode_info(mode).goal_default;
+-        st.create.minutes = mode_info(mode).minutes_default;
+-        st.create.title = s.profile.code_name + "'s room";
+-        st.create.password.clear();
+-        st.create.clan_battle = false;
+-        st.create.map.clear();
+-        st.create.hour_set = false;
+-        st.create_open = true;
+-        st.room_sel = -1;
++        if (st.home_quick) {
++            st.home_quick = false;
++            RoomSettings rs;
++            rs.title = s.profile.code_name + "'s match";
++            rs.mode = mode;
++            const std::vector<std::string> maps = app.maps_for(mode);
++            int first = 0;
++            while (first + 1 < int(maps.size()) && is_random_map(maps[size_t(first)])) ++first;
++            if (!maps.empty()) rs.map = maps[size_t(first)];
++            rs.goal = mode_info(mode).goal_default;
++            rs.minutes = mode_info(mode).minutes_default;
++            rs.max_players = st.home_max_players;
++            rs.view_mode = ViewMode(st.home_view_mode);
++            rs.observers = false;
++            rs.free_join = false;
++            rs.team_balance = true;
++            rs.bots = u8(std::max(0, int(rs.max_players) - 1));
++            if (mode == Mode::BattleRoyale) rs.goal = rs.bots;
++            rs.view_mode = ViewMode(st.home_view_mode);
++            rs.bot_skill = st.home_bot_skill;
++            sanitize(rs);
++            st.create = rs;
++            s.create_room(rs);
++            st.home_autostart = true;
++            st.home_auto_at = app.now() + 0.7;
++            st.room_sel = -1;
++        } else {
++            st.create.mode = mode;
++            st.create.no_snipers = false;
++            st.create.goal = mode_info(mode).goal_default;
++            st.create.minutes = mode_info(mode).minutes_default;
++            st.create.title = s.profile.code_name + "'s room";
++            st.create.password.clear();
++            st.create.clan_battle = false;
++            st.create.map.clear();
++            st.create.hour_set = false;
++            st.create_open = true;
++            st.room_sel = -1;
++        }
+     }
+     // Ranked: the host opens the assigned room and the guest joins it by its service title.
+     if (st.ranked_flow && !s.room && app.now() >= st.ranked_auto_at) {
+@@ -920,6 +947,19 @@
+             if (!m.host && m.team != u8(Team::Observer) && m.state != u8(proto::SlotState::Ready)) return false;
+         return true;
+     }();
++    // Quick play from Home: the local host starts the bot-filled room by itself.
++    if (st.home_autostart && waiting && app.now() >= st.home_auto_at) {
++        if (host) {
++            if (all_ready) {
++                s.start_match();
++                st.home_autostart = false;
++            }
++        } else if (me && me->state != u8(proto::SlotState::Ready)) {
++            s.set_ready(true);
++            st.home_auto_at = app.now() + 0.5;
++        }
++    }
++    if (!waiting) st.home_autostart = false;
+     // Ranked: the guest readies up by itself, and the host starts when everyone is ready.
+     if (st.ranked_flow && waiting && app.now() >= st.ranked_auto_at) {
+         if (host) {
