@@ -1,0 +1,10 @@
+--- a/cmake/Sources.cmake
++++ b/cmake/Sources.cmake
+@@ -63,6 +63,7 @@
+     ${LSF_ROOT}/Shared/Game/Wear.cpp
+     ${LSF_ROOT}/Shared/Game/Shop.cpp
+     ${LSF_ROOT}/Shared/Game/Registry.cpp
++    ${LSF_ROOT}/Shared/Game/DevContent.cpp
+     ${LSF_ROOT}/Shared/Game/TvasJson.cpp
+     ${LSF_ROOT}/Shared/Game/TvasProto.cpp
+     ${LSF_ROOT}/Shared/Game/Tvas.cpp
