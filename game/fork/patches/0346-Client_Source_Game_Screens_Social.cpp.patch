@@ -1,0 +1,67 @@
+--- a/Client/Source/Game/Screens/Social.cpp
++++ b/Client/Source/Game/Screens/Social.cpp
+@@ -28,14 +28,14 @@
+ 
+ namespace {
+ 
+-constexpr VanU32 kInk = VAN_COL32(230, 230, 226, 255);
+-constexpr VanU32 kLabel = VAN_COL32(206, 206, 200, 255);
+-constexpr VanU32 kDim = VAN_COL32(128, 128, 122, 255);
+-constexpr VanU32 kLime = VAN_COL32(202, 228, 80, 255);
+-constexpr VanU32 kGold = VAN_COL32(224, 196, 110, 255);
+-constexpr VanU32 kOnline = VAN_COL32(96, 208, 72, 255);
+-constexpr VanU32 kWarn = VAN_COL32(236, 146, 38, 255);
+-constexpr VanU32 kRule = VAN_COL32(58, 74, 62, 255);
++constexpr VanU32 kInk = VAN_COL32(232, 238, 245, 255);
++constexpr VanU32 kLabel = VAN_COL32(190, 202, 218, 255);
++constexpr VanU32 kDim = VAN_COL32(128, 142, 160, 255);
++constexpr VanU32 kLime = VAN_COL32(255, 168, 82, 255);
++constexpr VanU32 kGold = VAN_COL32(255, 138, 56, 255);
++constexpr VanU32 kOnline = VAN_COL32(78, 209, 148, 255);
++constexpr VanU32 kWarn = VAN_COL32(255, 170, 70, 255);
++constexpr VanU32 kRule = VAN_COL32(52, 70, 94, 255);
+ // The scopes' inks: the original's chat had a colour a kind.
+ constexpr VanU32 kWhisperInk = VAN_COL32(236, 150, 226, 255);
+ constexpr VanU32 kClanInk = VAN_COL32(120, 226, 168, 255);
+@@ -591,7 +591,7 @@
+     return "Deleted within the hour";
+ }
+ 
+-// The inbox: the soldiers' messages, or Team Vanilla's own (ML-4: refunds, warnings, staff), each
++// The inbox: the soldiers' messages, or Frontborne's own (ML-4: refunds, warnings, staff), each
+ // kept 7 days unless saved (ML-2, ML-5: 30 unsaved, 50 saved).
+ void inbox_tab(App& app, float x0, float y0, float x1, float y1, bool system) {
+     ScreenState& st = app.state();
+@@ -607,11 +607,11 @@
+             items.push_back(m);
+         }
+     const u16 saved_max = s.mailbox ? s.mailbox->saved_max : 50, unsaved_max = s.mailbox ? s.mailbox->unsaved_max : 30;
+-    if (system) ui::heading(x0, y0, x1, eng::str::format("FROM TEAM VANILLA  %d unread", unread));
++    if (system) ui::heading(x0, y0, x1, eng::str::format("FROM FRONTBORNE  %d unread", unread));
+     else ui::heading(x0, y0, x1, eng::str::format("INBOX  %d unread, %d of %u kept, %d of %u saved", unread, unsaved, unsigned(unsaved_max), saved, unsigned(saved_max)));
+     ui::text_at(x0, y0 + 20, x1, y0 + 36,
+-                system ? "Refunds, a server's closing, a reset password, staff: these always reach you. Kept 7 days unless you save them."
+-                       : "Messages are kept 7 days unless you save them. A message you report goes to SFLegacy Staff with its words.",
++                system ? "Refunds, account notices and staff messages always reach you. Kept 7 days unless you save them."
++                       : "Messages are kept 7 days unless you save them. A reported message goes to Frontborne staff with its words.",
+                 kDim, ui::Align::Left, true, 11.0f);
+     const u64 now = s.tv_now();
+     int sel = -1;
+@@ -633,7 +633,7 @@
+         if (!items[size_t(clicked)].read) s.mail_action(MailOp::Read, items[size_t(clicked)].id);
+     }
+     if (items.empty())
+-        ui::text_at(x0, y0 + 130, x1, y0 + 150, system ? "Nothing from the system." : "Nothing here. A whisper to you while you are away waits here.", kDim, ui::Align::Center, true);
++        ui::text_at(x0, y0 + 130, x1, y0 + 150, system ? "No system messages." : "No messages. Whispers to you while offline wait here.", kDim, ui::Align::Center, true);
+     const MailItem* picked = sel >= 0 ? &items[size_t(sel)] : nullptr;
+     const float by0 = y1 - 32, by1 = y1 - 6;
+     float bx = x0;
+@@ -660,7 +660,7 @@
+         // ML-6: to SFLegacy Staff, kept for them past its 7 days. Asks twice.
+         const bool armed = app.now() - st.social_armed < 3.0 && st.social_armed_what == 3 && picked && st.social_armed_for == std::to_string(picked->id);
+         const float rx = next(96);
+-        if (ui::text_button(13311, rx, by0, rx + 96, by1, armed ? "Sure? Report" : "Report", picked != nullptr, "Send this message to SFLegacy Staff") && picked) {
++        if (ui::text_button(13311, rx, by0, rx + 96, by1, armed ? "Sure? Report" : "Report", picked != nullptr, "Send this message to Frontborne staff") && picked) {
+             if (armed) s.mail_action(MailOp::Report, picked->id), st.social_armed = -10;
+             else st.social_armed = app.now(), st.social_armed_for = std::to_string(picked->id), st.social_armed_what = 3;
+         }

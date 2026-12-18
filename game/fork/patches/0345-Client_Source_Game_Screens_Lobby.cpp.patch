@@ -1,0 +1,25 @@
+--- a/Client/Source/Game/Screens/Lobby.cpp
++++ b/Client/Source/Game/Screens/Lobby.cpp
+@@ -37,10 +37,10 @@
+ 
+ namespace {
+ 
+-constexpr VanU32 kLabel = VAN_COL32(206, 206, 200, 255);
+-constexpr VanU32 kLimeInk = VAN_COL32(202, 228, 80, 255);
++constexpr VanU32 kLabel = VAN_COL32(190, 202, 218, 255);
++constexpr VanU32 kLimeInk = VAN_COL32(255, 168, 82, 255);
+ constexpr VanU32 kAttack = VAN_COL32(236, 110, 90, 255);
+-constexpr VanU32 kDefend = VAN_COL32(110, 150, 255, 255);
++constexpr VanU32 kDefend = VAN_COL32(110, 160, 255, 255);
+ 
+ // Wrapped lines in the page's face, from (x0, y) across to x1; returns the y under them.
+ float words_at(float x0, float y, float x1, std::string_view s, VanU32 colour) {
+@@ -203,7 +203,7 @@
+     // The map's mission, for each side.
+     ui::heading(489, 420, 825, "MISSION");
+     ui::well(489, 440, 825, 592);
+-    constexpr VanU32 kWords = VAN_COL32(230, 230, 226, 255);
++    constexpr VanU32 kWords = VAN_COL32(226, 235, 245, 255);
+     if (const char* brief = mode_brief(r.mode)) {
+         float y = words_at(495, 446, 819, mode_name(r.mode), kLimeInk);
+         (void)words_at(495, y, 819, brief, kWords);

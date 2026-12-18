@@ -1,0 +1,62 @@
+--- a/Client/Source/Game/Screens/Options.cpp
++++ b/Client/Source/Game/Screens/Options.cpp
+@@ -45,10 +45,10 @@
+ 
+ namespace {
+ 
+-constexpr VanU32 kOptLabel = VAN_COL32(226, 231, 218, 255);
+-constexpr VanU32 kOptDim = VAN_COL32(150, 162, 148, 255);
+-constexpr VanU32 kKeyInk = VAN_COL32(243, 211, 142, 255);
+-constexpr VanU32 kRule = VAN_COL32(58, 74, 62, 255);
++constexpr VanU32 kOptLabel = VAN_COL32(228, 235, 243, 255);
++constexpr VanU32 kOptDim = VAN_COL32(146, 160, 178, 255);
++constexpr VanU32 kKeyInk = VAN_COL32(255, 178, 108, 255);
++constexpr VanU32 kRule = VAN_COL32(52, 70, 94, 255);
+ constexpr float kRow = 22.0f;
+ 
+ // A section of the options: the kit's own heading sprite (a bead and a word: GRAPHICS, SOUND,
+@@ -441,7 +441,7 @@
+     ry += kRow;
+     (void)ui::check(9262, R0, ry, "Sharp interface", e.sharp_ui, true, "The lobby's buttons and tabs redrawn at your screen's size. Off: the original bitmaps.");
+     ry += kRow + 10;
+-    // D25, D28: your Team Vanilla account's, the same on every server; changed at once.
++    // D25, D28: your Frontborne account's, the same on every server; changed at once.
+     ui::heading(R0, ry, R1, "PRIVACY");
+     ry = privacy_rows(app, R0, ry + 24, R1, true);
+     if (app.session().tv.signed_in) {
+@@ -642,7 +642,7 @@
+ void pad_tester(const eng::Gamepad& pad, float x0, float y0, float x1) {
+     const eng::PadKind kind = pad.connected() ? pad.kind() : eng::PadKind::Xbox;
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+-    const VanU32 rim = VAN_COL32(80, 80, 78, 255), lit = VAN_COL32(202, 228, 80, 255), dim = VAN_COL32(128, 128, 122, 255);
++    const VanU32 rim = VAN_COL32(72, 90, 112, 255), lit = VAN_COL32(255, 138, 56, 255), dim = VAN_COL32(128, 142, 160, 255);
+     auto stick = [&](float cx, float sx, float sy) {
+         const float r = 17;
+         ui::well(cx - r, y0, cx + r, y0 + 2 * r);
+@@ -912,7 +912,7 @@
+         return;
+     }
+     Settings& e = st.edit;
+-    ui::text_at(X0 + 18, Y0 + 5, X0 + 220, Y0 + 24, "USER SETTING", kKeyInk, ui::Align::Left, true, 14.0f);
++    ui::text_at(X0 + 18, Y0 + 5, X0 + 220, Y0 + 24, "SETTINGS", kKeyInk, ui::Align::Left, true, 14.0f);
+     // What the control under the pointer is for: said along the bottom, not in a tooltip.
+     static std::string about;
+     about.clear();
+@@ -1018,7 +1018,7 @@
+         if (st.settings_tab == 0) settle_size(app, e);
+         st.binding = st.pad_binding = -1;
+     }
+-    if (ui::text_button(9503, X0 + 96, BY + 8, X0 + 170, BY + 34, "Credits", true, "Who made Soldier Front, and who made this")) {
++    if (ui::text_button(9503, X0 + 96, BY + 8, X0 + 170, BY + 34, "Credits", true, "Credits")) {
+         st.credits_open = true;
+         st.credits_since = app.now();
+         st.credits_scroll = 0;
+@@ -1029,7 +1029,7 @@
+     {
+         const float ax0 = X0 + 182, ax1 = X1 - 182;
+         ui::fill_at(ax0, BY + 2, ax1, BY + 39, VAN_COL32(8, 12, 10, 150));
+-        ui::fill_at(ax0, BY + 2, ax0 + 2, BY + 39, about.empty() ? kRule : VAN_COL32(243, 211, 142, 255));
++        ui::fill_at(ax0, BY + 2, ax0 + 2, BY + 39, about.empty() ? kRule : VAN_COL32(255, 138, 56, 255));
+         if (about.empty()) ui::text_at(ax0 + 8, BY + 2, ax1, BY + 39, "Point at a setting to read what it does.", kOptDim, ui::Align::Left, true, 11.0f);
+         else ui::text_wrapped(ax0 + 6, BY + 4, ax1 - 2, BY + 39, about, kOptLabel, 11.0f);
+     }
