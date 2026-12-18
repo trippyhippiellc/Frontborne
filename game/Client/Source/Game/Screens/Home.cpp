@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 namespace lsf {
 
@@ -94,6 +95,161 @@ void start_mode(App& app, Mode mode) {
     toast(Toast::Bad, "This build cannot start a local This PC server.");
 }
 
+u64 ranked_pick_server(App& app) {
+    for (const App::ServerRow& row : app.servers())
+        if (!row.local && row.id && !row.locked) return row.id;
+    return 0;
+}
+
+void begin_ranked(App& app, const RankedMatch& m) {
+    if (!m.valid) return;
+    ScreenState& st = app.state();
+    st.home_ranked = false;
+    st.home_social = 0;
+    st.ranked_flow = true;
+    st.ranked_host = m.host;
+    st.ranked_match = m.id;
+    st.ranked_title = m.room_title;
+    st.ranked_password = m.room_password;
+    st.ranked_bots = m.bots;
+    st.ranked_auto_at = app.now() + 0.35;
+    st.ranked_poll_at = 0;
+    st.home_mode = Mode::TeamDeathmatch;
+    st.home_auto_join = true;
+    st.home_auto_room = false;
+    st.ranked_map = "killhouse";
+    const std::vector<std::string> maps = app.maps_for(Mode::TeamDeathmatch, false);
+    if (!maps.empty()) st.ranked_map = maps.front();
+    for (const App::ServerRow& row : app.servers()) {
+        if (m.local && row.local) {
+            toast(Toast::Info, "Ranked match #%u found. Opening This PC.", unsigned(m.id));
+            app.connect(row);
+            return;
+        }
+        if (!m.local && !row.local && row.id == m.server_id) {
+            toast(Toast::Info, "Ranked match #%u found. Joining %s.", unsigned(m.id), row.name.c_str());
+            app.connect(row);
+            return;
+        }
+    }
+    App::ServerRow row;
+    row.id = m.server_id;
+    row.name = m.server_name.empty() ? "Ranked server" : m.server_name;
+    row.address = m.address.empty() ? "127.0.0.1" : m.address;
+    row.port = m.port ? m.port : kDefaultPort;
+    row.local = m.local;
+    toast(Toast::Info, "Ranked match #%u found.", unsigned(m.id));
+    app.connect(row);
+}
+
+void draw_ranked(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 520.0f;
+    dl->AddRectFilled(stage(x + 4, y + 5), stage(x + w + 4, y + h + 5), VAN_COL32(0, 0, 0, 120));
+    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)),
+                                col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)), col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)));
+    dl->AddRectFilled(stage(x + 1, y + 1), stage(x + w - 1, y + 4), col(p.gold));
+    dl->AddRect(stage(x, y), stage(x + w, y + h), col(p.bevel), 0.0f, 0, px(1.5f));
+    text(dl, font_bold(), 13, x + 28, y + 24, col(p.gold), "RANKED / SOLO QUEUE");
+    text(dl, font_heading(), 34, x + 28, y + 48, col(p.text), "Ranked");
+    if (home_chip("##ranked_tab_queue", x + w - 390, y + 32, 170, 54, "QUEUE", "Play & rank", st.home_ranked_tab == 0)) st.home_ranked_tab = 0;
+    if (home_chip("##ranked_tab_board", x + w - 200, y + 32, 170, 54, "LEADERBOARD", "Top players", st.home_ranked_tab == 1)) {
+        st.home_ranked_tab = 1;
+        s.request_ranked_leaderboard();
+    }
+    dl->AddLine(stage(x + 28, y + 104), stage(x + w - 28, y + 104), col(p.gold, 0.35f), px(1.0f));
+    const bool online = !s.dev_profile() && s.tv.signed_in;
+    if (!online) {
+        text(dl, font_body(), 17, x + 28, y + 146, col(p.text_dim), "Ranked needs a Frontborne account and the online service.");
+        text(dl, font_body(), 15, x + 28, y + 178, col(p.text_mute), "Sign in on the launcher, then open Ranked again.");
+        if (home_chip("##ranked_back_offline", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_ranked = false;
+        return;
+    }
+    if (st.home_ranked_tab == 1) {
+        if (!s.ranked_board_known && !s.ranked_board_loading) s.request_ranked_leaderboard();
+        text(dl, font_bold(), 12, x + 40, y + 122, col(p.text_dim), "#");
+        text(dl, font_bold(), 12, x + 96, y + 122, col(p.text_dim), "PLAYER");
+        text(dl, font_bold(), 12, x + 360, y + 122, col(p.text_dim), "RANK");
+        text(dl, font_bold(), 12, x + 610, y + 122, col(p.text_dim), "RATING");
+        text(dl, font_bold(), 12, x + 730, y + 122, col(p.text_dim), "W-L");
+        dl->AddLine(stage(x + 28, y + 144), stage(x + w - 28, y + 144), col(p.text_mute, 0.6f), px(1.0f));
+        if (!s.ranked_board_known) {
+            text(dl, font_body(), 16, x + 40, y + 164, col(p.text_dim), s.ranked_error.empty() ? "Loading the leaderboard..." : s.ranked_error.c_str());
+        } else if (s.ranked_board.empty()) {
+            text(dl, font_body(), 16, x + 40, y + 164, col(p.text_dim), "No ranked results yet. Play a ranked match to appear here.");
+        } else {
+            const int count = std::min<int>(10, int(s.ranked_board.size()));
+            for (int i = 0; i < count; ++i) {
+                const RankedBoardRow& r = s.ranked_board[size_t(i)];
+                const float ry = y + 160 + float(i) * 28;
+                const VanVec4 col_name = i == 0 ? p.gold_bright : p.text;
+                text(dl, font_bold(), 15, x + 40, ry, col(p.text_dim), std::to_string(r.rank).c_str());
+                text(dl, font_bold(), 16, x + 96, ry, col(col_name), r.name.c_str());
+                text(dl, font_body(), 15, x + 360, ry, col(p.gold), r.label.c_str());
+                text(dl, font_bold(), 15, x + 610, ry, col(p.text), std::to_string(r.rating).c_str());
+                text(dl, font_body(), 15, x + 730, ry, col(p.text_dim), eng::str::format("%d-%d", r.wins, r.losses).c_str());
+            }
+        }
+    } else {
+        float cy = y + 124;
+        const RankedProfile& rp = s.ranked;
+        if (rp.known) {
+            text(dl, font_heading(), 30, x + 28, cy, col(p.gold_bright), rp.label.c_str());
+            text(dl, font_bold(), 15, x + 28, cy + 38, col(p.text),
+                 eng::str::format("Rating %d   Best %d   W %d   L %d   D %d", rp.rating, rp.best, rp.wins, rp.losses, rp.draws).c_str());
+            cy += 72;
+        } else {
+            text(dl, font_body(), 16, x + 28, cy, col(p.text_dim), s.ranked_error.empty() ? "Loading your rank..." : s.ranked_error.c_str());
+            cy += 40;
+        }
+        text(dl, font_bold(), 12, x + 28, cy, col(p.text_dim), "LAST RESULTS");
+        cy += 24;
+        if (rp.history.empty()) {
+            text(dl, font_body(), 15, x + 28, cy, col(p.text_dim), "No ranked matches played yet.");
+        } else {
+            const int count = std::min<int>(3, int(rp.history.size()));
+            for (int i = 0; i < count; ++i) {
+                const RankedHistoryEntry& e = rp.history[size_t(i)];
+                const char* result = e.result.empty() ? "result" : e.result.c_str();
+                std::string delta = e.delta >= 0 ? "+" + std::to_string(e.delta) : std::to_string(e.delta);
+                const std::string line = std::string(result) + "   " + delta + "   ->   " + std::to_string(e.rating);
+                const VanVec4 c = e.result == "win" ? p.lime : (e.result == "loss" ? p.red : p.text_dim);
+                text(dl, font_body(), 15, x + 28, cy, col(c), line.c_str());
+                cy += 24;
+            }
+        }
+        if (s.ranked_queue.searching) {
+            const RankedQueue& q = s.ranked_queue;
+            text(dl, font_bold(), 15, x + 28, y + h - 170, col(p.gold_bright),
+                 eng::str::format("SEARCHING SOLO   %us   -   POSITION %d OF %d", unsigned(q.since), q.position, q.size).c_str());
+            text(dl, font_body(), 14, x + 28, y + h - 142, col(p.text_dim),
+                 q.message.empty() ? "Searching for a ranked opponent." : q.message.c_str());
+            if (home_chip("##ranked_cancel", x + 28, y + h - 110, 230, 56, "CANCEL", "Stop searching", false)) s.ranked_queue_cancel();
+        } else {
+            const u64 sid = ranked_pick_server(app);
+            const std::string server_note = sid ? "A listed ranked server is online."
+                                                  : "No listed ranked server is online. Start one, or use dev bot fill.";
+            text(dl, font_body(), 14, x + 28, y + h - 172, col(p.text_dim), "Solo only. Standard Team Deathmatch, First Person view.");
+            text(dl, font_body(), 14, x + 28, y + h - 146, col(p.text_dim), server_note.c_str());
+            if (s.tv.ranked_dev_bots) {
+                if (home_chip("##ranked_devbots", x + w - 490, y + h - 110, 220, 56,
+                              st.home_ranked_dev ? "DEV BOTS ON" : "DEV BOTS OFF", "Dev testing only", st.home_ranked_dev))
+                    st.home_ranked_dev = !st.home_ranked_dev;
+            }
+            if (home_chip("##ranked_queue", x + 28, y + h - 110, 250, 56, "QUEUE SOLO", "Find a ranked match", false)) {
+                s.ranked_queue_join(sid, s.tv.ranked_dev_bots && st.home_ranked_dev);
+                st.ranked_poll_at = app.now() + 1.0;
+            }
+        }
+    }
+    if (!s.ranked_error.empty()) text(dl, font_body(), 13, x + 28, y + h - 36, col(p.warn), s.ranked_error.c_str());
+    else if (st.home_ranked_tab == 0 && s.ranked_queue.searching)
+        text(dl, font_body(), 13, x + 28, y + h - 36, col(p.text_mute), "Cancel stops the search; you stay on the Home menu.");
+    if (home_chip("##ranked_back", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_ranked = false;
+}
+
 void draw_social(App& app, VanDrawList* dl) {
     ScreenState& st = app.state();
     Session& s = app.session();
@@ -158,6 +314,18 @@ void draw_home(App& app) {
     ScreenState& st = app.state();
     Session& s = app.session();
     const Palette& p = pal();
+    if (!s.dev_profile() && s.tv.signed_in) {
+        s.request_ranked_profile();
+        if (s.ranked_queue.searching && app.now() >= st.ranked_poll_at) {
+            s.ranked_queue_status();
+            st.ranked_poll_at = app.now() + 1.0;
+        }
+    }
+    if (s.ranked_match) {
+        const RankedMatch m = *s.ranked_match;
+        s.ranked_match.reset();
+        begin_ranked(app, m);
+    }
 
     // Dark military backdrop with a quiet diagonal accent, drawn under everything.
     VanDrawList* bg = VanGui::GetBackgroundDrawList();
@@ -194,17 +362,38 @@ void draw_home(App& app) {
 
     // Status box.
     const float sy = hy + 232;
-    dl->AddRectFilled(stage(kLeftX, sy), stage(kLeftX + 440, sy + 210), VAN_COL32(8, 12, 10, 200));
-    dl->AddRect(stage(kLeftX, sy), stage(kLeftX + 440, sy + 210), col(p.bevel, 0.8f), 0.0f, 0, px(1.5f));
+    dl->AddRectFilled(stage(kLeftX, sy), stage(kLeftX + 440, sy + 280), VAN_COL32(8, 12, 10, 200));
+    dl->AddRect(stage(kLeftX, sy), stage(kLeftX + 440, sy + 280), col(p.bevel, 0.8f), 0.0f, 0, px(1.5f));
     text(dl, font_bold(), 13, kLeftX + 22, sy + 20, col(p.gold), offline ? "LOCAL PROFILE ACTIVE" : "FRONTBORNE SERVICE");
     text(dl, font_body(), 16, kLeftX + 22, sy + 52, col(p.text), "This PC server: bots, rooms and matches.");
     text(dl, font_body(), 16, kLeftX + 22, sy + 80, col(p.text), offline ? "Nothing played here counts toward rank." : "Your account, friends and server list use the Frontborne service.");
     text(dl, font_body(), 16, kLeftX + 22, sy + 108, col(p.text_dim), offline ? "No online account or service is used." : "Signed in with a Frontborne account.");
     dl->AddLine(stage(kLeftX + 22, sy + 146), stage(kLeftX + 418, sy + 146), col(p.text_mute, 0.6f), px(1.0f));
-    text(dl, font_bold(), 12, kLeftX + 22, sy + 160, col(p.text_dim), "NOT IN THIS BUILD");
-    text(dl, font_body(), 15, kLeftX + 22, sy + 180, col(p.text_dim), "Battle Royale and Ranked are not game modes here yet.");
+    text(dl, font_bold(), 12, kLeftX + 22, sy + 160, col(p.gold), "RANKED  /  SOLO QUEUE");
+    if (!offline && s.ranked.known) {
+        text(dl, font_heading(), 22, kLeftX + 22, sy + 180, col(p.gold_bright),
+             eng::str::format("%s   %d", s.ranked.label.c_str(), s.ranked.rating).c_str());
+        text(dl, font_body(), 14, kLeftX + 22, sy + 212, col(p.text_dim),
+             eng::str::format("W %d   L %d   D %d   Best %d", s.ranked.wins, s.ranked.losses, s.ranked.draws, s.ranked.best).c_str());
+    } else {
+        text(dl, font_body(), 14, kLeftX + 22, sy + 185, col(p.text_dim),
+             offline ? "Ranked needs a Frontborne account and online service." : "Loading your rank...");
+    }
+    if (home_chip("##home_ranked", kLeftX + 22, sy + 224, 190, 46, "RANKED", "Solo queue", st.home_ranked && st.home_ranked_tab == 0)) {
+        st.home_social = 0;
+        st.home_ranked = true;
+        st.home_ranked_tab = 0;
+    }
+    if (home_chip("##home_leaderboard", kLeftX + 226, sy + 224, 192, 46, "LEADERBOARD", "Top players", st.home_ranked && st.home_ranked_tab == 1)) {
+        st.home_social = 0;
+        st.home_ranked = true;
+        st.home_ranked_tab = 1;
+        s.request_ranked_leaderboard();
+    }
 
-    if (st.home_social != 0) {
+    if (st.home_ranked) {
+        draw_ranked(app, dl);
+    } else if (st.home_social != 0) {
         draw_social(app, dl);
     } else {
         // Deploy tiles: 2 columns x 3 rows, the game types this build supports + Settings.
