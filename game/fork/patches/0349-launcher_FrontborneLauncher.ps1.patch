@@ -1,0 +1,223 @@
+--- a/launcher/FrontborneLauncher.ps1
++++ b/launcher/FrontborneLauncher.ps1
+@@ -34,10 +34,10 @@
+         FontFamily="Segoe UI" UseLayoutRounding="True">
+   <Window.Resources>
+     <Style x:Key="Field" TargetType="TextBox">
+-      <Setter Property="Background" Value="#111814"/>
+-      <Setter Property="Foreground" Value="#F4EFE2"/>
+-      <Setter Property="CaretBrush" Value="#E8C47A"/>
+-      <Setter Property="BorderBrush" Value="#27352D"/>
++      <Setter Property="Background" Value="#0E141D"/>
++      <Setter Property="Foreground" Value="#E6EDF5"/>
++      <Setter Property="CaretBrush" Value="#FF8A38"/>
++      <Setter Property="BorderBrush" Value="#2A3A4E"/>
+       <Setter Property="BorderThickness" Value="1"/>
+       <Setter Property="Padding" Value="14,10"/>
+       <Setter Property="FontSize" Value="15"/>
+@@ -50,7 +50,7 @@
+             </Border>
+             <ControlTemplate.Triggers>
+               <Trigger Property="IsKeyboardFocused" Value="True">
+-                <Setter TargetName="Chrome" Property="BorderBrush" Value="#D8B06A"/>
++                <Setter TargetName="Chrome" Property="BorderBrush" Value="#FF8A38"/>
+               </Trigger>
+             </ControlTemplate.Triggers>
+           </ControlTemplate>
+@@ -58,10 +58,10 @@
+       </Setter>
+     </Style>
+     <Style x:Key="SecretField" TargetType="PasswordBox">
+-      <Setter Property="Background" Value="#111814"/>
+-      <Setter Property="Foreground" Value="#F4EFE2"/>
+-      <Setter Property="CaretBrush" Value="#E8C47A"/>
+-      <Setter Property="BorderBrush" Value="#27352D"/>
++      <Setter Property="Background" Value="#0E141D"/>
++      <Setter Property="Foreground" Value="#E6EDF5"/>
++      <Setter Property="CaretBrush" Value="#FF8A38"/>
++      <Setter Property="BorderBrush" Value="#2A3A4E"/>
+       <Setter Property="BorderThickness" Value="1"/>
+       <Setter Property="Padding" Value="14,10"/>
+       <Setter Property="FontSize" Value="15"/>
+@@ -74,7 +74,7 @@
+             </Border>
+             <ControlTemplate.Triggers>
+               <Trigger Property="IsKeyboardFocused" Value="True">
+-                <Setter TargetName="Chrome" Property="BorderBrush" Value="#D8B06A"/>
++                <Setter TargetName="Chrome" Property="BorderBrush" Value="#FF8A38"/>
+               </Trigger>
+             </ControlTemplate.Triggers>
+           </ControlTemplate>
+@@ -82,8 +82,8 @@
+       </Setter>
+     </Style>
+     <Style x:Key="PrimaryButton" TargetType="Button">
+-      <Setter Property="Foreground" Value="#0B0E0B"/>
+-      <Setter Property="Background" Value="#E2B86C"/>
++      <Setter Property="Foreground" Value="#0B1018"/>
++      <Setter Property="Background" Value="#FF8A38"/>
+       <Setter Property="FontSize" Value="16"/>
+       <Setter Property="FontWeight" Value="Bold"/>
+       <Setter Property="Height" Value="50"/>
+@@ -96,10 +96,10 @@
+             </Border>
+             <ControlTemplate.Triggers>
+               <Trigger Property="IsMouseOver" Value="True">
+-                <Setter TargetName="Chrome" Property="Background" Value="#F0CE8A"/>
++                <Setter TargetName="Chrome" Property="Background" Value="#FFA45C"/>
+               </Trigger>
+               <Trigger Property="IsPressed" Value="True">
+-                <Setter TargetName="Chrome" Property="Background" Value="#C69C54"/>
++                <Setter TargetName="Chrome" Property="Background" Value="#C65F20"/>
+               </Trigger>
+               <Trigger Property="IsEnabled" Value="False">
+                 <Setter TargetName="Chrome" Property="Opacity" Value="0.45"/>
+@@ -110,24 +110,24 @@
+       </Setter>
+     </Style>
+     <Style x:Key="GhostButton" TargetType="Button">
+-      <Setter Property="Foreground" Value="#DCE2DA"/>
+-      <Setter Property="Background" Value="#141D17"/>
++      <Setter Property="Foreground" Value="#DCE4EE"/>
++      <Setter Property="Background" Value="#131B27"/>
+       <Setter Property="FontSize" Value="14"/>
+       <Setter Property="Height" Value="44"/>
+       <Setter Property="Cursor" Value="Hand"/>
+       <Setter Property="Template">
+         <Setter.Value>
+           <ControlTemplate TargetType="Button">
+-            <Border x:Name="Chrome" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="#2A3A30" BorderThickness="1">
++            <Border x:Name="Chrome" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="#2C3C52" BorderThickness="1">
+               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+             </Border>
+             <ControlTemplate.Triggers>
+               <Trigger Property="IsMouseOver" Value="True">
+-                <Setter TargetName="Chrome" Property="Background" Value="#1C2821"/>
+-                <Setter TargetName="Chrome" Property="BorderBrush" Value="#D8B06A"/>
++                <Setter TargetName="Chrome" Property="Background" Value="#1C2838"/>
++                <Setter TargetName="Chrome" Property="BorderBrush" Value="#FF8A38"/>
+               </Trigger>
+               <Trigger Property="IsPressed" Value="True">
+-                <Setter TargetName="Chrome" Property="Background" Value="#0F1712"/>
++                <Setter TargetName="Chrome" Property="Background" Value="#0D141E"/>
+               </Trigger>
+             </ControlTemplate.Triggers>
+           </ControlTemplate>
+@@ -135,7 +135,7 @@
+       </Setter>
+     </Style>
+     <Style x:Key="LinkButton" TargetType="Button">
+-      <Setter Property="Foreground" Value="#B9C4BA"/>
++      <Setter Property="Foreground" Value="#B9C6D6"/>
+       <Setter Property="Background" Value="Transparent"/>
+       <Setter Property="FontSize" Value="13"/>
+       <Setter Property="Height" Value="30"/>
+@@ -148,7 +148,7 @@
+             </Border>
+             <ControlTemplate.Triggers>
+               <Trigger Property="IsMouseOver" Value="True">
+-                <Setter Property="Foreground" Value="#F0D49A"/>
++                <Setter Property="Foreground" Value="#FFB070"/>
+               </Trigger>
+             </ControlTemplate.Triggers>
+           </ControlTemplate>
+@@ -156,7 +156,7 @@
+       </Setter>
+     </Style>
+     <Style x:Key="WindowButton" TargetType="Button">
+-      <Setter Property="Foreground" Value="#A9B3A9"/>
++      <Setter Property="Foreground" Value="#9AA9BC"/>
+       <Setter Property="Background" Value="Transparent"/>
+       <Setter Property="BorderThickness" Value="0"/>
+       <Setter Property="Width" Value="36"/>
+@@ -171,8 +171,8 @@
+             </Border>
+             <ControlTemplate.Triggers>
+               <Trigger Property="IsMouseOver" Value="True">
+-                <Setter TargetName="Chrome" Property="Background" Value="#223027"/>
+-                <Setter Property="Foreground" Value="#F3E8CF"/>
++                <Setter TargetName="Chrome" Property="Background" Value="#22324A"/>
++                <Setter Property="Foreground" Value="#EEF3F9"/>
+               </Trigger>
+             </ControlTemplate.Triggers>
+           </ControlTemplate>
+@@ -181,7 +181,7 @@
+     </Style>
+   </Window.Resources>
+ 
+-  <Border x:Name="Root" CornerRadius="20" Background="#0A0F0C" BorderBrush="#243129" BorderThickness="1">
++  <Border x:Name="Root" CornerRadius="20" Background="#0A1018" BorderBrush="#243448" BorderThickness="1">
+     <Grid>
+       <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="0.92*"/>
+@@ -192,18 +192,18 @@
+       <Border Grid.Column="0" CornerRadius="20,0,0,20" ClipToBounds="True">
+         <Border.Background>
+           <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+-            <GradientStop Color="#22382C" Offset="0"/>
+-            <GradientStop Color="#101A15" Offset="0.6"/>
+-            <GradientStop Color="#070B09" Offset="1"/>
++            <GradientStop Color="#24364C" Offset="0"/>
++            <GradientStop Color="#101724" Offset="0.6"/>
++            <GradientStop Color="#070B12" Offset="1"/>
+           </LinearGradientBrush>
+         </Border.Background>
+         <Grid Margin="44,40,36,36">
+           <StackPanel VerticalAlignment="Center">
+-            <Border Width="54" Height="4" Background="#D8AE61" HorizontalAlignment="Left" CornerRadius="2"/>
+-            <TextBlock Text="FRONTBORNE" FontFamily="Bahnschrift SemiBold, Segoe UI" FontSize="46" FontWeight="Bold" Foreground="#F2D79E" Margin="0,20,0,0"/>
+-            <TextBlock Text="Tactical shooter" FontSize="15" Foreground="#9FB0A3" Margin="3,6,0,0"/>
++            <Border Width="54" Height="4" Background="#FF8A38" HorizontalAlignment="Left" CornerRadius="2"/>
++            <TextBlock Text="FRONTBORNE" FontFamily="Bahnschrift SemiBold, Segoe UI" FontSize="46" FontWeight="Bold" Foreground="#EDF3FA" Margin="0,20,0,0"/>
++            <TextBlock Text="Tactical FPS" FontSize="15" Foreground="#9FB0C4" Margin="3,6,0,0"/>
+           </StackPanel>
+-          <TextBlock Text="Play free. Drop in. Win." FontSize="13" Foreground="#738478" VerticalAlignment="Bottom" Margin="3,0,0,2"/>
++          <TextBlock Text="Play free. Drop in. Win." FontSize="13" Foreground="#74849A" VerticalAlignment="Bottom" Margin="3,0,0,2"/>
+         </Grid>
+       </Border>
+ 
+@@ -219,27 +219,27 @@
+         </StackPanel>
+ 
+         <StackPanel Grid.Row="1" VerticalAlignment="Center">
+-          <TextBlock x:Name="TxtTitle" Text="Welcome back" FontFamily="Bahnschrift SemiBold, Segoe UI" FontSize="30" Foreground="#F5F1E6"/>
+-          <TextBlock x:Name="TxtSubtitle" Text="Sign in to continue." Foreground="#94A398" FontSize="14" Margin="0,6,0,22"/>
++          <TextBlock x:Name="TxtTitle" Text="Welcome back" FontFamily="Bahnschrift SemiBold, Segoe UI" FontSize="30" Foreground="#EDF3FA"/>
++          <TextBlock x:Name="TxtSubtitle" Text="Sign in to continue." Foreground="#93A2B6" FontSize="14" Margin="0,6,0,22"/>
+ 
+           <TextBox x:Name="TxtUser" Style="{StaticResource Field}" MaxLength="16" ToolTip="Username"/>
+-          <TextBlock Text="Username" Foreground="#7F9184" FontSize="11" Margin="4,5,0,10"/>
++          <TextBlock Text="Username" Foreground="#8090A6" FontSize="11" Margin="4,5,0,10"/>
+ 
+           <PasswordBox x:Name="TxtPass" Style="{StaticResource SecretField}" MaxLength="128"/>
+-          <TextBlock x:Name="PassHint" Text="Password" Foreground="#7F9184" FontSize="11" Margin="4,5,0,10"/>
++          <TextBlock x:Name="PassHint" Text="Password" Foreground="#8090A6" FontSize="11" Margin="4,5,0,10"/>
+ 
+           <StackPanel x:Name="ConfirmPanel" Visibility="Collapsed">
+             <PasswordBox x:Name="TxtConfirm" Style="{StaticResource SecretField}" MaxLength="128"/>
+-            <TextBlock Text="Confirm password" Foreground="#7F9184" FontSize="11" Margin="4,5,0,10"/>
++            <TextBlock Text="Confirm password" Foreground="#8090A6" FontSize="11" Margin="4,5,0,10"/>
+           </StackPanel>
+ 
+           <StackPanel x:Name="ResetPanel" Visibility="Collapsed" Margin="0,4,0,0">
+             <TextBox x:Name="TxtResetToken" Style="{StaticResource Field}" MaxLength="600" ToolTip="Reset code from the service host"/>
+-            <TextBlock Text="Reset code" Foreground="#7F9184" FontSize="11" Margin="4,5,0,10"/>
++            <TextBlock Text="Reset code" Foreground="#8090A6" FontSize="11" Margin="4,5,0,10"/>
+             <PasswordBox x:Name="TxtResetPass" Style="{StaticResource SecretField}" MaxLength="128"/>
+-            <TextBlock Text="New password" Foreground="#7F9184" FontSize="11" Margin="4,5,0,10"/>
++            <TextBlock Text="New password" Foreground="#8090A6" FontSize="11" Margin="4,5,0,10"/>
+             <PasswordBox x:Name="TxtResetPass2" Style="{StaticResource SecretField}" MaxLength="128"/>
+-            <TextBlock Text="Confirm new password" Foreground="#7F9184" FontSize="11" Margin="4,5,0,10"/>
++            <TextBlock Text="Confirm new password" Foreground="#8090A6" FontSize="11" Margin="4,5,0,10"/>
+             <Button x:Name="BtnResetConfirm" Style="{StaticResource PrimaryButton}" Content="Set new password" Margin="0,6,0,0"/>
+             <Button x:Name="BtnResetBack" Style="{StaticResource LinkButton}" Content="Back to sign in" Margin="0,8,0,0"/>
+           </StackPanel>
+@@ -261,7 +261,7 @@
+           </StackPanel>
+ 
+           <TextBox x:Name="TxtService" Style="{StaticResource Field}" Height="34" FontSize="12" Padding="10,6" MaxLength="180" Margin="0,14,0,0" ToolTip="Frontborne service address"/>
+-          <TextBlock Text="Service address (optional)" Foreground="#5F7064" FontSize="10" Margin="4,4,0,0"/>
++          <TextBlock Text="Service address (optional)" Foreground="#68788E" FontSize="10" Margin="4,4,0,0"/>
+         </StackPanel>
+       </Grid>
+     </Grid>
