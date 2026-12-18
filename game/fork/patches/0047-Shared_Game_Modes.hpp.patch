@@ -1,0 +1,52 @@
+--- a/Shared/Game/Modes.hpp
++++ b/Shared/Game/Modes.hpp
+@@ -8,6 +8,7 @@
+ #include "Game/Navigation.hpp"
+ #include "Game/Rules.hpp"
+ 
++#include <iterator>
+ #include <string>
+ #include <string_view>
+ #include <vector>
+@@ -197,6 +198,33 @@
+ int cannon_damage(float distance);
+ eng::Vec3 cannon_ball_at(const eng::Vec3& origin, const eng::Vec3& velocity, float t);
+ 
++// ── Battle Royale ──────────────────────────────────────────────────────────────
++
++// What a loot crate holds (proto::ObjectiveNow::state on a Crate): guns, ammo, armour, medkits.
++enum class BrItem : u8 { Weapon = 0, Ammo, Armor, Medkit, Count };
++const char* br_item_name(BrItem i);
++// A zone phase: a wait (the circle stands), then a shrink to `radius_scale` of the map's
++// starting zone radius; outside it, `dps` damage a second. The server runs these in order.
++struct BrPhase {
++    float wait;
++    float shrink;
++    float radius_scale;
++    u16 dps;
++};
++inline constexpr BrPhase kBrPhases[] = {
++    {45.0f, 30.0f, 0.65f, 2},
++    {35.0f, 25.0f, 0.42f, 4},
++    {30.0f, 20.0f, 0.22f, 7},
++    {20.0f, 18.0f, 0.08f, 10},
++};
++inline constexpr int kBrPhaseCount = int(std::size(kBrPhases));
++inline constexpr float kBrZoneDamageEvery = 1.0f;
++inline constexpr int kBrCrates = 24;
++inline constexpr float kBrPickupReach = 180.0f;
++inline constexpr float kBrMedkitSeconds = 4.0f;
++inline constexpr int kBrMedkitHeal = 75;
++inline constexpr int kBrArmorMax = 100, kBrArmorPerCrate = 50;
++
+ // ── State on the wire ──────────────────────────────────────────────────────────
+ 
+ // An objective's kind (proto::ObjectiveNow::kind) and what its state means.
+@@ -213,6 +241,7 @@
+     Magazine,      // Team Slayer: a magazine on the floor
+     Weapon,        // a gun on the floor (proto::DropWeapon): `who` the weapon's id, `timer` how long it lies
+     Cannon,        // Pirate: a cannon to man: state 0 free, 1 manned (who); `timer` its reload
++    Crate,         // Battle Royale: a loot crate; state is BrItem, who the gun's id (weapon crates), index its number
+     Count
+ };
+ 

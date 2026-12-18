@@ -1,0 +1,27 @@
+--- a/Shared/Game/Modes.cpp
++++ b/Shared/Game/Modes.cpp
+@@ -43,6 +43,16 @@
+     if (c < 0) return -1.0f;
+     const eng::Vec3 chest = nav.node(c).pos + eng::Vec3{0, kChestHeight, 0};
+     return std::max(kTakeReach, eng::length(item - chest) + 25.0f);
++}
++
++const char* br_item_name(BrItem i) {
++    switch (i) {
++        case BrItem::Weapon: return "Gun";
++        case BrItem::Ammo: return "Ammo";
++        case BrItem::Armor: return "Armor";
++        case BrItem::Medkit: return "Medkit";
++        default: return "Crate";
++    }
+ }
+ 
+ std::span<const CannonSpot> pirate_cannons(std::string_view map) {
+@@ -108,6 +118,7 @@
+         case Mode::Occupy: return m.occupy;
+         case Mode::Pirate: return m.pirate;
+         case Mode::Training: return !m.horror && !m.horror2;
++        case Mode::BattleRoyale: return !own;
+         default: return false;
+     }
+ }

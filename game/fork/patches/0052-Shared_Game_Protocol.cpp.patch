@@ -1,0 +1,10 @@
+--- a/Shared/Game/Protocol.cpp
++++ b/Shared/Game/Protocol.cpp
+@@ -182,6 +182,7 @@
+         case Msg::ChannelEdit: return "ChannelEdit";
+         case Msg::MotdEdit: return "MotdEdit";
+         case Msg::GamesEdit: return "GamesEdit";
++        case Msg::BrAction: return "BrAction";
+     }
+     return "?";
+ }

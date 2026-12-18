@@ -1,0 +1,41 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -163,6 +163,13 @@
+         bool reviewed = false;
+         // Horror Mode's items spent here: taken from the universal record by TVAS, with the report.
+         std::array<u16, kHorrorItems> horror_used{};
++        // Battle Royale: armour, medkits, a medkit being used (timed, interrupted by damage),
++        // the next tick the zone hurts this soldier, and the place they finished in.
++        u16 armor = 0;
++        u8 medkits = 0;
++        bool medkit_using = false;
++        double medkit_until = 0, zone_hurt_at = 0;
++        u16 br_placement = 0;
+     };
+     // Someone who left before the end (PR-3: the report names them too): their forfeit and their guns'
+     // penalty wear (Docs/Gaps.md), or nothing when they were put out.
+@@ -229,6 +236,12 @@
+     };
+     bool undead(const Player& p) const { return p.role == MatchRole::Host || p.role == MatchRole::Zombie; }
+     bool horror() const { return settings_.mode == Mode::Horror || settings_.mode == Mode::Horror2; }
++    bool battle_royale() const { return settings_.mode == Mode::BattleRoyale; }
++    void on_br_action(Player& p, const proto::BrAction& m, double now);
++    bool br_take_crate(Player& p, u16 index, double now);
++    void br_start(double now);
++    void br_tick(double now);
++    void br_zone(double now);
+     void mode_begin(double now);                  // the match's first round is about to start
+     void mode_round_start(double now);            // before anyone spawns into a round
+     void mode_spawn(Player& p, proto::Spawn& s, double now);
+@@ -328,6 +341,11 @@
+     bool mode_ready_ = false;            // the map's pieces are laid out (map_ was read)
+     std::vector<char> walked_;           // the map's cells walked to from an attacker's spawn (NavGraph::reachable_from)
+     double next_treasure_ = 0, next_tick_ = 0;
++    // Battle Royale's zone (Server/Modes.cpp): centre, current/next radius, phase (0..7), damage.
++    eng::Vec3 br_center_{};
++    float br_radius_ = 0, br_next_radius_ = 0, br_start_radius_ = 0;
++    u16 br_damage_ = 0;
++    u16 br_crate_seq_ = 0;
+     std::array<u8, 2> captain_turn_{};   // CTC: whose turn it is to be captain, each side
+     double round_started_ = 0;
+     bool round_first_kill_ = false;   // this round's first kill is made

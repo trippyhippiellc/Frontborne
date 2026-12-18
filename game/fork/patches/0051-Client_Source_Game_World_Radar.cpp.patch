@@ -1,0 +1,18 @@
+--- a/Client/Source/Game/World/Radar.cpp
++++ b/Client/Source/Game/World/Radar.cpp
+@@ -228,6 +228,15 @@
+ 
+     // The game type's: sites, the bomb, the item, zones, consoles, strongholds; captains and searched humans.
+     draw_radar_objectives(dl, c, r, to_dial);
++    // Battle Royale: the zone circles (what is left, and where it shrinks to next), clipped to the dial.
++    if (settings_.mode == Mode::BattleRoyale && mode_state_.br_radius > 0) {
++        dl->PushClipRect(VanVec2(c.x - r, c.y - r), VanVec2(c.x + r, c.y + r), true);
++        const VanVec2 zc = to_dial(mode_state_.br_center);
++        dl->AddCircle(VanVec2(c.x + zc.x, c.y + zc.y), mode_state_.br_radius * ppc, VAN_COL32(255, 96, 40, 235), 64, 2.2f);
++        if (mode_state_.br_next_radius > 0 && mode_state_.br_next_radius < mode_state_.br_radius - 20.0f)
++            dl->AddCircle(VanVec2(c.x + zc.x, c.y + zc.y), mode_state_.br_next_radius * ppc, VAN_COL32(255, 236, 160, 190), 64, 1.4f);
++        dl->PopClipRect();
++    }
+ 
+     // You, pointing up, with what you can see.
+     const float fov = std::clamp(app_.settings().fov, 40.0f, 110.0f) * 0.5f * eng::kDegToRad;
