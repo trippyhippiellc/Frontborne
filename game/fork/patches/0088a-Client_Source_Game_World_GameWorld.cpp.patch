@@ -1,0 +1,158 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -37,52 +37,6 @@
+ // and MAC-10 u_12, 7 pump and bolt guns u_04, 8 two pistols u_13, 9 knives u_01, 10 grenades u_08,
+ // 11 the Gatling gun u_11.
+ // A blade's own arm clips (the force archive's motion/u_01_*): how it is held, taken out and swung.
+-// The M9's are the plain ones (u_01_wait, u_01_take; u_01_shoot00 and u_01_shoot01 by turns); the
+-// others' carry a name (u_01_wait_ax_hatchet, u_01_shoot_claw ...). No table in the client says
+-// which blade takes which, so these go by the names, and by the blades that share a model or a
+-// class in weapon.kst: the shovel with the hatchet (class 12), the 7th Anniversary knives with the
+-// Shark M10 (its model, reskinned), a machete swung as the jungle machete is and held as the Shark
+-// M10 (class 11; the hatchet's wait and the Shark's are one file).
+-struct BladeArms {
+-    const char* model;
+-    const char* hold;
+-    const char* swing;
+-};
+-const BladeArms kBladeArms[] = {
+-    {"ax_hatchet", "ax_hatchet", "ax_hatchet"},       {"shovel", "ax_hatchet", "ax_hatchet"},
+-    {"flintlock_sword_m", "ax_hatchet", "ax_hatchet"}, {"flintlock_sword_p", "ax_hatchet", "ax_hatchet"},
+-    {"dragon_claw", "claw", "claw"},                  {"large_scissors", "scissors", "scissors"},
+-    {"shark_m10", "shark_m10", "shark_m10"},          {"7th_knife_2004", "shark_m10", "shark_m10"},
+-    {"7th_knife_2006", "shark_m10", "shark_m10"},     {"jungle_machete", "shark_m10", "jungle_machete"},
+-    {"machete", "shark_m10", "jungle_machete"},
+-};
+-const BladeArms* blade_arms(const WeaponDef* w) {
+-    if (!w || w->klass != WeaponClass::Knife) return nullptr;
+-    for (const BladeArms& b : kBladeArms)
+-        if (art_model(*w) == b.model) return &b;
+-    return nullptr;
+-}
+-// How long the M9's swings take in the hand (its view model's shoot and shoot_01): the soldier's
+-// own clips of them (u_01_shoot00, u_01_shoot01) run two and nearly three times as long, and are
+-// played at the hand's pace.
+-constexpr float kPlainSwing[2] = {1.0f, 0.59f};
+-
+-const char* upper_type(u8 grip) {
+-    switch (grip) {
+-        case 1: return "02";
+-        case 3: return "06";
+-        case 4: return "09";
+-        case 5: return "10";
+-        case 6: return "12";
+-        case 7: return "04";
+-        case 8: return "13";
+-        case 9: return "01";
+-        case 10: return "08";
+-        case 11: return "11";
+-        default: return "05";
+-    }
+-}
+-
+ // The pace each locomotion clip was authored at, in cm/s (the planted foot's speed in it):
+ // played at the soldier's real speed over this, his feet keep their grip on the floor.
+ constexpr float kRunPace = 385, kBackPace = 285, kWalkPace = 115, kCrouchPace = 80;
+@@ -90,7 +44,6 @@
+ // points that way, a walk's planted foot slides the other way), which the (-z, y, x) turn into the
+ // engine's frame makes +X. Drawn at his yaw less this, he faces where he aims; drawn at his yaw
+ // as though he faced +Z (as the match did before), every soldier ran a quarter turn sideways.
+-constexpr float kBodyFacing = 90.0f;
+ // Others are drawn this far behind the newest snapshot (they come twenty times a second).
+ constexpr double kInterpDelay = 0.1;
+ // A bullet's streak: how fast it runs and how long it is (cm).
+@@ -377,47 +330,20 @@
+ 
+     say(0.9f, "Teaching the soldiers to move");
+     std::map<std::string, std::shared_ptr<sf::ModelAnimation>> motions;
+-    // The original's clips (Docs/Research.md §10): l_ the legs (us standing, ud the stand-to-crouch
+-    // change, ds crouched, uwf walking, urf running, urb running back, dwf crouch-walking, uj the
+-    // jump), a_ the whole body (ud standing deaths, dd crouched deaths), u_<nn>_ the arms by weapon.
+-    std::vector<std::string> clips = {"l_us", "l_ud", "l_ds", "l_uwf_01", "l_urf_01", "l_urb_01", "l_dwf_01", "l_uj_00", "l_uj_01"};
+-    for (int i = 0; i <= 6; ++i) clips.push_back(eng::str::format("a_ud_%02d", i));
+-    for (int i = 0; i <= 2; ++i) clips.push_back(eng::str::format("a_dd_%02d", i));
+-    for (const char* t : {"01", "02", "04", "05", "06", "08", "09", "10", "11", "12", "13"})
+-        for (const char* a : {"wait", "take", "shoot00", "shoot00_stop", "shoot", "shoot_stop", "shoot01", "shoot01_stop", "shoot_r",
+-                              "reload00", "reload"})
+-            clips.push_back(std::string("u_") + t + "_" + a);
+-    for (const BladeArms& b : kBladeArms)
+-        for (const std::string& c : {std::string("wait_") + b.hold, std::string("take_") + b.hold, std::string("shoot_") + b.swing})
+-            if (std::find(clips.begin(), clips.end(), "u_01_" + c) == clips.end()) clips.push_back("u_01_" + c);
++    // The clips the shared soldier pose asks for (Game/SoldierHit.hpp), for every body here.
++    const std::vector<std::string>& clips = soldier_pose_clips();
+     for (const auto& [key, model] : force_models)
+         for (const std::string& c : clips)
+             if (auto anim = sf::load_character_motion(app_.data(), *model, c))
+                 motions[c + "|" + key] = std::make_shared<sf::ModelAnimation>(std::move(*anim));
+ 
+     // Horror's and Horror Mode 2's undead (Game/Modes.hpp Undead): each body and its own clips, kept
+-    // under the names a soldier's are (pose_body asks for "l_urf_01", "u_09_wait", "a_ud_03" ...):
++    // under the names a soldier's are (the pose asks for "l_urf_01", "u_09_wait", "a_ud_03" ...):
+     // their legs as theirs, their arms' every grip their claws' (u_01), their deaths theirs.
+     if (settings_.mode == Mode::Horror || settings_.mode == Mode::Horror2) {
+         say(0.92f, "Raising the dead");
+         const std::vector<Undead> bodies = settings_.mode == Mode::Horror ? std::vector<Undead>{Undead::Man, Undead::Woman}
+                                                                          : std::vector<Undead>{Undead::Boss, Undead::Driller, Undead::Heavy, Undead::Hunter};
+-        auto undead_clip = [](const std::string& c) -> std::string {
+-            if (c.starts_with("l_")) {
+-                std::string u = c;
+-                for (const char* s : {"uwf", "urf", "urb", "dwf"})
+-                    if (u == std::string("l_") + s + "_01") return std::string("l_") + s + "01";
+-                return u;
+-            }
+-            if (c.starts_with("a_")) return c;
+-            if (c.starts_with("u_") && c.size() > 5) {
+-                const std::string act = c.substr(5);
+-                if (act == "wait" || act == "take") return "u_01_wait";
+-                if (act == "shoot00" || act == "shoot" || act == "shoot_r") return "u_01_shoot";
+-                if (act == "shoot01") return "u_01_shoot01";
+-            }
+-            return {};
+-        };
+         for (Undead u : bodies) {
+             const UndeadDef& d = undead_def(u);
+             std::string e;
+@@ -429,7 +355,7 @@
+             const std::string key = std::string("undead:") + d.model;
+             auto shared = std::make_shared<sf::Model>(std::move(*model));
+             for (const std::string& c : clips)
+-                if (const std::string uc = undead_clip(c); !uc.empty())
++                if (const std::string uc = undead_pose_clip(c); !uc.empty())
+                     if (auto anim = sf::load_undead_motion(app_.data(), *shared, d.motion, uc))
+                         motions[c + "|" + key] = std::make_shared<sf::ModelAnimation>(std::move(*anim));
+             force_models[key] = shared;
+@@ -443,11 +369,16 @@
+     held.erase(std::unique(held.begin(), held.end()), held.end());
+     audio_->prepare(*level, held);
+ 
++    // The hit body of every look: the same character model's skinned mesh (Round 11).
++    std::map<std::string, SoldierHitMesh> hit_meshes;
++    for (const auto& [key, model] : force_models) hit_meshes[key] = build_hit_mesh(*model);
++
+     {
+         std::lock_guard lock(mutex_);
+         level_ = std::make_unique<sf::Level>(std::move(*level));
+         collision_ = std::move(coll);
+         force_models_ = std::move(force_models);
++        hit_meshes_ = std::move(hit_meshes);
+         weapon_models_ = std::move(weapon_models);
+         carried_models_ = std::move(carried);
+         motions_ = std::move(motions);
+@@ -654,7 +585,7 @@
+     vm_rate_ = 1;
+     if (Animated* vm = view_model_for(loadout_[size_t(slot)]); vm && vm->model && draw_left_ > 0.05f)
+         if (const sf::ModelAnimation* a = vm->model->animation("draw")) vm_rate_ = std::max(0.1f, a->duration / draw_left_);
+-    if (players_.contains(me_)) players_[me_].drew_at = app_.now();
++    if (players_.contains(me_)) players_[me_].pose.drew_at = app_.now();
+ }
+ 
+ void GameWorld::next_throwable() {
+@@ -737,7 +668,7 @@
+                 if (look != p.look || !p.body.model) {
+                     p.look = look;
+                     if (auto it = force_models_.find(p.look); it != force_models_.end()) p.body.model = it->second;
+-                    p.lower_clip.clear(), p.upper_clip.clear();
++                    p.pose.lower_clip.clear(), p.pose.upper_clip.clear();
+                 }
+             }
+             p.escaped = false;
