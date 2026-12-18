@@ -23,6 +23,7 @@ $Zip = Join-Path $env:TEMP "Frontborne-OpenSF-$ClientCommit.zip"
 function Test-SourceReady {
     $checks = @(
         'Shared\Game\Protocol.hpp',
+        'Shared\Game\LanDiscovery.hpp',
         'Server\Source\Server.cpp',
         'CMakeLists.txt',
         'Client\Source\Game\Screens\Home.cpp',
@@ -164,6 +165,23 @@ try {
             Copy-Item -LiteralPath $src -Destination (Join-Path $Root ('Shared\Game\' + $f)) -Force
             Write-Host "  wrote Shared\Game\$f from fork\devcontent."
         }
+    }
+
+    # Round 12 (real online multiplayer): new files for hosting, LAN discovery and the Servers screen.
+    $onlineFiles = @(
+        @('LanDiscovery.hpp', 'Shared\Game\LanDiscovery.hpp'),
+        @('Hosting.hpp', 'Client\Source\Game\Net\Hosting.hpp'),
+        @('Hosting.cpp', 'Client\Source\Game\Net\Hosting.cpp'),
+        @('Servers.cpp', 'Client\Source\Game\Screens\Servers.cpp')
+    )
+    foreach ($pair in $onlineFiles) {
+        $src = Join-Path $Root ('fork\online\' + $pair[0])
+        $dst = Join-Path $Root $pair[1]
+        if (-not (Test-Path -LiteralPath $src)) { throw ('fork\online\' + $pair[0] + ' is missing.') }
+        $dstDir = Split-Path -Parent $dst
+        if (-not (Test-Path -LiteralPath $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
+        Copy-Item -LiteralPath $src -Destination $dst -Force
+        Write-Host ('  wrote ' + $pair[1] + ' from fork\online.')
     }
 
     # Apply the Frontborne fork layer (patches against the pinned base).
