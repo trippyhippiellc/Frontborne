@@ -1,16 +1,41 @@
 --- a/Client/Source/Game/Screens/Pages.cpp
 +++ b/Client/Source/Game/Screens/Pages.cpp
-@@ -289,7 +289,9 @@
+@@ -28,7 +28,7 @@
+ constexpr VanU32 kDim = VAN_COL32(128, 128, 122, 255);
+ constexpr VanU32 kOn = VAN_COL32(96, 208, 72, 255);        // "On" in the room list
+ constexpr VanU32 kOff = VAN_COL32(236, 146, 38, 255);      // "Off"
+-constexpr VanU32 kLocation = VAN_COL32(126, 196, 88, 255); // the bottom strip's "where you are"
++constexpr VanU32 kLocation = VAN_COL32(243, 211, 142, 255); // the bottom strip's "where you are"
+ constexpr VanU32 kGold = VAN_COL32(224, 196, 110, 255);
+ 
+ // The pages these screens draw, by name.
+@@ -289,9 +289,11 @@
      // no plate for them on this page, so plates of the kit's beside Refresh.
      if (ui::text_button(9001, 211, 127, 284, 165, "Options", true, "Screen, graphics, sound and controls")) open_settings(app, -1, -1);
      if (ui::text_button(9002, 290, 127, 363, 165, st.server_recent ? "Recent *" : "Recent", true, "Only the servers you joined lately")) st.server_recent = !st.server_recent;
 -    if (s.tv.signed_in) {
+-        if (ui::text_button(9003, 369, 127, 462, 165, "Sign out", true, "Sign out of your Team Vanilla account")) s.tv_sign_out();
+-    } else if (ui::text_button(9003, 369, 127, 462, 165, "Sign in", !s.tv.busy, "Sign in to your Team Vanilla account")) {
 +    if (s.dev_profile()) {
-+        (void)ui::text_button(9003, 369, 127, 462, 165, "Offline profile", false, "Local Frontborne dev profile: no Team Vanilla account is used");
++        (void)ui::text_button(9003, 369, 127, 462, 165, "Offline profile", false, "Local Frontborne profile: no online account is used");
 +    } else if (s.tv.signed_in) {
-         if (ui::text_button(9003, 369, 127, 462, 165, "Sign out", true, "Sign out of your Team Vanilla account")) s.tv_sign_out();
-     } else if (ui::text_button(9003, 369, 127, 462, 165, "Sign in", !s.tv.busy, "Sign in to your Team Vanilla account")) {
++        if (ui::text_button(9003, 369, 127, 462, 165, "Sign out", true, "Sign out of your Frontborne account")) s.tv_sign_out();
++    } else if (ui::text_button(9003, 369, 127, 462, 165, "Sign in", !s.tv.busy, "Sign in to your Frontborne account")) {
          open_sign_in();
+     }
+     if (ui::button(p.server, 65535, true, nullptr, "Exit Soldier Front")) {
+@@ -300,9 +302,9 @@
+     // Who is signed in, and what the list is doing.
+     std::string status = s.tv.signed_in ? (s.tv.code_name.empty() ? "Signed in: choose your code name" : "Signed in as " + s.tv.code_name + "  (" + rank_name(my_rank) + ")")
+                                         : s.tv.busy ? std::string("Signing in...") : std::string("Not signed in");
+-    if (s.servers_loading) status += "   |   Asking Team Vanilla for the list...";
++    if (s.servers_loading) status += "   |   Asking for the server list...";
+     else if (!s.servers_error.empty()) status += "   |   " + s.servers_error;
+-    else if (s.tv.status_known && s.tv.down) status += "   |   Team Vanilla's services are down; try again shortly.";
++    else if (s.tv.status_known && s.tv.down) status += "   |   Frontborne services are down; try again shortly.";
+     bottom_strip(app, status);
+ 
+     // Right-click on the list: a favourite, the filters, servers of your own by address.
 @@ -390,6 +392,25 @@
      const Nav nav = common_chrome(app);
      ui::draw_static(p.channel);
@@ -53,10 +78,20 @@
 +        st.create.password.clear();
 +        st.create.clan_battle = false;
 +        st.create.map.clear();
-+        st.create_hour_set = false;
++        st.create.hour_set = false;
 +        st.create_open = true;
 +        st.room_sel = -1;
 +    }
      const Pages p = pages(app);
      ui::page_begin("##page_lobby");
      const Nav nav = common_chrome(app);
+@@ -669,7 +706,8 @@
+     ui::fill_at(x0, y0, x1, y1, VAN_COL32(0, 0, 0, 170));
+     ui::picture_at(app.atlas().map_picture(room.settings.map), x0, y0, x1, y1, tint);
+     const float head = 22;
+-    ui::fill_at(x0, y0, x1, y0 + head, VAN_COL32(34, 34, 32, 235));
++    ui::fill_at(x0, y0, x1, y0 + head, VAN_COL32(31, 43, 34, 240));
++    ui::fill_at(x0, y0 + head - 1, x1, y0 + head, VAN_COL32(214, 172, 86, 150));
+     const float cols[] = {52, 46, 150};
+     const char* titles[] = {"Nation", "Code name", "Clan name"};
+     float cx = x0;

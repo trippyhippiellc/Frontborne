@@ -1,6 +1,17 @@
 --- a/Client/Source/Game/Net/TvasClient.cpp
 +++ b/Client/Source/Game/Net/TvasClient.cpp
-@@ -31,9 +31,14 @@
+@@ -23,17 +23,22 @@
+ namespace lsf {
+ 
+ std::string TvReply::text() const {
+-    if (status == 0) return "Team Vanilla's services cannot be reached; try again shortly.";
+-    if (status >= 500) return "Team Vanilla's services are down; try again shortly.";
+-    return error.empty() ? "Team Vanilla refused that." : error;
++    if (status == 0) return "Frontborne services cannot be reached; try again shortly.";
++    if (status >= 500) return "Frontborne services are down; try again shortly.";
++    return error.empty() ? "Frontborne refused that." : error;
+ }
+ 
  TvasClient::TvasClient() = default;
  TvasClient::~TvasClient() = default;
  
@@ -16,21 +27,39 @@
  }
  
  namespace {
-@@ -62,6 +67,14 @@
+@@ -48,12 +53,12 @@
+     out.raw = r.body;
+     out.signature = r.header("x-tvas-sig");
+     if (!r.body.empty() && !eng::json::parse(r.body, out.body)) {
+-        out.error = "Team Vanilla answered something that could not be read.";
++        out.error = "Frontborne answered something that could not be read.";
+         out.status = 502;
+         return out;
+     }
+     if (!out.ok()) {
+-        out.error = out.body["error"].str("Team Vanilla refused that (HTTP " + std::to_string(r.status) + ").");
++        out.error = out.body["error"].str("Frontborne refused that (HTTP " + std::to_string(r.status) + ").");
+         out.code = out.body["code"].str();
+     }
+     return out;
+@@ -62,8 +67,16 @@
  }  // namespace
  
  void TvasClient::send(const char* method, const std::string& path, std::string body, Done done, double timeout) {
 +    if (offline_) {
 +        TvReply r;
 +        r.status = 0;
-+        r.error = "Team Vanilla services are off in the Frontborne offline dev profile.";
++        r.error = "Online services are off in the Frontborne offline profile.";
 +        r.code = "offline";
 +        if (done) offline_replies_.emplace_back(std::move(r), std::move(done));
 +        return;
 +    }
      if (!worker_ || address_.empty()) {
-         if (done) done(TvReply{0, {}, {}, {}, "Team Vanilla's address is not set.", {}});
+-        if (done) done(TvReply{0, {}, {}, {}, "Team Vanilla's address is not set.", {}});
++        if (done) done(TvReply{0, {}, {}, {}, "The account service address is not set.", {}});
          return;
+     }
+     eng::net::HttpRequest r;
 @@ -85,12 +98,22 @@
  }
  

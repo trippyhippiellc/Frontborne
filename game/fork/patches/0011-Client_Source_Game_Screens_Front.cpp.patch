@@ -15,3 +15,50 @@
  }
  
  // ── Signing in: a Team Vanilla account, by username and password (ID-11) ───────
+@@ -45,8 +46,8 @@
+         return;
+     }
+     VanGui::PushTextWrapPos(0);
+-    VanGui::TextColored(p.text_dim, st.registering ? "One Team Vanilla account for every server. Your username is private: other soldiers only ever see your code name."
+-                                                   : "Your Team Vanilla account: one account for every server.");
++    VanGui::TextColored(p.text_dim, st.registering ? "One Frontborne account for every server. Your username is private: other soldiers only ever see your code name."
++                                                   : "Your Frontborne account: one account for every server.");
+     VanGui::PopTextWrapPos();
+     VanGui::Dummy({0, px(8)});
+     VanGui::TextUnformatted("Username");
+@@ -61,7 +62,7 @@
+     VanGui::Dummy({0, px(6)});
+     VanGui::PushTextWrapPos(0);
+     if (!st.login_error.empty()) VanGui::TextColored(p.bad, "%s", st.login_error.c_str());
+-    else if (s.tv.status_known && s.tv.down) VanGui::TextColored(p.bad, "Team Vanilla's services are down; try again shortly.");
++    else if (s.tv.status_known && s.tv.down) VanGui::TextColored(p.bad, "Frontborne services are down; try again shortly.");
+     else if (st.registering && !s.tv.registration_open) VanGui::TextColored(p.bad, "Making new accounts is closed for now.");
+     VanGui::PopTextWrapPos();
+     VanGui::Dummy({0, px(6)});
+@@ -84,7 +85,7 @@
+         // ID-12: no email reset and no recovery code: a member of Team Vanilla restores it.
+         VanGui::Dummy({0, px(8)});
+         VanGui::PushTextWrapPos(0);
+-        VanGui::TextColored(p.text_dim, "Forgot your password? %s", s.tv.forgot_password.empty() ? "Contact Team Vanilla." : s.tv.forgot_password.c_str());
++        VanGui::TextColored(p.text_dim, "Forgot your password? %s", s.tv.forgot_password.empty() ? "Contact Frontborne support." : s.tv.forgot_password.c_str());
+         VanGui::PopTextWrapPos();
+     }
+     end_modal();
+@@ -169,7 +170,7 @@
+     }
+     const char* what = "Connecting...";
+     switch (stage) {
+-        case Session::JoinStage::Ticket: what = "Asking Team Vanilla for your ticket..."; break;
++        case Session::JoinStage::Ticket: what = "Getting your entry ticket..."; break;
+         case Session::JoinStage::Joining: what = "The server is checking your ticket..."; break;
+         case Session::JoinStage::Manifest: what = "Reading what this server adds..."; break;
+         case Session::JoinStage::Downloading: what = "Downloading this server's packs..."; break;
+@@ -298,7 +299,7 @@
+     const bool rename = app.session().tv.free_rename && !app.session().tv.code_name.empty();
+     VanGui::TextColored(p.gold_bright, rename ? "Choose a new code name." : "Welcome, recruit.");
+     if (rename)
+-        VanGui::Text("Another soldier already goes by %s on Team Vanilla, so this one name change is free.", app.session().tv.code_name.c_str());
++        VanGui::Text("Another soldier already goes by %s on Frontborne, so this one name change is free.", app.session().tv.code_name.c_str());
+     else
+         VanGui::TextUnformatted("Choose the code name everyone will know you by, on every server, and the force you start in. ARTC is free for every new soldier; "
+                                 "the other forces are sold in the Character Shop.");

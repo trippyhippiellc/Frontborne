@@ -1,6 +1,35 @@
 --- a/Client/Source/Game/Screens/Common.cpp
 +++ b/Client/Source/Game/Screens/Common.cpp
-@@ -35,6 +35,8 @@
+@@ -18,23 +18,32 @@
+ using namespace ui;
+ 
+ void backdrop(App& app, float darken) {
+-    // The lobby's own background: the SF Legacy shield on brick (default_bottom.bmp, the top
+-    // 1024x768 of its sheet).
+-    ui::backdrop(app.atlas().picture(sf::Pack::Lobby, "default_bottom.bmp", 1024, 768), darken);
++    // Frontborne's dark military backdrop, the same look as the Home menu.
++    (void)app;
++    VanDrawList* dl = VanGui::GetBackgroundDrawList();
++    const ViewRect& v = view();
++    const VanVec2 a{v.x, v.y}, b{v.x + v.w, v.y + v.h};
++    dl->AddRectFilledMultiColor(a, b, VAN_COL32(18, 26, 21, 255), VAN_COL32(13, 19, 15, 255), VAN_COL32(7, 10, 8, 255), VAN_COL32(9, 13, 10, 255));
++    dl->AddRectFilledMultiColor(a, {a.x + v.w * 0.36f, b.y}, VAN_COL32(31, 43, 34, 255), VAN_COL32(18, 26, 21, 255), VAN_COL32(10, 14, 11, 255),
++                                VAN_COL32(11, 16, 12, 255));
++    dl->AddRectFilled({a.x + v.w * 0.36f, a.y}, {a.x + v.w * 0.36f + v.w * 0.003f, b.y}, VAN_COL32(214, 172, 86, 70));
++    if (darken > 0) dl->AddRectFilled(a, b, VAN_COL32(0, 0, 0, int(std::clamp(darken, 0.0f, 1.0f) * 255)));
+ }
+ 
+ Nav top_bar(App& app, bool allow_shop) {
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const Palette& p = pal();
+     // A dark band across the top, the kit's keyline under it.
+-    dl->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, 84), VAN_COL32(6, 6, 5, 235), VAN_COL32(6, 6, 5, 235), VAN_COL32(14, 14, 11, 200),
+-                                VAN_COL32(14, 14, 11, 200));
++    dl->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, 84), VAN_COL32(10, 15, 12, 240), VAN_COL32(10, 15, 12, 240), VAN_COL32(20, 28, 23, 220),
++                                VAN_COL32(20, 28, 23, 220));
+     dl->AddLine(stage(0, 84), stage(kStageW, 84), col(p.keyline), px(2));
+     dl->AddLine(stage(0, 86), stage(kStageW, 86), col(p.gold, 0.35f), 1.0f);
+     const float in = intro("topbar", 0.4f);
      sprite(dl, app.atlas().sprite("sf_mark_1"), 14 - (1 - in) * 40, 7, 258, 64, col(VanVec4(1, 1, 1, in)));
  
      Nav nav = Nav::None;
@@ -9,7 +38,28 @@
      // The nav plates (the kit's four-state buttons), sliding in one after another.
      struct Plate {
          const char* sprite;
-@@ -146,6 +148,10 @@
+@@ -78,17 +87,17 @@
+             text(dl, font_body(), 11, cx + 408, 56, col(s.tv.xp_capped ? p.warn : p.text_mute),
+                  s.tv.xp_capped ? std::string("XP limit reached today") : eng::str::format("%u levels left today", unsigned(s.tv.levels_left)), Align::Right);
+     }
+-    if (sprite_button("##exit", "exit_1", 1526, 14, 59, 56, true, 3, "Exit Soldier Front")) nav = Nav::Exit;
++    if (sprite_button("##exit", "exit_1", 1526, 14, 59, 56, true, 3, "Exit Frontborne")) nav = Nav::Exit;
+     return nav;
+ }
+ 
+ void bottom_bar(App& app, const char* where) {
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const Palette& p = pal();
+-    dl->AddRectFilled(stage(0, 870), stage(kStageW, kStageH), VAN_COL32(4, 4, 3, 230));
++    dl->AddRectFilled(stage(0, 870), stage(kStageW, kStageH), VAN_COL32(8, 12, 9, 238));
+     dl->AddLine(stage(0, 870), stage(kStageW, 870), col(p.keyline), px(2));
+     const Session& s = app.session();
+-    std::string left = s.server_name.empty() ? std::string("Soldier Front Legacy") : s.server_name;
++    std::string left = s.server_name.empty() ? std::string("Frontborne") : s.server_name;
+     if (where && *where) left += std::string("  \xC2\xB7  ") + where;
+     text(dl, font_bold(), 14, 16, 876, col(p.gold), left);
+     marquee(dl, marquee_text(s), 480, 875, 640, 15);
+@@ -146,6 +155,10 @@
  void handle_nav(App& app, Nav nav) {
      ScreenState& st = app.state();
      switch (nav) {
@@ -20,3 +70,15 @@
          case Nav::CharShop:
          case Nav::WeaponShop:
          case Nav::ItemShop:
+@@ -182,9 +195,9 @@
+     // Opened here, where it is drawn: a popup is found by its name within the window that opened
+     // it, so one opened inside a page's window and drawn out here never showed (the server and
+     // channel lists' Exit did nothing).
+-    if (st.confirm_quit && !VanGui::IsPopupOpen("Leave Soldier Front?")) open_modal("Leave Soldier Front?");
++    if (st.confirm_quit && !VanGui::IsPopupOpen("Leave Frontborne?")) open_modal("Leave Frontborne?");
+     if (st.confirm_quit) {
+-        if (begin_modal("Leave Soldier Front?", "LEAVE SOLDIER FRONT?", 420, 190)) {
++        if (begin_modal("Leave Frontborne?", "LEAVE FRONTBORNE?", 420, 190)) {
+             VanGui::TextWrapped("Close the game and return to the desktop?");
+             VanGui::Dummy({0, px(20)});
+             if (button("Leave", 180, 42, Style::Danger)) {

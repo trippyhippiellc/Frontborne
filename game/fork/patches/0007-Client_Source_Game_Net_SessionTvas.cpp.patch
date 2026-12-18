@@ -95,6 +95,15 @@
      if (servers_loading) return;
      servers_loading = true;
      servers_error.clear();
+@@ -318,7 +351,7 @@
+             }
+             // SL-4: every entry TVAS serves is signed; a list that is not is not shown at all.
+             if (!tvas::reply_signed(r.raw, r.signature)) {
+-                servers_error = "The server list did not check out as Team Vanilla's.";
++                servers_error = "The server list did not check out as official.";
+                 return;
+             }
+             std::vector<ListedServer> out;
 @@ -358,6 +391,16 @@
  
  void Session::ask_ticket() {
@@ -121,6 +130,24 @@
      if (now - last_poll_ < intervals_[size_t(pace_)]) return;
      last_poll_ = now;
      poll_in_flight_ = true;
+@@ -417,7 +460,7 @@
+         add_chat(std::move(l), now);
+     } else if (kind == "mail") {
+         request_mail();
+-        notices.push_back({NoticeKind::Info, d["system"].as_bool() ? std::string("Team Vanilla left you a message: see your inbox.")
++        notices.push_back({NoticeKind::Info, d["system"].as_bool() ? std::string("You have a system message: see your inbox.")
+                                                                    : eng::str::sanitize_line(d["from"].str(), kNameMax) + " left you a message: see your inbox."});
+     } else if (kind == "friends") {
+         request_friends();
+@@ -872,7 +915,7 @@
+         ServiceResult g;
+         g.op = u8(RequestOp::Repair);
+         g.weapon = weapon_id;
+-        g.text = w ? "Team Vanilla mends only its own guns: this server's are its own." : "You do not own that weapon.";
++        g.text = w ? "Global repair covers only global guns: this server's are its own." : "You do not own that weapon.";
+         service_results.push_back(std::move(g));
+         return;
+     }
 @@ -930,7 +973,7 @@
  }
  
