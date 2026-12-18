@@ -39,7 +39,8 @@ try {
     # 2. Pinned upstream source + Frontborne fork + vendor/ (only when missing).
     $sourceOk = (Test-Path -LiteralPath (Join-Path $Root 'Shared\Game\Protocol.hpp')) -and
                 (Test-Path -LiteralPath (Join-Path $Root 'Client\Source\Game\Screens\Home.cpp')) -and
-                (Test-Path -LiteralPath (Join-Path $Root 'vendor\VanGUI\cmake'))
+                (Test-Path -LiteralPath (Join-Path $Root 'vendor\VanGUI\cmake')) -and
+                (Test-Path -LiteralPath (Join-Path $Root 'fork\.ready'))
     if (-not $sourceOk) {
         Write-Host '[2/4] Preparing the pinned OpenSF source tree and build dependencies (first run, one download)...'
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'Get-Source.ps1')
