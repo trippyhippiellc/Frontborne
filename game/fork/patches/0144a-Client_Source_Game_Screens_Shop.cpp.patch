@@ -1,17 +1,25 @@
 --- a/Client/Source/Game/Screens/Shop.cpp
 +++ b/Client/Source/Game/Screens/Shop.cpp
-@@ -57,6 +57,27 @@
- constexpr int kGiftPick = 1000;
- constexpr int kBagPick = 1000000;
+@@ -11,6 +11,7 @@
+ #include "Game/Items.hpp"
+ #include "Game/Render/ModelStage.hpp"
+ #include "Game/Ui/Ui.hpp"
++#include "Game/Ui/Page.hpp"
+ 
+ #include "Engine/Core/Strings.hpp"
+ 
+@@ -46,6 +47,41 @@
+ using ui::Align;
+ using ui::Picture;
  
 +// The 3D viewer a card's View button opens: the weapon (its carried model), the soldier in the
-+// force or part, or the 2D picture for items that have no 3D model (boosts, sprays). It is modal,
-+// turns by dragging across the picture, and turns slowly by itself while it is open.
++// force or part, or the 2D picture for items that have no 3D model. It is modal, turns by
++// dragging across the picture, and turns slowly by itself while it is open.
 +struct Viewer {
 +    bool open = false;
 +    ShopKind kind = ShopKind::Weapon;
 +    u16 id = 0;
-+    float turn = 0;             // degrees added to the three-quarter view
++    float turn = 0;
 +    double last = 0;
 +    bool dragging = false;
 +    float mouse_x = 0;
@@ -25,62 +33,79 @@
 +    g_viewer.id = id;
 +}
 +
- // What a Duffle Bag (or a capsule) may hold, a line each with how often it comes out.
- std::string holds_text(const CapsuleDef& c) {
-     u32 total = 0;
-@@ -129,9 +150,9 @@
-     ui::toast(ui::Toast::Good, "%s taken out of your kit.", w.name.c_str());
- }
- 
--// The soldier turning in a page's preview, in the parts he wears (and `trying`, a part picked in
--// the shop, in place of whatever its slot holds).
--void preview(App& app, u8 force_id, float x0, float y0, float x1, float y1, u16 trying = 0) {
 +// The parts a force wears, with `trying` (a part picked in the shop) in place of whatever its
 +// slot holds.
 +std::vector<u16> preview_parts(App& app, u8 force_id, u16 trying) {
-     std::vector<u16> parts = app.session().worn(force_id);
-     if (const ItemDef* t = trying ? item(trying) : nullptr; t && t->kind == ItemKind::Part && t->force == force_id) {
-         std::erase_if(parts, [&](u16 id) {
-@@ -140,6 +161,13 @@
-         });
-         parts.push_back(t->id);
-     }
++    std::vector<u16> parts = app.session().worn(force_id);
++    if (const ItemDef* t = trying ? item(trying) : nullptr; t && t->kind == ItemKind::Part && t->force == force_id) {
++        std::erase_if(parts, [&](u16 id) {
++            const ItemDef* o = item(id);
++            return o && o->force == force_id && o->slot == t->slot;
++        });
++        parts.push_back(t->id);
++    }
 +    return parts;
 +}
 +
-+// The soldier turning in a page's preview, in the parts he wears (and `trying`, a part picked in
-+// the shop, in place of whatever its slot holds).
-+void preview(App& app, u8 force_id, float x0, float y0, float x1, float y1, u16 trying = 0) {
-+    const std::vector<u16> parts = preview_parts(app, force_id, trying);
-     const ui::Picture pic = app.stage().live(force_id, 12.0f * std::sin(float(app.now()) * 0.6f), parts);
-     VanDrawList* dl = VanGui::GetWindowDrawList();
-     dl->PushClipRect(ui::pg(x0, y0), ui::pg(x1, y1), true);
-@@ -297,8 +325,7 @@
-         const bool can = line.listed && !line.offers.empty() && !for_good;
-         const char* tip = for_good ? "You own it for good" : !line.listed ? "Not on sale" : owned ? "Rent it for longer, or buy it for good" : "Rent it or buy it";
-         if (ui::card_button(key, "buy_1", bx, by, can, tip)) open_buy(app, ShopKind::Weapon, w.id);
--        const std::string vt = weapon_tooltip(w, line);
--        (void)ui::card_button(key + 1, "view_1", bx + 48, by, true, vt.c_str());
-+        if (ui::card_button(key + 1, "view_1", bx + 48, by, true, "View this weapon in 3D")) open_viewer(ShopKind::Weapon, w.id);
-     } else {
-         // A throwable in the kit comes out again the same way (three cells to fill as you like).
-         if (w.slot == Slot::Throw && equipped) {
-@@ -349,7 +376,7 @@
-     std::string tip = eng::str::format("%s  (%s)\nSpeed %.2f   Upper armour %.0f%%   Lower armour %.0f%%", f.name, f.nation, double(f.speed),
-                                        double(f.upper_defense * 100), double(f.lower_defense * 100));
-     if (f.price && line.listed) tip += "\n" + offers_lines(ShopKind::Force, f.id, line);
--    (void)ui::card_button(key + 1, "view_1", bx + 48, by, true, tip.c_str());
-+    if (ui::card_button(key + 1, "view_1", bx + 48, by, true, tip.c_str())) open_viewer(ShopKind::Force, f.id);
-     // Leaving a force bought for good, for SP.
-     if (!shop && f.price && owned) {
-         const std::string sell = for_good ? "Leave this force for SP " + eng::str::thousands(s.resale_of(ShopKind::Force, f.id)) : std::string("A rented force cannot be sold");
-@@ -504,8 +531,7 @@
-         if (ui::card_button(key, "using_1", bx, by, owned && usable, usable ? "Use it" : "It works by itself, from the moment it was bought"))
-             open_use(app, d);
+ const ItemDef* item_by_code(const std::string& code) {
+     static std::vector<std::pair<std::string, const ItemDef*>> map;
+     if (map.empty()) {
+@@ -183,9 +219,13 @@
      }
--    const std::string tip = item_tooltip(d, line);
--    (void)ui::card_button(key + 1, "view_1", bx + 48, by, true, tip.c_str());
-+    if (ui::card_button(key + 1, "view_1", bx + 48, by, true, "View this item")) open_viewer(ShopKind::Item, d.id);
+     const float byy = y + h - 35;
+     if (view_on && on_view) {
+-        const float bw = (w - 34.0f) * 0.5f;
+-        if (action_button("##buy_" + id, x + 12, byy, bw, 27, buy_label, buy_on, buy_on) && on_buy) on_buy();
+-        if (action_button("##view_" + id, x + 22 + bw, byy, bw, 27, "VIEW", true, false) && on_view) on_view();
++        if (buy_label.empty()) {
++            if (action_button("##view_" + id, x + 12, byy, w - 24.0f, 27, "VIEW", true, false) && on_view) on_view();
++        } else {
++            const float bw = (w - 34.0f) * 0.5f;
++            if (action_button("##buy_" + id, x + 12, byy, bw, 27, buy_label, buy_on, buy_on) && on_buy) on_buy();
++            if (action_button("##view_" + id, x + 22 + bw, byy, bw, 27, "VIEW", true, false) && on_view) on_view();
++        }
+     } else if (on_buy) {
+         if (action_button("##buy_" + id, x + 12, byy, w - 24.0f, 27, buy_label, buy_on, buy_on) && on_buy) on_buy();
+     }
+@@ -333,6 +373,7 @@
+              [&]() {
+                  st.shop_pick = it.code;
+                  st.shop_view = true;
++                 if (wd) open_viewer(ShopKind::Weapon, wd->id);
+              },
+              [&]() {
+                  if (st.shop_pick != it.code) st.shop_view = false;
+@@ -369,7 +410,10 @@
+                      if (!sel->owned) s.buy_shop_item(sel->code);
+                      else if (!equipped && wd) equip_online_weapon(app, *wd);
+                  },
+-                 "VIEW 3D", sel != nullptr, [&]() { st.shop_view = true; });
++                 "VIEW 3D", sel != nullptr, [&]() {
++                     st.shop_view = true;
++                     if (wd) open_viewer(ShopKind::Weapon, wd->id);
++                 });
  }
  
- // The picked item on the page's left: its picture and what it says.
+ // ── Character Shop ──────────────────────────────────────────────────────────────
+@@ -459,7 +503,7 @@
+             equipped = std::find(s.account.equipped.begin(), s.account.equipped.end(), it.code) != s.account.equipped.end();
+         }
+         card(app, dl, cx, cy, cw, ch, it.code, it.name, eng::str::format("%u COINS", unsigned(it.price)), pic, st.shop_pick == it.code, it.owned, equipped,
+-             it.owned ? (it.kind == "force" ? (equipped ? "IN USE" : "USE") : (equipped ? "WORN" : "WEAR")) : "BUY", true, it.kind == "item",
++             it.owned ? (it.kind == "force" ? (equipped ? "IN USE" : "USE") : (equipped ? "WORN" : "WEAR")) : "BUY", true, true,
+              [&]() {
+                  st.shop_pick = it.code;
+                  if (!it.owned) {
+@@ -483,6 +527,12 @@
+              [&]() {
+                  st.shop_pick = it.code;
+                  st.shop_view = true;
++                 if (it.kind == "force") {
++                     const int fid = force_id_of_code(it.code);
++                     if (fid >= 0) open_viewer(ShopKind::Force, u8(std::clamp(fid, 0, 11)));
++                 } else if (const ItemDef* d = item_by_code(it.code)) {
++                     open_viewer(ShopKind::Item, d->id);
++                 }
+              },
+              [&]() {
+                  if (st.shop_pick != it.code) st.shop_view = false;
