@@ -1,6 +1,75 @@
 --- a/Server/Source/Match.cpp
 +++ b/Server/Source/Match.cpp
-@@ -585,7 +585,7 @@
+@@ -88,7 +88,7 @@
+         p.id = s.peer;
+         p.account = peer->account->id;
+         p.name = peer->account->code_name;
+-        p.team = s.team;
++        p.team = settings_.mode == Mode::BattleRoyale ? Team::None : s.team;
+         p.slot = s.slot;
+         p.force = peer->account->force;
+         p.loadout = p.own_loadout = peer->account->loadout;
+@@ -215,7 +215,7 @@
+     p.id = peer_id;
+     p.account = peer->account->id;
+     p.name = peer->account->code_name;
+-    p.team = seat->team;
++    p.team = settings_.mode == Mode::BattleRoyale ? Team::None : seat->team;
+     p.slot = seat->slot;
+     p.force = peer->account->force;
+     p.loadout = p.own_loadout = peer->account->loadout;
+@@ -447,6 +447,10 @@
+ }
+ 
+ void Match::check_round(double now) {
++    if (battle_royale()) {
++        mode_check(now);
++        return;
++    }
+     if (!mode_.rounds) {
+         // Point and kill goals.
+         if (settings_.goal > 0) {
+@@ -553,9 +557,25 @@
+     over.winner = u8(winner);
+     u32 best = 0;
+     int best_kills = -1;
+-    for (auto& [id, p] : players_) {
+-        if (p.left) continue;
+-        if (int(p.kills) > best_kills) best_kills = p.kills, best = id;
++    if (battle_royale()) {
++        // The last soldier standing wins; everyone else's place was set when they fell.
++        for (auto& [id, p] : players_) {
++            if (p.left) continue;
++            if (p.alive) p.br_placement = 1, best = id;
++        }
++        if (!best) {
++            u16 place = 0xFFFF;
++            for (auto& [id, p] : players_) {
++                if (p.left) continue;
++                if (p.br_placement && p.br_placement < place) place = p.br_placement, best = id;
++                else if (!p.br_placement && !best) best = id;
++            }
++        }
++    } else {
++        for (auto& [id, p] : players_) {
++            if (p.left) continue;
++            if (int(p.kills) > best_kills) best_kills = p.kills, best = id;
++        }
+     }
+     over.winner_player = mode_.teams ? 0 : best;
+     over.match = recording_.is_open() ? id_ : 0;
+@@ -569,8 +589,9 @@
+         if (p.left) continue;
+         ScoreRow r;
+         r.id = id;
+-        r.kills = p.kills, r.deaths = p.deaths, r.assists = p.assists, r.score = p.score;
++        r.kills = p.kills, r.deaths = p.deaths, r.assists = p.assists,         r.score = p.score;
+         r.extra = p.extra;
++        if (battle_royale()) r.extra[0] = p.br_placement ? p.br_placement : 1;
+         r.headshots = p.headshots;
+         over.rows.push_back(r);
+         if (p.bot || !p.account || settings_.mode == Mode::Training || p.team == Team::Observer || over.no_progress) continue;
+@@ -585,7 +606,7 @@
      recording_.close();
      report_waiting_ = true;
      recording_info(false);
@@ -9,7 +78,7 @@
      LOG_INFO("Match in room %u over: red %u, blue %u", unsigned(room_.id), unsigned(red_), unsigned(blue_));
  }
  
-@@ -606,6 +606,7 @@
+@@ -606,6 +627,7 @@
      rep["rounds"] = std::max<int>(1, round_);
      rep["teams"] = mode_.teams;
      rep["winner"] = unsigned(winner_);
@@ -17,3 +86,45 @@
      int bots = 0;
      for (auto& [id, p] : players_) bots += p.bot ? 1 : 0;
      rep["bots"] = bots;
+@@ -696,6 +718,14 @@
+     if (victim.role == MatchRole::Captain && attacker.id != victim.id) flags |= kKillCaptain;
+     if (settings_.mode == Mode::TeamSlayer && now < attacker.rage_until && attacker.id != victim.id) flags |= kKillRage;
+     if ((flags & kKillWall) && attacker.id != victim.id) ++attacker.wall_kills;
++    if (battle_royale()) {
++        // Place is how many were still standing when this soldier fell (the last of them is 1).
++        int standing = 0;
++        for (const auto& [id, o] : players_)
++            if (!o.left && o.loaded && o.alive) ++standing;
++        victim.br_placement = u16(std::max(1, standing));
++        victim.medkit_using = false;
++    }
+     victim.alive = false;
+     victim.health = 0;
+     victim.died_at = victim.position;
+@@ -792,6 +822,14 @@
+         // The game type's say (protection, rage, an undead's claws, a supply's power).
+         amount = mode_damage(attacker, victim, amount, weapon_id, grenade, now);
+         if (amount <= 0) return;
++        if (battle_royale()) {
++            if (&attacker != &victim) victim.medkit_using = false;   // a hit interrupts a medkit
++            if (victim.armor > 0 && &attacker != &victim) {
++                const int absorbed = std::min<int>(victim.armor, std::max(1, amount / 2));
++                victim.armor = u16(victim.armor - u16(absorbed));
++                amount = std::max(1, amount - absorbed);
++            }
++        }
+         // The force's armour (an undead has none).
+         if (const ForceDef* f = undead(victim) ? nullptr : force(victim.force)) {
+             const bool upper = zone == HitZone::Head || zone == HitZone::Chest || zone == HitZone::Arms;
+@@ -965,6 +1003,11 @@
+         case Msg::UseHorrorItem: {
+             UseHorrorItem m;
+             if (decode(data, m) && me->alive && phase_ == Phase::Live) on_horror_item(*me, m.item, now);
++            break;
++        }
++        case Msg::BrAction: {
++            BrAction m;
++            if (decode(data, m) && me->alive && phase_ == Phase::Live && battle_royale()) on_br_action(*me, m, now);
+             break;
+         }
+         case Msg::DropWeapon: {

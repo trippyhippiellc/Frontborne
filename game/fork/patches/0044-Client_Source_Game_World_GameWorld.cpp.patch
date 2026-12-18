@@ -1,16 +1,16 @@
 --- a/Client/Source/Game/World/GameWorld.cpp
 +++ b/Client/Source/Game/World/GameWorld.cpp
-@@ -26,6 +26,10 @@
+@@ -25,6 +25,10 @@
+ using namespace proto;
  
  namespace {
- 
++
 +// A gun with sights the player can aim down. Sniper rifles use their scope instead, and blades
 +// and throwables have nothing to look through.
 +bool has_iron_sights(const WeaponDef& w) { return w.klass != WeaponClass::Knife && w.klass != WeaponClass::Grenade && !w.scoped; }
-+
+ 
  // The arms' clips (u_<nn>_...) by weapon.kst's grip. Read off the force archive's point files: each
  // was exported standing in the wait clip of the set its gun is held with (139 of them match one to
- // within 2 degrees), so a gun's grip says which set puts both hands on it: 1 pistols u_02, 2 rifles
 @@ -152,7 +156,7 @@
      me_ = load.you;
      seed_ = load.seed;
@@ -20,7 +20,17 @@
      for (const MatchPlayer& mp : load.players) {
          PlayerView p;
          p.id = mp.id;
-@@ -1132,7 +1136,7 @@
+@@ -1007,7 +1011,8 @@
+                         it->second.extra = r.extra, it->second.headshots = r.headshots;
+                     }
+                 const Team me = team_;
+-                banner_ = !mode_info(settings_.mode).teams ? (m.winner_player == me_ ? "YOU WIN" : "YOU LOSE")
++                banner_ = settings_.mode == Mode::BattleRoyale ? (m.winner_player == me_ ? "VICTORY - LAST ONE STANDING" : "ELIMINATED")
++                          : !mode_info(settings_.mode).teams ? (m.winner_player == me_ ? "YOU WIN" : "YOU LOSE")
+                           : Team(m.winner) == Team::None ? "DRAW"
+                           : Team(m.winner) == me          ? "YOU WIN"
+                                                           : "YOU LOSE";
+@@ -1132,7 +1137,7 @@
          tc.control = !typing && !menu_open_ && !match_over_ && !dialog_up();
          tc.alive = alive_;
          const WeaponDef* tw = my_weapon(slot_);
@@ -29,7 +39,7 @@
          const eng::Gamepad* tp = app_.pad_in_hand();
          const u32 first = in.first_pressed();
          tc.other_input = (tp && tp->active()) || (first != 0 && first < 0x100 && first != VK_ESCAPE);
-@@ -1157,14 +1161,23 @@
+@@ -1157,14 +1162,23 @@
      app_.window().touch_is_mouse = !(control && touch_.shown());
  #endif
  
@@ -57,7 +67,7 @@
          yaw_ = eng::wrap_degrees(yaw_ + in.mouse_dx() * sens);
          pitch_ = std::clamp(pitch_ - in.mouse_dy() * sens * (app_.settings().invert_mouse ? -1.0f : 1.0f), -88.0f, 88.0f);
          // A controller in hand: its looking stick turns you at a rate (a mouse turns by distance),
-@@ -1174,15 +1187,15 @@
+@@ -1174,15 +1188,15 @@
          if (pad) {
              float lx = ps.swap_sticks ? pad->lx() : pad->rx(), ly = ps.swap_sticks ? pad->ly() : pad->ry();
              shape_stick(lx, ly, ps.dead_look, ps.smooth);
@@ -76,7 +86,7 @@
          }
          // The radio's list on a pad: the d-pad moves the line picked, A (Cross) says it, B (Circle)
          // puts the list away; while it is up those four are the list's, whatever they are bound to.
-@@ -1202,7 +1215,7 @@
+@@ -1202,7 +1216,7 @@
                  radio_menu_ = -1;
              }
          }
@@ -85,7 +95,7 @@
          // H: the HUD off (and the line saying how to have it back); B: blood on or off, kept.
          if (binding_pressed(Action::HideHud)) {
              hud_hidden_ = !hud_hidden_;
-@@ -1297,6 +1310,8 @@
+@@ -1297,6 +1311,8 @@
              if (r->flags & kRoleSpeed) speed *= 1.5f;
              if (r->flags & kRoleJump) def.jump_speed *= 1.45f;
          }
@@ -94,7 +104,7 @@
          // Fixed steps so a slow frame moves the same as a fast one; the camera is drawn between
          // the last two, so at any frame rate it glides instead of stepping 64 times a second.
          move_acc_ += dt;
-@@ -1342,6 +1357,10 @@
+@@ -1342,6 +1358,10 @@
          camera_.pitch += std::sin(t * 47.0f + 1.3f) * shake_ * 1.2f;
      }
      camera_.fov_x = app_.settings().fov;
@@ -105,7 +115,7 @@
      if (scoped_)
          camera_.fov_x = 2.0f * std::atan(std::tan(camera_.fov_x * 0.5f * eng::kDegToRad) / std::max(1.0f, zoom_now())) / eng::kDegToRad;
      Vec3 eye = eye_position(move_def_, shown);
-@@ -1354,7 +1373,9 @@
+@@ -1354,7 +1374,9 @@
      if (third_person_ && alive_ && !scoped_) {
          // Tests may swing the camera round to see the soldier from the side.
          if (orbit_ != 0) camera_.yaw = yaw_ + orbit_, camera_.pitch = orbit_pitch_;
@@ -116,7 +126,7 @@
          Vec3 want = eye + back;
          if (collision_) {
              const eng::TraceResult tr = collision_->trace_ray(eye, want);
-@@ -1371,7 +1392,7 @@
+@@ -1371,7 +1393,7 @@
      const u16 flags = u16((alive_ ? kFlagAlive : 0) | (move_.ducked ? kFlagCrouched : 0) | (move_.on_ground ? kFlagOnGround : 0) |
                            (move_.on_ladder ? kFlagOnLadder : 0) |
                          (reload_left_ > 0 ? kFlagReloading : 0) | (scoped_ ? kFlagScoped : 0) | (walking_ ? kFlagWalking : 0) |
@@ -125,7 +135,7 @@
      // Tell the server where we are, 30 times a second.
      if (!offline_ && app_.now() - last_input_send_ >= 1.0 / 30.0) {
          last_input_send_ = app_.now();
-@@ -1556,7 +1577,8 @@
+@@ -1556,7 +1578,8 @@
      if (!move_.on_ground) cone *= w->air_spread;
      else if (h > 30.0f) cone *= walking_ ? w->walk_spread : w->run_spread;
      if (w->scoped && !scoped_) cone += 4.0f;
@@ -135,7 +145,7 @@
  }
  
  void GameWorld::update_weapon(float dt) {
-@@ -1573,11 +1595,12 @@
+@@ -1573,11 +1596,12 @@
          // fired a shot or a few at a time it stays at rest. The kick stays while the burst goes on
          // (a shot's gap and a little after), or it would never climb, and comes back once the
          // trigger rests. The view follows the kick in a few hundredths of a second, not at once.
@@ -151,7 +161,7 @@
          }
          const float ease = 1.0f - std::exp(-dt / 0.035f);
          kick_pitch_ += (recoil_pitch_ - kick_pitch_) * ease;
-@@ -1585,8 +1608,9 @@
+@@ -1585,8 +1609,9 @@
          // Moving opens the cone up to the gun's MOVING_MAX_ANGLE, as fast as its MOVING_VALUE_INC;
          // standing still it closes twice as fast.
          const bool moving = flat_speed(move_.velocity) > 30.0f;
@@ -163,7 +173,7 @@
      }
      if (reload_left_ > 0) {
          reload_left_ -= dt;
-@@ -1865,9 +1889,10 @@
+@@ -1865,9 +1890,10 @@
          else if (frand(g_rng, 0, 1) < 0.2f) kick_side_ = -kick_side_;
          muzzle_flash_at_ = now;
          muzzle_star_ = int(g_rng() % 3);
@@ -177,7 +187,7 @@
      }
      if (!offline_) app_.session().send(s);
  }
-@@ -2241,6 +2266,12 @@
+@@ -2241,6 +2267,12 @@
      // panel that let a player move it was taken out on 2026-10-05.
      const Mat4 cam_world = camera_.view.inverse();
      vm_world_ = Mat4::translation(-cam) * cam_world;
@@ -190,3 +200,11 @@
      // The muzzle as drawn, and the same point in the world's lens: the view model is drawn with a
      // narrower lens, so on screen its muzzle sits where the world's lens puts this other point.
      const Vec3 fwd = camera_.forward();
+@@ -2449,6 +2481,7 @@
+     renderer_.set_surfaces(pipe.surfaces());
+     renderer_.draw_sky(level_gpu_, camera_);
+     renderer_.draw_level(level_gpu_, camera_);
++    draw_zone_world();
+     draw_feet_shadows(now, cast);
+     // Everyone else (and you, seen from behind), each with the gun in his hand.
+     for (auto& [id, p] : players_) {
