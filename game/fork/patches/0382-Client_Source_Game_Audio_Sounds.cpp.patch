@@ -1,0 +1,361 @@
+--- a/Client/Source/Game/Audio/Sounds.cpp
++++ b/Client/Source/Game/Audio/Sounds.cpp
+@@ -2,6 +2,8 @@
+ 
+ #include "Game/Settings.hpp"
+ 
++#include "Engine/Core/FileSystem.hpp"
++#include "Engine/Core/Json.hpp"
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
+ #include "Engine/Core/Time.hpp"
+@@ -14,13 +16,85 @@
+ 
+ namespace {
+ 
+-// SFSound.xml's Menu set, in Sounds::Menu's order, and its BGM.
+-constexpr const char* kMenu[] = {"bu4.mp3", "Spent_sp_cash.mp3", "weapon_type_change.mp3", "weapon_change_inven.mp3",
++// SFSound.xml's Menu set, in Sounds::Menu's order (Hover and Back have no archive file: their
++// sounds are the original cues ui_hover.wav and ui_back.wav), and its BGM.
++constexpr const char* kMenu[] = {"bu4.mp3", nullptr, nullptr, "Spent_sp_cash.mp3", "weapon_type_change.mp3", "weapon_change_inven.mp3",
+                                  "capsule_buy.mp3", "capsule_shake.mp3", "capsule_open.mp3", "capsule_success.mp3", "capsule_fail.mp3",
+                                  "capsule_listupdown.mp3"};
+ static_assert(std::size(kMenu) == size_t(Sounds::Menu::Count));
+ constexpr const char* kMusic = "glum.mp3";
+ 
++// The original cues in Sounds::Cue order: id (the manifest's), the file used when the manifest
++// does not say, bus, base volume, loop and the gap (seconds) between two plays of the same cue.
++struct CueInfo {
++    const char* id;
++    const char* file;
++    eng::audio::Bus bus;
++    float volume;
++    bool loop;
++    double gap;
++};
++constexpr CueInfo kCues[] = {
++    {"shot_rifle", "shot_rifle.wav", eng::audio::Bus::Sfx, 0.95f, false, 0.025},
++    {"shot_smg", "shot_smg.wav", eng::audio::Bus::Sfx, 0.9f, false, 0.02},
++    {"shot_sniper", "shot_sniper.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
++    {"shot_shotgun", "shot_shotgun.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
++    {"shot_pistol", "shot_pistol.wav", eng::audio::Bus::Sfx, 0.85f, false, 0.02},
++    {"reload", "reload.wav", eng::audio::Bus::Sfx, 0.8f, false, 0.05},
++    {"bolt", "bolt.wav", eng::audio::Bus::Sfx, 0.7f, false, 0.05},
++    {"empty_click", "empty_click.wav", eng::audio::Bus::Sfx, 0.75f, false, 0.08},
++    {"knife_swing", "knife_swing.wav", eng::audio::Bus::Sfx, 0.8f, false, 0.04},
++    {"hitmarker", "hitmarker.wav", eng::audio::Bus::Sfx, 0.75f, false, 0.022},
++    {"headshot", "headshot.wav", eng::audio::Bus::Sfx, 0.8f, false, 0.04},
++    {"step_concrete", "step_concrete.wav", eng::audio::Bus::Sfx, 0.5f, false, 0.035},
++    {"step_dirt", "step_dirt.wav", eng::audio::Bus::Sfx, 0.5f, false, 0.035},
++    {"step_metal", "step_metal.wav", eng::audio::Bus::Sfx, 0.55f, false, 0.035},
++    {"jump", "jump.wav", eng::audio::Bus::Sfx, 0.45f, false, 0.06},
++    {"land", "land.wav", eng::audio::Bus::Sfx, 0.75f, false, 0.07},
++    {"hurt", "hurt.wav", eng::audio::Bus::Sfx, 0.8f, false, 0.045},
++    {"death", "death.wav", eng::audio::Bus::Sfx, 0.85f, false, 0.15},
++    {"ui_click", "ui_click.wav", eng::audio::Bus::Ui, 0.7f, false, 0.03},
++    {"ui_hover", "ui_hover.wav", eng::audio::Bus::Ui, 0.45f, false, 0.045},
++    {"ui_back", "ui_back.wav", eng::audio::Bus::Ui, 0.65f, false, 0.06},
++    {"match_start", "match_start.wav", eng::audio::Bus::Ui, 0.85f, false, 0.5},
++    {"round_start", "round_start.wav", eng::audio::Bus::Ui, 0.8f, false, 0.5},
++    {"round_end", "round_end.wav", eng::audio::Bus::Ui, 0.8f, false, 0.5},
++    {"storm_warning", "storm_warning.wav", eng::audio::Bus::Ambience, 0.85f, false, 1.5},
++    {"menu_theme", "menu_theme.wav", eng::audio::Bus::Music, 0.8f, true, 0.0},
++};
++static_assert(std::size(kCues) == size_t(Sounds::Cue::Count));
++
++// The gap between two plays of a table sound (SFSound.xml name): footsteps and impacts are many
++// a second in a firefight and must not stack on top of each other.
++double named_gap(std::string_view name) {
++    const std::string n = sf::lower(name);
++    if (n == "walk") return 0.03;
++    if (n == "impact") return 0.02;
++    if (n == "knifeimpact") return 0.025;
++    if (n == "grenadeimpact") return 0.03;
++    if (n == "bodycenter") return 0.035;
++    if (n == "bodyvoice") return 0.09;
++    if (n == "explosion") return 0.04;
++    if (n == "kill") return 0.12;
++    return 0.02;
++}
++
++eng::audio::Bus bus_of(std::string_view name) {
++    if (name == "ui") return eng::audio::Bus::Ui;
++    if (name == "music") return eng::audio::Bus::Music;
++    if (name == "ambience") return eng::audio::Bus::Ambience;
++    if (name == "dialogue") return eng::audio::Bus::Dialogue;
++    return eng::audio::Bus::Sfx;
++}
++
++// An archive sound that is missing falls back to one of the original cues when it has one.
++bool archive_fallback(const std::string& key, Sounds::Cue& out) {
++    if (key == "bu4.mp3") return out = Sounds::Cue::UiClick, true;
++    if (key == "glum.mp3") return out = Sounds::Cue::MenuTheme, true;
++    if (key == "general/sf_h_ric_head.mp3") return out = Sounds::Cue::Headshot, true;
++    return false;
++}
++
+ // How loud a sound is `d` metres off, given its table's reach: whole inside `min` (never under a
+ // metre or two, or a table's 0 would make a footstep silent at your own feet), falling off as
+ // min/d to `max`, then on to nothing over as far again.
+@@ -51,34 +125,124 @@
+             const auto span = std::span(reinterpret_cast<const eng::u8*>(bytes->data()), bytes->size());
+             if (eng::audio::decode_sound(span, *pcm, &err)) out = std::move(pcm);
+             else LOG_WARN("Sound %s: %s", key.c_str(), err.c_str());
+-        } else {
+-            LOG_WARN("Sound %s: not in the sound archives", key.c_str());
+         }
+     }
++    if (!out) {
++        if (Cue cue; archive_fallback(key, cue)) out = cue_pcm(cue);
++    }
++    if (!out && !data_) LOG_WARN("Sound %s: not in the sound archives", key.c_str());
+     std::lock_guard lock(mutex_);
+     cache_[key] = out;
+     return out;
+ }
+ 
++std::shared_ptr<const eng::audio::Pcm> Sounds::cue_pcm(Cue c) const {
++    if (c >= Cue::Count) return nullptr;
++    return cues_[size_t(c)].pcm;
++}
++
++void Sounds::load_originals() {
++    if (cues_loaded_) return;
++    cues_loaded_ = true;
++    std::array<std::string, size_t(Cue::Count)> files{};
++    for (size_t i = 0; i < std::size(kCues); ++i) {
++        cues_[i].bus = kCues[i].bus;
++        cues_[i].volume = kCues[i].volume;
++        cues_[i].loop = kCues[i].loop;
++        cues_[i].gap = kCues[i].gap;
++        files[i] = kCues[i].file;
++    }
++    // The manifest may rename a file, change its bus, volume or loop flag.
++    if (!audio_dir_.empty()) {
++        if (auto text = eng::fs::read_text_file(audio_dir_ / "manifest.json")) {
++            eng::json::Value root;
++            std::string err;
++            if (eng::json::parse(*text, root, &err) && root.is_object() && root["cues"].is_array()) {
++                for (const eng::json::Value& entry : root["cues"].elements()) {
++                    if (!entry.is_object()) continue;
++                    const std::string id = entry["id"].str();
++                    for (size_t i = 0; i < std::size(kCues); ++i)
++                        if (id == kCues[i].id) {
++                            if (const std::string f = entry["file"].str(); !f.empty()) files[i] = f;
++                            if (entry["bus"].is_string()) cues_[i].bus = bus_of(entry["bus"].str());
++                            if (entry["volume"].is_number()) cues_[i].volume = float(entry["volume"].as_double(kCues[i].volume));
++                            if (entry["loop"].is_bool()) cues_[i].loop = entry["loop"].as_bool(kCues[i].loop);
++                            break;
++                        }
++                }
++            } else {
++                LOG_WARN("Sound manifest: %s", err.empty() ? "not a cue list" : err.c_str());
++            }
++        }
++    }
++    int ready = 0;
++    for (size_t i = 0; i < std::size(kCues); ++i) {
++        const std::filesystem::path path = audio_dir_ / files[i];
++        if (audio_dir_.empty()) continue;
++        auto bytes = eng::fs::read_file(path);
++        if (!bytes) {
++            LOG_WARN("Sound cue %s: %s not found", kCues[i].id, eng::str::narrow(path.wstring()).c_str());
++            continue;
++        }
++        auto pcm = std::make_shared<eng::audio::Pcm>();
++        std::string err;
++        const auto span = std::span(reinterpret_cast<const eng::u8*>(bytes->data()), bytes->size());
++        if (eng::audio::decode_wav(span, *pcm, &err)) {
++            cues_[i].pcm = std::move(pcm);
++            ++ready;
++        } else {
++            LOG_WARN("Sound cue %s: %s (%s)", kCues[i].id, err.c_str(), eng::str::narrow(path.wstring()).c_str());
++        }
++    }
++    LOG_INFO("Sounds: %d of %d original cues from %s", ready, int(std::size(kCues)),
++             audio_dir_.empty() ? "(no audio folder)" : eng::str::narrow(audio_dir_.wstring()).c_str());
++}
++
+ void Sounds::preload() {
++    load_originals();
+     if (data_) {
+         std::string err;
+         if (!tables_.load(*data_, &err)) LOG_WARN("Sounds: %s", err.c_str());
+     }
+     int ready = 0;
+-    for (const char* name : kMenu) ready += get(name) != nullptr;
++    for (const char* name : kMenu)
++        if (name) ready += get(name) != nullptr;
+     const auto music = get(kMusic);
+     LOG_INFO("Sounds: %d of %d menu sounds, music %.1f s at %d Hz", ready, int(Menu::Count), music ? double(music->seconds()) : 0.0,
+              music ? music->rate : 0);
+ }
+ 
++bool Sounds::allow(const std::string& key, double gap) {
++    const double now = eng::time::now();
++    auto it = last_played_.find(key);
++    if (it != last_played_.end() && now - it->second < gap) return false;
++    last_played_[key] = now;
++    if (last_played_.size() > 256) {
++        // Drop entries that have aged out so the map never grows with every file name seen.
++        for (auto i = last_played_.begin(); i != last_played_.end();)
++            i = now - i->second > 10.0 ? last_played_.erase(i) : std::next(i);
++    }
++    return true;
++}
++
+ void Sounds::play(Menu which) {
+     if (!mixer_ || which >= Menu::Count) return;
+     if (which == Menu::Click) {
+         if (last_click_frame_ == frame_) return;
+         last_click_frame_ = frame_;
+     }
+-    if (auto pcm = get(kMenu[size_t(which)])) {
++    if (which == Menu::Hover) {
++        (void)play_cue(Cue::UiHover, 1.0f);
++        return;
++    }
++    if (which == Menu::Back) {
++        (void)play_cue(Cue::UiBack, 1.0f);
++        return;
++    }
++    const char* name = kMenu[size_t(which)];
++    if (!name) return;
++    // The archive's own menu sound, else the original stand-in (bu4.mp3 -> ui_click.wav).
++    if (auto pcm = get(name)) {
+         eng::audio::PlayParams p;
+         p.bus = eng::audio::Bus::Ui;
+         p.volume = which == Menu::Click ? 0.8f : 1.0f;
+@@ -86,6 +250,20 @@
+     }
+ }
+ 
++eng::audio::VoiceId Sounds::play_cue(Cue c, float volume, float pitch) {
++    if (!mixer_ || c >= Cue::Count) return 0;
++    CueState& s = cues_[size_t(c)];
++    if (!s.pcm) return 0;
++    if (!allow(std::string("cue:") + kCues[size_t(c)].id, s.gap)) return 0;
++    eng::audio::PlayParams p;
++    p.bus = s.bus;
++    p.volume = s.volume * volume;
++    p.pitch = pitch;
++    eng::audio::VoiceId v = mixer_->play(s.pcm, p);
++    if (logging_ && v) LOG_INFO("Sound cue: %s, gain %.2f (t %.3f)", kCues[size_t(c)].id, double(p.volume), eng::time::now());
++    return v;
++}
++
+ void Sounds::set_music(bool on) {
+     if (!mixer_ || on == music_on_) return;
+     music_on_ = on;
+@@ -94,11 +272,13 @@
+             mixer_->set_volume(music_, 1.0f, 1.2f);
+             return;
+         }
++        // The client's own BGM, else the original short theme (looped the same way).
+         if (auto pcm = get(kMusic)) {
+             eng::audio::PlayParams p;
+             p.bus = eng::audio::Bus::Music;
+             p.loop = true;
+             p.fade_in = 1.5f;
++            p.volume = 0.85f;
+             music_ = mixer_->play(std::move(pcm), p);
+         }
+     } else if (music_) {
+@@ -144,29 +324,44 @@
+     ear_yaw_ = yaw;
+ }
+ 
+-eng::audio::VoiceId Sounds::play_at(std::string_view file, const eng::Vec3& at, float min, float max, float volume, float pitch) {
+-    if (!mixer_ || file.empty()) return 0;
++Sounds::Placed Sounds::place(const eng::Vec3& at, float min, float max) const {
+     const eng::Vec3 to = at - ear_;
+     const float d = eng::length(to) * 0.01f;   // centimetres to metres
+-    const float gain = distance_gain(d, min, max) * volume;
+-    if (logging_) LOG_INFO("Sound: %.*s at %.1f m, gain %.2f (t %.3f)", int(file.size()), file.data(), double(d), double(gain), eng::time::now());
+-    if (gain < 0.01f) return 0;
+-    auto pcm = get(file);
+-    if (!pcm) return 0;
+-    // Left or right of where the listener faces; a little quieter behind.
+-    float pan = 0, behind = 1;
++    Placed out;
++    out.gain = distance_gain(d, min, max);
+     const eng::Vec3 flat{to.x, 0, to.z};
+     if (eng::length(flat) > 1.0f) {
+         const eng::Vec3 dir = eng::normalize(flat);
+-        pan = eng::dot(dir, eng::yaw_to_right(ear_yaw_)) * std::clamp(d / 3.0f, 0.0f, 0.85f);
+-        behind = 0.82f + 0.18f * std::max(0.0f, eng::dot(dir, eng::angles_to_forward(ear_yaw_, 0)) + 1.0f) * 0.5f;
++        out.pan = eng::dot(dir, eng::yaw_to_right(ear_yaw_)) * std::clamp(d / 3.0f, 0.0f, 0.85f);
++        out.behind = 0.82f + 0.18f * std::max(0.0f, eng::dot(dir, eng::angles_to_forward(ear_yaw_, 0)) + 1.0f) * 0.5f;
+     }
++    return out;
++}
++
++eng::audio::VoiceId Sounds::spatial(const std::shared_ptr<const eng::audio::Pcm>& pcm, const eng::Vec3& at, float min, float max, float volume, float pitch,
++                                    eng::audio::Bus bus) {
++    if (!pcm) return 0;
++    const Placed l = place(at, min, max);
++    if (l.gain < 0.01f) return 0;
+     eng::audio::PlayParams p;
+-    p.bus = eng::audio::Bus::Sfx;
+-    p.volume = gain * behind;
+-    p.pan = pan;
++    p.bus = bus;
++    p.volume = l.gain * l.behind * volume;
++    p.pan = l.pan;
+     p.pitch = pitch;
+-    return mixer_->play(std::move(pcm), p);
++    return mixer_->play(pcm, p);
++}
++
++eng::audio::VoiceId Sounds::play_at(std::string_view file, const eng::Vec3& at, float min, float max, float volume, float pitch) {
++    if (!mixer_ || file.empty()) return 0;
++    const float d = eng::length(at - ear_) * 0.01f;
++    const float gain = distance_gain(d, min, max) * volume;
++    if (logging_) LOG_INFO("Sound: %.*s at %.1f m, gain %.2f (t %.3f)", int(file.size()), file.data(), double(d), double(gain), eng::time::now());
++    if (gain < 0.01f) return 0;
++    // Budget: many shooters at once never pile up past the 3D voice count.
++    if (mixer_->bus_voices(eng::audio::Bus::Sfx) >= kWorldVoices) return 0;
++    auto pcm = get(file);
++    if (!pcm) return 0;
++    return spatial(pcm, at, min, max, volume, pitch, eng::audio::Bus::Sfx);
+ }
+ 
+ eng::audio::VoiceId Sounds::play_2d(std::string_view file, float volume, float pitch) {
+@@ -178,13 +373,27 @@
+     p.bus = eng::audio::Bus::Sfx;
+     p.volume = volume;
+     p.pitch = pitch;
+-    return mixer_->play(std::move(pcm), p);
++    return mixer_->play(pcm, p);
++}
++
++eng::audio::VoiceId Sounds::play_cue_at(Cue c, const eng::Vec3& at, float min, float max, float volume, float pitch) {
++    if (!mixer_ || c >= Cue::Count) return 0;
++    CueState& s = cues_[size_t(c)];
++    if (!s.pcm) return 0;
++    const float d = eng::length(at - ear_) * 0.01f;
++    if (distance_gain(d, min, max) * volume < 0.01f) return 0;
++    if (mixer_->bus_voices(eng::audio::Bus::Sfx) >= kWorldVoices) return 0;
++    if (!allow(std::string("cue:") + kCues[size_t(c)].id, s.gap)) return 0;
++    if (logging_) LOG_INFO("Sound cue: %s at %.1f m (t %.3f)", kCues[size_t(c)].id, double(d), eng::time::now());
++    return spatial(s.pcm, at, min, max, s.volume * volume, pitch, s.bus);
+ }
+ 
+ eng::audio::VoiceId Sounds::play_named(std::string_view name, std::string_view key, const eng::Vec3* at, float volume, float pitch) {
++    if (!mixer_) return 0;
+     const sf::SoundDef* def = tables_.sound(name);
+     const std::vector<std::string>* files = tables_.files(name, key);
+     if (!def || !files || files->empty()) return 0;
++    if (!allow("named:" + sf::lower(name) + ":" + sf::lower(key), named_gap(name))) return 0;
+     rng_ = rng_ * 1664525u + 1013904223u;
+     const std::string& file = (*files)[(rng_ >> 8) % files->size()];
+     if (!at || !def->positional) return play_2d(file, def->volume * volume, pitch);
+@@ -192,7 +401,7 @@
+ }
+ 
+ void Sounds::stop_world() {
+-    if (mixer_) mixer_->stop_bus(eng::audio::Bus::Sfx, 0.15f);
++    if (mixer_) mixer_->stop_bus(eng::audio::Bus::Sfx, 0.15f), mixer_->stop_bus(eng::audio::Bus::Ambience, 0.15f);
+ }
+ 
+ }  // namespace lsf
