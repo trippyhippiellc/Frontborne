@@ -7,6 +7,7 @@ They are mixed into Handler through frontborne_service.py.
 
 import secrets
 
+import progression
 import ranked
 from store import HEARTBEAT_SECONDS, now
 
@@ -18,7 +19,6 @@ def ranked_record(h, aid):
     rec = ranked.normalise_record(s.db["ranked_records"].get(key))
     s.db["ranked_records"][key] = rec
     return rec
-
 def ranked_profile_json(h, aid):
     s = h.store
     rec = ranked_record(h, aid)
@@ -45,7 +45,6 @@ def ranked_profile_json(h, aid):
         "label": label,
         "history": history,
     }
-
 def ranked_leaderboard_json(h):
     s = h.store
     rows = []
@@ -72,7 +71,6 @@ def ranked_leaderboard_json(h):
     for i, row in enumerate(rows):
         row["rank"] = i + 1
     return rows
-
 def ranked_server_online(h, sid):
     s = h.store
     server = s.db["servers"].get(str(sid))
@@ -81,7 +79,6 @@ def ranked_server_online(h, sid):
     if int(server.get("last_seen", 0) or 0) < now() - HEARTBEAT_SECONDS:
         return None
     return server
-
 def ranked_match_payload(h, match, aid):
     s = h.store
     sid = int(match.get("server_id", 0) or 0)
@@ -106,7 +103,6 @@ def ranked_match_payload(h, match, aid):
         "server": srv,
         "players": [{"name": p.get("name", ""), "team": int(p.get("team", 0))} for p in match.get("players", [])],
     }
-
 def ranked_create_match(h, first, second, dev_bots):
     s = h.store
     mid = int(s.db.get("ranked_next_match", 1) or 1)
@@ -139,7 +135,6 @@ def ranked_create_match(h, first, second, dev_bots):
     }
     s.db["ranked_matches"][str(mid)] = match
     return match
-
 def ranked_matchmake(h):
     s = h.store
     queue = s.db["ranked_queue"]
@@ -179,7 +174,6 @@ def ranked_matchmake(h):
     s.db["ranked_queue"] = remaining
     if changed:
         s.save()
-
 def ranked_queue_payload(h, aid):
     s = h.store
     aid = int(aid)
@@ -224,13 +218,10 @@ def ranked_queue_payload(h, aid):
         s.save()
         return {"ok": True, "state": "matched", "match": ranked_match_payload(h, match, aid)}
     return {"ok": True, "state": "idle"}
-
 def handle_ranked_profile(h, acc):
     h.send_json(200, {"ok": True, "profile": ranked_profile_json(h, acc["id"])})
-
 def handle_ranked_leaderboard(h):
     h.send_json(200, {"ok": True, "leaderboard": ranked_leaderboard_json(h), "time": now()})
-
 def handle_ranked_queue(h, acc, body):
     s = h.store
     op = str(body.get("op", "status")).strip().lower()
@@ -272,7 +263,6 @@ def handle_ranked_queue(h, acc, body):
         h.send_json(200, ranked_queue_payload(h, aid))
         return
     h.fail(400, "That ranked queue action is not known.")
-
 def handle_ranked_report(h, body, sid):
     s = h.store
     try:
@@ -280,7 +270,8 @@ def handle_ranked_report(h, body, sid):
     except (TypeError, ValueError):
         rid = 0
     if rid <= 0:
-        h.send_json(200, {"ok": True})
+        rewards = progression.apply_report(s, body)
+        h.send_json(200, {"ok": True, "rewards": rewards})
         return
     match = s.db["ranked_matches"].get(str(rid))
     if not match:
@@ -371,5 +362,6 @@ def handle_ranked_report(h, body, sid):
     match["completed"] = at
     match["winner"] = winner
     match["result"] = {str(aid): results[aid][0] for aid in assigned}
+    rewards = progression.apply_report(s, body)
     s.save()
-    h.send_json(200, {"ok": True, "ranked": True, "match": rid})
+    h.send_json(200, {"ok": True, "ranked": True, "match": rid, "rewards": rewards})
