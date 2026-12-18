@@ -1,13 +1,18 @@
 @echo off
 setlocal
-rem Frontborne Dev Console: starts the local tool (Python 3.12 via "py -3") and opens it in the browser.
+title Frontborne Dev Console
 cd /d "%~dp0"
 where py >nul 2>nul
-if errorlevel 1 (
-  echo Python 3.12 was not found. Install Python 3.12 with the "py" launcher and run this again.
-  pause
-  exit /b 1
-)
-py -3 "%~dp0devconsole\app.py" %*
-if errorlevel 1 pause
-endlocal
+if errorlevel 1 goto nopython
+py -3 "%~dp0devconsole\launcher.py" %*
+set "RC=%ERRORLEVEL%"
+echo.
+if not "%RC%"=="0" echo The Dev Console stopped with code %RC%.
+endlocal & exit /b %RC%
+
+:nopython
+echo Python 3.12 was not found.
+echo Install Python 3.12 from python.org with the "py" launcher, then run this again.
+echo.
+pause
+endlocal & exit /b 1

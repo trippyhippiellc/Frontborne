@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frontborne Dev Console - not running</title>
+<style>
+html,body{margin:0;height:100%;background:#0d1117;color:#dce3ea;font:15px/1.55 'Segoe UI',system-ui,sans-serif;display:grid;place-items:center}
+.card{width:min(560px,92vw);background:#151b23;border:1px solid #2a3542;border-top:3px solid #ff8434;border-radius:8px;padding:24px 28px}
+h1{margin:0 0 8px;font-size:20px;letter-spacing:.02em}
+p{margin:8px 0;color:#b9c4d0}
+code{font-family:'Cascadia Code','Consolas',monospace;background:#0c1117;border:1px solid #2a3542;border-radius:4px;padding:1px 5px;color:#ffb27d}
+ol{margin:10px 0 0;padding-left:20px;color:#b9c4d0}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Dev Console is not running</h1>
+  <p>The local Dev Console server stopped, so this page cannot load the tool.</p>
+  <p>To start it again:</p>
+  <ol>
+    <li>Close the old Dev Console window if it is still open.</li>
+    <li>Double-click <code>game\Dev Console.cmd</code>.</li>
+    <li>Wait for the line <code>Server is ready. Opening ...</code>. The tool opens by itself.</li>
+  </ol>
+  <p style="margin-top:14px">If it does not start, read the error in the Dev Console window. A common cause is Python 3.12 missing (the <code>py</code> launcher).</p>
+</div>
+</body>
+</html>
