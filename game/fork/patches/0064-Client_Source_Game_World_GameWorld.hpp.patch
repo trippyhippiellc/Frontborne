@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -643,6 +643,7 @@
+     bool vm_moving_ = false;
+     eng::Mat4 vm_world_;           // where it is drawn this frame
+     bool vm_posed_ = false;
++    float vm_fov_deg_ = 56.0f;     // this frame's lens for the gun in hand (meets the world's in ADS)
+     eng::Vec3 vm_flame_, vm_flame_dir_;   // the muzzle as drawn (the view model's lens)
+     eng::Vec3 vm_muzzle_;          // the same muzzle in the world's lens: tracers leave from here
+     double muzzle_flash_at_ = -10;
