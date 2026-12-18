@@ -125,7 +125,7 @@ $xaml = @'
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Chrome" Property="Background" Value="#223027"/>
-                <Setter TargetName="Chrome" Property="Foreground" Value="#F3E8CF"/>
+                <Setter Property="Foreground" Value="#F3E8CF"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
