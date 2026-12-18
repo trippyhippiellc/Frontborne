@@ -1,0 +1,19 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -61,6 +61,7 @@
+         u8 force = 0;
+         Loadout loadout = kNoLoadout;       // carried now
+         Loadout own_loadout = kNoLoadout;   // the account's (a zombie's claws are not)
++        std::array<u16, kAttachWire> attach{};   // the account's attachment kits, per loadout cell
+         bool loaded = false;
+         bool alive = false;
+         bool left = false;
+@@ -236,6 +237,8 @@
+     // to the chest, that often).
+     HitZone taken_zone(const Player& victim, HitZone zone) const;
+     void take_account(Player& p, const Account& a) const;
++    // The gun in a cell as the attachments he carries make it (a copy of its WeaponDef).
++    WeaponDef effective_weapon(const Player& p, size_t slot) const;
+     // A soldier's feet as he reports them (or a bot's as moved here): a landing from higher than
+     // kFallSafe hurts, less with parts that take falling damage off (Game/Items.hpp fall_damage).
+     void track_fall(Player& p, const eng::Vec3& feet, bool on_ground, bool on_ladder, double now);

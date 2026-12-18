@@ -1,0 +1,18 @@
+--- a/Server/Source/Accounts.hpp
++++ b/Server/Source/Accounts.hpp
+@@ -10,6 +10,7 @@
+ 
+ #include "ServerOnly.hpp"
+ 
++#include "Game/Attachments.hpp"
+ #include "Game/Events.hpp"
+ #include "Game/Wear.hpp"
+ #include "Game/Items.hpp"
+@@ -45,6 +46,7 @@
+     u8 force = 0;
+     Loadout loadout = starter_loadout();   // universal, with this server's overrides on top (D16)
+     Loadout universal_loadout = starter_loadout();
++    std::map<u16, AttachKit> attachments;   // weapon id -> its chosen attachments (universal record)
+     std::vector<u16> weapons;    // owned: base (universal) and this server's own (D12)
+     std::vector<u8> forces;
+     u8 sp_charge = 0;

@@ -1,0 +1,26 @@
+--- a/Server/Source/Accounts.cpp
++++ b/Server/Source/Accounts.cpp
+@@ -330,6 +330,23 @@
+     for (const auto& i : r["items"].elements()) a.items.push_back({clamp16(i["id"].as_uint()), i["exp"].as_uint(), clamp16(i["uses"].as_uint())});
+     a.equipped.clear();
+     for (const auto& e : r["equipped"].elements()) a.equipped.push_back(clamp16(e.as_uint()));
++    // Weapon attachments (patches 0620-0659): record.attachments = { weapon code: { slot: item code } }.
++    a.attachments.clear();
++    if (r["attachments"].is_object()) {
++        for (const auto& [wcode, slots] : r["attachments"].items()) {
++            const WeaponDef* w = weapon_by_code(wcode);
++            if (!w || !slots.is_object()) continue;
++            AttachKit kit;
++            for (const auto& [sname, acode] : slots.items()) {
++                const AttachDef* d = attachment_by_code(acode.str());
++                if (!d || !attach_fits(*d, *w)) continue;
++                if (eng::str::lower(sname) != attach_slot_name(d->slot)) continue;
++                kit.ids[size_t(d->slot)] = d->id;
++            }
++            sanitize_kit(*w, kit);
++            if (std::any_of(kit.ids.begin(), kit.ids.end(), [](u16 id) { return id != 0; })) a.attachments[w->id] = kit;
++        }
++    }
+     a.sprays.clear();
+     for (const auto& s : r["sprays"].elements()) a.sprays.push_back({clamp16(s["id"].as_uint()), s["exp"].as_uint(), 0});
+     a.spray = clamp16(r["spray"].as_uint());

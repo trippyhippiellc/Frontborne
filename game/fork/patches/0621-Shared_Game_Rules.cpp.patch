@@ -1,0 +1,14 @@
+--- a/Shared/Game/Rules.cpp
++++ b/Shared/Game/Rules.cpp
+@@ -811,6 +811,11 @@
+             if (is("m4a1") || is("g36c")) w.rpm = 780;
+             if (m == "m16") w.rpm = 650, w.damage = 34;
+             if (m == "famas") w.rpm = 900;
++            // Per-class fire modes (patches 0620-0659): these fire a burst, and the bolt-action
++            // sniper rifles work the bolt after each shot.
++            if (is("an94")) w.burst = 2;
++            if (is("m16") || is("famas") || is("l85a2")) w.burst = 3;
++            if (m == "awp" || m == "frf2" || m == "dsr1" || m == "m200") w.bolt_time = 1.05f;
+             if (m == "deserteagle") w.damage = 48, w.magazine = 7, w.reserve = 35, w.rpm = 240;
+             if (m == "awp") w.double_zoom = true;
+             if (is("psg1") || is("dragunov") || m == "m110") w.rpm = 180;
