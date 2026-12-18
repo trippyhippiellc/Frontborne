@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/App.hpp
++++ b/Client/Source/Game/App.hpp
+@@ -73,6 +73,7 @@
+     bool social = false;                 // the autotest tours friends, messages, chat and the clan on a staged server instead (pictures S*)
+     bool shop = false;                   // the autotest tours the shops, sprays, capsules, the staff's Shop and your recordings instead (pictures P*)
+     bool packs = false;       // the autotest plays the joined server's own map, gun and character (--server, §11)
++    bool dev_mode = false;    // --dev: read dev_registry.json and the dev data layer (Round 10)
+     bool wear = false;                   // the autotest tours the guns' wear instead: the inventory's bars, Repair, Sell, the room's (pictures W*)
+     bool knife = false;                  // the autotest swings the melee weapon in hand, seen from the eye and from outside (pictures K*)
+     bool throws = false;                 // the autotest carries three throwables and takes each out with the fourth key, the switch bar photographed (pictures T*)
