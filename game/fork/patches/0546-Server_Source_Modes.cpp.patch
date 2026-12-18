@@ -552,5 +552,5 @@
 +                        return true;
 +                    }
              const Vec3 safe_c = br_next_radius_ > 1.0f ? br_next_center_ : br_center_;
-             const float safe_r = br_next_radius_ > 1.0f ? br_next_radius_ : br_center_.x * 0.0f + br_radius_;
+             const float safe_r = br_next_radius_ > 1.0f ? br_next_radius_ : br_radius_;
              if (!drop && safe_r > 1.0f && flat_distance(p.position, safe_c) > 0.85f * safe_r) {
