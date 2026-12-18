@@ -20,7 +20,9 @@ import threading
 import time
 import traceback
 import urllib.parse
+import urllib.request
 import webbrowser
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -34,14 +36,16 @@ DEFAULT_PORT = 8790
 
 # ── Console state ───────────────────────────────────────────────────────────────
 class Console:
-    def __init__(self, data_dir: str = "", out_dir: str = "", registry: str = "", layer: str = "", port: int = DEFAULT_PORT):
+    def __init__(self, data_dir: str = "", out_dir: str = "", registry: str = "", layer: str = "", port: int = DEFAULT_PORT, inbox: str = ""):
         self.data_dir = data_dir or self._default_data()
         self.out_dir = out_dir or str(GAME_ROOT / "devconsole_export")
         self.registry_path = registry or str(sx.default_registry_path(GAME_ROOT))
         self.layer_dir = layer or str(sx.default_layer_dir(GAME_ROOT))
+        self.inbox_dir = inbox or str(GAME_ROOT / "devconsole_import")
         self.port = port
         self._index: sx.DataIndex | None = None
         self._index_dir = ""
+        self._inbox_seq = 0
         self._lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
         self._job_seq = 0
@@ -81,7 +85,8 @@ class Console:
             "data_dir": self.data_dir, "data_dir_resolved": str(idx.root) if idx else None,
             "data_ok": idx is not None, "entries": len(idx.entries) if idx else 0,
             "out_dir": self.out_dir, "registry_path": self.registry_path,
-            "layer_dir": self.layer_dir,
+            "layer_dir": self.layer_dir, "inbox_dir": self.inbox_dir,
+            "behaviours": list(sx.PROP_BEHAVIOURS),
             "layer_archives": sorted(str(p.relative_to(self.layer_dir)) for p in Path(self.layer_dir).rglob("*")) if Path(self.layer_dir).is_dir() else [],
             "registry_counts": {k: len(reg.get(k, [])) for k in ("weapons", "characters", "props", "items", "textures", "sounds", "assets")},
         }
@@ -286,6 +291,117 @@ def api_import(c: Console, body: dict) -> dict:
     return {"error": f"Unknown import kind {kind!r}"}
 
 
+MESH_EXTS = (".obj", ".gltf", ".glb")
+TEX_EXTS = (".png", ".jpg", ".jpeg", ".tga", ".bmp", ".dds")
+
+
+def _collect_upload(c: Console, files: list[tuple[str, bytes]]) -> dict:
+    """Save dropped files into the inbox folder; unzip .zip archives; list mesh/texture candidates."""
+    with c._lock:
+        c._inbox_seq += 1
+        seq = c._inbox_seq
+    dest = Path(c.inbox_dir) / f"drop-{int(time.time())}-{seq}"
+    dest.mkdir(parents=True, exist_ok=True)
+    saved = 0
+    for name, blob in files:
+        rel = sx.sanitise_path(name)
+        if not rel:
+            continue
+        target = (dest / rel).resolve()
+        try:
+            target.relative_to(dest.resolve())
+        except ValueError:
+            continue
+        if target.suffix.lower() == ".zip":
+            try:
+                with zipfile.ZipFile(__import__("io").BytesIO(blob)) as zf:
+                    for info in zf.infolist():
+                        if info.is_dir():
+                            continue
+                        sub = sx.sanitise_path(info.filename)
+                        if not sub:
+                            continue
+                        out = (dest / sub).resolve()
+                        try:
+                            out.relative_to(dest.resolve())
+                        except ValueError:
+                            continue
+                        out.parent.mkdir(parents=True, exist_ok=True)
+                        out.write_bytes(zf.read(info))
+                        saved += 1
+            except zipfile.BadZipFile as exc:
+                return {"error": f"{name}: not a valid zip ({exc})"}
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
+            saved += 1
+    meshes, textures, others = [], [], []
+    for p in sorted(dest.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = str(p.relative_to(dest)).replace("\\", "/")
+        ext = p.suffix.lower()
+        if ext in MESH_EXTS:
+            meshes.append(rel)
+        elif ext in TEX_EXTS:
+            textures.append(rel)
+        else:
+            others.append(rel)
+    return {"dir": str(dest), "saved": saved, "meshes": meshes, "textures": textures, "others": others[:200]}
+
+
+def api_import_batch(c: Console, body: dict) -> dict:
+    """Batch import: every mesh in a folder (or the upload inbox) becomes one asset of `kind`."""
+    kind = str(body.get("kind", "weapon")).lower()
+    folder = str(body.get("dir") or body.get("folder") or "").strip()
+    if not folder or not Path(folder).is_dir():
+        return {"error": "Batch import needs a folder with .obj / .gltf / .glb files."}
+    root = Path(folder)
+    meshes = sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in MESH_EXTS)
+    if not meshes:
+        return {"error": f"No .obj / .gltf / .glb files in {folder}."}
+    if kind in ("weapon", "character") and c.index() is None:
+        return {"error": "No data folder open (needed to read the template)."}
+    reg = sx.load_registry(c.registry_path)
+    layer = c.layer_dir
+    idx = c.index()
+    template = body.get("template") or ""
+    piece = body.get("piece") or ""
+    prefix = sx.sanitise((body.get("prefix") or "")).lower()
+    textures = [str(t) for t in body.get("textures", []) if str(t).strip()]
+    stats = body.get("stats") or {}
+    sounds = body.get("sounds") or {}
+
+    def work(job):
+        def one(mesh: Path):
+            stem = sx.sanitise(mesh.stem).lower()
+            name = sx.sanitise((prefix + stem) if prefix else stem).lower()
+            tex = [t for t in textures]
+            if not tex:
+                for cand in sorted(mesh.parent.iterdir()):
+                    if cand.is_file() and cand.suffix.lower() in TEX_EXTS and cand.stem.lower().startswith(mesh.stem.lower()):
+                        tex = [str(cand)]
+                        break
+            if kind == "weapon":
+                tmpl = template or body.get("template_for", "")
+                return sx.import_weapon(idx, reg, layer, name, tmpl, mesh, tex, replace_code=body.get("replace", ""),
+                                        display_name=stem, stats=stats, sounds=sounds)["code"]
+            if kind == "character":
+                return sx.import_character(idx, reg, layer, name, template, mesh, piece, tex, display_name=stem, stats=stats)["code"]
+            if kind == "prop":
+                placement = {k: body.get(k) for k in ("map", "x", "y", "z", "yaw", "scale") if k in body}
+                return sx.import_prop(idx, reg, layer, name, mesh, tex, placement, label=body.get("label", "") or stem,
+                                      behaviour=body.get("behaviour", "static"))["id"]
+            raise sx.FormatError(f"batch kind {kind!r} is not supported")
+        for mesh in meshes:
+            job_step(job, str(mesh.relative_to(root)).replace("\\", "/"), lambda m=mesh: one(m))
+        sx.save_registry(c.registry_path, reg)
+        job["summary"] = f"Imported {job['ok']} of {len(meshes)} {kind}(s) -> {c.registry_path}"
+
+    jid = c.start_job("import-batch", len(meshes), work)
+    return {"job": jid}
+
+
 def api_registry(c: Console, body: dict | None) -> dict:
     if body is not None:
         try:
@@ -305,6 +421,13 @@ def api_prop(c: Console, body: dict) -> dict:
         reg["props"] = [p for p in props if p.get("id") != pid]
     else:
         entry = {k: body.get(k) for k in ("id", "name", "label", "model", "behaviour", "weapon", "map")}
+        if entry.get("model"):
+            entry["model"] = str(entry["model"]).replace("\\", "/").lstrip("/").lower()
+            for ext in (".lma", ".fxa"):
+                if entry["model"].endswith(ext):
+                    entry["model"] = entry["model"][:-len(ext)]
+        if entry.get("behaviour") not in sx.PROP_BEHAVIOURS:
+            entry["behaviour"] = "static"
         for k in ("x", "y", "z", "yaw", "scale"):
             try:
                 entry[k] = float(body.get(k, 0) or 0)
@@ -382,11 +505,27 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n <= 0:
                 return {}
-            raw = self.rfile.read(min(n, 8 << 20))
+            raw = self.rfile.read(min(n, 64 << 20))
             val = json.loads(raw.decode("utf-8"))
             return val if isinstance(val, dict) else {}
         except Exception:
             return {}
+
+    def do_PUT(self):
+        # Raw file upload for drag-and-drop import: PUT /api/upload?name=<relative path>, body = bytes.
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path != "/api/upload":
+            return self._json({"error": f"not found: {parsed.path}"}, 404)
+        try:
+            query = urllib.parse.parse_qs(parsed.query)
+            name = (query.get("name") or ["upload.bin"])[0]
+            n = int(self.headers.get("Content-Length", "0") or 0)
+            if n <= 0 or n > (64 << 20):
+                return self._json({"error": "empty or too large upload (64 MB max)"}, 400)
+            raw = self.rfile.read(n)
+            return self._json(_collect_upload(CONSOLE, [(name, raw)]))
+        except Exception as exc:
+            return self._json({"error": str(exc), "trace": traceback.format_exc(limit=4)}, 500)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -429,6 +568,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(api_export(c, body))
             if route == "/api/import":
                 return self._json(api_import(c, body))
+            if route == "/api/import_batch":
+                return self._json(api_import_batch(c, body))
             if route == "/api/registry":
                 return self._json(api_registry(c, body))
             if route == "/api/prop":
@@ -467,7 +608,7 @@ def main(argv=None) -> int:
     if server is None:
         print(f"Could not bind a local port: {last_exc}", file=sys.stderr)
         return 1
-    url = f"http://127.0.0.1/{'' if console.port == 80 else f':{console.port}'}/"
+    url = "http://127.0.0.1/" if console.port == 80 else f"http://127.0.0.1:{console.port}/"
     print(f"Frontborne Dev Console {sx.VERSION}")
     print(f"  game root : {GAME_ROOT}")
     print(f"  data      : {console.data_dir}")
@@ -475,16 +616,35 @@ def main(argv=None) -> int:
     print(f"  layer     : {console.layer_dir}")
     print(f"  open      : {url}")
     print("Ctrl+C stops the console.")
-    if not args.no_browser:
+    sys.stdout.flush()
+    # Serve in a thread so the browser is only opened after the port answers.
+    serving = threading.Thread(target=server.serve_forever, name="devconsole-http", daemon=True)
+    serving.start()
+    ready = False
+    for _ in range(100):
+        try:
+            with urllib.request.urlopen(url + "api/status", timeout=1.0) as r:
+                if r.status == 200:
+                    ready = True
+                    break
+        except Exception:
+            time.sleep(0.05)
+    if ready:
+        print("Server is ready.", flush=True)
+    else:
+        print("Warning: the server did not answer its own health check.", file=sys.stderr, flush=True)
+    if not args.no_browser and ready:
         try:
             webbrowser.open(url)
         except Exception:
             pass
     try:
-        server.serve_forever()
+        while serving.is_alive():
+            serving.join(timeout=0.5)
     except KeyboardInterrupt:
         print("\nStopped.")
     finally:
+        server.shutdown()
         server.server_close()
     return 0
 
