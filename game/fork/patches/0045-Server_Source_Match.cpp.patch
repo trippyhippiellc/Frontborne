@@ -5,7 +5,7 @@
          p.account = peer->account->id;
          p.name = peer->account->code_name;
 -        p.team = s.team;
-+        p.team = settings_.mode == Mode::BattleRoyale ? Team::None : s.team;
++        p.team = settings_.mode == Mode::BattleRoyale ? (s.team == Team::Observer ? Team::Observer : Team::None) : s.team;
          p.slot = s.slot;
          p.force = peer->account->force;
          p.loadout = p.own_loadout = peer->account->loadout;
@@ -14,11 +14,69 @@
      p.account = peer->account->id;
      p.name = peer->account->code_name;
 -    p.team = seat->team;
-+    p.team = settings_.mode == Mode::BattleRoyale ? Team::None : seat->team;
++    p.team = settings_.mode == Mode::BattleRoyale ? (seat->team == Team::Observer ? Team::Observer : Team::None) : seat->team;
      p.slot = seat->slot;
      p.force = peer->account->force;
      p.loadout = p.own_loadout = peer->account->loadout;
-@@ -447,6 +447,10 @@
+@@ -305,6 +305,39 @@
+     if (a.id == b.id) return false;
+     if (!mode_.teams) return true;
+     return a.team != b.team;
++}
++
++void Match::reset_ammo(Player& p) {
++    for (size_t s = 0; s < kLoadoutSlots; ++s) {
++        const WeaponDef* w = weapon(p.loadout[s]);
++        p.clip[s] = w ? w->magazine : 0;
++        p.reserve[s] = w ? w->reserve : 0;
++        p.reload_done[s] = 0;
++        p.reload_seen[s] = 0;
++    }
++}
++
++void Match::refill_ammo(Player& p) {
++    // Mirrors the client's MagazineTaken/SupplyTaken handling: reserves back to the gun's own.
++    for (size_t s = 0; s < std::min<size_t>(4, kLoadoutSlots); ++s) {
++        const WeaponDef* w = weapon(p.loadout[s]);
++        if (w) p.reserve[s] = w->reserve;
++    }
++}
++
++void Match::finish_reloads(Player& p, double now) {
++    for (size_t s = 0; s < kLoadoutSlots; ++s) {
++        if (p.reload_done[s] <= 0 || now < p.reload_done[s] - 0.25) continue;
++        const WeaponDef* w = weapon(p.loadout[s]);
++        if (w && w->klass != WeaponClass::Knife && w->klass != WeaponClass::Grenade) {
++            const int need = int(w->magazine) - int(p.clip[s]);
++            const int take = std::clamp(need, 0, int(p.reserve[s]));
++            p.clip[s] = u16(int(p.clip[s]) + take);
++            p.reserve[s] = u16(int(p.reserve[s]) - take);
++        }
++        p.reload_done[s] = 0;
++        p.reload_seen[s] = 0;
++    }
+ }
+ 
+ void Match::spawn(Player& p, double now) {
+@@ -331,6 +364,8 @@
+     p.health = s.health;
+     p.health_max = std::max<int>(s.health, kMaxHealth);
+     p.loadout = s.loadout;
++    reset_ammo(p);
++    p.last_input_at = 0;
+     if (p.bot) {
+         // Its soldier is the server's to place: where the Spawn's index puts it on the client.
+         p.move = MoveState{};
+@@ -342,7 +377,7 @@
+         if (const WeaponDef* w = weapon(p.loadout[0])) p.bot->clip = w->magazine, p.bot->reload_until = 0;
+         p.bot->yaw = s.here ? s.yaw : float(p.bot->rng.next() % 360);
+     }
+-    if (s.here) p.position = s.at;
++    p.position = s.here ? s.at : spawn_position(p, s.index);
+     to_all(encode(s));
+ }
+ 
+@@ -447,6 +482,10 @@
  }
  
  void Match::check_round(double now) {
@@ -29,7 +87,7 @@
      if (!mode_.rounds) {
          // Point and kill goals.
          if (settings_.goal > 0) {
-@@ -553,9 +557,25 @@
+@@ -553,9 +592,25 @@
      over.winner = u8(winner);
      u32 best = 0;
      int best_kills = -1;
@@ -58,7 +116,7 @@
      }
      over.winner_player = mode_.teams ? 0 : best;
      over.match = recording_.is_open() ? id_ : 0;
-@@ -569,8 +589,9 @@
+@@ -569,8 +624,9 @@
          if (p.left) continue;
          ScoreRow r;
          r.id = id;
@@ -69,7 +127,7 @@
          r.headshots = p.headshots;
          over.rows.push_back(r);
          if (p.bot || !p.account || settings_.mode == Mode::Training || p.team == Team::Observer || over.no_progress) continue;
-@@ -585,7 +606,7 @@
+@@ -585,7 +641,7 @@
      recording_.close();
      report_waiting_ = true;
      recording_info(false);
@@ -78,7 +136,7 @@
      LOG_INFO("Match in room %u over: red %u, blue %u", unsigned(room_.id), unsigned(red_), unsigned(blue_));
  }
  
-@@ -606,6 +627,7 @@
+@@ -606,6 +662,7 @@
      rep["rounds"] = std::max<int>(1, round_);
      rep["teams"] = mode_.teams;
      rep["winner"] = unsigned(winner_);
@@ -86,7 +144,7 @@
      int bots = 0;
      for (auto& [id, p] : players_) bots += p.bot ? 1 : 0;
      rep["bots"] = bots;
-@@ -696,6 +718,14 @@
+@@ -696,6 +753,14 @@
      if (victim.role == MatchRole::Captain && attacker.id != victim.id) flags |= kKillCaptain;
      if (settings_.mode == Mode::TeamSlayer && now < attacker.rage_until && attacker.id != victim.id) flags |= kKillRage;
      if ((flags & kKillWall) && attacker.id != victim.id) ++attacker.wall_kills;
@@ -101,7 +159,7 @@
      victim.alive = false;
      victim.health = 0;
      victim.died_at = victim.position;
-@@ -792,6 +822,14 @@
+@@ -792,6 +857,14 @@
          // The game type's say (protection, rage, an undead's claws, a supply's power).
          amount = mode_damage(attacker, victim, amount, weapon_id, grenade, now);
          if (amount <= 0) return;
@@ -116,15 +174,357 @@
          // The force's armour (an undead has none).
          if (const ForceDef* f = undead(victim) ? nullptr : force(victim.force)) {
              const bool upper = zone == HitZone::Head || zone == HitZone::Chest || zone == HitZone::Arms;
-@@ -965,6 +1003,11 @@
-         case Msg::UseHorrorItem: {
-             UseHorrorItem m;
+@@ -922,27 +995,79 @@
+         case Msg::Input: {
+             Input in;
+             if (!decode(data, in)) break;
++            const auto okf = [](float v) { return std::isfinite(v); };
++            if (!okf(in.position.x) || !okf(in.position.y) || !okf(in.position.z) || !okf(in.velocity.x) || !okf(in.velocity.y) || !okf(in.velocity.z) ||
++                !okf(in.yaw) || !okf(in.pitch)) {
++                ++me->bad_actions;
++                break;
++            }
++            // A soldier cannot outrun kMaxSpeed: an impossible velocity report is ignored (and the
++            // next honest packet carries on).
++            if (eng::length(Vec3{in.velocity.x, 0, in.velocity.z}) > kMaxSpeed || std::fabs(in.velocity.y) > 2600.0f) {
++                ++me->bad_actions;
++                break;
++            }
+             me->last_input = now;
+-            // A soldier cannot outrun kMaxSpeed; a report that does is ignored (and the next
+-            // honest one carries on from wherever it says).
+-            if (eng::length(Vec3{in.velocity.x, 0, in.velocity.z}) > kMaxSpeed) break;
+-            // Further than anybody could have gone since the last one (with room for a late packet
+-            // and a fall): counted, and believed -- a teleport is a number for review, not a fight.
+-            if (me->alive && me->last_input_at > 0) {
+-                const double gap = std::min(1.0, now - me->last_input_at);
+-                if (eng::length(in.position - me->position) > float(kMaxSpeed * gap) * 1.6f + 250.0f) ++me->teleports;
++            // Movement is clamped to what a running soldier could cover since the last packet (with
++            // room for a late packet, a fall and a spawn). A teleport is corrected in place and
++            // counted for review; an honest laggy move fits inside the allowance.
++            if (me->alive) {
++                const bool first = me->last_input_at <= 0;
++                const double gap = std::clamp(first ? now - me->spawned_at : now - me->last_input_at, 0.0, 0.75);
++                const float allow_h = kMaxSpeed * 1.15f * float(gap) + (first ? 250.0f : 0.0f);
++                const float allow_v = kMaxSpeed * 1.6f * float(gap) + (first ? 180.0f : 60.0f);
++                Vec3 delta = in.position - me->position;
++                const float dh = std::sqrt(delta.x * delta.x + delta.z * delta.z);
++                bool bad = false;
++                if (dh > allow_h) {
++                    const float k = allow_h / dh;
++                    delta.x *= k, delta.z *= k;
++                    bad = true;
++                }
++                if (std::fabs(delta.y) > allow_v) delta.y = std::clamp(delta.y, -allow_v, allow_v), bad = true;
++                if (bad && !first) ++me->teleports;
++                me->position = me->position + delta;
++            } else {
++                me->position = in.position;
+             }
+             me->last_input_at = now;
+             me->aims.push_back({now, in.yaw, in.pitch});
+             while (!me->aims.empty() && now - me->aims.front().t > 1.0) me->aims.pop_front();
+-            me->position = in.position;
+             me->velocity = in.velocity;
+             me->yaw = in.yaw;
+             me->pitch = in.pitch;
+             me->flags = in.flags;
+-            me->hand = u8(std::min<size_t>(in.weapon_slot, kLoadoutSlots - 1));
++            // Only a weapon actually carried can be in hand; anything else leaves the hand as it was.
++            if (in.weapon_slot < kLoadoutSlots && me->loadout[in.weapon_slot] != kNoWeapon) {
++                me->hand = u8(in.weapon_slot);
++            } else if (me->hand >= kLoadoutSlots || me->loadout[me->hand] == kNoWeapon) {
++                for (size_t s = 0; s < kLoadoutSlots; ++s)
++                    if (me->loadout[s] != kNoWeapon) {
++                        me->hand = u8(s);
++                        break;
++                    }
++            }
+             me->buttons = in.buttons;
+-            track_fall(*me, in.position, (in.flags & kFlagOnGround) != 0, (in.flags & kFlagOnLadder) != 0, now);
++            // Reload timing: the client's own reload_time, started from kFlagReloading and
++            // completed no sooner than it allows. A dropped packet does not cancel it; a reload
++            // really cancelled (flag gone for half a second) does.
++            if (in.flags & kFlagReloading) {
++                const size_t r = me->hand;
++                if (me->reload_done[r] <= 0) {
++                    const WeaponDef* rw = weapon(me->loadout[r]);
++                    if (rw && rw->klass != WeaponClass::Knife && rw->klass != WeaponClass::Grenade && me->clip[r] < rw->magazine && me->reserve[r] > 0) {
++                        me->reload_done[r] = now + double(std::max(0.15f, rw->reload_time));
++                        me->reload_seen[r] = now;
++                    }
++                } else {
++                    me->reload_seen[r] = now;
++                }
++            } else {
++                finish_reloads(*me, now);
++                for (size_t s = 0; s < kLoadoutSlots; ++s)
++                    if (me->reload_done[s] > 0 && now < me->reload_done[s] - 0.25 && now - me->reload_seen[s] > 0.5) me->reload_done[s] = 0;
++            }
++            track_fall(*me, me->position, (in.flags & kFlagOnGround) != 0, (in.flags & kFlagOnLadder) != 0, now);
+             if (!(in.buttons & kButtonUse)) me->use_from = 0;
+             else if (me->use_from == 0) me->use_from = now;
+             break;
+@@ -967,6 +1092,11 @@
              if (decode(data, m) && me->alive && phase_ == Phase::Live) on_horror_item(*me, m.item, now);
-+            break;
-+        }
+             break;
+         }
 +        case Msg::BrAction: {
 +            BrAction m;
 +            if (decode(data, m) && me->alive && phase_ == Phase::Live && battle_royale()) on_br_action(*me, m, now);
-             break;
-         }
++            break;
++        }
          case Msg::DropWeapon: {
+             DropWeapon m;
+             if (decode(data, m) && me->alive && phase_ == Phase::Live && m.slot <= 1 && !undead(*me)) drop_weapon(*me, m.slot, m.clip, m.reserve, me->position, now);
+@@ -980,29 +1110,75 @@
+         case Msg::Shoot: {
+             Shoot s;
+             if (!decode(data, s) || phase_ != Phase::Live) break;
++            const auto okf = [](float v) { return std::isfinite(v); };
++            if (!okf(s.origin.x) || !okf(s.origin.y) || !okf(s.origin.z) || !okf(s.end.x) || !okf(s.end.y) || !okf(s.end.z) ||
++                !okf(s.direction.x) || !okf(s.direction.y) || !okf(s.direction.z)) {
++                ++me->rejected_shots;
++                break;
++            }
+             const WeaponDef* w = weapon(s.weapon);
+-            if (!w) break;
++            if (!w) {
++                ++me->rejected_shots;
++                break;
++            }
+             const bool grenade = w->klass == WeaponClass::Grenade;
++            const Vec3 eye = me->position + Vec3{0, eye_height_by_flags(move_def_, me->flags), 0};
+             if (grenade) {
+                 // A grenade going off: believed only for one this soldier threw (Msg::Throw), within
+                 // a throw's reach of where it left the hand -- and it still counts when the thrower
+                 // has died since. Who it hurts is decided here (grenade_blast).
+                 auto it = std::find_if(me->thrown.begin(), me->thrown.end(), [&](const Player::Thrown& t) { return t.weapon == s.weapon; });
+-                if (it == me->thrown.end()) break;
++                if (it == me->thrown.end()) {
++                    ++me->rejected_shots;
++                    break;
++                }
+                 const Player::Thrown thrown = *it;
+                 me->thrown.erase(it);
+-                if (now - thrown.at < 0.3 || now - thrown.at > 10.0 || eng::length(s.end - thrown.from) > 4500.0f) break;
++                if (now - thrown.at < 0.3 || now - thrown.at > 10.0 || eng::length(s.end - thrown.from) > 4500.0f) {
++                    ++me->rejected_shots;
++                    break;
++                }
+                 me->protected_until = 0;
+                 grenade_blast(*me, *w, s.end, now);
+                 break;
+             }
+             if (!me->alive) break;
+-            bool carried = false;
+-            for (u16 id : me->loadout) carried |= id == s.weapon;
+-            if (!carried) break;
++            int carried_slot = -1;
++            for (size_t c = 0; c < kLoadoutSlots; ++c)
++                if (me->loadout[c] == s.weapon) {
++                    carried_slot = int(c);
++                    break;
++                }
++            if (carried_slot < 0) {
++                ++me->rejected_shots;
++                break;
++            }
+             const int slot = int(w->slot);
+-            const double min_gap = 60.0 / std::max(1.0f, w->rpm) * 0.7;
+-            if (now - me->last_shot[slot] < min_gap) break;
++            const double min_gap = 60.0 / std::max(1.0f, w->rpm) * 0.85;
++            if (now - me->last_shot[slot] < min_gap) {
++                ++me->rejected_shots;
++                break;
++            }
++            // A shot's path must start near the shooter and end within the weapon's reach.
++            if (eng::length(s.origin - eye) > 450.0f) {
++                ++me->rejected_shots;
++                break;
++            }
++            const float max_end = w->klass == WeaponClass::Knife ? w->melee_range * 1.8f + 250.0f : w->range * 1.4f + 500.0f;
++            if (eng::length(s.end - eye) > max_end) {
++                ++me->rejected_shots;
++                break;
++            }
++            // Ammunition and reload timing are the server's: no round from an empty clip and no
++            // shot before the reload has run its time. Melee weapons use no ammunition.
++            finish_reloads(*me, now);
++            if (w->klass != WeaponClass::Knife) {
++                if (me->reload_done[carried_slot] > 0 || me->clip[carried_slot] == 0) {
++                    ++me->rejected_shots;
++                    break;
++                }
++                --me->clip[carried_slot];
++            }
+             me->last_shot[slot] = now;
+             me->protected_until = 0;   // Team Slayer: the first shot ends being unbeatable
+             // Everyone else who could see or hear it sees the shot (tracer, flash, sound).
+@@ -1021,7 +1197,6 @@
+             send_shot(*me, fx);
+             // Damage, pellet by pellet, each hit checked.
+             const float limit = penetration_cm(*w);
+-            const Vec3 eye = me->position + Vec3{0, eye_height_by_flags(move_def_, me->flags), 0};
+             struct Hurt {
+                 int amount = 0;
+                 HitZone zone = HitZone::None;
+@@ -1036,8 +1211,38 @@
+                 Player* victim = player(h.victim);
+                 if (!victim || !victim->alive || !enemies(*me, *victim)) continue;
+                 const float dist = eng::length(victim->position - me->position);
+-                const float reach = w->klass == WeaponClass::Knife ? w->melee_range * 1.6f + 120.0f : w->range * 1.25f + 300.0f;
+-                if (dist > reach) continue;
++                const float reach = w->klass == WeaponClass::Knife ? w->melee_range * 1.4f + 100.0f : w->range * 1.25f + 300.0f;
++                if (dist > reach) {
++                    ++me->blocked;
++                    continue;
++                }
++                // A knife hits only what is in front of the swing, within reach of the hand.
++                if (w->klass == WeaponClass::Knife) {
++                    const Vec3 look = eng::normalize(s.direction);
++                    const Vec3 to = victim->position + Vec3{0, hull_height_by_flags(move_def_, victim->flags) * 0.55f, 0} - eye;
++                    const float len = eng::length(to);
++                    if (len > w->melee_range * 1.35f + 130.0f || (len > 1.0f && eng::dot(eng::normalize(to), look) < 0.2f)) {
++                        ++me->blocked;
++                        continue;
++                    }
++                }
++                // The hit zone comes from where the hit point actually is on the victim (within a
++                // lag allowance), not from the zone the client claims: a chest shot cannot be made
++                // a head shot by editing the packet.
++                HitZone hit_zone = HitZone(h.zone);
++                const float hh = hull_height_by_flags(move_def_, victim->flags);
++                Vec3 hit_point = h.point;
++                const Vec3 centre = victim->position + Vec3{0, hh * 0.5f, 0};
++                if (eng::length(hit_point - centre) > 260.0f) {
++                    hit_point = victim->position + Vec3{0, hh * 0.6f, 0};
++                    hit_zone = (HitZone(h.zone) == HitZone::Head) ? HitZone::Chest : HitZone(h.zone);
++                    if (hit_zone == HitZone::None || int(h.zone) > int(HitZone::Legs)) hit_zone = HitZone::Chest;
++                } else {
++                    const Vec3 rel = hit_point - victim->position;
++                    if (rel.y >= hh - 45.0f) hit_zone = HitZone::Head;
++                    else if (rel.y >= hh * 0.48f) hit_zone = HitZone::Chest;
++                    else hit_zone = HitZone::Legs;
++                }
+                 // In sight (or seen a moment ago: the lag's benefit), a plain hit. Through a wall the
+                 // bullet can pass (Game/Ballistics.hpp: measured here, to where the shooter's game put
+                 // the hit when that is on the victim), a wall shot: the wall takes its share. Through
+@@ -1045,9 +1250,7 @@
+                 float scale = 1.0f;
+                 u16 how = 0;
+                 if (map_) {
+-                    const float hh = hull_height_by_flags(move_def_, victim->flags);
+-                    Vec3 point = h.point;
+-                    if (eng::length(point - (victim->position + Vec3{0, hh * 0.5f, 0})) > 160.0f) point = victim->position + Vec3{0, hh * 0.6f, 0};
++                    const Vec3 point = hit_point;
+                     const bool told = me->sees.contains(victim->id) && me->sees[victim->id] > now;
+                     const bool open = !h.wall && (line_of_sight(*me, *victim) || told);
+                     if (!open) {
+@@ -1065,12 +1268,12 @@
+                 }
+                 ++me->hits;
+                 // A head shot a moment after a swing of thirty degrees or more: a flick.
+-                if (HitZone(h.zone) == HitZone::Head && !me->aims.empty()) {
++                if (hit_zone == HitZone::Head && !me->aims.empty()) {
+                     const Player::Aim& then = me->aims.front();
+                     const float swing = std::fabs(eng::wrap_degrees(me->yaw - then.yaw)) + std::fabs(me->pitch - then.pitch);
+                     if (now - then.t <= 0.25 + 1e-3 && swing >= 30.0f) ++me->flicks;
+                 }
+-                const HitZone zone = taken_zone(*victim, HitZone(h.zone));
++                const HitZone zone = taken_zone(*victim, hit_zone);
+                 Hurt& t = total[h.victim];
+                 t.amount += std::max(1, int(std::lround(hit_damage(*w, dist, zone) * scale)));
+                 if (t.zone == HitZone::None || zone == HitZone::Head) t.zone = zone;
+@@ -1086,11 +1289,32 @@
+         case Msg::Throw: {
+             Throw t;
+             if (!decode(data, t) || !me->alive) break;
++            const auto okf = [](float v) { return std::isfinite(v); };
++            if (!okf(t.origin.x) || !okf(t.origin.y) || !okf(t.origin.z) || !okf(t.velocity.x) || !okf(t.velocity.y) || !okf(t.velocity.z)) break;
+             // Remembered until it goes off (Msg::Shoot with a grenade): a blast is believed for these.
+             if (const WeaponDef* tw = weapon(t.weapon); tw && tw->klass == WeaponClass::Grenade) {
+-                bool carried = false;
+-                for (u16 id : me->loadout) carried |= id == t.weapon;
+-                if (!carried) break;
++                int slot = -1;
++                for (size_t c = 0; c < kLoadoutSlots; ++c)
++                    if (me->loadout[c] == t.weapon) {
++                        slot = int(c);
++                        break;
++                    }
++                if (slot < 0) {
++                    ++me->bad_actions;
++                    break;
++                }
++                const Vec3 eye = me->position + Vec3{0, eye_height_by_flags(move_def_, me->flags), 0};
++                if (eng::length(t.origin - eye) > 240.0f || eng::length(t.velocity) > 2400.0f) {
++                    ++me->bad_actions;
++                    break;
++                }
++                // A grenade in hand is spent when it leaves it.
++                if (me->clip[size_t(slot)] > 0) --me->clip[size_t(slot)];
++                else if (me->reserve[size_t(slot)] > 0) --me->reserve[size_t(slot)];
++                else {
++                    ++me->bad_actions;
++                    break;
++                }
+                 std::erase_if(me->thrown, [&](const Player::Thrown& o) { return now - o.at > 10.0; });
+                 if (me->thrown.size() >= 4) me->thrown.erase(me->thrown.begin());
+                 me->thrown.push_back({t.weapon, now, t.origin});
+@@ -1288,6 +1512,8 @@
+     if (p.flicks >= o.outlier_flicks) add(eng::str::format("%u head shots a moment after a 30-degree swing", p.flicks));
+     if (p.teleports >= o.outlier_teleports) add(eng::str::format("moved further than possible %u times", p.teleports));
+     if (p.blocked >= o.outlier_blocked) add(eng::str::format("%u hits on soldiers out of sight", p.blocked));
++    if (p.rejected_shots >= 20) add(eng::str::format("%u shots rejected by the server", p.rejected_shots));
++    if (p.bad_actions >= 10) add(eng::str::format("%u invalid actions rejected by the server", p.bad_actions));
+     if (why.empty()) return;
+     Account& a = *peer->account;
+     server_.accounts().add_report(nullptr, a, ReportReason::Cheating, "Automatic: " + why, id_);
+@@ -1298,6 +1524,11 @@
+ // ── Guns on the floor ─────────────────────────────────────────────────────────
+ 
+ void Match::drop_weapon(Player& p, int slot, u16 clip, u16 reserve, const Vec3& at, double now) {
++    (void)clip;
++    (void)reserve;
++    // Never the client's say: what is in the gun and its spare is what the server counted.
++    clip = p.clip[size_t(slot)];
++    reserve = p.reserve[size_t(slot)];
+     const u16 id = p.loadout[size_t(slot)];
+     const WeaponDef* w = weapon(id);
+     if (!w || (w->slot != Slot::Primary && w->slot != Slot::Secondary)) return;
+@@ -1321,6 +1552,10 @@
+     if (lying > kWeaponsLyingMax)
+         if (auto it = std::find_if(objs_.begin(), objs_.end(), [](const Obj& x) { return x.kind == Objective::Weapon; }); it != objs_.end()) objs_.erase(it);
+     p.loadout[size_t(slot)] = kNoWeapon;
++    p.clip[size_t(slot)] = 0;
++    p.reserve[size_t(slot)] = 0;
++    p.reload_done[size_t(slot)] = 0;
++    p.reload_seen[size_t(slot)] = 0;
+     Rearm r;
+     r.player = p.id;
+     r.slot = u8(slot);
+@@ -1340,15 +1575,20 @@
+     const WeaponDef* w = weapon(u16(taken.who));
+     objs_.erase(best);
+     if (!w) return;
++    (void)m;
+     const int slot = w->slot == Slot::Primary ? 0 : 1;
+-    // His own in that slot goes down where the other lay.
+-    if (p.loadout[size_t(slot)] != kNoWeapon) drop_weapon(p, slot, m.clip[size_t(slot)], m.reserve[size_t(slot)], taken.at, now);
++    // His own in that slot goes down where the other lay, with the rounds the server counted in it.
++    if (p.loadout[size_t(slot)] != kNoWeapon) drop_weapon(p, slot, 0, 0, taken.at, now);
+     p.loadout[size_t(slot)] = u16(taken.who);
++    p.clip[size_t(slot)] = std::min<u16>(taken.clip, w->magazine);
++    p.reserve[size_t(slot)] = std::min<u16>(taken.reserve, u16(std::min<int>(w->reserve + w->magazine * 2, 999)));
++    p.reload_done[size_t(slot)] = 0;
++    p.reload_seen[size_t(slot)] = 0;
+     Rearm r;
+     r.player = p.id;
+     r.slot = u8(slot);
+     r.weapon = u16(taken.who);
+-    r.clip = taken.clip, r.reserve = taken.reserve;
++    r.clip = p.clip[size_t(slot)], r.reserve = p.reserve[size_t(slot)];
+     to_all(encode(r));
+     mode_dirty_ = true;
+ }

@@ -73,7 +73,26 @@
      }
      auto holding_use = [&](const Player& p, float seconds) { return p.alive && p.use_from > 0 && now - p.use_from >= seconds; };
  
-@@ -1408,6 +1446,209 @@
+@@ -1006,7 +1044,9 @@
+                             break;
+                         case 2: p.power = 2.0f, p.power_until = now + 15.0; break;
+                         case 3: p.power = 3.0f, p.power_until = now + 8.0; break;
+-                        default: break;   // 4, 5: ammunition, the client's to fill (the event says so)
++                        case 4:
++                        case 5: refill_ammo(p); break;   // ammunition: the server's mirror refills too
++                        default: break;
+                     }
+                     o.state = 0;
+                     o.until = now + kSupplyEvery;
+@@ -1131,6 +1171,7 @@
+             for (auto& [id, p] : players_)
+                 if (p.alive && within(p.position, m.at, m.radius)) {
+                     m.state = 1;
++                    refill_ammo(p);
+                     mode_event(ModeEventKind::MagazineTaken, id, p.team, 0, m.at);
+                     break;
+                 }
+@@ -1408,6 +1449,220 @@
      mode_dirty_ = true;
  }
  
@@ -209,6 +228,10 @@
 +    std::erase_if(objs_, [&](const Obj& o) { return o.kind == Objective::Crate && o.index == ci; });
 +    auto give = [&](size_t slot, u16 id, u16 clip, u16 reserve) {
 +        p.loadout[slot] = id;
++        p.clip[slot] = clip;
++        p.reserve[slot] = reserve;
++        p.reload_done[slot] = 0;
++        p.reload_seen[slot] = 0;
 +        Rearm r;
 +        r.player = p.id;
 +        r.slot = u8(slot);
@@ -240,11 +263,18 @@
 +}
 +
 +void Match::on_br_action(Player& p, const BrAction& m, double now) {
-+    if (m.op == 0) br_take_crate(p, m.index, now);
-+    else if (m.op == 1 && p.medkits > 0 && !p.medkit_using && p.alive && p.health < p.health_max) {
-+        p.medkit_using = true;
-+        p.medkit_until = now + kBrMedkitSeconds;
-+        mode_dirty_ = true;
++    if (m.op == 0) {
++        if (!br_take_crate(p, m.index, now)) ++p.bad_actions;
++    } else if (m.op == 1) {
++        if (p.medkits > 0 && !p.medkit_using && p.alive && p.health < p.health_max) {
++            p.medkit_using = true;
++            p.medkit_until = now + kBrMedkitSeconds;
++            mode_dirty_ = true;
++        } else {
++            ++p.bad_actions;
++        }
++    } else {
++        ++p.bad_actions;
 +    }
 +}
 +
@@ -283,7 +313,7 @@
  // ── What every client is told ─────────────────────────────────────────────────
  
  void Match::send_mode_state(double now) {
-@@ -1416,6 +1657,18 @@
+@@ -1416,6 +1671,18 @@
      ModeState base;
      base.phase = mode_phase_;
      base.phase_left = settings_.mode == Mode::Horror && mode_phase_ == 0 ? float(std::max(0.0, mode_phase_ends_ - now)) : 0.0f;
@@ -302,7 +332,7 @@
      int humans = 0, dead_undead = 0, undead_n = 0;
      for (const auto& [id, p] : players_) {
          if (p.left || !p.loaded) continue;
-@@ -1473,6 +1726,12 @@
+@@ -1473,6 +1740,12 @@
                  s.cooldowns[k] = d.skills[k] != kSkillNone && v.skill_ready[k] > now ? float(std::min(9999.0, v.skill_ready[k] - now)) : 0.0f;
          }
          s.rage = u8(std::min(v.rage, 255));
@@ -315,7 +345,7 @@
          if (v.last_killer)
              if (auto it = v.vs.find(v.last_killer); it != v.vs.end()) s.vs_mine = u8(std::min<int>(it->second[0], 255)), s.vs_theirs = u8(std::min<int>(it->second[1], 255));
          server_.send(vid, encode(s));
-@@ -1578,6 +1837,19 @@
+@@ -1578,6 +1851,19 @@
              if (!undead(p))
                  if (const Obj* g = find_obj(Objective::Girl); g && g->state == 0) return go_to(*g, true, g->radius);
              return false;
