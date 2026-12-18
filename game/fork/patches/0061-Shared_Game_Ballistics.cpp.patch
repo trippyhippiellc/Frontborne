@@ -1,0 +1,26 @@
+--- a/Shared/Game/Ballistics.cpp
++++ b/Shared/Game/Ballistics.cpp
+@@ -10,15 +10,19 @@
+ bool ray_soldier(const Vec3& from, const Vec3& dir, const Vec3& feet, u16 flags, const MovementDef& def, float max_dist, float& t, proto::HitZone& zone) {
+     using proto::HitZone;
+     const float h = hull_height_by_flags(def, flags);
+-    const float r = 20.0f;
++    const float r = 26.0f;
+     struct Shape {
+         eng::Aabb box;
+         HitZone zone;
+     };
++    // The shapes follow the drawn soldier: a helmet-wide head from the crown down to the chin, a
++    // torso as wide as the shoulders and arms (26 cm each side), and legs as wide as the stance.
++    // They overlap a little so no ray slips through a seam at the neck, waist or shoulder, and the
++    // top of the head is the top of the body (h, not h - 2).
+     const Shape shapes[3] = {
+-        {{feet + Vec3{-10, h - 26, -10}, feet + Vec3{10, h - 2, 10}}, HitZone::Head},
+-        {{feet + Vec3{-r, h * 0.48f, -r}, feet + Vec3{r, h - 26, r}}, HitZone::Chest},
+-        {{feet + Vec3{-r * 0.9f, 0, -r * 0.9f}, feet + Vec3{r * 0.9f, h * 0.48f, r * 0.9f}}, HitZone::Legs},
++        {{feet + Vec3{-13, h - 30, -13}, feet + Vec3{13, h, 13}}, HitZone::Head},
++        {{feet + Vec3{-r, h * 0.45f, -r}, feet + Vec3{r, h - 28, r}}, HitZone::Chest},
++        {{feet + Vec3{-21, 0, -21}, feet + Vec3{21, h * 0.47f, 21}}, HitZone::Legs},
+     };
+     const Vec3 inv{dir.x != 0 ? 1.0f / dir.x : 1e30f, dir.y != 0 ? 1.0f / dir.y : 1e30f, dir.z != 0 ? 1.0f / dir.z : 1e30f};
+     float best = max_dist;
