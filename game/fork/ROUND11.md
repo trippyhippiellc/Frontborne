@@ -93,7 +93,8 @@ arm and torso and beside the foot and confirm no hit and no blood; repeat in fir
 person; stab in front (hit) and turn away from a target in reach (no hit); check a bot's shots
 and a knife swing against an enemy behind a thin wall.
 
-**Deliverables:** patches 0084-0093 (Ballistics.cpp/.hpp, cmake/Sources.cmake, GameWorld.hpp/
-.cpp, Objectives.cpp, Radar.cpp, Match.hpp/.cpp, Bots.cpp), new
+**Deliverables:** 95 patches 0084-0093 (Ballistics.cpp/.hpp, cmake/Sources.cmake, GameWorld.hpp/
+.cpp, Objectives.cpp, Radar.cpp, Match.hpp/.cpp, Bots.cpp; 0088 is split into 0088a/0088b/0088c
+for GameWorld.cpp so each file fits the upload size), new
 `fork/devcontent/SoldierHit.hpp/.cpp`, rewritten `fork/hitbox_selftest.cpp`, `Get-Source.ps1`
 (one line: copies the two new files), this file.
