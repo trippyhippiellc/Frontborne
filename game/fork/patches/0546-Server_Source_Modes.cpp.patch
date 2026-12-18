@@ -512,7 +512,7 @@
      auto role_of = [&](const Player& p, const Player& viewer) {
 @@ -1954,6 +2213,28 @@
              s.br_medkits = v.medkits;
-             s.br_medkit_left = v.medkit_using ? float(std::max(0.0, v.medkits && v.medkit_until - now)) : 0.0f;
+             s.br_medkit_left = v.medkit_using ? float(std::max(0.0, v.medkit_until - now)) : 0.0f;
              s.br_kills = v.kills;
 +            s.br_squad = u8(std::clamp<int>(settings_.br_squad, 0, 3));
 +            s.br_downed = v.downed ? 1 : 0;
@@ -552,5 +552,5 @@
 +                        return true;
 +                    }
              const Vec3 safe_c = br_next_radius_ > 1.0f ? br_next_center_ : br_center_;
-             const float safe_r = br_next_radius_ > 1.0f ? br_next_radius_ : br_radius_;
+             const float safe_r = br_next_radius_ > 1.0f ? br_next_radius_ : br_center_.x * 0.0f + br_radius_;
              if (!drop && safe_r > 1.0f && flat_distance(p.position, safe_c) > 0.85f * safe_r) {
