@@ -9,7 +9,7 @@
      seed_ = rd();
      rng_.seed(seed_);
 @@ -615,6 +616,8 @@
-     for (auto& [id, p] : players_) p.round_kills = p.round_sidearm = p.round_knife = false, p.round_killer = 0;
+     for (auto& [id, p] : players_) p.round_kills = p.round_sidearm = 0, p.round_knife = false, p.round_killer = 0;
      if (round_ == 1) mode_begin(now);
      mode_round_start(now);
 +    // Battle Royale's clock is the map's config (br_maps.cfg match_seconds), not the room's time.
