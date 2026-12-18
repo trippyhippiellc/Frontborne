@@ -7,7 +7,7 @@ HTML_B = r"""        <div class="card">
             <label class="f"><span>Model key</span><input id="pe_model" type="text" class="mono" placeholder="x/dev/props/crate.lma"></label>
             <label class="f"><span>Label</span><input id="pe_label" type="text" placeholder="Ammo Crate"></label>
             <label class="f"><span>Map</span><input id="pe_map" type="text" placeholder="crossroad"></label>
-            <label class="f"><span>Behaviour</span><select id="pe_behaviour"><option>static</option><option>pickup</option><option>weapon_spawn</option></select></label>
+            <label class="f"><span>Behaviour</span><select id="pe_behaviour"><option>static</option><option>pickup</option><option>weapon_spawn</option><option>loot_spawn</option><option>door</option><option>cover</option></select></label>
             <label class="f"><span>Weapon (weapon_spawn / pickup)</span><input id="pe_weapon" type="text" placeholder="ak74"></label>
             <label class="f"><span>X</span><input id="pe_x" type="number" value="0"></label>
             <label class="f"><span>Y</span><input id="pe_y" type="number" value="0"></label>
@@ -89,6 +89,7 @@ async function refreshStatus(){
   if(document.activeElement !== $('datadir')) $('datadir').value = s.data_dir;
   if(document.activeElement !== $('outdir') && !$('outdir').value) $('outdir').value = s.out_dir;
   $('layerdir').textContent = s.layer_dir; $('regpath').textContent = s.registry_path; $('regfile').textContent = s.registry_path;
+  if($('inboxdir')) $('inboxdir').textContent = s.inbox_dir || '';
   foot(s.data_ok ? `Data: ${s.data_dir_resolved}  (${s.entries} archive entries)` : `No data folder open: ${s.data_dir}`, s.data_ok);
   $('footright').textContent = s.layer_archives.length ? ('dev layer: '+s.layer_archives.join(', ')) : 'dev layer empty';
 }
@@ -188,7 +189,7 @@ async function doImport(kind){
   } else if(kind==='character'){
     Object.assign(body, {name:$('c_name').value.trim(), display:$('c_display').value.trim(), template:$('c_template').value, piece:$('c_piece').value, mesh:$('c_mesh').value.trim(), textures:splitList($('c_tex').value)});
   } else if(kind==='prop'){
-    Object.assign(body, {name:$('p_name').value.trim(), label:$('p_label').value.trim(), mesh:$('p_mesh').value.trim(), textures:splitList($('p_tex').value), map:$('p_map').value.trim(), behaviour:$('p_behaviour').value, x:$('p_x').value, y:$('p_y').value, z:$('p_z').value, yaw:$('p_yaw').value, scale:$('p_scale').value});
+    Object.assign(body, {name:$('p_name').value.trim(), label:$('p_label').value.trim(), mesh:$('p_mesh').value.trim(), textures:splitList($('p_tex').value), map:$('p_map').value.trim(), behaviour:$('p_behaviour').value, weapon:$('p_weapon').value.trim(), x:$('p_x').value, y:$('p_y').value, z:$('p_z').value, yaw:$('p_yaw').value, scale:$('p_scale').value});
   } else if(kind==='texture'){
     Object.assign(body, {name:$('t_name').value.trim(), file:$('t_file').value.trim(), pack:$('t_pack').value, folder:$('t_folder').value.trim()});
   } else if(kind==='sound'){
@@ -225,26 +226,61 @@ function fmtCell(v){
   if(typeof v === 'object') return JSON.stringify(v);
   return String(v);
 }
+function regMatch(row, q){
+  if(!q) return true;
+  return JSON.stringify(row).toLowerCase().includes(q);
+}
 function renderRegistry(){
   const reg = ST.registry; if(!reg) return;
   const counts = Object.keys(REG_COLS).map(k=>`${k}: ${(reg[k]||[]).length}`).join(' · ');
   $('regcounts').textContent = counts;
   const cols = REG_COLS[ST.regSection];
   $('reghead').innerHTML = '<tr>'+cols.map(c=>`<th>${esc(c)}</th>`).join('')+'</tr>';
+  const all = reg[ST.regSection]||[];
+  const q = ($('regsearch') ? $('regsearch').value : '').trim().toLowerCase();
+  const rows = all.map((row,i)=>({row,i})).filter(x=>regMatch(x.row,q));
+  if($('regfound')) $('regfound').textContent = q ? `${rows.length} of ${all.length} match` : `${all.length} entries`;
+  $('regbody').innerHTML = rows.map(({row,i})=>`<tr class="${ST.regSel===i?'pick':''}" onclick="pickReg(${i})">`+cols.map(c=>`<td class="mono" title="${esc(fmtCell(row[c]))}">${esc(fmtCell(row[c]))}</td>`).join('')+'</tr>').join('') || `<tr><td colspan="${cols.length}" class="muted" style="padding:14px">${q ? 'No entry matches the search.' : 'Empty. Import something or save a prop from the game.'}</td></tr>`;
+  fillRegFields();
+}
+function fillRegFields(){
+  const reg = ST.registry; if(!reg) return;
   const rows = reg[ST.regSection]||[];
-  $('regbody').innerHTML = rows.map((row,i)=>`<tr class="${ST.regSel===i?'pick':''}" onclick="pickReg(${i})">`+cols.map(c=>`<td class="mono" title="${esc(fmtCell(row[c]))}">${esc(fmtCell(row[c]))}</td>`).join('')+'</tr>').join('') || `<tr><td colspan="${cols.length}" class="muted" style="padding:14px">Empty. Import something or save a prop from the game.</td></tr>`;
-  $('regedit').value = ST.regSel>=0 && rows[ST.regSel] ? JSON.stringify(rows[ST.regSel], null, 1) : '';
+  const row = ST.regSel>=0 ? rows[ST.regSel] : null;
+  $('regedit').value = row ? JSON.stringify(row, null, 1) : '';
+  $('reg_label').value = row ? (row.label ?? row.display ?? row.name ?? '') : '';
+  $('reg_slot').value = row ? (typeof row.slot === 'string' ? row.slot : (row.slot && row.slot.slot) || '') : '';
+  $('reg_klass').value = row ? (row.klass || '') : '';
+  $('reg_behaviour').value = row ? (row.behaviour || '') : '';
+  $('reg_stats').value = row && row.stats ? JSON.stringify(row.stats) : '';
+  $('reg_sounds').value = row && row.sounds ? JSON.stringify(row.sounds) : '';
   $('regeditinfo').textContent = ST.regSel>=0 ? `Editing ${ST.regSection}[${ST.regSel}]` : 'Click a row to edit it here.';
 }
 function pickReg(i){ ST.regSel = i; renderRegistry(); }
+function applyQuickFields(){
+  const reg = ST.registry; if(!reg || ST.regSel<0) return;
+  const rows = reg[ST.regSection]||[]; const row = rows[ST.regSel]; if(!row) return;
+  const label = $('reg_label').value;
+  if(label !== ''){ if('label' in row || ST.regSection==='props') row.label = label; else if('display' in row || ST.regSection==='weapons' || ST.regSection==='characters' || ST.regSection==='items' || ST.regSection==='sounds') row.display = label; else row.name = label; }
+  const slot = $('reg_slot').value.trim();
+  if(slot){ if(row.slot && typeof row.slot === 'object') row.slot.slot = slot; else row.slot = slot; }
+  const klass = $('reg_klass').value.trim(); if(klass) row.klass = klass;
+  const beh = $('reg_behaviour').value.trim(); if(beh && ST.regSection==='props') row.behaviour = beh;
+  const st = $('reg_stats').value.trim();
+  if(st){ try { row.stats = JSON.parse(st); } catch(e){} }
+  const so = $('reg_sounds').value.trim();
+  if(so){ try { row.sounds = JSON.parse(so); } catch(e){} }
+  $('regedit').value = JSON.stringify(row, null, 1);
+}
+function applyRegEditJson(){
+  // The whole-entry JSON box edits the selected row live; Apply writes it into the registry.
+  $('regeditinfo').textContent = 'JSON edited (press Apply to registry)';
+}
 function applyRegEdit(){
   try {
     const val = JSON.parse($('regedit').value);
     if(ST.regSel<0 || !ST.registry[ST.regSection]) return;
-    if(ST.regSection==='assets'){ ST.registry.assets[ST.regSel] = val; }
-    else {
-      ST.registry[ST.regSection][ST.regSel] = val;
-    }
+    ST.registry[ST.regSection][ST.regSel] = val;
     renderRegistry(); $('regeditinfo').textContent = 'Applied (press Save registry to write it to disk)';
   } catch(e){ $('regeditinfo').innerHTML = `<span class="err">JSON: ${esc(e.message)}</span>`; }
 }
@@ -309,6 +345,87 @@ async function browseFs(path){
 }
 function pickThisFile(path){ $(ST.pick.target).value = path; closePick(); }
 function chooseThis(){ $(ST.pick.target).value = $('fspath').value; closePick(); }
+
+// Drag-and-drop folder / zip import
+function readEntry(entry, path, out){
+  return new Promise(resolve=>{
+    if(!entry) return resolve();
+    if(entry.isFile){
+      entry.file(f=>{ out.push({name:(path?path+'/':'')+f.name, file:f}); resolve(); }, ()=>resolve());
+    } else if(entry.isDirectory){
+      const reader = entry.createReader();
+      const all = [];
+      const next = ()=>reader.readEntries(async batch=>{
+        if(!batch.length){ for(const e of all) await readEntry(e, (path?path+'/':'')+entry.name, out); resolve(); }
+        else { all.push(...batch); next(); }
+      }, ()=>resolve());
+      next();
+    } else resolve();
+  });
+}
+async function onDropFiles(ev){
+  ev.preventDefault(); ev.currentTarget.style.borderColor='';
+  const items = [...(ev.dataTransfer.items||[])];
+  const files = [];
+  const entries = items.map(it=>it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+  if(entries.length){ for(const e of entries) await readEntry(e, '', files); }
+  else { [...(ev.dataTransfer.files||[])].forEach(f=>files.push({name:f.name, file:f})); }
+  if(!files.length){
+    const direct = [...(ev.dataTransfer.files||[])]; direct.forEach(f=>files.push({name:f.name, file:f}));
+  }
+  await uploadFiles(files.map(x=>({name:x.name, file:x.file || x})));
+}
+async function onPickFolder(fileList){
+  const arr = [...fileList].map(f=>({name:f.webkitRelativePath || f.name, file:f}));
+  await uploadFiles(arr);
+}
+async function uploadFiles(items){
+  if(!items.length) return;
+  $('dropinfo').textContent = `Uploading ${items.length} file(s)...`;
+  let last = null;
+  for(const it of items){
+    try{
+      const r = await fetch('/api/upload?name='+encodeURIComponent(it.name), {method:'PUT', headers:{'Content-Type':'application/octet-stream'}, body:it.file});
+      last = await r.json();
+      if(last.error){ $('dropinfo').innerHTML = `<span class="err">${esc(last.error)}</span>`; return; }
+    }catch(e){ $('dropinfo').innerHTML = `<span class="err">${esc(String(e))}</span>`; return; }
+  }
+  if(!last) return;
+  const m = last.meshes||[], t = last.textures||[];
+  $('dropinfo').textContent = `${last.saved} file(s) -> ${last.dir}`;
+  $('b_dir').value = last.dir;
+  $('batchinfo').textContent = `${m.length} mesh(es), ${t.length} texture(s) found: ` + m.slice(0,6).join(', ') + (m.length>6?' ...':'');
+  if(m.length){
+    const base = m[0].split('/').pop().replace(/\.(obj|gltf|glb)$/i,'');
+    const tex = t.find(x=>x.toLowerCase().includes(base.toLowerCase())) || t[0];
+    const stem = base.toLowerCase().replace(/[^a-z0-9_-]/g,'_');
+    if($('w_name') && !$('w_name').value) $('w_name').value = stem;
+    if($('w_mesh') && !$('w_mesh').value) $('w_mesh').value = last.dir.replace(/\\$/,'') + (last.dir.includes('\\')?'\\':'/') + m[0].replace(/\//g, last.dir.includes('\\')?'\\':'/');
+    if($('w_tex') && !$('w_tex').value && tex) $('w_tex').value = last.dir + (last.dir.includes('\\')?'\\':'/') + tex.replace(/\//g,'\\');
+    if($('p_mesh') && !$('p_mesh').value) $('p_mesh').value = $('w_mesh').value;
+    if($('p_tex') && !$('p_tex').value && tex) $('p_tex').value = $('w_tex').value;
+  }
+  impTab('weapon');
+}
+async function doBatchImport(){
+  const body = {kind:$('b_kind').value, dir:$('b_dir').value.trim(), template:$('b_template').value.trim(), piece:$('b_piece').value.trim(), prefix:$('b_prefix').value.trim(), replace:$('b_replace').value.trim()};
+  if(!body.dir){ alert('Drop a folder or zip first, or pick a folder.'); return; }
+  if((body.kind==='weapon' || body.kind==='character') && !body.template){ alert('Batch import needs a template (e.g. ak74 or delta).'); return; }
+  $('impresult').innerHTML = '<span class="muted">Working...</span>';
+  const r = await api('/api/import_batch', body);
+  if(r.error){ $('impresult').innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+  watchJob(r.job, 'import');
+}
+
+// Keyboard shortcuts: Ctrl+E export, Ctrl+F filter, Ctrl+S save registry, Ctrl+J jobs, ? help
+window.addEventListener('keydown', ev=>{
+  const c = ev.ctrlKey || ev.metaKey;
+  if(c && ev.key.toLowerCase()==='e'){ ev.preventDefault(); if($('v-export').classList.contains('sel')) startExport(); else go('export'); }
+  else if(c && ev.key.toLowerCase()==='f'){ ev.preventDefault(); go('export'); const q=$('q'); if(q){ q.focus(); q.select(); } }
+  else if(c && ev.key.toLowerCase()==='s'){ ev.preventDefault(); if(ST.registry) saveRegistry(); else if($('v-export').classList.contains('sel')) startExport(); }
+  else if(c && ev.key.toLowerCase()==='j'){ ev.preventDefault(); go('jobs'); }
+  else if(ev.key==='?' && document.activeElement && !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){ go('help'); }
+});
 
 // Boot
 (async function(){
