@@ -107,15 +107,48 @@ void draw_social(App& app, VanDrawList* dl) {
     text(dl, font_bold(), 13, x + 28, y + 24, col(p.gold), st.home_social == 1 ? "SOCIAL / FRIENDS" : "SOCIAL / CLAN");
     text(dl, font_heading(), 34, x + 28, y + 48, col(p.text), st.home_social == 1 ? "Friends" : "Clan");
     dl->AddLine(stage(x + 28, y + 104), stage(x + w - 28, y + 104), col(p.gold, 0.35f), px(1.0f));
-    text(dl, font_body(), 18, x + 28, y + 132, col(p.text), eng::str::format("Local dev profile: %s", s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str()).c_str());
-    text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim),
-         st.home_social == 1 ? "No friends list is available in the offline dev profile."
-                             : "No clan is available in the offline dev profile.");
-    text(dl, font_body(), 17, x + 28, y + 204, col(p.text_dim), "Friends, messages and clans need Frontborne accounts and an online service.");
-    text(dl, font_body(), 17, x + 28, y + 236, col(p.text_dim), "This build does not invent them and makes no online calls.");
-    text(dl, font_body(), 15, x + 28, y + 300, col(p.text_mute), "The area is ready for Frontborne's own account service later.");
-    if (home_chip("##social_friends", x + 28, y + h - 84, 230, 58, "FRIENDS", "Offline", st.home_social == 1)) st.home_social = 1;
-    if (home_chip("##social_clan", x + 278, y + h - 84, 230, 58, "CLAN", "Offline", st.home_social == 2)) st.home_social = 2;
+    const bool offline_social = s.dev_profile();
+    text(dl, font_body(), 18, x + 28, y + 132, col(p.text), eng::str::format("%s profile: %s", offline_social ? "Local dev" : "Frontborne", s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str()).c_str());
+    if (offline_social) {
+        text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim),
+             st.home_social == 1 ? "No friends list is available in the offline dev profile."
+                                 : "No clan is available in the offline dev profile.");
+        text(dl, font_body(), 17, x + 28, y + 204, col(p.text_dim), "Friends, messages and clans need a Frontborne account and an online service.");
+        text(dl, font_body(), 17, x + 28, y + 236, col(p.text_dim), "Start the Frontborne service and sign in on the launcher to use them.");
+        text(dl, font_body(), 15, x + 28, y + 300, col(p.text_mute), "Offline mode makes no network calls.");
+    } else if (st.home_social == 1) {
+        if (!s.friends) {
+            text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim), "Loading your friends list from the Frontborne service...");
+        } else if (s.friends->entries.empty()) {
+            text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim), "No friends yet. Open Friends and add a soldier by code name.");
+        } else {
+            int shown = 0;
+            for (const proto::FriendEntry& e : s.friends->entries) {
+                if (shown >= 7) break;
+                const char* state = e.state == u8(proto::FriendState::Friend) ? (e.online ? (e.where.empty() ? "Online" : e.where.c_str()) : "Offline")
+                                  : e.state == u8(proto::FriendState::Incoming) ? "Friend request"
+                                  : e.state == u8(proto::FriendState::Outgoing) ? "Request sent" : "Blocked";
+                const std::string line = e.name + "  -  " + state + (e.clan.empty() ? "" : "  [" + e.clan + "]");
+                text(dl, font_body(), 16, x + 28, y + 170 + float(shown) * 27, e.online ? col(p.lime) : col(p.text_dim), line.c_str());
+                ++shown;
+            }
+        }
+        text(dl, font_body(), 14, x + 28, y + 390, col(p.text_mute), "Whispers, requests, blocks and the inbox work in the Friends window.");
+    } else {
+        if (s.clan && s.clan->member) {
+            text(dl, font_body(), 18, x + 28, y + 170, col(p.text), eng::str::format("Clan: %s", s.clan->name.c_str()).c_str());
+            text(dl, font_body(), 16, x + 28, y + 204, col(p.text_dim), eng::str::format("Members: %zu   Your rank: %u", s.clan->members.size(), unsigned(s.clan->my_rank)).c_str());
+            text(dl, font_body(), 16, x + 28, y + 236, col(p.text_dim), ("Notice: " + (s.clan->notice.empty() ? std::string("(none)") : s.clan->notice)).c_str());
+        } else {
+            text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim), "You are not in a clan. Ask an officer for an invite or use the old Lobby clan panel.");
+        }
+        text(dl, font_body(), 14, x + 28, y + 390, col(p.text_mute), "Clan data is live from the service; the old Lobby clan panels keep their old layout.");
+    }
+    if (home_chip("##social_friends", x + 28, y + h - 84, 230, 58, offline_social ? "FRIENDS" : "OPEN FRIENDS", offline_social ? "Offline" : "Real list", st.home_social == 1)) {
+        if (!offline_social) open_social(app, 0);
+        else st.home_social = 1;
+    }
+    if (home_chip("##social_clan", x + 278, y + h - 84, 230, 58, "CLAN", offline_social ? "Offline" : "Summary", st.home_social == 2)) st.home_social = 2;
     if (home_chip("##social_back", x + w - 258, y + h - 84, 230, 58, "BACK TO PLAY", "Deploy tiles", false)) st.home_social = 0;
 }
 
@@ -163,10 +196,10 @@ void draw_home(App& app) {
     const float sy = hy + 232;
     dl->AddRectFilled(stage(kLeftX, sy), stage(kLeftX + 440, sy + 210), VAN_COL32(8, 12, 10, 200));
     dl->AddRect(stage(kLeftX, sy), stage(kLeftX + 440, sy + 210), col(p.bevel, 0.8f), 0.0f, 0, px(1.5f));
-    text(dl, font_bold(), 13, kLeftX + 22, sy + 20, col(p.gold), offline ? "LOCAL PROFILE ACTIVE" : "LOCAL SERVER");
+    text(dl, font_bold(), 13, kLeftX + 22, sy + 20, col(p.gold), offline ? "LOCAL PROFILE ACTIVE" : "FRONTBORNE SERVICE");
     text(dl, font_body(), 16, kLeftX + 22, sy + 52, col(p.text), "This PC server: bots, rooms and matches.");
-    text(dl, font_body(), 16, kLeftX + 22, sy + 80, col(p.text), offline ? "Nothing played here counts toward rank." : "Sign in to join other servers.");
-    text(dl, font_body(), 16, kLeftX + 22, sy + 108, col(p.text_dim), "No online account or service is used.");
+    text(dl, font_body(), 16, kLeftX + 22, sy + 80, col(p.text), offline ? "Nothing played here counts toward rank." : "Your account, friends and server list use the Frontborne service.");
+    text(dl, font_body(), 16, kLeftX + 22, sy + 108, col(p.text_dim), offline ? "No online account or service is used." : "Signed in with a Frontborne account.");
     dl->AddLine(stage(kLeftX + 22, sy + 146), stage(kLeftX + 418, sy + 146), col(p.text_mute, 0.6f), px(1.0f));
     text(dl, font_bold(), 12, kLeftX + 22, sy + 160, col(p.text_dim), "NOT IN THIS BUILD");
     text(dl, font_body(), 15, kLeftX + 22, sy + 180, col(p.text_dim), "Battle Royale and Ranked are not game modes here yet.");
@@ -202,7 +235,7 @@ void draw_home(App& app) {
         dl->AddRect(stage(kColX, soc_y), stage(kColX + 2 * kTileW + kGap, soc_y + 128), col(p.bevel, 0.8f), 0.0f, 0, px(1.5f));
         text(dl, font_bold(), 13, kColX + 22, soc_y + 18, col(p.gold), "SOCIAL");
         text(dl, font_heading(), 24, kColX + 22, soc_y + 40, col(p.text), "Friends & Clan");
-        text(dl, font_body(), 14, kColX + 22, soc_y + 80, col(p.text_dim), offline ? "Offline in the dev profile. Opens a local panel; no network calls." : "Friends, messages and clan.");
+        text(dl, font_body(), 14, kColX + 22, soc_y + 80, col(p.text_dim), offline ? "Offline in the dev profile. Opens a local panel; no network calls." : "Friends, whispers, mail and clan from the Frontborne service.");
         if (home_chip("##social_open_friends", kColX + 372, soc_y + 34, 174, 60, "FRIENDS", "Open", false)) st.home_social = 1;
         if (home_chip("##social_open_clan", kColX + 558, soc_y + 34, 174, 60, "CLAN", "Open", false)) st.home_social = 2;
         if (home_chip("##social_open_hub", kColX + 744, soc_y + 34, 170, 60, "SOCIAL", "Open", false)) st.home_social = 1;
@@ -215,7 +248,7 @@ void draw_home(App& app) {
         app.go(Screen::Servers);
     }
     if (button_at("##home_exit", "Exit Frontborne", kLeftX, 760, 320, 48, Style::Danger)) st.confirm_quit = true;
-    text(bg, font_body(), 13, kLeftX, 846, col(p.text_mute), "Frontborne first build  /  Soldier Front Legacy data  /  offline profile");
+    text(bg, font_body(), 13, kLeftX, 846, col(p.text_mute), offline ? "Frontborne first build  /  Soldier Front Legacy data  /  offline profile" : "Frontborne first build  /  Soldier Front Legacy data  /  online service profile");
 
     // Settings, Leave and other shared dialogs are drawn by App after the screen.
     handle_nav(app, Nav::None);
