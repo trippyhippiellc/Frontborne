@@ -135,6 +135,15 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(401, "Your sign-in has run out: sign in again.", "signed_out")
         return acc
 
+    def rate_guard(self, scope, key):
+        limit, window = self.store.rate_limits.get(scope, (0, 0))
+        if limit <= 0:
+            return True
+        if not self.store.rate_allowed(scope, key, limit, window):
+            self.fail(429, "Too many requests. Wait a moment and try again.")
+            return False
+        return True
+
     # -- dispatch ----------------------------------------------------------
     def do_GET(self):
         self.dispatch("GET")
@@ -166,13 +175,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/v1/status" and method == "GET":
             self.handle_status()
             return
+        ip = self.client_address[0] if self.client_address else ""
         if path == "/v1/account/create" and method == "POST":
+            if not self.rate_guard("register", ip):
+                return
             self.handle_register(body)
             return
         if path == "/v1/session" and method == "POST":
+            if not self.rate_guard("login", ip):
+                return
             self.handle_sign_in(body)
             return
         if path == "/v1/server/redeem" and method == "POST":
+            if not self.rate_guard("redeem", ip):
+                return
             self.handle_server_redeem(body)
             return
         if path.startswith("/v1/server/") and method in ("POST", "GET"):
@@ -189,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/v1/ranked/leaderboard" and method == "GET":
                 ranked_handlers.handle_ranked_leaderboard(self)
             elif path == "/v1/ranked/queue" and method == "POST":
+                if not self.rate_guard("queue", acc["id"]):
+                    return
                 ranked_handlers.handle_ranked_queue(self, acc, body)
             else:
                 self.fail(404, "That ranked action is not known.")
@@ -1056,6 +1074,10 @@ class Handler(BaseHTTPRequestHandler):
         if not ed25519.verify(message, sig, pub):
             self.fail(403, "Server request signature did not check out.")
             return False
+        # A signed request is good once: the same nonce again is a replay.
+        if s.nonce_used(sid, nonce):
+            self.fail(401, "Server request nonce was already used.")
+            return False
         self.server_id_authed = sid
         return True
 
@@ -1097,6 +1119,10 @@ class Handler(BaseHTTPRequestHandler):
         server = s.db["servers"].get(str(sid))
         if not server:
             self.fail(401, "This server is not registered.")
+            return
+        if not self.rate_guard("server", sid):
+            return
+        if path == "/v1/server/report" and not self.rate_guard("report", sid):
             return
         ip = self.client_address[0] if self.client_address else ""
         if path == "/v1/server/heartbeat":
@@ -1295,9 +1321,11 @@ class Service(ThreadingHTTPServer):
         super().__init__(address, Handler)
 
 
-def make_service(host, port, data_dir, register_code="frontborne", registration_open=True, verbose=False, ranked_dev_bots=False):
+def make_service(host, port, data_dir, register_code="frontborne", registration_open=True, verbose=False, ranked_dev_bots=False, rate_limits=None):
     store = Store(data_dir, register_code=register_code, registration_open=registration_open)
     store.ranked_dev_bots = bool(ranked_dev_bots)
+    if rate_limits:
+        store.rate_limits.update(rate_limits)
     return Service((host, port), store, verbose=verbose)
 
 
