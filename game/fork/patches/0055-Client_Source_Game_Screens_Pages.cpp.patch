@@ -17,7 +17,7 @@
 -        st.create.password.clear();
 -        st.create.clan_battle = false;
 -        st.create.map.clear();
--        st.create.hour_set = false;
+-        st.create_hour_set = false;
 -        st.create_open = true;
 -        st.room_sel = -1;
 +        if (st.home_quick) {
@@ -54,7 +54,7 @@
 +            st.create.password.clear();
 +            st.create.clan_battle = false;
 +            st.create.map.clear();
-+            st.create.hour_set = false;
++            st.create_hour_set = false;
 +            st.create_open = true;
 +            st.room_sel = -1;
 +        }
