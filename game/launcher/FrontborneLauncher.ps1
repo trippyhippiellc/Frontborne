@@ -1,6 +1,6 @@
 # FrontborneLauncher.ps1
 # Frontborne's own launcher: a modern local sign-in window that starts Frontborne.exe already
-# signed in with a local profile. It never contacts Team Vanilla.
+# signed in with a local profile. It never contacts any online service.
 #
 # Local accounts are stored on this PC only, in %LOCALAPPDATA%\Frontborne\accounts.json.
 # Passwords are kept as a random salt + PBKDF2 hash, never as plain text.
@@ -156,14 +156,14 @@ $xaml = @'
             <TextBlock Text="TACTICAL FPS  /  FIRST BUILD" FontSize="11" FontWeight="SemiBold" Foreground="#C4B37D" Margin="2,2,0,0"/>
             <Rectangle Height="2" Fill="#D8AE61" HorizontalAlignment="Left" Width="74" Margin="2,26,0,0"/>
             <TextBlock Text="Your fight starts here." FontFamily="Bahnschrift SemiBold, Segoe UI" FontSize="28" Foreground="#F2EFE4" Margin="0,24,0,0" TextWrapping="Wrap"/>
-            <TextBlock Text="Sign in with a local Frontborne profile. No Team Vanilla account. No email. Nothing leaves this PC." Foreground="#B6C0B5" FontSize="14" TextWrapping="Wrap" Margin="0,12,20,0" LineHeight="21"/>
+            <TextBlock Text="Sign in with a local Frontborne profile. No online account. No email. Nothing leaves this PC." Foreground="#B6C0B5" FontSize="14" TextWrapping="Wrap" Margin="0,12,20,0" LineHeight="21"/>
           </StackPanel>
           <StackPanel VerticalAlignment="Bottom">
             <Border Background="#0B130F" BorderBrush="#2C3D32" BorderThickness="1" CornerRadius="10" Padding="16,12">
               <StackPanel>
                 <TextBlock Text="LOCAL DEV PROFILE" Foreground="#D9BE7E" FontSize="11" FontWeight="Bold"/>
                 <TextBlock x:Name="TxtReady" Foreground="#D7DED5" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap"/>
-                <TextBlock Text="Team Vanilla sign-in and services are off in this build." Foreground="#8FA093" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                <TextBlock Text="Online sign-in and services are off in this build." Foreground="#8FA093" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
               </StackPanel>
             </Border>
             <TextBlock Text="Account data stays in %LOCALAPPDATA%\Frontborne" Foreground="#74857A" FontSize="11" Margin="2,12,0,0"/>
@@ -203,7 +203,7 @@ $xaml = @'
           <Button x:Name="BtnSwitch" Style="{StaticResource GhostButton}" Content="Create a local profile" Margin="0,10,0,0"/>
           <Button x:Name="BtnGuest" Style="{StaticResource GhostButton}" Content="Continue as guest (Recruit)" Margin="0,10,0,0" ToolTip="Skips the local account; starts the offline dev profile as Recruit"/>
 
-          <TextBlock Text="Local profile only. This build does not connect to Team Vanilla or the internet for accounts." Foreground="#7C8C81" FontSize="11" TextWrapping="Wrap" Margin="2,16,0,0" LineHeight="16"/>
+          <TextBlock Text="Local profile only. This build does not connect to the internet for accounts." Foreground="#7C8C81" FontSize="11" TextWrapping="Wrap" Margin="2,16,0,0" LineHeight="16"/>
         </StackPanel>
       </Grid>
     </Grid>
@@ -237,7 +237,7 @@ function Set-CreateMode([bool]$Create) {
     $switch = Get-Control 'BtnSwitch'
     if ($Create) {
         $title.Text = 'Create your local profile'
-        $subtitle.Text = 'Stored on this PC only. No email, no Team Vanilla account.'
+        $subtitle.Text = 'Stored on this PC only. No email, no online account.'
         $confirm.Visibility = [System.Windows.Visibility]::Visible
         $primary.Content = 'Create profile and play'
         $switch.Content = 'I already have a profile'
@@ -303,7 +303,7 @@ function Start-Game([string]$ProfileName) {
     }
     try {
         # The local dev profile is passed as the signed-in name. --offline tells Frontborne.exe
-        # never to call Team Vanilla. A future account service adds its session token here.
+        # never to call an online service. A future account service adds its session token here.
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $script:ExePath
         $psi.WorkingDirectory = $script:BinDir

@@ -21,7 +21,7 @@ copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same
 upstream protocol is 25. The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(18 small unified diffs against the pinned upstream base), the new
+(33 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `CMakeLists.txt`, the launcher, build/setup scripts
 and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
 repo; `Get-Source.ps1` downloads the pinned archive above, extracts the complete source tree
@@ -60,17 +60,29 @@ this repo.
 Battle Royale and Ranked are not game modes in this upstream protocol, so they are not offered as
 buttons. The Home screen says so.
 
+## Look and wording
+
+- Frontborne's dark military green and gold look from Home now covers the server list, channels,
+  lobby, waiting room / Make Room, in-match HUD and scoreboard, shop, inventory, character shop,
+  options, credits and the dialogs built on the same window kit. Menus keep the old page layout
+  underneath so every function works as before (This PC, channels, rooms, mode preset, bots,
+  matches, shop data, HOME button and sounds).
+- Player-facing Team Vanilla wording is replaced with Frontborne wording on every screen, dialog,
+  launcher text and server chat notice. The Dragonfly / Soldier Front credits stay. The old
+  importer and the OpenSF license notes still name the upstream project.
+- The offline dev profile never opens a request to `api.teamvanilla.dev`: the account client is
+  switched off and the local server uses local tickets.
+
 ## What is still old
 
-- Channels, lobby, room, Make Room, in-game HUD, shop, inventory, character shop, staff panel,
-  friends/clan dialogs and options are still the upstream screens with the upstream Soldier Front
-  look, fonts and layout. The old background art only appears on those sub-screens.
-- Menu sounds are still the upstream sounds.
-- The Home Social area is a local panel; friends, mail, whispers and clans do not work offline and
-  are not faked. The old social/clan screens still show Team Vanilla wording and need an online
-  service.
-- Old server list and old shop screens still mention Team Vanilla. In the offline dev profile the
-  Sign in / Sign out button is replaced by "Offline profile". `This PC` works; other servers do not.
+- The old page scripts still supply the pixel positions of the server list, channel page, lobby,
+  room, shop, inventory and options. They are rethemed in code, not rebuilt as new layouts, so
+  some old art (map thumbnails, weapon pictures, icons, scroll arrows, in-match digits and scope
+  art) and the old menu sounds remain.
+- The old social/clan/staff/editor dialogs use the same rethemed widgets, but their layouts are
+  unchanged. Friends, mail, whispers and clans still need an online service and are not faked.
+- In the offline dev profile the Sign in / Sign out button is replaced by "Offline profile".
+  `This PC` works; other servers do not.
 - Accounts are local to one PC. There is no Frontborne account server, no cross-PC friends, and no
   online play. The dedicated server's `--offline` mode is local only.
 - No anti-cheat work was done.
@@ -115,9 +127,9 @@ If `bin\data` is missing after a manual build, create a junction or copy the dat
 New-Item -ItemType Junction -Path .\bin\data -Target ..\play-soldier-front\data
 ```
 
-Then start `game\Play Frontborne.cmd`. You do not need a Team Vanilla account.
+Then start `game\Play Frontborne.cmd`. You do not need an online account.
 
-### Run the dedicated server without Team Vanilla (optional)
+### Run the dedicated server offline (optional)
 
 From `game\`:
 
@@ -133,7 +145,7 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 
 ```
 game/
-  fork/patches/                 18 unified diffs against the pinned upstream base
+  fork/patches/                 33 unified diffs against the pinned upstream base
   fork/Apply-Fork.py            applies the patches with py -3
   fork/UPSTREAM.txt             upstream URLs and commit SHAs
   launcher/                     FrontborneLauncher.ps1 (local sign-in window)
@@ -153,12 +165,15 @@ game/
 
 ## Checks done here and known risks for the first compile
 
-- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 18 patches
+- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 33 patches
   applied, and the result matched the edited tree byte-for-byte (including the new `Home.cpp`).
 - Every changed C++ file (`Home.cpp`, `App.cpp`, `App.hpp`, `Pages.cpp`, `Common.cpp`,
   `Front.cpp`, `Screens.hpp`, `Session.hpp`, `SessionTvas.cpp`, `TvasClient.cpp/.hpp`,
-  `Server.cpp/.hpp`, server `main.cpp`, PC `main.cpp`) passed `g++ -std=c++23 -fsyntax-only`
-  with the dev-bypass defines. This checks C++ syntax and types, not MSVC linking or runtime.
+  `Ui.hpp`, `Ui.cpp`, `Page.cpp`, `Kit.cpp`, `Options.cpp`, `Credits.cpp`, `Social.cpp`,
+  `Staff.cpp`, `ShopEditor.cpp`, `Match.cpp`, `Hud.cpp`, `Session.cpp`, `Server.cpp/.hpp`,
+  `Server/Shop.cpp`, `Server/Staff.cpp`, `Server/TvasLink.cpp`, server `main.cpp`, PC `main.cpp`)
+  passed `g++ -std=c++23 -fsyntax-only` with the dev-bypass defines. This checks C++ syntax and
+  types, not MSVC linking or runtime.
 - The launcher script is ASCII-only and its XAML parses as XML; it was not run in WPF.
   PowerShell scripts were brace/paren checked but not run on Windows.
 - Nothing here was compiled with MSVC or run. Watch for MSVC-only warnings/errors, especially

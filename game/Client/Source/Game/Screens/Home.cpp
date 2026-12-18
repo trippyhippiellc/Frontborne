@@ -112,7 +112,7 @@ void draw_social(App& app, VanDrawList* dl) {
          st.home_social == 1 ? "No friends list is available in the offline dev profile."
                              : "No clan is available in the offline dev profile.");
     text(dl, font_body(), 17, x + 28, y + 204, col(p.text_dim), "Friends, messages and clans need Frontborne accounts and an online service.");
-    text(dl, font_body(), 17, x + 28, y + 236, col(p.text_dim), "This build does not invent them and does not call Team Vanilla.");
+    text(dl, font_body(), 17, x + 28, y + 236, col(p.text_dim), "This build does not invent them and makes no online calls.");
     text(dl, font_body(), 15, x + 28, y + 300, col(p.text_mute), "The area is ready for Frontborne's own account service later.");
     if (home_chip("##social_friends", x + 28, y + h - 84, 230, 58, "FRIENDS", "Offline", st.home_social == 1)) st.home_social = 1;
     if (home_chip("##social_clan", x + 278, y + h - 84, 230, 58, "CLAN", "Offline", st.home_social == 2)) st.home_social = 2;
@@ -148,7 +148,7 @@ void draw_home(App& app) {
     dl->AddRectFilled(stage(px0, py0), stage(px0 + 5, py0 + ph), col(p.gold));
     text(dl, font_bold(), 12, px0 + 22, py0 + 10, col(p.gold), s.dev_profile() ? "OFFLINE DEV PROFILE" : "FRONTBORNE PROFILE");
     text(dl, font_heading(), 24, px0 + 22, py0 + 28, col(p.text), (s.tv.code_name.empty() ? "Recruit" : s.tv.code_name).c_str());
-    text(dl, font_body(), 13, px0 + pw - 20, py0 + 32, col(s.dev_profile() ? p.lime : p.text_dim), s.dev_profile() ? "No Team Vanilla account" : "Signed in", Align::Right);
+    text(dl, font_body(), 13, px0 + pw - 20, py0 + 32, col(s.dev_profile() ? p.lime : p.text_dim), s.dev_profile() ? "Local profile" : "Signed in", Align::Right);
 
     // Left hero column.
     const float hy = 156;
@@ -156,17 +156,17 @@ void draw_home(App& app) {
     text(dl, font_display(), 56, kLeftX, hy + 26, col(p.text), "Pick your fight.");
     dl->AddLine(stage(kLeftX, hy + 112), stage(kLeftX + 92, hy + 112), col(p.gold), px(3.0f));
     const bool offline = s.dev_profile();
-    text(dl, font_body(), 18, kLeftX, hy + 136, col(p.text_dim), offline ? "You are signed in on this PC. No Team Vanilla account." : "Choose a game type to start on This PC.");
+    text(dl, font_body(), 18, kLeftX, hy + 136, col(p.text_dim), offline ? "You are signed in on this PC with a local profile." : "Choose a game type to start on This PC.");
     text(dl, font_body(), 18, kLeftX, hy + 166, col(p.text_dim), offline ? "Pick a tile, check the room, and start against bots." : "You can change the mode, map and bots in the room.");
 
     // Status box.
     const float sy = hy + 232;
     dl->AddRectFilled(stage(kLeftX, sy), stage(kLeftX + 440, sy + 210), VAN_COL32(8, 12, 10, 200));
     dl->AddRect(stage(kLeftX, sy), stage(kLeftX + 440, sy + 210), col(p.bevel, 0.8f), 0.0f, 0, px(1.5f));
-    text(dl, font_bold(), 13, kLeftX + 22, sy + 20, col(p.gold), offline ? "LOCAL DEV BYPASS ACTIVE" : "LOCAL SERVER");
+    text(dl, font_bold(), 13, kLeftX + 22, sy + 20, col(p.gold), offline ? "LOCAL PROFILE ACTIVE" : "LOCAL SERVER");
     text(dl, font_body(), 16, kLeftX + 22, sy + 52, col(p.text), "This PC server: bots, rooms and matches.");
     text(dl, font_body(), 16, kLeftX + 22, sy + 80, col(p.text), offline ? "Nothing played here counts toward rank." : "Sign in to join other servers.");
-    text(dl, font_body(), 16, kLeftX + 22, sy + 108, col(p.text_dim), "No Team Vanilla account or service is used.");
+    text(dl, font_body(), 16, kLeftX + 22, sy + 108, col(p.text_dim), "No online account or service is used.");
     dl->AddLine(stage(kLeftX + 22, sy + 146), stage(kLeftX + 418, sy + 146), col(p.text_mute, 0.6f), px(1.0f));
     text(dl, font_bold(), 12, kLeftX + 22, sy + 160, col(p.text_dim), "NOT IN THIS BUILD");
     text(dl, font_body(), 15, kLeftX + 22, sy + 180, col(p.text_dim), "Battle Royale and Ranked are not game modes here yet.");
@@ -215,7 +215,7 @@ void draw_home(App& app) {
         app.go(Screen::Servers);
     }
     if (button_at("##home_exit", "Exit Frontborne", kLeftX, 760, 320, 48, Style::Danger)) st.confirm_quit = true;
-    text(bg, font_body(), 13, kLeftX, 846, col(p.text_mute), "Frontborne first build  /  Soldier Front Legacy data  /  offline dev profile");
+    text(bg, font_body(), 13, kLeftX, 846, col(p.text_mute), "Frontborne first build  /  Soldier Front Legacy data  /  offline profile");
 
     // Settings, Leave and other shared dialogs are drawn by App after the screen.
     handle_nav(app, Nav::None);

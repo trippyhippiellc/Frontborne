@@ -89,7 +89,7 @@ try {
     Write-Host ''
     Write-Host 'BUILD OK.' -ForegroundColor Green
     Write-Host 'Start the launcher with "Play Frontborne.cmd" in this folder.'
-    Write-Host 'No Team Vanilla account or registration is needed for this first build.'
+    Write-Host 'No online account or registration is needed for this first build.'
     exit 0
 } catch {
     Stop-Build $_.Exception.Message
