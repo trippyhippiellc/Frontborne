@@ -100,7 +100,7 @@ def apply_hunk(lines, hunk, patch_name):
         found = start
     else:
         # A small search keeps the patch useful if a blank line shifted; still exact.
-        for off in range(1, 200):
+        for off in range(1, 2000):
             for cand in (start - off, start + off):
                 if cand >= 0 and lines[cand:cand + len(old)] == old:
                     found = cand

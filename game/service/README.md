@@ -20,8 +20,8 @@ python3 service/frontborne_service.py --host 127.0.0.1 --port 8787 --data servic
 ```
 
 Default address: `http://127.0.0.1:8787/`. Keep this window open while playing.
-All accounts, sessions, friends, mail, clans and server registrations are stored
-in `service\data\frontborne.json`. The service's signing key is in
+All accounts, sessions, friends, mail, clans, server registrations and ranked data
+are stored in `service\data\frontborne.json`. The service's signing key is in
 `service\data\signing_key.json`; back up that file (or keep the whole data
 folder) so existing tickets and the server key stay valid.
 
@@ -34,6 +34,7 @@ Useful options:
 | `--data DIR` | Data folder (default `./data` beside the script). |
 | `--register-code CODE` | Code a dedicated server gives to `--register` (default `frontborne`; also env `FRONTBORNE_REGISTER_CODE`). |
 | `--closed-registration` | Refuse new accounts (existing accounts still sign in). |
+| `--ranked-dev-bots` | Dev/testing only: allow solo ranked queue to fill the opponent with one bot on This PC (default off; also env `FRONTBORNE_RANKED_DEV_BOTS=1`). |
 | `--quiet` | Less request logging. |
 
 ## Start it on a server (other PCs)
@@ -113,6 +114,17 @@ no registration, no service, local tickets only.
 - Clans: create, apply, accept/decline application, cancel apply, invite,
   answer invite, leave, kick, promote, demote, transfer, notice, open/closed,
   mark, disband, clan chat events, clan directory.
+- Ranked: `/v1/ranked/profile`, `/v1/ranked/leaderboard`, `/v1/ranked/queue`
+  (join/status/cancel) and ranked result handling in `/v1/server/report`.
+  Solo queue only; two waiting players on the same listed server are assigned a
+  standard First Person Team Deathmatch room with a service title and password.
+  With `--ranked-dev-bots` on, a solo queue with the client's dev-bot opt-in
+  gets one bot on This PC. Ratings start at 1000 (Elo, K=32) and map to visible
+  tiers Bronze, Silver, Gold, Platinum and Diamond with three divisions each
+  (Silver II at 1000). Ranked results are applied only from a signed game-server
+  report for an existing assigned match, once per match; the service checks the
+  server id and the exact assigned players. Ranked records, queue and matches
+  persist in `frontborne.json` and survive restarts.
 - ID card, card message, room invites to friends, join-friend.
 - Persistence: all state is saved to `frontborne.json` after each change, so it
   works from any PC that reaches the service and survives restarts.
@@ -125,9 +137,13 @@ no registration, no service, local tickets only.
 - Staff tools are not enabled (`/v1/staff/*` returns 403). There is no admin
   command-line tool for bans or password resets; the service data file can be
   edited by the host. Password reset message tells the player to ask the host.
-- Match reports are accepted with `ok` but do not change XP, SP, coins or
-  stats yet. Server reachability jobs return an empty list, and the server shop
+- Normal (non-ranked) match reports are accepted with `ok` but do not change
+  XP, SP, coins or stats yet; only ranked reports change ranked rating and
+  history. Server reachability jobs return an empty list, and the server shop
   price table (`/v1/server/tvshop`) is not served.
+- Ranked team queue is not implemented (solo only). Ranked has no seasonal
+  resets, placement matches, rank decay, leaver penalties or skill-based
+  pairing beyond arrival order on the same server.
 - No rate limiting, no email verification, no account recovery by email, no
   built-in TLS (use a reverse proxy for the internet), no nonce replay cache for
   server requests (only a 600 second time window is checked).
@@ -158,4 +174,7 @@ sign-in, token checks, signed tickets, This PC and dedicated server
 registration, signed heartbeat and GET requests, tamper and clock checks,
 signed server list, profile fetch, friends, whispers (online and offline
 inbox), mail, server presence, clans, closed registration, and restart
-persistence.
+persistence. Ranked tests cover solo queue waiting and two-player match
+assignment, win/loss and draw rating updates, leaderboard ordering, duplicate
+and unsigned/wrong-server/extra-player report rejection, the dev-bot opt-in
+option, and ranked persistence across a restart.
