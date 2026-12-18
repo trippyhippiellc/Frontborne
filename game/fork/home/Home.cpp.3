@@ -1,3 +1,7 @@
+    }
+    if (chip("##social_clan", x + 268, y + h - 82, 200, 54, "CLAN", nullptr, st.home_social == 2, true, 7)) st.home_social = 2;
+    if (chip("##social_back", x + w - 244, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_social = 0;
+}
 // ── Account: Profile, Loadout, Shop (with 3D previews) ───────────────────────────
 
 std::string home_weapon_name(const std::string& code) {

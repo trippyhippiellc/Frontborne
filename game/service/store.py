@@ -298,6 +298,10 @@ class Store:
             "stats": account.get("stats", default_stats()),
             "owned": list(account.get("owned", [])),
             "loadout": list(account.get("loadout", ["", "", "", "", "", ""])),
+            "owned_forces": list(account.get("owned_forces", [])),
+            "owned_items": list(account.get("owned_items", [])),
+            "force": int(account.get("force", 0)),
+            "equipped_items": list(account.get("equipped_items", [])),
             "daily": progression.daily_payload(account),
             "clan": clan_obj,
             "blocks": account.get("blocks", []),
@@ -429,4 +433,3 @@ class Store:
             if skip is not None and int(uid) == int(skip):
                 continue
             self.add_event(int(uid), kind, data)
-

@@ -177,31 +177,36 @@ void draw_play_panel(App& app, VanDrawList* dl) {
         if (chip("##training_back", x + 32, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_play = 0;
         return;
     }
+    // Left column: the four game modes in a 2x2 grid (x+32 .. x+704).
     text(dl, font_bold(), 12, x + 32, y + 136, col(p.text_dim), "GAME MODE");
     for (int i = 0; i < 4; ++i) {
-        const float bx = x + 32 + float(i % 2) * 352, by = y + 162 + float(i / 2) * 86;
+        const float bx = x + 32 + float(i % 2) * 344, by = y + 162 + float(i / 2) * 84;
         const std::string id = std::string("##qp_mode") + std::to_string(i);
-        if (chip(id.c_str(), bx, by, 336, 74, kQpNames[i], kQpSubs[i], st.home_qp_mode == i)) st.home_qp_mode = i;
+        if (chip(id.c_str(), bx, by, 332, 72, kQpNames[i], kQpSubs[i], st.home_qp_mode == i)) st.home_qp_mode = i;
     }
-    text(dl, font_bold(), 12, x + 780, y + 136, col(p.text_dim), "TEAM SIZE");
+    // Middle column: team size (2x2) and view (x+744 .. x+1096).
+    const float mx = x + 744;
+    text(dl, font_bold(), 12, mx, y + 136, col(p.text_dim), "TEAM SIZE");
     for (int i = 0; i < 4; ++i) {
+        const float bx = mx + float(i % 2) * 172, by = y + 162 + float(i / 2) * 68;
         const std::string id = std::string("##qp_size") + std::to_string(i);
-        if (chip(id.c_str(), x + 780 + float(i) * 132, y + 162, 120, 62, kQpSizes[i], nullptr, st.home_team_size == i)) st.home_team_size = i;
+        if (chip(id.c_str(), bx, by, 160, 58, kQpSizes[i], nullptr, st.home_team_size == i)) st.home_team_size = i;
     }
-    text(dl, font_bold(), 12, x + 780, y + 258, col(p.text_dim), "VIEW");
-    if (chip("##qp_view_fp", x + 780, y + 284, 190, 62, "FIRST PERSON", nullptr, st.home_view_pick == 0)) st.home_view_pick = 0;
-    if (chip("##qp_view_tp", x + 982, y + 284, 190, 62, "THIRD PERSON", nullptr, st.home_view_pick == 1)) st.home_view_pick = 1;
+    text(dl, font_bold(), 12, mx, y + 314, col(p.text_dim), "VIEW");
+    if (chip("##qp_view_fp", mx, y + 338, 160, 58, "FIRST PERSON", nullptr, st.home_view_pick == 0)) st.home_view_pick = 0;
+    if (chip("##qp_view_tp", mx + 172, y + 338, 160, 58, "THIRD PERSON", nullptr, st.home_view_pick == 1)) st.home_view_pick = 1;
+    if (chip("##qp_custom", mx, y + 424, 332, 56, "CUSTOM / PRIVATE ROOM", "ROOM LIST", false, true, 9)) open_custom_rooms(app);
 
-    // A summary card on the right: the pick at a glance.
-    const float cx = x + w - 360, cy = y + 140, cw = 320, ch = h - 236;
+    // Right column: a summary card (x+w-360 .. x+w-40) and the PLAY plate below it.
+    const float cx = x + w - 360, cy = y + 140, cw = 320, ch = 320;
     dl->AddRectFilled(stage(cx, cy), stage(cx + cw, cy + ch), VAN_COL32(12, 18, 26, 232));
     dl->AddRect(stage(cx, cy), stage(cx + cw, cy + ch), col(p.bevel, 0.65f), 0, 0, px(1.0f));
     dl->AddRectFilled(stage(cx, cy), stage(cx + 72, cy + 3), col(p.gold));
-    icon(dl, 0, cx + cw * 0.5f, cy + 96, 42.0f, col(p.gold_bright));
-    text(dl, font_bold(), 12, cx + 24, cy + 160, col(p.text_dim), "SELECTED");
-    text(dl, font_heading(), 24, cx + 24, cy + 182, col(p.text), kQpNames[std::clamp(st.home_qp_mode, 0, 3)]);
-    text(dl, font_body(), 14, cx + 24, cy + 220, col(p.text_dim), kQpSubs[std::clamp(st.home_qp_mode, 0, 3)]);
-    text(dl, font_bold(), 13, cx + 24, cy + 266, col(p.gold_bright),
+    icon(dl, 0, cx + cw * 0.5f, cy + 84, 40.0f, col(p.gold_bright));
+    text(dl, font_bold(), 12, cx + 24, cy + 140, col(p.text_dim), "SELECTED");
+    text(dl, font_heading(), 24, cx + 24, cy + 162, col(p.text), kQpNames[std::clamp(st.home_qp_mode, 0, 3)]);
+    text(dl, font_body(), 14, cx + 24, cy + 200, col(p.text_dim), kQpSubs[std::clamp(st.home_qp_mode, 0, 3)]);
+    text(dl, font_bold(), 13, cx + 24, cy + 246, col(p.gold_bright),
          eng::str::format("%s   /   %s", kQpSizes[std::clamp(st.home_team_size, 0, 3)], st.home_view_pick == 0 ? "1P" : "3P").c_str());
 
     if (play_button("##qp_play", x + w - 324, y + h - 106, 292, 78, "PLAY", true)) {
@@ -210,7 +215,6 @@ void draw_play_panel(App& app, VanDrawList* dl) {
         start_quick_play(app, mode, players, 1, u8(std::clamp(st.home_view_pick, 0, 1)));
     }
     if (chip("##qp_back", x + 32, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_play = 0;
-    if (chip("##qp_custom", x + 780, y + 390, 392, 56, "CUSTOM / PRIVATE ROOM", "ROOM LIST", false, true, 9)) open_custom_rooms(app);
 }
 
 // ── Social ──────────────────────────────────────────────────────────────────────
@@ -264,7 +268,3 @@ void draw_social(App& app, VanDrawList* dl) {
     if (chip("##social_friends", x + 32, y + h - 82, 220, 54, offline_social ? "FRIENDS" : "OPEN FRIENDS", nullptr, st.home_social == 1, true, 7)) {
         if (!offline_social) open_social(app, 0);
         else st.home_social = 1;
-    }
-    if (chip("##social_clan", x + 268, y + h - 82, 200, 54, "CLAN", nullptr, st.home_social == 2, true, 7)) st.home_social = 2;
-    if (chip("##social_back", x + w - 244, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_social = 0;
-}
