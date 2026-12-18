@@ -1,0 +1,383 @@
+"""Storage, account helpers and Ed25519 signing for the Frontborne service."""
+
+import base64
+import datetime
+import hashlib
+import json
+import os
+import re
+import secrets
+import threading
+import time
+from pathlib import Path
+
+import ed25519
+
+NAME_RE = re.compile(r"^[A-Za-z0-9_]{2,16}$")
+CLAN_RE = re.compile(r"^[A-Za-z0-9_ -]{2,12}$")
+PBKDF2_ROUNDS = 200000
+SESSION_SECONDS = 30 * 24 * 3600
+ONLINE_SECONDS = 90
+HEARTBEAT_SECONDS = 90
+
+
+def now():
+    return int(time.time())
+
+
+def b64u(data):
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+
+
+def b64s(data):
+    return base64.b64encode(data).decode("ascii")
+
+
+def compact(obj):
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+
+
+def default_relation_db():
+    return {}
+
+
+def default_record():
+    return {
+        "weapons": {},
+        "forces": {},
+        "force": 0,
+        "loadout": ["", "", "", "", "", ""],
+        "items": [],
+        "equipped": [],
+        "sprays": [],
+        "spray": 0,
+        "horror": [],
+        "boxes": [],
+        "bags": {},
+        "gifts": [],
+        "name_colour": 0,
+        "clan_colour": 0,
+        "fake_rank": 255,
+        "card": "",
+    }
+
+
+def default_stats():
+    return {
+        "kills": 0, "deaths": 0, "wins": 0, "losses": 0,
+        "headshots": 0, "matches": 0, "forfeits": 0, "team_kills": 0,
+        "missions": 0, "attended": 0, "rounds": 0, "survived": 0,
+        "shots": 0, "hits": 0,
+    }
+
+
+def clean_mark(value):
+    source = value if isinstance(value, dict) else {}
+    def small(key, fallback):
+        try:
+            n = int(source.get(key, fallback))
+        except (TypeError, ValueError):
+            n = fallback
+        return max(0, min(n, 255))
+    return {
+        "background": max(1, min(small("background", 1), 16)),
+        "frame": max(0, min(small("frame", 0), 16)),
+        "symbol": max(1, min(small("symbol", 1), 64)),
+        "emblem": str(source.get("emblem", ""))[:24],
+    }
+
+
+class Store:
+    def __init__(self, data_dir, register_code="frontborne", registration_open=True):
+        self.dir = Path(data_dir)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.db_file = self.dir / "frontborne.json"
+        self.key_file = self.dir / "signing_key.json"
+        self.lock = threading.RLock()
+        self.register_code = register_code
+        self.registration_open = registration_open
+        self.db = self._load_db()
+        self.key_id = 1
+        self.seed, self.pub = self._load_key()
+
+    def _load_key(self):
+        if self.key_file.exists():
+            try:
+                data = json.loads(self.key_file.read_text(encoding="utf-8"))
+                seed = bytes.fromhex(data["seed"])
+                if len(seed) == 32:
+                    return seed, ed25519.public_key(seed)
+            except Exception:
+                pass
+        seed = secrets.token_bytes(32)
+        pub = ed25519.public_key(seed)
+        self.key_file.write_text(json.dumps({"seed": seed.hex(), "public": pub.hex()}, indent=2), encoding="utf-8")
+        try:
+            os.chmod(self.key_file, 0o600)
+        except OSError:
+            pass
+        return seed, pub
+
+    def _load_db(self):
+        if self.db_file.exists():
+            try:
+                db = json.loads(self.db_file.read_text(encoding="utf-8"))
+                if isinstance(db, dict):
+                    return self._normalise(db)
+            except Exception:
+                backup = self.db_file.with_suffix(".broken.json")
+                try:
+                    self.db_file.replace(backup)
+                except OSError:
+                    pass
+        return self._normalise({})
+
+    @staticmethod
+    def _normalise(db):
+        db.setdefault("accounts", {})
+        db.setdefault("next_account", 1)
+        db.setdefault("sessions", {})
+        db.setdefault("servers", {})
+        db.setdefault("next_server", 1)
+        db.setdefault("relations", {})
+        db.setdefault("events", [])
+        db.setdefault("next_event", 1)
+        db.setdefault("mail", [])
+        db.setdefault("next_mail", 1)
+        db.setdefault("clans", {})
+        db.setdefault("next_clan", 1)
+        db.setdefault("presence", {})
+        return db
+
+    def save(self):
+        temp = self.db_file.with_suffix(".tmp")
+        temp.write_text(json.dumps(self.db, indent=1, sort_keys=True), encoding="utf-8")
+        os.replace(temp, self.db_file)
+
+    # -- signing -----------------------------------------------------------
+    def sign_bytes(self, data):
+        return ed25519.sign(data, self.seed, self.pub)
+
+    def ticket(self, account, server_id):
+        iat = now()
+        payload = {
+            "v": 1,
+            "aid": account["id"],
+            "cn": account["code_name"],
+            "xp": account["xp"],
+            "rank": 0,
+            "grole": account.get("global_role", 0),
+            "sid": server_id,
+            "iat": iat,
+            "exp": iat + 120,
+            "nonce": secrets.token_hex(16),
+            "rev": account.get("rev", 1),
+            "gmute": account.get("muted_until", 0),
+        }
+        body = compact(payload)
+        sig = self.sign_bytes(body)
+        return b64u(body) + "." + str(self.key_id) + "." + b64u(sig)
+
+    # -- small helpers -----------------------------------------------------
+    def find_account(self, name):
+        wanted = str(name or "").strip().lower()
+        for acc in self.db["accounts"].values():
+            if acc["username"].lower() == wanted or acc["code_name"].lower() == wanted:
+                return acc
+        return None
+
+    def online(self, account_id):
+        aid = int(account_id)
+        cutoff = now() - ONLINE_SECONDS
+        for sess in self.db["sessions"].values():
+            if int(sess["account"]) == aid and int(sess.get("last_seen", 0)) >= cutoff:
+                return True
+        return False
+
+    def account_presence(self, aid):
+        return self.db["presence"].get(str(aid), {})
+
+    def account_clan(self, aid):
+        for cid, clan in self.db["clans"].items():
+            if str(aid) in clan["members"]:
+                return cid, clan
+        return None, None
+
+    def add_event(self, to_aid, kind, data):
+        eid = self.db["next_event"]
+        self.db["next_event"] = eid + 1
+        self.db["events"].append({"id": eid, "to": int(to_aid), "kind": kind, "data": data, "time": now()})
+        # Keep the event log bounded.
+        if len(self.db["events"]) > 4000:
+            self.db["events"] = self.db["events"][-3000:]
+        return eid
+
+    def notify_friends(self, aid):
+        relations = self.db["relations"].get(str(aid), {})
+        for other, rel in relations.items():
+            if rel == "friend":
+                self.add_event(int(other), "friends", {})
+
+    def me(self, account):
+        aid = account["id"]
+        clan_obj = None
+        cid, clan = self.account_clan(aid)
+        if clan is not None:
+            member = clan["members"][str(aid)]
+            clan_obj = {
+                "id": int(cid),
+                "name": clan["name"],
+                "mark": clan["mark"],
+                "rank": int(member["rank"] if isinstance(member, dict) else member),
+            }
+        return {
+            "id": aid,
+            "code_name": account["code_name"],
+            "username": account["username"],
+            "free_rename": False,
+            "global_role": account.get("global_role", 0),
+            "xp": account.get("xp", 0),
+            "sp": account.get("sp", 0),
+            "coins": account.get("coins", 0),
+            "sp_charge": 100,
+            "muted_until": account.get("muted_until", 0),
+            "must_change": False,
+            "presence": account.get("presence", 0),
+            "messages_from": account.get("messages_from", 0),
+            "invites": account.get("invites", True),
+            "xp_limit": {"levels_left": 25, "reached": False, "resets": 0},
+            "now": now(),
+            "rev": account.get("rev", 1),
+            "stats": account.get("stats", default_stats()),
+            "clan": clan_obj,
+            "blocks": account.get("blocks", []),
+            "record": account.get("record", default_record()),
+            "banned": False,
+        }
+
+    def friend_entries(self, account):
+        aid = account["id"]
+        relations = self.db["relations"].get(str(aid), {})
+        state_map = {"friend": 0, "incoming": 1, "outgoing": 2, "blocked": 3}
+        entries = []
+        for other_s, rel in relations.items():
+            if rel not in state_map:
+                continue
+            other = self.db["accounts"].get(str(other_s))
+            if not other:
+                continue
+            other_id = other["id"]
+            on = self.online(other_id)
+            pres = self.account_presence(other_id)
+            server_id = int(pres.get("server", 0) or 0)
+            server = self.db["servers"].get(str(server_id)) if server_id else None
+            where = pres.get("where", "")
+            if not where:
+                where = "Online" if on else "Offline"
+            _, other_clan = self.account_clan(other_id)
+            entries.append({
+                "name": other["code_name"],
+                "state": state_map[rel],
+                "online": on,
+                "xp": other.get("xp", 0),
+                "clan": other_clan["name"] if other_clan else "",
+                "where": where,
+                "channel": int(pres.get("channel", 0) or 0),
+                "room": int(pres.get("room", 0) or 0),
+                "joinable": bool(pres.get("joinable", False)) and on,
+                "last_seen": other.get("last_seen", other.get("created", 0)),
+                "server": server_id,
+                "server_name": server["name"] if server else "",
+            })
+        entries.sort(key=lambda e: (e["state"] != 0, not e["online"], e["name"].lower()))
+        return {"entries": entries}
+
+    def listed_server(self, server):
+        owner = self.db["accounts"].get(str(server.get("owner", 0)))
+        return {
+            "id": int(server["id"]),
+            "name": server.get("name", "Frontborne Server"),
+            "region": server.get("region", ""),
+            "description": server.get("description", ""),
+            "owner": owner["code_name"] if owner else server.get("owner_name", "Frontborne"),
+            "motd": server.get("motd", ""),
+            "address": server.get("address", ""),
+            "port": int(server.get("port", 27240) or 27240),
+            "tier": 0,
+            "official": False,
+            "locked": bool(server.get("locked", False)),
+            "players": int(server.get("players", 0) or 0),
+            "slots": int(server.get("slots", 0) or 0),
+            "min_rank": int(server.get("min_rank", 0) or 0),
+            "manifest": server.get("manifest", ""),
+            "pack_bytes": int(server.get("pack_bytes", 0) or 0),
+            "build": int(server.get("build", 0) or 0),
+        }
+
+    def clan_state(self, account):
+        aid = account["id"]
+        cid, clan = self.account_clan(aid)
+        if clan is None:
+            out = {"member": False, "applied": ""}
+            for app_clan in self.db["clans"].values():
+                if str(aid) in app_clan.get("applicants", {}):
+                    out["applied"] = app_clan["name"]
+                    break
+            for inv_clan in self.db["clans"].values():
+                inv = inv_clan.get("invites", {}).get(str(aid))
+                if inv is not None:
+                    inviter = self.db["accounts"].get(str(inv))
+                    out["invite"] = {
+                        "clan": inv_clan["name"],
+                        "from": inviter["code_name"] if inviter else "",
+                        "mark": inv_clan["mark"],
+                        "members": len(inv_clan["members"]),
+                    }
+                    break
+            return out
+        master = self.db["accounts"].get(str(clan["master"]))
+        members = []
+        for uid, m in clan["members"].items():
+            acc = self.db["accounts"].get(str(uid))
+            if not acc:
+                continue
+            rank = int(m["rank"] if isinstance(m, dict) else m)
+            joined = int(m.get("joined", clan.get("created", 0))) if isinstance(m, dict) else clan.get("created", 0)
+            members.append({"name": acc["code_name"], "xp": acc.get("xp", 0), "online": self.online(acc["id"]), "rank": rank, "joined": joined})
+        members.sort(key=lambda m: (-m["rank"], m["name"].lower()))
+        applicants = []
+        for uid in clan.get("applicants", {}):
+            acc = self.db["accounts"].get(str(uid))
+            if acc:
+                applicants.append({"name": acc["code_name"], "xp": acc.get("xp", 0), "time": clan["applicants"][uid], "online": self.online(acc["id"])})
+        my = clan["members"].get(str(aid), 0)
+        return {
+            "member": True,
+            "name": clan["name"],
+            "master": master["code_name"] if master else "",
+            "notice": clan.get("notice", ""),
+            "founded": clan.get("founded", ""),
+            "mark": clan["mark"],
+            "members": members,
+            "my_rank": int(my["rank"] if isinstance(my, dict) else my),
+            "applicants": applicants,
+            "log": clan.get("log", []),
+            "open": bool(clan.get("open", True)),
+            "wins": clan.get("wins", 0),
+            "losses": clan.get("losses", 0),
+            "draws": clan.get("draws", 0),
+            "points": clan.get("points", 0),
+            "rank": clan.get("rank", 0),
+        }
+
+    def clan_log(self, clan, text):
+        clan.setdefault("log", []).append({"time": now(), "text": str(text)[:96]})
+        clan["log"] = clan["log"][-40:]
+
+    def clan_event(self, clan, kind, data, skip=None):
+        for uid in clan["members"]:
+            if skip is not None and int(uid) == int(skip):
+                continue
+            self.add_event(int(uid), kind, data)
+
+
