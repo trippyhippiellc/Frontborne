@@ -1,0 +1,300 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -6,6 +6,8 @@
+ #include "Game/Screens/Screens.hpp"
+ #include "Game/Settings.hpp"
+ #include "Game/Smoothness.hpp"
++#include "Game/ThirdPersonCamera.hpp"
++#include "Game/HudLayout.hpp"
+ #include "Game/Ui/Ui.hpp"
+ 
+ #include "Engine/Core/Log.hpp"
+@@ -73,19 +75,8 @@
+     local[size_t(bone)] = parent >= 0 ? want * ms[size_t(parent)].inverse() : want;
+ }
+ 
+-// A stick as the game reads it: `dead` more of its travel ignored (the pad's own dead zone is
+-// already out), the rest run from nothing to full, squared when `smooth` (fine near the centre).
+-void shape_stick(float& x, float& y, float dead, bool smooth) {
+-    const float len = std::sqrt(x * x + y * y);
+-    if (len < 1e-4f) {
+-        x = y = 0;
+-        return;
+-    }
+-    float t = std::clamp((std::min(len, 1.0f) - dead) / std::max(0.05f, 1.0f - dead), 0.0f, 1.0f);
+-    if (smooth) t *= t;
+-    x = x / len * t;
+-    y = y / len * t;
+-}
++// A stick as the game reads it: tp::shape_stick in Game/ThirdPersonCamera.hpp (shared with the
++// self-test).
+ 
+ // Moves `v` toward `target` by at most `step`.
+ float approach(float v, float target, float step) { return v < target ? std::min(target, v + step) : std::max(target, v - step); }
+@@ -116,7 +107,9 @@
+     me_ = load.you;
+     seed_ = load.seed;
+     g_rng.seed(load.seed ^ 0x5F17);
+-    third_person_ = load.settings.view_mode == ViewMode::ThirdPerson;
++    third_person_ = load.settings.view_mode == ViewMode::ThirdPerson && app_.settings().third_person;
++    tp_blend_ = 0.0f;
++    tp_shoulder_ = tp_right_ ? 1.0f : -1.0f;
+     for (const MatchPlayer& mp : load.players) {
+         PlayerView p;
+         p.id = mp.id;
+@@ -1224,10 +1217,11 @@
+         const PadSettings& ps = app_.settings().pad;
+         if (pad) {
+             float lx = ps.swap_sticks ? pad->lx() : pad->rx(), ly = ps.swap_sticks ? pad->ly() : pad->ry();
+-            shape_stick(lx, ly, ps.dead_look, ps.smooth);
++            tp::shape_stick(lx, ly, ps.dead_look, ps.smooth);
+             const float rate = kPadTurnRate * ps.look * look_slow * dt;
+-            yaw_ = eng::wrap_degrees(yaw_ + lx * rate);
+-            pitch_ = std::clamp(pitch_ + ly * rate * ps.look_vertical * (ps.invert_y ? -1.0f : 1.0f), -88.0f, 88.0f);
++            yaw_ = eng::wrap_degrees(yaw_ + tp::look_delta_deg(lx, kPadTurnRate * ps.look * look_slow, dt));
++            pitch_ = std::clamp(pitch_ + tp::look_delta_deg(ly, kPadTurnRate * ps.look * look_slow, dt, ps.look_vertical * (ps.invert_y ? -1.0f : 1.0f)), -88.0f, 88.0f);
++            (void)rate;
+         }
+         // A finger swiped: turned as far as it went (as a mouse turns by distance), slowed through
+         // a scope the same, up and down as the mouse's.
+@@ -1253,7 +1247,19 @@
+                 radio_menu_ = -1;
+             }
+         }
+-        if (binding_pressed(Action::CameraMode)) hud_tip(std::string("[") + view_mode_name(settings_.view_mode) + "]   The room sets the view mode.");
++        if (binding_pressed(Action::ShoulderSwap)) swap_shoulder();
++        if (binding_pressed(Action::CameraMode)) {
++            if (settings_.view_mode == ViewMode::ThirdPerson) {
++                // A Third Person room lets the player take first person instead; the choice is kept.
++                Settings& s = app_.settings();
++                s.third_person = !s.third_person;
++                (void)s.save();
++                third_person_ = s.third_person;
++                hud_tip(s.third_person ? "[Third person]" : "[First person]   The room allows third person; the View key brings it back.");
++            } else {
++                hud_tip(std::string("[") + view_mode_name(settings_.view_mode) + "]   The room sets the view mode.");
++            }
++        }
+         // H: the HUD off (and the line saying how to have it back); B: blood on or off, kept.
+         if (binding_pressed(Action::HideHud)) {
+             hud_hidden_ = !hud_hidden_;
+@@ -1305,7 +1311,7 @@
+         if (const eng::Gamepad* pad = app_.pad_in_hand()) {
+             const PadSettings& ps = app_.settings().pad;
+             float mx = ps.swap_sticks ? pad->rx() : pad->lx(), my = ps.swap_sticks ? pad->ry() : pad->ly();
+-            shape_stick(mx, my, ps.dead_move, false);
++            tp::shape_stick(mx, my, ps.dead_move, false);
+             cmd.forward = std::clamp(cmd.forward + my, -1.0f, 1.0f);
+             cmd.side = std::clamp(cmd.side + mx, -1.0f, 1.0f);
+         }
+@@ -1386,13 +1392,17 @@
+     shown.duck_amount = eng::lerpf(move_prev_.duck_amount, move_.duck_amount, alpha);
+     shown.tuck_amount = eng::lerpf(move_prev_.tuck_amount, move_.tuck_amount, alpha);
+     // Where the camera is.
+-    camera_.yaw = yaw_ + kick_yaw_;
+-    camera_.pitch = pitch_ + kick_pitch_;
++    const float aim_yaw = yaw_ + kick_yaw_, aim_pitch = pitch_ + kick_pitch_;
++    camera_.yaw = aim_yaw;
++    camera_.pitch = aim_pitch;
++    float shake_yaw = 0, shake_pitch = 0;
+     if (shake_ > 0) {
+         // A blast close by.
+         const float t = float(app_.now());
+-        camera_.yaw += std::sin(t * 61.0f) * shake_ * 1.6f;
+-        camera_.pitch += std::sin(t * 47.0f + 1.3f) * shake_ * 1.2f;
++        shake_yaw = std::sin(t * 61.0f) * shake_ * 1.6f;
++        shake_pitch = std::sin(t * 47.0f + 1.3f) * shake_ * 1.2f;
++        camera_.yaw += shake_yaw;
++        camera_.pitch += shake_pitch;
+     }
+     camera_.fov_x = app_.settings().fov;
+     if (!scoped_ && ads_blend_ > 0.0f) {
+@@ -1407,19 +1417,48 @@
+         // The death: the view sinks to the floor.
+         eye.y -= std::min(1.0f, float(app_.now() - died_at_) * 1.5f) * (move_def_.stand_eye - 30.0f);
+     }
+-    // A scope is looked through from the eye, whatever the camera mode.
+-    if (third_person_ && alive_ && !scoped_) {
+-        // Tests may swing the camera round to see the soldier from the side.
+-        if (orbit_ != 0) camera_.yaw = yaw_ + orbit_, camera_.pitch = orbit_pitch_;
+-        // Aiming pulls the third-person camera a little closer and lower behind the shoulder.
+-        const Vec3 back = camera_.forward() * ((orbit_ != 0 ? -230.0f : -180.0f) + 35.0f * ads_blend_) +
+-                          Vec3{0, 30.0f - 6.0f * ads_blend_, 0};
+-        Vec3 want = eye + back;
++    // Third person (Round 14): over the shoulder, looking at the aim point on the aim ray
++    // (Game/ThirdPersonCamera.hpp). The blend eases between first and third person; a scope is
++    // looked through from the eye, whatever the camera mode. First person (blend 0): the eye
++    // above, looking along the aim ray, unchanged.
++    float tp_goal = third_person_ && alive_ && !scoped_ ? 1.0f : 0.0f;
++    tp_blend_ += (tp_goal - tp_blend_) * (1.0f - std::exp(-dt / 0.045f));
++    if (std::fabs(tp_goal - tp_blend_) < 0.002f) tp_blend_ = tp_goal;
++    if (orbit_ != 0 && third_person_ && alive_ && !scoped_) tp_blend_ = tp_goal = 1.0f;   // tests (screenshots): the chase camera at once
++    const float shoulder_goal = tp_right_ ? 1.0f : -1.0f;
++    tp_shoulder_ += (shoulder_goal - tp_shoulder_) * (1.0f - std::exp(-dt / 0.05f));
++    if (std::fabs(shoulder_goal - tp_shoulder_) < 0.002f) tp_shoulder_ = shoulder_goal;
++    const Vec3 aim_dir = eng::angles_to_forward(aim_yaw, aim_pitch);
++    aim_point_ = eye + aim_dir * tp::Tuning{}.far_aim;
++    if (tp_blend_ > 0.0005f) {
++        tp::Tuning tuning;
++        tp::Input tin;
++        tin.eye = eye;
++        tin.yaw = aim_yaw;
++        tin.pitch = aim_pitch;
++        tin.ads = ads_blend_;
++        tin.blend = tp_blend_;
++        tin.shoulder = tp_shoulder_;
++        tin.orbit = orbit_;
++        tin.orbit_pitch = orbit_pitch_;
++        // The aim point: the first thing the aim ray meets, or far along it.
++        if (collision_) {
++            const eng::TraceResult tr = collision_->trace_ray(eye, eye + aim_dir * tuning.far_aim);
++            if (tr.hit() && !tr.start_solid) tin.aim_distance = tr.fraction * tuning.far_aim;
++        }
++        const tp::Result w = tp::want(tin, tuning);
++        // The camera never sits behind a wall: the arm from the eye is pulled in short of it.
++        Vec3 open = w.position;
+         if (collision_) {
+-            const eng::TraceResult tr = collision_->trace_ray(eye, want);
+-            if (tr.hit()) want = eye + (want - eye) * std::max(0.1f, tr.fraction - 0.05f);
++            const eng::TraceResult tr = collision_->trace_ray(eye, open);
++            if (tr.hit()) open = tp::clamp_to_wall(eye, open, tr.fraction, tuning.wall_margin);
+         }
+-        eye = want;
++        const tp::Pose pose = tp::blend(tin, w, open);
++        eye = pose.eye;
++        aim_point_ = w.look_at;
++        camera_.yaw = pose.yaw + shake_yaw;
++        camera_.pitch = pose.pitch + shake_pitch;
++        if (w.orbit) aim_point_ = pose.look_at;
+     }
+     camera_.eye = eye;
+     camera_.update(app_.picture_aspect());
+@@ -1458,7 +1497,7 @@
+         // Your own body (seen from behind, and its shadow) moves as the others' do. In first person
+         // it is posed all the same when it casts a shadow from the sun: a shadow that glides along
+         // without walking is the first thing anyone notices.
+-        if (third_person_ || app_.settings().shadows == Settings::Shadows::Sun) pose_body(p, dt);
++        if (third_person_ || tp_blend_ > 0.02f || app_.settings().shadows == Settings::Shadows::Sun) pose_body(p, dt);
+     }
+ }
+ 
+@@ -1523,6 +1562,7 @@
+     if (eng::length_sq(away) > 1e-4f) yaw_ = std::atan2(away.x, away.z) / eng::kDegToRad;
+     pitch_ = -62.0f;
+     third_person_ = true;
++    tp_blend_ = 1.0f;
+     static bool said = false;
+     if (!said)
+         LOG_INFO("autotest: the map's sun travels (%.2f, %.2f, %.2f); facing yaw %.0f, away from it", double(light_.sun_direction.x),
+@@ -1902,19 +1942,18 @@
+     Shoot s;
+     s.tick = tick_;
+     s.weapon = w->id;
+-    // A blade's reach is measured from the soldier's own eye, not from the third-person camera: his
+-    // swing is his arm's arc around him. Bullets leave from the view's eye as before.
++    // The shot leaves from the soldier's own eye along the aim ray, in first and third person
++    // alike (Round 14): the crosshair sits on the aim point on that ray, so the camera standing
++    // behind the shoulder no longer needs a longer range, and the server checks the same ray
++    // from the eye. A blade is the arm's arc around the eye.
+     Vec3 shot_eye = camera_.eye;
+-    if (melee)
++    if (melee || tp_blend_ > 0.0005f)
+         if (auto it = players_.find(me_); it != players_.end())
+             shot_eye = it->second.position + Vec3{0, eye_height_by_flags(move_def_, it->second.flags), 0};
+     s.origin = shot_eye;
+     const Vec3 fwd = eng::angles_to_forward(yaw_ + kick_yaw_, pitch_ + kick_pitch_);
+     s.direction = fwd;
+-    // In third person the view sits behind the soldier: the bullet still starts at the eye on the
+-    // drawn line, so the trace reaches the extra distance the camera stands back. A blade does not
+-    // reach further in third person: its reach is its own.
+-    const float range = melee ? w->melee_range : w->range + (third_person_ && !scoped_ ? 240.0f : 0.0f);
++    const float range = melee ? w->melee_range : w->range;
+     const int pellets = std::max<int>(1, w->pellets);
+     const float wall_limit = penetration_cm(*w);   // the wall this bullet goes through (0: none)
+     for (int k = 0; k < pellets; ++k) {
+@@ -1972,7 +2011,7 @@
+         if (k == 0) s.end = end;
+         if (!melee && k < 4) {
+             // A streak from the barrel: its start is this frame's drawn muzzle, set when drawn.
+-            Tracer t{vm_posed_ ? vm_muzzle_ : camera_.eye + fwd * 30.0f - Vec3{0, 6, 0}, end, now};
++            Tracer t{vm_posed_ ? vm_muzzle_ : shot_eye + fwd * 30.0f - Vec3{0, 6, 0}, end, now};
+             t.from_barrel = true;
+             tracers_.push_back(t);
+         }
+@@ -1980,9 +2019,9 @@
+     if (!melee) {
+         // The spent case: from the drawn gun's port (seen from behind: your carried gun's).
+         const Vec3 right = eng::yaw_to_right(yaw_), up = eng::cross(fwd, right);
+-        if (third_person_ && players_.contains(me_) && players_[me_].has_eject && now - players_[me_].muzzle_at < 0.25)
++        if (tp_blend_ > 0.02f && players_.contains(me_) && players_[me_].has_eject && now - players_[me_].muzzle_at < 0.25)
+             eject_case(players_[me_].eject, right, Vec3{0, 1, 0}, fwd, move_.velocity, w->id);
+-        else if (!third_person_ && vm_has_eject_)
++        else if (tp_blend_ <= 0.02f && vm_has_eject_)
+             eject_case(vm_eject_, right, up, fwd, move_.velocity, w->id);
+         // The kick: up INCLINE a shot, and sideways one way through a burst (now and then the
+         // other), as far as IMPACT_LIMIT_WIDTH lets it, rather than a jerk either way each shot.
+@@ -1993,8 +2032,8 @@
+         muzzle_star_ = int(g_rng() % 3);
+         // A thin wisp of propellant smoke leaves with the first shot of a burst.
+         if (fresh_burst) {
+-            Vec3 mouth = camera_.eye + fwd * 60.0f - Vec3{0, 6, 0};
+-            if (third_person_ && players_.contains(me_) && now - players_[me_].muzzle_at < 0.25) mouth = players_[me_].muzzle;
++            Vec3 mouth = shot_eye + fwd * 60.0f - Vec3{0, 6, 0};
++            if (tp_blend_ > 0.02f && players_.contains(me_) && now - players_[me_].muzzle_at < 0.25) mouth = players_[me_].muzzle;
+             else if (vm_posed_) mouth = vm_muzzle_;
+             muzzle_smoke(mouth, fwd);
+         }
+@@ -2028,12 +2067,14 @@
+     audio_->fire(me_, w->id, nullptr);
+     if (w->grenade == GrenadeKind::Frag) say_radio(kRadioAuto, 0);   // "Fire in the hole!"
+     if (players_.contains(me_)) players_[me_].pose.fired_at = players_[me_].pose.burst_from = app_.now();
+-    const Vec3 dir = camera_.forward();
++    const Vec3 dir = eng::angles_to_forward(yaw_ + kick_yaw_, pitch_ + kick_pitch_);
++    Vec3 hand = camera_.eye;
++    if (tp_blend_ > 0.0005f) hand = eye_position(move_def_, move_);
+     Grenade g;
+     // Leaving the hand a little ahead of the eye (clear of the arm), short of any wall that close.
+-    g.pos = camera_.eye + dir * 55.0f;
++    g.pos = hand + dir * 55.0f;
+     if (collision_)
+-        if (const eng::TraceResult tr = collision_->trace_ray(camera_.eye, g.pos); tr.hit()) g.pos = camera_.eye + dir * std::max(5.0f, 55.0f * tr.fraction - 8.0f);
++        if (const eng::TraceResult tr = collision_->trace_ray(hand, g.pos); tr.hit()) g.pos = hand + dir * std::max(5.0f, 55.0f * tr.fraction - 8.0f);
+     // 1450 cm/s: at 1300 a throw fell short (players, 2026-10-04: "nades need to fly a little
+     // further"); about a quarter further on the flat, well inside the server's 45 m.
+     g.vel = dir * 1450.0f + Vec3{0, 200, 0} + move_.velocity * 0.5f;
+@@ -2158,7 +2199,7 @@
+ // placed from the eye as its .sfc says, and its muzzle found in both lenses.
+ bool GameWorld::pose_view_model() {
+     vm_posed_ = false;
+-    if (!alive_ || third_person_ || me_undead()) return false;   // an undead's claws are not drawn in first person
++    if (!alive_ || third_person_ || tp_blend_ > 0.02f || me_undead()) return false;   // an undead's claws are not drawn in first person
+     Animated* vm = view_model_for(loadout_[size_t(slot_)]);
+     if (!vm || !vm->model || !vm->gpu) return false;
+     const sf::Model& m = *vm->model;
+@@ -2457,7 +2498,7 @@
+     draw_feet_shadows(now, cast);
+     // Everyone else (and you, seen from behind), each with the gun in his hand.
+     for (auto& [id, p] : players_) {
+-        if (id == me_ && (!third_person_ || scoped_)) continue;
++        if (id == me_ && ((tp_blend_ <= 0.02f && !third_person_) || scoped_)) continue;
+         if (id != 0 && id == hidden_body()) continue;   // the camera is inside him
+         draw_player(p, id, now);
+     }
+@@ -2469,7 +2510,7 @@
+         if (t.from_barrel) {
+             // Yours: this frame's barrel, as drawn (seen from behind: your gun's muzzle).
+             Vec3 from = t.a;
+-            if (third_person_ && players_.contains(me_) && now - players_[me_].muzzle_at < 0.25) from = players_[me_].muzzle;
++            if (tp_blend_ > 0.02f && players_.contains(me_) && now - players_[me_].muzzle_at < 0.25) from = players_[me_].muzzle;
+             else if (vm_posed_) from = vm_muzzle_;
+             // How far apart this frame's barrel and the streak's start are on screen (tests).
+             if (vm_posed_ && !third_person_) {
+@@ -2499,7 +2540,7 @@
+     }
+     // Others' muzzle flashes (flare/sf_point_fire01): a frame or two at each shot.
+     for (auto& [id, p] : players_) {
+-        if (id == me_ && (!third_person_ || scoped_)) continue;
++        if (id == me_ && ((tp_blend_ <= 0.02f && !third_person_) || scoped_)) continue;
+         if (!p.alive || now - p.pose.fired_at > 0.06 || now - p.muzzle_at > 0.25 || !flare_.point) continue;
+         const WeaponDef* w = weapon(p.weapon);
+         if (!w || w->klass == WeaponClass::Knife || w->klass == WeaponClass::Grenade) continue;
