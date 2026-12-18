@@ -1,0 +1,92 @@
+--- a/Server/Source/Server.cpp
++++ b/Server/Source/Server.cpp
+@@ -93,6 +93,9 @@
+     if (!net_.start(options.port, options.max_players + options.reserved_slots, kProtocolVersion, bind))
+         return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options.port)));
+     net_.on_foreign = [this](const eng::net::Address& from, std::span<const u8> d) { on_foreign(from, d); };
++    // LAN discovery (Round 12): answers broadcast queries on UDP 27241, best effort.
++    if (lan_socket_.open(lsf::lan::kPort, 0, true)) LOG_INFO("LAN discovery on UDP %u", unsigned(lsf::lan::kPort));
++    else LOG_WARN("LAN discovery could not open UDP %u: servers on this network will not find this server by broadcast", unsigned(lsf::lan::kPort));
+     started_ = eng::time::now();
+     if (!options_.dev_mode && options_.server_id && options_.key.valid) {
+         tvas_.configure(options_.tvas, options_.server_id, options_.key, options_.recordings.empty() ? std::filesystem::path("reports") : options_.recordings / "pending");
+@@ -115,6 +118,13 @@
+ void Server::stop() {
+     for (auto& [id, r] : rooms_) r->match.reset();
+     rooms_.clear();
++    lan_socket_.close();
++    if (tvas_.enabled()) {
++        // Unlist at once: the server list drops it without waiting for the heartbeat timeout.
++        options_.listed = false;
++        heartbeat(true);
++        tvas_.drain(2.0);
++    }
+     if (tvas_.enabled() && !peers_.empty()) {
+         Value list = Value::array();
+         for (auto& [id, p] : peers_)
+@@ -229,6 +239,7 @@
+     }
+     tick_votes();
+     tick_rooms();
++    lan_poll();
+     pump_replays();
+     pump_downloads(now);
+     // A connection that never finished joining is let go.
+@@ -1618,6 +1629,14 @@
+     b["min_rank"] = options_.min_rank;
+     b["locked"] = !options_.password.empty();
+     b["listed"] = options_.listed && !options_.no_progress;
++    {
++        // What the busiest room plays, so the server list can show a match type and map.
++        const Room* busiest = nullptr;
++        for (auto& [id, room] : rooms_)
++            if (!busiest || room->seats.size() > busiest->seats.size()) busiest = room.get();
++        b["map"] = busiest ? busiest->settings.map : std::string();
++        b["mode"] = busiest ? std::string(mode_info(busiest->settings.mode).short_name) : std::string();
++    }
+     b["manifest"] = content_.manifest_hash();
+     b["pack_bytes"] = content_.total_bytes();
+     Value packs = Value::array();
+@@ -1764,6 +1783,42 @@
+ 
+ // The answer to a list query (§8.3): our state, kAnswerSize bytes, only to a query at least that
+ // size (SL-5) and a few a second from one address (SL-6).
++void Server::fill_lan_reply(lsf::lan::Reply& r) const {
++    r.port = net_.port();
++    r.protocol = kProtocolVersion;
++    r.build = kBuildNumber;
++    u16 players = 0;
++    for (const auto& [id, p] : peers_) players += p.signed_in();
++    r.players = players;
++    r.slots = u16(std::min<u32>(options_.max_players, 0xFFFF));
++    r.locked = !options_.password.empty();
++    r.server_id = options_.server_id;
++    r.name = std::string_view(options_.name).substr(0, lsf::lan::kNameMax);
++    const Room* busiest = nullptr;
++    for (const auto& [id, room] : rooms_)
++        if (!busiest || room->seats.size() > busiest->seats.size()) busiest = room.get();
++    if (busiest) {
++        r.map = std::string_view(busiest->settings.map).substr(0, lsf::lan::kMapMax);
++        r.mode = std::string_view(mode_info(busiest->settings.mode).short_name).substr(0, lsf::lan::kModeMax);
++    }
++}
++
++void Server::lan_poll() {
++    if (!lan_socket_.is_open()) return;
++    u8 buf[lsf::lan::kMaxReply + 64];
++    eng::net::Address from;
++    for (int n = lan_socket_.receive(from, buf, sizeof buf); n >= 0; n = lan_socket_.receive(from, buf, sizeof buf)) {
++        if (now_ - lan_reset_ > 1.0) lan_queries_.clear(), lan_reset_ = now_;
++        if (++lan_queries_[from.ip] > 20) continue;   // a few a second from one address
++        lsf::lan::Query q;
++        if (!lsf::lan::parse_query(buf, size_t(n), q)) continue;
++        lsf::lan::Reply rep;
++        fill_lan_reply(rep);
++        std::vector<u8> out = lsf::lan::build_reply(rep);
++        if (out.size() <= lsf::lan::kMaxReply) lan_socket_.send(from, out.data(), out.size());
++    }
++}
++
+ void Server::on_foreign(const eng::net::Address& from, std::span<const u8> d) {
+     if (d.size() < 12) return;
+     eng::ByteReader r(d.data(), d.size());

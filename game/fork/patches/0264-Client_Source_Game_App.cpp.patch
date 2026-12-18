@@ -1,0 +1,34 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -60,13 +60,14 @@
+     return "?";
+ }
+ 
+-App::App(eng::Api api) : device_owner_(eng::Device::make(api)), device_(*device_owner_), state_(std::make_unique<ScreenState>()) {}
++App::App(eng::Api api) : device_owner_(eng::Device::make(api)), device_(*device_owner_), state_(std::make_unique<ScreenState>()) { hosting_ = std::make_unique<Hosting>(); }
+ 
+ App::~App() {
+     if (boot_.joinable()) boot_.join();
+     world_.reset();
+     stage_.reset();
+     session_.disconnect("closed");
++    hosting_.reset();   // unlists the hosted match and stops its server
+     // Nothing of a server's is left lying in the cache folder.
+     registry::clear();
+     data_.set_session({});
+@@ -501,6 +502,15 @@
+ void App::add_direct_server(const ServerEntry& e) {
+     session_.servers.push_back(direct_server(e));
+     session_.ping(session_.servers.back(), now_);
++}
++
++bool App::start_hosting(const Hosting::Request& r, std::string* why) {
++    if (!hosting_) hosting_ = std::make_unique<Hosting>();
++    return hosting_->start(r, why);
++}
++
++void App::stop_hosting() {
++    if (hosting_) hosting_->stop();
+ }
+ 
+ void App::switch_server(const ServerRow& row) {

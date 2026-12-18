@@ -1,0 +1,20 @@
+--- a/Client/Source/Game/Screens/Screens.hpp
++++ b/Client/Source/Game/Screens/Screens.hpp
+@@ -75,6 +75,17 @@
+     std::string server_password;
+     int server_tab = 0;        // All, Official, Community, Favourites, Recent (8.4)
+     bool hide_full = false, hide_locked = false, hide_gated = false, hide_downloads = false;
++    // Frontborne online multiplayer (Round 12): hosting on this PC, join by IP, LAN discovery.
++    Mode host_mode = Mode::TeamDeathmatch;
++    std::string host_map;
++    u8 host_slots = 8;
++    std::string host_name;
++    bool host_auto_room = false;      // create the hosted room as soon as the lobby opens
++    bool join_ip_open = false;
++    std::string join_ip_host, join_ip_port = "27240", join_ip_name;
++    std::string host_error;
++    int server_list_tab = 0;          // the Servers screen's filter: 0 all, 1 LAN, 2 saved
++    float server_scroll = 0.0f;
+     // A staff reset's temporary password must be changed (ID-12).
+     bool change_password_open = false;
+     std::string new_password, new_password2;

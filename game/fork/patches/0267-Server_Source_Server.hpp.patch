@@ -1,0 +1,24 @@
+--- a/Server/Source/Server.hpp
++++ b/Server/Source/Server.hpp
+@@ -24,6 +24,7 @@
+ #include "TvasLink.hpp"
+ 
+ #include "Engine/Net/NetHost.hpp"
++#include "Game/LanDiscovery.hpp"
+ #include "Game/Protocol.hpp"
+ #include "Game/Shop.hpp"
+ #include "Game/Tvas.hpp"
+@@ -268,6 +269,13 @@
+     void on_message(u32 peer, std::span<const u8> data, double now);
+     void on_disconnect(u32 peer);
+     void on_foreign(const eng::net::Address& from, std::span<const u8> datagram);
++    // LAN discovery (Round 12): answers broadcast queries on UDP 27241 so players on the same
++    // network find this server without the service or a typed address.
++    void lan_poll();
++    void fill_lan_reply(lsf::lan::Reply& r) const;
++    eng::net::UdpSocket lan_socket_;
++    double lan_reset_ = 0;
++    std::unordered_map<u32, int> lan_queries_;
+ 
+     // Joining (§5.1, ID-4, §9).
+     void send_server_info(Peer& p);
