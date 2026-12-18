@@ -1,0 +1,15 @@
+--- a/Client/Source/Game/World/Radar.cpp
++++ b/Client/Source/Game/World/Radar.cpp
+@@ -233,8 +233,10 @@
+         dl->PushClipRect(VanVec2(c.x - r, c.y - r), VanVec2(c.x + r, c.y + r), true);
+         const VanVec2 zc = to_dial(mode_state_.br_center);
+         dl->AddCircle(VanVec2(c.x + zc.x, c.y + zc.y), mode_state_.br_radius * ppc, VAN_COL32(255, 96, 40, 235), 64, 2.2f);
+-        if (mode_state_.br_next_radius > 0 && mode_state_.br_next_radius < mode_state_.br_radius - 20.0f)
+-            dl->AddCircle(VanVec2(c.x + zc.x, c.y + zc.y), mode_state_.br_next_radius * ppc, VAN_COL32(255, 236, 160, 190), 64, 1.4f);
++        if (mode_state_.br_next_radius > 0 && mode_state_.br_next_radius < mode_state_.br_radius - 20.0f) {
++            const VanVec2 zn = to_dial(mode_state_.br_next_center);
++            dl->AddCircle(VanVec2(c.x + zn.x, c.y + zn.y), mode_state_.br_next_radius * ppc, VAN_COL32(255, 236, 160, 190), 64, 1.4f);
++        }
+         dl->PopClipRect();
+     }
+ 

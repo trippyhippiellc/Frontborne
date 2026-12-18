@@ -1,0 +1,27 @@
+--- a/Client/Source/Game/Screens/Match.cpp
++++ b/Client/Source/Game/Screens/Match.cpp
+@@ -75,17 +75,20 @@
+     if (over) {
+         // In the scoreboard's own result strip (the client's tab_underbar_result, under the board).
+         float sx0 = stage_w() * 0.5f - 322, sy0 = 657, sx1 = sx0 + 645, sy1 = sy0 + 140;
+-        // Battle Royale: your placement and who won, over the result strip.
++        // Battle Royale winner screen: your placement, kills, damage dealt and who won.
+         if (world && world->is_battle_royale()) {
+-            u16 place = 0;
++            u16 place = 0, kills = 0, damage = 0;
+             std::string winner;
+             for (const proto::ScoreRow& r : over->rows) {
+-                if (r.id == app.session().session_id) place = r.extra[0];
++                if (r.id == app.session().session_id) place = r.extra[0], kills = r.kills, damage = r.damage;
+             }
+             if (over->winner_player) winner = world->name_of(over->winner_player);
+             const std::string line = place ? eng::str::format("PLACED #%u   /   WINNER: %s", unsigned(place), winner.empty() ? "?" : winner.c_str())
+                                            : std::string("MATCH OVER");
+-            text(dl, font_heading(), 26, (sx0 + sx1) * 0.5f, sy0 - 66, col(place == 1 ? p.gold_bright : p.warn), line, Align::Center);
++            text(dl, font_heading(), 26, (sx0 + sx1) * 0.5f, sy0 - 98, col(place == 1 ? p.gold_bright : p.warn), line, Align::Center);
++            const std::string stats = eng::str::format("%u KILLS   /   %u DAMAGE DEALT   /   %u PLAYERS", unsigned(kills), unsigned(damage),
++                                                       unsigned(over->rows.size()));
++            text(dl, font_bold(), 18, (sx0 + sx1) * 0.5f, sy0 - 62, col(p.text), stats, Align::Center);
+         }
+         // Ranked result: the service's rating change for this match, once the server's report arrives.
+         if (app.session().ranked_active_match) {

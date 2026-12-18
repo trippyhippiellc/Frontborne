@@ -1,0 +1,49 @@
+diff --git a/Client/Source/Game/Screens/Home.cpp b/Client/Source/Game/Screens/Home.cpp
+index 409ec2e..b829e11 100644
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -5,6 +5,7 @@
+ // panels (ModelStage).
+ #include "Game/Screens/Screens.hpp"
+ 
++#include "Game/Rules.hpp"
+ #include "Game/Render/ModelStage.hpp"
+ #include "Game/Ui/Ui.hpp"
+ 
+@@ -447,14 +448,15 @@ void draw_br_panel(App& app, VanDrawList* dl) {
+     if (chip("##br_trio", x + 384, y + 280, 164, 62, "TRIO", "SOON", false, false)) st.home_br_squad = 2;
+     if (chip("##br_squad", x + 560, y + 280, 164, 62, "SQUAD", "SOON", false, false)) st.home_br_squad = 3;
+ 
+-    text(dl, font_bold(), 12, x + 32, y + 372, col(p.text_dim), "LOBBY SIZE");
+-    static const char* const kSizes[3] = {"8 players", "12 players", "16 players"};
+-    for (int i = 0; i < 3; ++i) {
+-        const std::string id = std::string("##br_bots") + std::to_string(i);
+-        if (chip(id.c_str(), x + 32 + float(i) * 190, y + 396, 176, 62, kSizes[i], nullptr, st.home_br_bots == i)) st.home_br_bots = i;
+-    }
++    // Participants and match length come from the map's BR config (br_maps.cfg).
++    const BrConfig brc = br_load_config("");
++    text(dl, font_bold(), 12, x + 32, y + 372, col(p.text_dim), "MATCH");
++    const std::string info = eng::str::format("%d players  /  %d min  /  random drop", brc.participants, int(brc.match_seconds / 60.0f + 0.5f));
++    dl->AddRectFilled(stage(x + 32, y + 396), stage(x + 32 + 560, y + 458), VAN_COL32(12, 18, 26, 235));
++    dl->AddRect(stage(x + 32, y + 396), stage(x + 32 + 560, y + 458), col(p.bevel, 0.65f), 0, 0, px(1.0f));
++    text(dl, font_bold(), 15, x + 52, y + 416, col(p.text), info);
+     if (st.home_br_ranked == 1) text(dl, font_body(), 13, x + 32, y + 500, col(p.warn), "Ranked BR opens soon. Pick Unranked.");
+-    else text(dl, font_body(), 13, x + 32, y + 500, col(p.text_dim), "Start with a knife. Loot crates for guns.");
++    else text(dl, font_body(), 13, x + 32, y + 500, col(p.text_dim), "Land with nothing. Loot, survive the storm, last one standing wins.");
+     if (chip("##br_back", x + 32, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_br = false;
+ 
+     // Right card: the zone mark and the play button.
+@@ -464,11 +466,10 @@ void draw_br_panel(App& app, VanDrawList* dl) {
+     dl->AddRectFilled(stage(qx, qy), stage(qx + 92, qy + 3), col(p.gold));
+     icon(dl, 1, qx + qw * 0.5f, qy + 140, 82.0f, col(p.text, 0.9f), 2.8f);
+     text(dl, font_display(), 40, qx + qw * 0.5f, qy + 248, col(p.text), "LAST ONE STANDING", Align::Center);
+-    const u8 players = st.home_br_bots == 0 ? 8 : st.home_br_bots == 2 ? 16 : 12;
+     text(dl, font_bold(), 13, qx + qw * 0.5f, qy + 304, col(p.gold_bright),
+-         eng::str::format("SOLO  /  %u PLAYERS  /  BOTS FILL", unsigned(players)).c_str(), Align::Center);
++         eng::str::format("SOLO  /  %d PLAYERS  /  BOTS FILL", brc.participants).c_str(), Align::Center);
+     if (play_button("##br_play", qx + qw - 292, qy + qh - 104, 260, 76, "PLAY", st.home_br_ranked == 0)) {
+-        start_quick_play(app, Mode::BattleRoyale, players, 1, 0);
++        start_quick_play(app, Mode::BattleRoyale, 16, 1, 0);
+     }
+ }
+ 

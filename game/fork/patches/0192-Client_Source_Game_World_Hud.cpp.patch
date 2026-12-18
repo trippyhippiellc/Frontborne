@@ -1,0 +1,20 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -1059,9 +1059,14 @@
+         const char* plate = banner_ == "YOU WIN" ? "inf/tab/icon/win.tga" : banner_ == "YOU LOSE" ? "inf/tab/icon/lose.tga" : banner_ == "DRAW" ? "inf/tab/icon/draw.tga"
+                                                                                                                                                   : "inf/tab/icon/wait.tga";
+         ui::picture(dl, menu_art(plate), X(12), uy + 8 * s, 128 * s, 64 * s, 0xFFFFFFFF, false);
+-        if (const auto it = players_.find(me_); it != players_.end())
+-            ui::text(dl, bold, 14.0f * s, X(152), uy + 14 * s, VAN_COL32(236, 236, 230, 255),
+-                     eng::str::format("%u kills   %u deaths   %u points", unsigned(it->second.kills), unsigned(it->second.deaths), unsigned(it->second.score)));
++        if (const auto it = players_.find(me_); it != players_.end()) {
++            if (settings_.mode == Mode::BattleRoyale)
++                ui::text(dl, bold, 14.0f * s, X(152), uy + 14 * s, VAN_COL32(236, 236, 230, 255),
++                         eng::str::format("PLACED #%u   %u kills   %u damage", unsigned(it->second.extra[0]), unsigned(it->second.kills), unsigned(it->second.damage)));
++            else
++                ui::text(dl, bold, 14.0f * s, X(152), uy + 14 * s, VAN_COL32(236, 236, 230, 255),
++                         eng::str::format("%u kills   %u deaths   %u points", unsigned(it->second.kills), unsigned(it->second.deaths), unsigned(it->second.score)));
++        }
+     } else {
+         dl->AddRectFilled(ui::stage(x0, uy), ui::stage(x0 + 576 * s, uy + 35 * s), VAN_COL32(18, 26, 21, 238));
+         dl->AddRect(ui::stage(x0, uy), ui::stage(x0 + 576 * s, uy + 35 * s), ui::col(pal.bevel), 0, 0, ui::px(1.5f));
