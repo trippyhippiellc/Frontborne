@@ -1,0 +1,30 @@
+--- a/Shared/SF/Model.cpp
++++ b/Shared/SF/Model.cpp
+@@ -227,6 +227,27 @@
+ void add_geometry(const LmaModel& src, const Rig& rig, float scale, const std::string& folder, Materials& materials, const char* tag,
+                   Model& model) {
+     const std::vector<int> to_bone = rig.bind(src);
++    // A piece may be authored against a skeleton whose bind pose differs from the body rig's
++    // (the .fxa pieces sit in the T-pose, the .lma base body of several forces in a stance).
++    // Read the piece's own bind skeleton and carry each bone's vertices into the body rig's
++    // bind pose (v * inverse(source bone) * body bone), so the piece lands where the body is.
++    std::vector<Mat4> bone_map(rig.size(), Mat4::identity());
++    std::vector<bool> bone_mapped(rig.size(), false);
++    bool have_source = false;
++    {
++        Rig source;
++        source.collect(src);
++        std::string why;
++        if (source.finish(kSfToCm, &why)) {
++            have_source = true;
++            for (size_t t = 0; t < rig.size(); ++t) {
++                const int s = source.find(rig.bones()[t].name);
++                if (s < 0) continue;
++                bone_map[t] = source.world(s).inverse() * rig.world(int(t));
++                bone_mapped[t] = true;
++            }
++        }
++    }
+     for (const LmaMesh& mesh : src.meshes) {
+         const int bone = mesh.node < to_bone.size() ? to_bone[mesh.node] : -1;
+         if (bone < 0) continue;

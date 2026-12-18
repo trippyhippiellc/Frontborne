@@ -1,0 +1,12 @@
+--- a/Client/Source/Game/Screens/Shop.cpp
++++ b/Client/Source/Game/Screens/Shop.cpp
+@@ -546,8 +572,7 @@
+     } else if (ui::card_button(key, "using_1", bx, by, owned, carried ? "Put it away" : "Carry it into your matches")) {
+         s.set_spray(carried ? kNoSpray : sp.id);
+     }
+-    const std::string tip = std::string(sp.name) + "\n" + kSprayAbout + (line.listed ? "\n" + offers_lines(ShopKind::Spray, sp.id, line) : std::string());
+-    (void)ui::card_button(key + 1, "view_1", bx + 48, by, true, tip.c_str());
++    if (ui::card_button(key + 1, "view_1", bx + 48, by, true, "View this spray")) open_viewer(ShopKind::Spray, sp.id);
+ }
+ 
+ void spray_preview(App& app, const ui::Page& page, int picture_id, int text_id, const SprayDef* sp) {

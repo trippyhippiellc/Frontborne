@@ -1,0 +1,36 @@
+--- a/Shared/SF/Model.cpp
++++ b/Shared/SF/Model.cpp
+@@ -791,6 +871,9 @@
+     // other pieces of its force were made with, so it wins; a force with only .fxa (ARTC, Force
+     // Recon, Mulan, PSU) is read from those.
+     std::map<std::string, std::map<std::string, std::string>> by_folder;   // folder -> leaf -> key
++    // Accessories can ship their _point file as both .fxa (the T-pose skeleton) and .lma (the
++    // stance skeleton); keep both, so load_force can pick the one matching the mesh's space.
++    std::map<std::string, std::map<std::string, std::vector<std::string>>> point_keys;
+     // The client's own (sf_c_...), and a joined server's (x/<pack>/sf_c_...).
+     for (const char* ext : {".fxa", ".lma"})
+         for (const char* under : {"sf_c_", "x/"})
+@@ -801,6 +884,8 @@
+                 if (slash == std::string::npos || key.find('/', slash + 1) != std::string::npos) continue;
+                 std::string leaf = lower(key.substr(slash + 1));
+                 if (auto dot = leaf.rfind('.'); dot != std::string::npos) leaf.resize(dot);
++                if (leaf.starts_with("sf_o_") && leaf.ends_with("_point"))
++                    point_keys[key.substr(0, slash)][leaf.substr(0, leaf.size() - 6)].push_back(key);
+                 by_folder[key.substr(0, slash)][leaf] = key;   // .lma, read second, replaces .fxa
+             }
+     std::map<std::string, std::vector<std::pair<std::string, std::string>>> folders;
+@@ -820,11 +905,13 @@
+                 force.bone = key;
+                 break;
+             }
++        if (auto pit = point_keys.find(folder); pit != point_keys.end()) force.accessory_points = pit->second;
+         for (const auto& [leaf, key] : leaves) {
+             if (key == force.bone) continue;
+             if (leaf.starts_with("sf_o_")) {
++                if (leaf.ends_with("_point")) continue;
+                 const size_t split = leaf.find('_', 5);
+-                if (split == std::string::npos || leaf.ends_with("_point")) continue;
++                if (split == std::string::npos) continue;
+                 force.accessories.emplace_back(leaf.substr(split + 1), key);
+             } else if (leaf.starts_with(force.prefix)) {
+                 const std::string name = leaf.substr(force.prefix.size());

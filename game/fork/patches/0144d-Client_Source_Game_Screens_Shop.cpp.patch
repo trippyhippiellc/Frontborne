@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Screens/Shop.cpp
++++ b/Client/Source/Game/Screens/Shop.cpp
+@@ -1426,6 +1562,7 @@
+     if (app.state().buy_item >= 0) buy_dialog(app);
+     if (app.state().use_item >= 0) use_dialog(app);
+     if (app.state().deal_item >= 0) deal_dialog(app);
++    if (g_viewer.open) viewer_dialog(app);
+ }
+ 
+ }  // namespace lsf
