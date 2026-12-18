@@ -9,4 +9,3 @@
              std::string what;
              const bool grant = field == AccountField::GrantWeapon || field == AccountField::GrantForce || field == AccountField::GrantItem;
              const u8 ware = field == AccountField::GrantWeapon || field == AccountField::RevokeWeapon ? u8(ShopKind::Weapon)
-@@ -322,7 +322,7 @@

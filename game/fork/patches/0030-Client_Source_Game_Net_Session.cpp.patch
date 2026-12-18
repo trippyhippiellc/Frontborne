@@ -9,7 +9,7 @@
          ev_refused = true;
          return false;
      }
-@@ -623,7 +624,7 @@
+@@ -623,7 +623,7 @@
              return fail_join("The server's manifest names a pack that cannot be one.");
          // RT-3: a pack Team Vanilla took down stops everywhere at once.
          if (std::find(blocked_packs_.begin(), blocked_packs_.end(), n.sha256) != blocked_packs_.end())
