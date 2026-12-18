@@ -79,6 +79,29 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(clip["motion"][0]["name"], "SF_B_root")
         self.assertEqual(len(clip["motion"][0]["rotations"]), 2)
 
+    def test_lma_layout_matches_upstream_loader(self):
+        """Shared/SF/Lma.cpp: 7-byte header, 12-byte chunk headers, no trailing bytes, node payload 184."""
+        m = sample.make_gun_lma()
+        m["materials"] = [{"name": "A", "layers": ["tex_a"]}, {"name": "B", "layers": ["tex_b"]}]
+        blob = sx.write_lma(m)
+        self.assertEqual(blob[:7], b"LMA " + bytes((1, 0, 0)))
+        at = 7
+        seen = []
+        while at < len(blob):
+            cid, csize, ver = struct.unpack_from("<III", blob, at)
+            seen.append((cid, csize, ver))
+            at += 12 + csize
+        self.assertEqual(at, len(blob))  # no trailing bytes (the C++ loader rejects them)
+        nodes = [c for c in seen if c[0] == 0]
+        self.assertTrue(nodes and all(c[1] == 184 for c in nodes))
+        # Material chunks each followed by their own layer (the C++ loader attaches a layer to the
+        # material chunk just before it).
+        ids = [c[0] for c in seen]
+        first_mat = ids.index(6)
+        self.assertEqual(ids[first_mat:first_mat + 4], [6, 7, 6, 7])
+        back = sx.read_model_bytes(blob)
+        self.assertEqual([m["layers"] for m in back["materials"]], [["tex_a"], ["tex_b"]])
+
     def test_gun_model_stats(self):
         m = sample.make_gun_lma()
         s = sx.model_stats(m)
@@ -166,6 +189,9 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(sides["stats"]["triangles"], 12)
         self.assertEqual([b["name"] for b in sides["bones"]][:2], ["SF_B_root", "flame"])
         self.assertEqual(sides["textures"][0]["file"], "sf_a_g_ak74.png")
+        # Blender export preset is recorded in the sidecar.
+        bl = sides["blender"]
+        self.assertEqual((bl["obj_units"], bl["up_axis"], bl["forward_axis"], bl["unit_scale"]), ("metres", "Y", "-Z", 1.0))
         obj = (out / "sf_a_g_ak74.obj").read_text(encoding="utf-8")
         self.assertIn("mtllib sf_a_g_ak74.mtl", obj)
         self.assertIn("vt ", obj)
@@ -200,6 +226,56 @@ class ExportTests(unittest.TestCase):
         m = sx.export_map_asset(self.index, "ground/sf_m_crossroad/sf_m_crossroad.map", out)
         self.assertEqual(m["output"]["file"], "sf_m_crossroad.map")
         self.assertGreaterEqual(m["neighbour_files"], 1)
+
+    def test_exported_obj_and_gltf_are_valid_for_blender(self):
+        out = self.root / "out" / "valid"
+        sx.export_model_asset(self.index, "bhw/sf_a_ak74/sf_a_g_ak74.lma", out)
+        # OBJ: every face index in range, normals unit length, UVs present, MTL maps an existing PNG.
+        obj = (out / "sf_a_g_ak74.obj").read_text(encoding="utf-8").splitlines()
+        nv = sum(1 for ln in obj if ln.startswith("v "))
+        nt = sum(1 for ln in obj if ln.startswith("vt "))
+        nn = sum(1 for ln in obj if ln.startswith("vn "))
+        faces = [ln.split()[1:] for ln in obj if ln.startswith("f ")]
+        self.assertTrue(faces and nv == nt == nn and nv >= 8)
+        for face in faces:
+            self.assertEqual(len(face), 3)
+            for corner in face:
+                vi, ti, ni = (int(x) for x in corner.split("/"))
+                self.assertTrue(1 <= vi <= nv and 1 <= ti <= nt and 1 <= ni <= nn)
+        for ln in obj:
+            if ln.startswith("vn "):
+                x, y, z = (float(v) for v in ln.split()[1:4])
+                self.assertAlmostEqual(x * x + y * y + z * z, 1.0, places=3)
+        mtl = (out / "sf_a_g_ak74.mtl").read_text(encoding="utf-8")
+        for ln in mtl.splitlines():
+            if ln.startswith("map_Kd "):
+                self.assertTrue((out / ln.split(None, 1)[1]).is_file())
+        # glTF 2.0: buffer length matches, accessors have min/max, indices in range, images exist.
+        doc = json.loads((out / "sf_a_g_ak74.gltf").read_text(encoding="utf-8"))
+        import base64
+        buf = base64.b64decode(doc["buffers"][0]["uri"].split(",", 1)[1])
+        self.assertEqual(len(buf), doc["buffers"][0]["byteLength"])
+        for acc in doc["accessors"]:
+            view = doc["bufferViews"][acc["bufferView"]]
+            self.assertEqual(view["byteOffset"] % 4, 0)
+            self.assertLessEqual(view["byteOffset"] + view["byteLength"], len(buf))
+        for prim in doc["meshes"][0]["primitives"]:
+            pos = doc["accessors"][prim["attributes"]["POSITION"]]
+            idx = doc["accessors"][prim["indices"]]
+            self.assertEqual(len(pos["min"]), 3)
+            self.assertEqual(len(pos["max"]), 3)
+            iv = doc["bufferViews"][idx["bufferView"]]
+            fmt = "<H" if idx["componentType"] == 5123 else "<I"
+            off = iv["byteOffset"]
+            size = 2 if fmt == "<H" else 4
+            for k in range(idx["count"]):
+                v = struct.unpack_from(fmt, buf, off + k * size)[0]
+                self.assertLess(v, pos["count"])
+            self.assertEqual(idx["count"] % 3, 0)
+        for img in doc.get("images", []):
+            self.assertTrue((out / img["uri"]).is_file())
+        for mat in doc["materials"]:
+            self.assertIn("pbrMetallicRoughness", mat)
 
     def test_export_asset_bad_key_raises(self):
         with self.assertRaises(sx.FormatError):
@@ -243,12 +319,17 @@ class ImportRoundTripTests(unittest.TestCase):
         self.assertIn("flame", [n["name"] for n in m["nodes"]])
         self.assertEqual(m["materials"][0]["layers"], ["dev_myak"])
         self.assertIn("x/dev/bhw/sf_a_myak/dev_myak.png", entries)
+        # The template's config and manifest are renamed to the new gun; its rig, hands and clips come along.
+        self.assertIn("x/dev/bhw/sf_a_myak/sf_a_myak.sfc", entries)
+        self.assertIn("x/dev/bhw/sf_a_myak/sf_a_myak.sfm", entries)
+        self.assertIn("x/dev/bhw/sf_a_myak/sf_a_m_idle.lma", entries)
         # Geometry matches the exported OBJ (in native units again): 405 units along X.
         xs = [v["pos"][0] for v in m["meshes"][0]["submeshes"][0]["vertices"]]
         self.assertAlmostEqual(max(xs) - min(xs), 405.0, places=1)
         # Registry: one JSON registry with the manifest entry, stats and sounds.
         saved = json.loads(self.reg_path.read_text(encoding="utf-8"))
         w = saved["weapons"][0]
+        self.assertEqual(w["template"], "ak74")
         self.assertEqual((w["name"], w["code"], w["replace"], w["model"]), ("myak", "x:dev:myak", "A013", "x/dev/bhw/sf_a_myak"))
         self.assertEqual(w["stats"], {"damage": 41, "rpm": 640})
         self.assertEqual(w["sounds"], {"fire": "ak"})
@@ -269,6 +350,8 @@ class ImportRoundTripTests(unittest.TestCase):
         entries = dict(sx.layer_read(self.layer, "weapon"))
         m = sx.read_model_bytes(entries["x/dev/bhw/sf_a_plain/sf_a_g_plain.lma"])
         self.assertEqual(m["materials"][0]["layers"], ["sf_a_g_ak74"])
+        # The template's texture is copied into the dev folder so the layer resolves in the game.
+        self.assertIn("x/dev/bhw/sf_a_plain/sf_a_g_ak74.tga", entries)
 
     def test_gltf_import_roundtrip(self):
         out = self.root / "out3"
@@ -319,6 +402,9 @@ class ImportRoundTripTests(unittest.TestCase):
         self.assertEqual(e["behaviour"], "static")
         self.assertEqual((e["x"], e["z"], e["yaw"]), (100.0, -50.0, 45.0))
         self.assertEqual(reg["props"][0]["id"], "prop_crate")
+        # load_force_prop() appends ".lma" itself: the registry key has no extension.
+        self.assertEqual(e["model"], "x/dev/props/crate")
+        self.assertEqual(sx.PROP_BEHAVIOURS, ("static", "pickup", "weapon_spawn", "loot_spawn", "door", "cover"))
 
     def test_texture_sound_item(self):
         out = self.root / "outm"
