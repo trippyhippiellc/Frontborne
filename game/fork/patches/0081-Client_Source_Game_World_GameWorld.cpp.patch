@@ -1,0 +1,170 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -338,6 +338,43 @@
+         else LOG_WARN("Cannon ball: %s", e.c_str());
+     }
+ 
++    // Dev Console props placed on this map (Round 10). Only with --dev and a registry.
++    dev_props_.clear();
++    dev_models_.clear();
++    if (dev::enabled()) {
++        for (const std::string& key : dev::prop_models()) {
++            std::string e;
++            if (auto m = sf::load_force_prop(app_.data(), key, {}, &e)) {
++                DevModel dm;
++                dm.key = key;
++                dm.model = std::make_shared<sf::Model>(std::move(*m));
++                dev_models_.push_back(std::move(dm));
++            } else {
++                LOG_WARN("Dev prop model %s: %s", key.c_str(), e.c_str());
++            }
++        }
++        for (const dev::Prop& dp : dev::props_for_map(settings_.map)) {
++            auto it = std::find_if(dev_models_.begin(), dev_models_.end(), [&](const DevModel& m) { return m.key == dp.model; });
++            if (it == dev_models_.end()) {
++                std::string e;
++                if (auto m = sf::load_force_prop(app_.data(), dp.model, {}, &e)) {
++                    DevModel dm;
++                    dm.key = dp.model;
++                    dm.model = std::make_shared<sf::Model>(std::move(*m));
++                    dev_models_.push_back(std::move(dm));
++                    it = dev_models_.end() - 1;
++                } else {
++                    LOG_WARN("Dev prop %s: %s", dp.id.c_str(), e.c_str());
++                    continue;
++                }
++            }
++            DevPropView v;
++            v.prop = dp;
++            v.model = it->model;
++            dev_props_.push_back(std::move(v));
++        }
++    }
++
+     say(0.9f, "Teaching the soldiers to move");
+     std::map<std::string, std::shared_ptr<sf::ModelAnimation>> motions;
+     // The original's clips (Docs/Research.md §10): l_ the legs (us standing, ud the stand-to-crouch
+@@ -452,6 +489,10 @@
+         }
+         view_models_[wid] = std::move(a);
+     }
++    for (auto& dm : dev_models_)
++        if (dm.model && !dm.gpu) dm.gpu = renderer_.upload_model(*dm.model, sf::Pack::Force);
++    for (auto& dp : dev_props_)
++        if (dp.model && !dp.gpu) dp.gpu = renderer_.upload_model(*dp.model, sf::Pack::Force);
+     for (const WeaponDef& w : weapons())
+         if (!w.carried.empty() && carried_models_.contains(w.carried)) (void)carried_for(w.id);
+     // The flare/ art the flashes and the tracers are drawn with.
+@@ -1053,6 +1094,7 @@
+     }
+     handle_messages();
+     const double now = app_.now();
++    if (dev::enabled()) dev_update(dt, now);
+     audio_->update(now);
+     if (round_time_ > 0) round_time_ = std::max(0.0f, round_time_ - dt);
+     // A streak is gone once its tail has reached where the bullet stopped.
+@@ -2495,6 +2537,7 @@
+     renderer_.draw_sky(level_gpu_, camera_);
+     renderer_.draw_level(level_gpu_, camera_);
+     draw_zone_world();
++    if (dev::enabled()) dev_draw(now);
+     draw_feet_shadows(now, cast);
+     // Everyone else (and you, seen from behind), each with the gun in his hand.
+     for (auto& [id, p] : players_) {
+@@ -2587,6 +2630,96 @@
+     }
+ }
+ 
++// ── Dev Console placement mode (Round 10) ───────────────────────────────────────
++// On only with --dev (or FRONTBORNE_DEV=1). Keys: F8 toggles, F9 selects the next prop,
++// F10 spawns one at your feet from the registry's first prop model, arrows move on the
++// floor, PgUp/PgDn change height, Z/X rotate, -/+ scale, B cycles the behaviour, Enter
++// saves position/label/behaviour back to dev_registry.json, Backspace deletes it.
++
++void GameWorld::dev_draw(double now) {
++    (void)now;
++    for (auto& p : dev_props_) {
++        if (!p.gpu) continue;
++        const eng::Vec3 at{p.prop.x, p.prop.y, p.prop.z};
++        const eng::Vec3 sc{p.prop.scale, p.prop.scale, p.prop.scale};
++        const eng::Mat4 world = Mat4::yaw(p.prop.yaw) * Mat4::scale(sc) * Mat4::translation(at);
++        const bool sel = dev_place_ && dev_sel_ >= 0 && size_t(dev_sel_) < dev_props_.size() && &p == &dev_props_[size_t(dev_sel_)];
++        renderer_.draw_model(*p.gpu, world, nullptr, sel ? eng::Vec4{1.0f, 0.72f, 0.42f, 1.0f} : eng::Vec4{1, 1, 1, 1});
++    }
++}
++
++void GameWorld::dev_update(float dt, double now) {
++    const auto& in = app_.window().input();
++    if (in.key_pressed(VK_F8)) {
++        dev_place_ = !dev_place_;
++        if (dev_place_ && dev_props_.empty()) dev_sel_ = -1;
++        hud_tip(dev_place_ ? "DEV PLACE ON: F10 new | F9 next | arrows move | PgUp/PgDn height | Z/X rotate | -/+ scale | B behaviour | Enter save | Backspace delete"
++                           : "DEV PLACE OFF");
++    }
++    if (!dev_place_) return;
++    if (in.key_pressed(VK_F9) && !dev_props_.empty()) {
++        dev_sel_ = (dev_sel_ + 1) % int(dev_props_.size());
++        const dev::Prop& p = dev_props_[size_t(dev_sel_)].prop;
++        hud_tip("DEV: " + p.id + " [" + p.behaviour + "] " + p.label);
++    }
++    if (in.key_pressed(VK_F10)) {
++        if (dev_models_.empty()) {
++            hud_tip("DEV: import a prop model in the Dev Console first (Import > Prop)");
++        } else {
++            DevPropView v;
++            v.model = dev_models_.front().model;
++            if (!v.model) {
++                hud_tip("DEV: the prop model did not load");
++            } else {
++                v.prop.id = eng::str::format("prop_%u", unsigned(std::fmod(now, 100000.0)));
++                v.prop.label = "New Prop";
++                v.prop.map = settings_.map;
++                v.prop.model = dev_models_.front().key;
++                v.prop.behaviour = "static";
++                v.prop.x = camera_.eye.x;
++                v.prop.y = camera_.eye.y - 45.0f;
++                v.prop.z = camera_.eye.z;
++                v.gpu = renderer_.upload_model(*v.model, sf::Pack::Force);
++                dev_props_.push_back(std::move(v));
++                dev_sel_ = int(dev_props_.size()) - 1;
++                hud_tip("DEV: spawned " + dev_props_.back().prop.id + " - move it and press Enter to save");
++            }
++        }
++    }
++    if (dev_sel_ < 0 || size_t(dev_sel_) >= dev_props_.size()) return;
++    dev::Prop& p = dev_props_[size_t(dev_sel_)].prop;
++    const eng::Vec3 f = camera_.forward();
++    const float fl = std::sqrt(f.x * f.x + f.z * f.z);
++    const eng::Vec3 fwd = fl > 1e-4f ? eng::Vec3{f.x / fl, 0, f.z / fl} : eng::Vec3{0, 0, 1};
++    const eng::Vec3 right{-fwd.z, 0, fwd.x};
++    const float step = 600.0f * dt;
++    if (in.key_down(VK_UP)) p.x += fwd.x * step, p.z += fwd.z * step;
++    if (in.key_down(VK_DOWN)) p.x -= fwd.x * step, p.z -= fwd.z * step;
++    if (in.key_down(VK_RIGHT)) p.x += right.x * step, p.z += right.z * step;
++    if (in.key_down(VK_LEFT)) p.x -= right.x * step, p.z -= right.z * step;
++    if (in.key_down(VK_PRIOR)) p.y += step;
++    if (in.key_down(VK_NEXT)) p.y -= step;
++    if (in.key_down('Z')) p.yaw += 90.0f * dt;
++    if (in.key_down('X')) p.yaw -= 90.0f * dt;
++    if (in.key_down(VK_OEM_MINUS)) p.scale = std::max(0.05f, p.scale * std::exp(-1.0f * dt));
++    if (in.key_down(VK_OEM_PLUS)) p.scale = std::min(20.0f, p.scale * std::exp(1.0f * dt));
++    if (in.key_pressed('B')) {
++        p.behaviour = p.behaviour == "static" ? "pickup" : p.behaviour == "pickup" ? "weapon_spawn" : "static";
++        hud_tip("DEV: " + p.id + " behaviour = " + p.behaviour);
++    }
++    if (in.key_pressed(VK_RETURN)) {
++        if (dev::save_prop(p)) hud_tip("DEV: saved " + p.id + " (" + p.behaviour + ") to dev_registry.json");
++        else hud_tip("DEV: could not save " + p.id + " (no dev registry)");
++    }
++    if (in.key_pressed(VK_BACK)) {
++        const std::string id = p.id;
++        dev::delete_prop(id);
++        dev_props_.erase(dev_props_.begin() + dev_sel_);
++        dev_sel_ = dev_props_.empty() ? -1 : std::min(dev_sel_, int(dev_props_.size()) - 1);
++        hud_tip("DEV: deleted " + id);
++    }
++}
++
+ // ── Your guns ────────────────────────────────────────────────────────────────────
+ 
+ const WeaponDef* GameWorld::my_weapon(int slot) const {
