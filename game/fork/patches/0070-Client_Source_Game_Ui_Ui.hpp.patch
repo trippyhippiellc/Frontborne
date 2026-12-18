@@ -1,0 +1,53 @@
+--- a/Client/Source/Game/Ui/Ui.hpp
++++ b/Client/Source/Game/Ui/Ui.hpp
+@@ -26,27 +26,29 @@
+ 
+ // ── Palette ────────────────────────────────────────────────────────────────────
+ struct Palette {
+-    VanVec4 ink{0.027f, 0.039f, 0.031f, 1.0f};
+-    VanVec4 panel{0.075f, 0.102f, 0.086f, 0.94f};        // dark military green panel
+-    VanVec4 panel_brown{0.095f, 0.115f, 0.085f, 0.95f};  // warm olive-brown plate
+-    VanVec4 panel_title{0.122f, 0.161f, 0.130f, 0.97f};  // header band
+-    VanVec4 keyline{0.0f, 0.0f, 0.0f, 1.0f};             // *LINEFRAME 255 0 0 0
+-    VanVec4 bevel{0.290f, 0.345f, 0.290f, 0.65f};
+-    VanVec4 select{0.275f, 0.235f, 0.110f, 0.90f};       // gold-brown selection band
+-    VanVec4 hover{0.320f, 0.270f, 0.150f, 0.45f};
+-    VanVec4 steel{0.150f, 0.185f, 0.155f, 1.0f};         // the button plates
+-    VanVec4 gold{0.839f, 0.675f, 0.337f, 1.0f};          // launcher gold
+-    VanVec4 gold_bright{0.953f, 0.827f, 0.557f, 1.0f};
+-    VanVec4 lime{0.878f, 0.827f, 0.557f, 1.0f};          // highlighted lettering: warm gold
+-    VanVec4 text{0.906f, 0.918f, 0.886f, 1.0f};
+-    VanVec4 text_dim{0.647f, 0.678f, 0.639f, 1.0f};
+-    VanVec4 text_mute{0.420f, 0.455f, 0.416f, 1.0f};
+-    VanVec4 red{0.800f, 0.137f, 0.059f, 1.0f};           // teambar_red_1
+-    VanVec4 blue{0.169f, 0.263f, 0.827f, 1.0f};          // teambar_blue_1
+-    VanVec4 good{0.439f, 0.753f, 0.478f, 1.0f};
+-    VanVec4 bad{0.886f, 0.424f, 0.424f, 1.0f};
+-    VanVec4 warn{0.941f, 0.745f, 0.275f, 1.0f};
+-    VanVec4 marquee{0.984f, 0.290f, 0.290f, 1.0f};       // "Enjoy SpecialForce!!" 251 74 74
++    // Frontborne's own palette: gunmetal blue-black, slate panels, one signal orange accent, ice
++    // white type. Team red and team blue stay readable on top of it.
++    VanVec4 ink{0.024f, 0.032f, 0.044f, 1.0f};
++    VanVec4 panel{0.055f, 0.075f, 0.098f, 0.96f};        // slate panel
++    VanVec4 panel_brown{0.070f, 0.094f, 0.118f, 0.96f};  // raised plate
++    VanVec4 panel_title{0.088f, 0.118f, 0.148f, 0.98f};  // header band
++    VanVec4 keyline{0.0f, 0.0f, 0.0f, 1.0f};
++    VanVec4 bevel{0.200f, 0.270f, 0.330f, 0.75f};
++    VanVec4 select{0.165f, 0.210f, 0.245f, 0.95f};       // selected slate band
++    VanVec4 hover{0.300f, 0.215f, 0.130f, 0.50f};
++    VanVec4 steel{0.100f, 0.135f, 0.170f, 1.0f};         // the button plates
++    VanVec4 gold{1.000f, 0.470f, 0.140f, 1.0f};          // signal orange: the one accent
++    VanVec4 gold_bright{1.000f, 0.660f, 0.320f, 1.0f};
++    VanVec4 lime{1.000f, 0.720f, 0.360f, 1.0f};          // highlighted lettering: hot amber
++    VanVec4 text{0.925f, 0.945f, 0.965f, 1.0f};
++    VanVec4 text_dim{0.620f, 0.680f, 0.740f, 1.0f};
++    VanVec4 text_mute{0.390f, 0.450f, 0.510f, 1.0f};
++    VanVec4 red{0.900f, 0.270f, 0.220f, 1.0f};
++    VanVec4 blue{0.240f, 0.560f, 1.000f, 1.0f};
++    VanVec4 good{0.300f, 0.820f, 0.580f, 1.0f};
++    VanVec4 bad{0.940f, 0.350f, 0.310f, 1.0f};
++    VanVec4 warn{1.000f, 0.740f, 0.280f, 1.0f};
++    VanVec4 marquee{1.000f, 0.620f, 0.320f, 1.0f};
+ };
+ const Palette& pal();
+ VanU32 col(const VanVec4& c, float alpha = 1.0f);
