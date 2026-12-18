@@ -18,13 +18,16 @@ For comparison the shipped arenas are about 100 to 130 m across (0.10 to 0.17 km
 ## Files
 
 ```
-game/maps/iron_valley.json      source: areas, hills, water, roads, buildings, walls, cover, props, loot, spawns
+game/maps/iron_valley.json      source manifest: id, size, sky, sun and the list of parts
+game/maps/iron_valley/*.json    source parts: terrain/walls, buildings, cover, props, loot+spawns
 game/maps/foundry.json          source
 game/maps/old_canal.json        source
 game/maps/out/area_900.sff      generated archive installed into <data>/area/  (7.2 MB binary)
 game/maps/out/maps.json         generated registry: id, title, size, counts, bounds, modes (engine cm)
 game/maps/out/iron_valley_br_spawns.json   generated Battle Royale spawn / loot file (engine cm)
-game/tools/mapgen.py            the generator (Python 3 standard library only, no add-ons)
+game/tools/mapgen.py            the generator entry point (Python 3 standard library only, no add-ons)
+game/tools/mapgen_lib/*.py      generator code: catalog.py (shipped texture/prop catalogues), builder_*.py
+                                (geometry), formats.py (file writers), pipeline.py (build/verify), cli.py
 game/tools/mapload_test.cpp     loads the maps through the game's own loader (Shared/SF/Level.cpp) and checks them
 game/br_maps.cfg                Battle Royale config: [map:iron_valley] added (match time, circle, spawn/loot points)
 ```
@@ -123,7 +126,9 @@ JSON sources, the generator and `game/br_maps.cfg` are the committed sources.
 
 Top level: `id`, `title`, `objective` (BattleRoyale | Destroy | Deathmatch), `modes` (for maps.json),
 `size` [width, depth] in metres, `grid` terrain cell metres, `background` material, `sky` folder,
-`sun` {dir, colour, ambient}.
+`sun` {dir, colour, ambient}. A source can also list `parts`: JSON files beside it whose list
+values are appended to the same top-level keys (Iron Valley: `iron_valley/terrain.json`,
+`buildings.json`, `cover.json`, `props.json`, `loot.json`), so each piece stays short.
 
 * `areas`: `{name, x, z, w, d, y, blend, ground}` named flat pads (title from `name` shown in the
   engine's title and written to `br_spawns.json`).
@@ -149,7 +154,7 @@ Top level: `id`, `title`, `objective` (BattleRoyale | Destroy | Deathmatch), `mo
   bomb sites. `zones`: evacuation circles (unused by these maps).
 
 The texture and prop catalogues (shipped paths, sound ids, metres per repeat, prop base lift)
-are the `MATERIALS` and `PROPS` tables at the top of `mapgen.py`.
+are the `MATERIALS` and `PROPS` tables in `game/tools/mapgen_lib/catalog.py`.
 
 ## Battle Royale spawn / loot file
 
@@ -232,7 +237,8 @@ still resolves about 13 cm at 600 m.
 
 * `python3 game/tools/mapgen.py --all --verify-data /tmp/sfapk/assets/data` : all textures, props,
   sky faces exist in the shipped data pack; self-check passes (format rules, counts, index
-  ranges, archive round trip).
+  ranges, archive round trip). The archive is byte-identical before and after the generator was
+  split into `mapgen_lib/` and the Iron Valley source into parts (same SHA-256).
 * `game/tools/mapload_test.cpp` built with g++ 13.3 against the game's loader (`Shared/SF/*.cpp`
   + `vendor/SFSDK`): all three maps load with 0 missing textures, 0 props without mesh, expected
   sectors/batches/collision, sky and sun set, spawns on the collision surface, Old Canal's 2 Bomb
