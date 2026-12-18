@@ -23,7 +23,9 @@
 +                }
 +            }
 +            if (!here.empty() && here != br_poi_here_) {
-+                mode_note("Landed at " + here, ui::team_colour(7));
++                mode_note("Landed at " + here, ui::col(ui::pal().gold_bright));
++                banner_ = here;
++                banner_at_ = app_.now();
 +                br_poi_here_ = here;
 +            }
 +        }
