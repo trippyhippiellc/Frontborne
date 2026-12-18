@@ -1,0 +1,145 @@
+--- a/Client/Source/Game/Ui/Page.cpp
++++ b/Client/Source/Game/Ui/Page.cpp
+@@ -39,12 +39,12 @@
+ }
+ 
+ // What the scripts leave to the engine, measured off screenshots of the English client.
+-constexpr VanU32 kOutline = VAN_COL32(50, 66, 84, 255);     // a *LINEFRAME: slate blue frame
+-constexpr VanU32 kHeader = VAN_COL32(26, 36, 48, 245);      // a list's title bar
+-constexpr VanU32 kDivider = VAN_COL32(62, 80, 100, 255);    // between its titles
++constexpr VanU32 kOutline = VAN_COL32(46, 62, 82, 255);     // a *LINEFRAME: slate frame
++constexpr VanU32 kHeader = VAN_COL32(24, 33, 45, 245);      // a list's title bar
++constexpr VanU32 kDivider = VAN_COL32(56, 74, 96, 255);     // between its titles
+ constexpr VanU32 kTrack = VAN_COL32(8, 12, 18, 225);        // a scroll track
+ constexpr VanU32 kThumb = VAN_COL32(255, 122, 40, 255);     // the signal-orange grab
+-constexpr VanU32 kWell = VAN_COL32(6, 10, 15, 210);         // under a list or a chat log
++constexpr VanU32 kWell = VAN_COL32(8, 12, 18, 225);         // under a list or a chat log
+ constexpr float kText = 12.0f;                              // page units
+ constexpr float kHeaderH = 23.0f, kRowH = 21.0f, kScrollW = 19.0f;
+ 
+@@ -104,35 +104,37 @@
+         auto fade = [&](int r, int g, int b, int al) { return VAN_COL32(r, g, b, int(float(al) * alpha)); };
+         const VanVec2 p0 = pg(x0, y0), p1 = pg(x1, y1);
+         if (name.find("default_bottom") != std::string_view::npos || name.find("default_back") != std::string_view::npos) {
+-            dl->AddRectFilledMultiColor(p0, p1, VAN_COL32(18, 26, 21, 255), VAN_COL32(13, 19, 15, 255), VAN_COL32(7, 10, 8, 255), VAN_COL32(9, 13, 10, 255));
+-            dl->AddRectFilledMultiColor(p0, {p0.x + (p1.x - p0.x) * 0.36f, p1.y}, VAN_COL32(31, 43, 34, 255), VAN_COL32(18, 26, 21, 255), VAN_COL32(10, 14, 11, 255),
+-                                        VAN_COL32(11, 16, 12, 255));
+-            dl->AddRectFilled({p0.x + (p1.x - p0.x) * 0.36f, p0.y}, {p0.x + (p1.x - p0.x) * 0.36f + pgy(3.0f), p1.y}, VAN_COL32(214, 172, 86, 80));
++            dl->AddRectFilledMultiColor(p0, p1, VAN_COL32(18, 26, 38, 255), VAN_COL32(12, 18, 27, 255), VAN_COL32(6, 10, 15, 255), VAN_COL32(8, 12, 18, 255));
++            dl->AddRectFilledMultiColor(p0, {p0.x + (p1.x - p0.x) * 0.36f, p1.y}, VAN_COL32(30, 42, 58, 255), VAN_COL32(18, 26, 38, 255), VAN_COL32(9, 14, 21, 255),
++                                        VAN_COL32(11, 17, 25, 255));
++            dl->AddRectFilled({p0.x + (p1.x - p0.x) * 0.36f, p0.y}, {p0.x + (p1.x - p0.x) * 0.36f + pgy(3.0f), p1.y}, VAN_COL32(255, 122, 40, 90));
++            dl->AddRectFilled(p0, {p1.x, p0.y + pgy(3.0f)}, VAN_COL32(255, 122, 40, 130));
+             return;
+         }
+         if (name == "bg_gray_1" || name == "bg_brown_1") {
+-            dl->AddRectFilled(p0, p1, fade(19, 26, 22, 235));
+-            dl->AddRect(p0, p1, fade(72, 92, 76, 220), 0, 0, 1.0f);
++            dl->AddRectFilled(p0, p1, fade(17, 24, 35, 238));
++            dl->AddRect(p0, p1, fade(58, 76, 98, 225), 0, 0, 1.0f);
+             return;
+         }
+         if (name == "title_box_1") {
+-            dl->AddRectFilledMultiColor(p0, p1, fade(36, 48, 39, 245), fade(36, 48, 39, 245), fade(18, 26, 21, 245), fade(18, 26, 21, 245));
++            dl->AddRectFilledMultiColor(p0, p1, fade(36, 50, 68, 245), fade(36, 50, 68, 245), fade(18, 26, 38, 245), fade(18, 26, 38, 245));
++            dl->AddRectFilled(p0, {p1.x, p0.y + pgy(2.0f)}, fade(255, 122, 40, 200));
+             return;
+         }
+         if (name == "list_selected_1") {
+-            dl->AddRectFilled(p0, p1, fade(72, 60, 30, 215));
+-            dl->AddRectFilled(p0, {p0.x + pgy(2.5f), p1.y}, fade(214, 172, 86, 255));
++            dl->AddRectFilled(p0, p1, fade(44, 62, 84, 225));
++            dl->AddRectFilled(p0, {p0.x + pgy(2.5f), p1.y}, fade(255, 122, 40, 255));
+             return;
+         }
+         if (name == "item_bottom_1") {
+             const bool chosen = state >= 2, hovered = state == 1;
+-            dl->AddRectFilled(p0, p1, fade(hovered ? 34 : 24, hovered ? 44 : 32, hovered ? 36 : 27, 235));
+-            dl->AddRect(p0, p1, chosen ? fade(243, 211, 142, 255) : hovered ? fade(150, 130, 86, 220) : fade(58, 76, 60, 220), 0, 0, chosen ? 2.0f : 1.0f);
++            dl->AddRectFilled(p0, p1, fade(hovered ? 30 : 19, hovered ? 40 : 27, hovered ? 52 : 38, 235));
++            dl->AddRect(p0, p1, chosen ? fade(255, 122, 40, 255) : hovered ? fade(255, 168, 82, 220) : fade(52, 68, 88, 220), 0, 0, chosen ? 2.0f : 1.0f);
+             return;
+         }
+         if (name == "teambar_red_1") { dl->AddRectFilled(p0, p1, fade(200, 60, 48, 220)); return; }
+         if (name == "teambar_blue_1") { dl->AddRectFilled(p0, p1, fade(52, 84, 200, 220)); return; }
+-        if (name == "teambar_black_1") { dl->AddRectFilled(p0, p1, fade(72, 82, 74, 220)); return; }
++        if (name == "teambar_black_1") { dl->AddRectFilled(p0, p1, fade(56, 72, 92, 220)); return; }
+     }
+     const SpriteRef s = a->sprite(name, state, states);
+     if (s.valid()) dl->AddImage(VanTextureRef(VanTextureID(s.tex)), pg(x0, y0), pg(x1, y1), s.uv0, s.uv1, tint);
+@@ -310,10 +312,11 @@
+         kit_plate(dl, a, b, g_sy, label, chosen, hovered);
+         return;
+     }
+-    dl->AddRectFilledMultiColor(a, b, VAN_COL32(30, 39, 32, 255), VAN_COL32(30, 39, 32, 255), VAN_COL32(17, 24, 20, 255), VAN_COL32(17, 24, 20, 255));
+-    const VanU32 frame = chosen ? VAN_COL32(243, 211, 142, 255) : hovered ? VAN_COL32(214, 172, 86, 150) : VAN_COL32(62, 78, 64, 255);
++    dl->AddRectFilledMultiColor(a, b, VAN_COL32(32, 44, 60, 255), VAN_COL32(32, 44, 60, 255), VAN_COL32(18, 26, 38, 255), VAN_COL32(18, 26, 38, 255));
++    const VanU32 frame = chosen ? VAN_COL32(255, 122, 40, 255) : hovered ? VAN_COL32(255, 168, 82, 170) : VAN_COL32(54, 70, 90, 255);
+     dl->AddRect({std::floor(a.x) + 0.5f, std::floor(a.y) + 0.5f}, {std::floor(b.x) - 0.5f, std::floor(b.y) - 0.5f}, frame, 0, 0, chosen ? 2.0f : 1.0f);
+-    const VanU32 ink = chosen ? VAN_COL32(243, 211, 142, 255) : hovered ? VAN_COL32(255, 255, 250, 255) : VAN_COL32(214, 220, 208, 255);
++    if (chosen) dl->AddRectFilled(a, {a.x + pgy(2.5f), b.y}, VAN_COL32(255, 122, 40, 255));
++    const VanU32 ink = chosen ? VAN_COL32(255, 190, 130, 255) : hovered ? VAN_COL32(255, 255, 255, 255) : VAN_COL32(224, 232, 242, 255);
+     put_text(dl, x0, y0, x1, y1, label, ink, Align::Center, true, 13.0f);
+ }
+ 
+@@ -600,7 +603,7 @@
+     selected = std::clamp(selected, 0, int(items.size()) - 1);
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+     const float arrow = (y1 - y0);
+-    dl->AddRectFilled(pg(x0, y0), pg(x1, y1), VAN_COL32(16, 24, 19, 238));
++    dl->AddRectFilled(pg(x0, y0), pg(x1, y1), VAN_COL32(14, 20, 30, 238));
+     outline(dl, x0, y0, x1, y1, kOutline);
+     // The drop button: the lobby's own scroll arrow.
+     const bool up = n->text("STYLE") == "up";
+@@ -619,7 +622,7 @@
+     VanGui::SetNextWindowPos(pg(x0, up ? y0 - list_h : y1));
+     VanGui::SetNextWindowSize({pgx(x1 - x0), pgy(list_h)});
+     VanGui::PushStyleVar(VanGuiStyleVar_WindowPadding, {0, 0});
+-    VanGui::PushStyleColor(VanGuiCol_PopupBg, VAN_COL32(14, 21, 17, 248));
++    VanGui::PushStyleColor(VanGuiCol_PopupBg, VAN_COL32(13, 19, 29, 248));
+     if (VanGui::BeginPopup(popup.c_str(), VanGuiWindowFlags_NoMove)) {
+         VanDrawList* pdl = VanGui::GetWindowDrawList();
+         const float base = up ? y0 - list_h : y1;
+@@ -863,10 +866,10 @@
+ 
+ namespace {
+ 
+-constexpr VanU32 kDialogBody = VAN_COL32(18, 26, 21, 250);
+-constexpr VanU32 kLime = VAN_COL32(243, 211, 142, 255);      // Frontborne gold: headings and lit lettering
+-constexpr VanU32 kSoftInk = VAN_COL32(226, 231, 218, 255);
+-constexpr VanU32 kDimInk = VAN_COL32(150, 162, 148, 255);
++constexpr VanU32 kDialogBody = VAN_COL32(14, 20, 30, 250);
++constexpr VanU32 kLime = VAN_COL32(255, 138, 56, 255);       // Frontborne signal orange: headings and lit lettering
++constexpr VanU32 kSoftInk = VAN_COL32(230, 236, 243, 255);
++constexpr VanU32 kDimInk = VAN_COL32(148, 162, 178, 255);
+ constexpr float kTitleH = 24.0f;
+ 
+ // The orange arrows at either end of a dark track, with a thumb when there is more to see.
+@@ -922,14 +925,14 @@
+     // A shadow, the body, the title band under the kit's title tile.
+     dl->AddRectFilled(pg(x0 + 4, y0 + 5), pg(x1 + 4, y1 + 5), VAN_COL32(0, 0, 0, 120));
+     dl->AddRectFilled(pg(x0, y0), pg(x1, y1), kDialogBody);
+-    dl->AddRectFilledMultiColor(pg(x0, y0), pg(x1, y0 + kTitleH), VAN_COL32(36, 48, 39, 255), VAN_COL32(36, 48, 39, 255), VAN_COL32(20, 28, 23, 255),
+-                                VAN_COL32(20, 28, 23, 255));
++    dl->AddRectFilledMultiColor(pg(x0, y0), pg(x1, y0 + kTitleH), VAN_COL32(34, 48, 66, 255), VAN_COL32(34, 48, 66, 255), VAN_COL32(19, 27, 39, 255),
++                                VAN_COL32(19, 27, 39, 255));
+     dl->AddRectFilled(pg(x0 + 1, y0 + 1), pg(x1 - 1, y0 + 3), kLime);
+-    dl->AddLine(pg(x0 + 1, y0 + kTitleH), pg(x1 - 1, y0 + kTitleH), VAN_COL32(214, 172, 86, 120));
++    dl->AddLine(pg(x0 + 1, y0 + kTitleH), pg(x1 - 1, y0 + kTitleH), VAN_COL32(58, 78, 102, 255));
+     outline(dl, x0, y0, x1, y1, kOutline);
+     outline(dl, x0 + 1, y0 + 1, x1 - 1, y1 - 1, VAN_COL32(0, 0, 0, 255));
+     dl->AddRectFilled(pg(x0 + 9, y0 + 7), pg(x0 + 13, y0 + kTitleH - 6), kLime);
+-    put_text(dl, x0 + 19, y0, x1 - 30, y0 + kTitleH, title, VAN_COL32(243, 211, 142, 255), Align::Left, true, 14.0f);
++    put_text(dl, x0 + 19, y0, x1 - 30, y0 + kTitleH, title, VAN_COL32(236, 242, 249, 255), Align::Left, true, 14.0f);
+     if (kit_button(-7001, "X_1", x1 - 24, y0 + 1, x1 - 3, y0 + kTitleH - 1, true, "Close") ||
+         (!keep && VanGui::IsKeyPressed(VanGuiKey_Escape) && !VanGui::IsAnyItemActive())) {
+         if (open) *open = false;
+@@ -1185,7 +1188,7 @@
+     const int first = int(top) * across;
+     for (int i = first; i < count && i < first + (visible + 1) * across; ++i) {
+         const float tx = x0 + kGap + pitch * float(i % across), ty = y0 + kGap + pitch * float(i / across - int(top));
+-        dl->AddRectFilled(pg(tx, ty), pg(tx + tile, ty + tile), VAN_COL32(24, 33, 27, 255));
++        dl->AddRectFilled(pg(tx, ty), pg(tx + tile, ty + tile), VAN_COL32(22, 31, 44, 255));
+         draw(i, tx, ty, tx + tile, ty + tile);
+         if (i == selected) {
+             outline(dl, tx - 1, ty - 1, tx + tile + 1, ty + tile + 1, kLime);
