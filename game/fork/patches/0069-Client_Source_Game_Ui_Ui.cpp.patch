@@ -1,0 +1,137 @@
+--- a/Client/Source/Game/Ui/Ui.cpp
++++ b/Client/Source/Game/Ui/Ui.cpp
+@@ -96,41 +96,41 @@
+     VanVec4* c = s.Colors;
+     c[VanGuiCol_Text] = p.text;
+     c[VanGuiCol_TextDisabled] = p.text_mute;
+-    c[VanGuiCol_WindowBg] = VanVec4(0.075f, 0.102f, 0.086f, 0.97f);
++    c[VanGuiCol_WindowBg] = VanVec4(0.055f, 0.075f, 0.098f, 0.97f);
+     c[VanGuiCol_ChildBg] = VanVec4(0, 0, 0, 0);
+-    c[VanGuiCol_PopupBg] = VanVec4(0.070f, 0.095f, 0.080f, 0.98f);
++    c[VanGuiCol_PopupBg] = VanVec4(0.048f, 0.066f, 0.086f, 0.98f);
+     c[VanGuiCol_Border] = VanVec4(0.0f, 0.0f, 0.0f, 0.9f);
+     c[VanGuiCol_BorderShadow] = VanVec4(0, 0, 0, 0);
+-    c[VanGuiCol_FrameBg] = VanVec4(0.040f, 0.055f, 0.045f, 0.95f);
+-    c[VanGuiCol_FrameBgHovered] = VanVec4(0.095f, 0.125f, 0.100f, 0.95f);
+-    c[VanGuiCol_FrameBgActive] = VanVec4(0.145f, 0.175f, 0.125f, 0.95f);
++    c[VanGuiCol_FrameBg] = VanVec4(0.036f, 0.050f, 0.066f, 0.97f);
++    c[VanGuiCol_FrameBgHovered] = VanVec4(0.080f, 0.110f, 0.140f, 0.97f);
++    c[VanGuiCol_FrameBgActive] = VanVec4(0.120f, 0.155f, 0.190f, 0.97f);
+     c[VanGuiCol_TitleBg] = p.panel_title;
+     c[VanGuiCol_TitleBgActive] = p.panel_title;
+     c[VanGuiCol_TitleBgCollapsed] = p.panel_title;
+     c[VanGuiCol_MenuBarBg] = p.panel;
+-    c[VanGuiCol_ScrollbarBg] = VanVec4(0.02f, 0.02f, 0.02f, 0.6f);
+-    c[VanGuiCol_ScrollbarGrab] = VanVec4(0.42f, 0.37f, 0.24f, 1.0f);
+-    c[VanGuiCol_ScrollbarGrabHovered] = VanVec4(0.62f, 0.52f, 0.30f, 1.0f);
++    c[VanGuiCol_ScrollbarBg] = VanVec4(0.02f, 0.03f, 0.04f, 0.6f);
++    c[VanGuiCol_ScrollbarGrab] = VanVec4(0.30f, 0.38f, 0.46f, 1.0f);
++    c[VanGuiCol_ScrollbarGrabHovered] = VanVec4(0.46f, 0.55f, 0.64f, 1.0f);
+     c[VanGuiCol_ScrollbarGrabActive] = p.gold;
+-    c[VanGuiCol_CheckMark] = p.lime;
++    c[VanGuiCol_CheckMark] = p.gold_bright;
+     c[VanGuiCol_SliderGrab] = p.gold;
+     c[VanGuiCol_SliderGrabActive] = p.gold_bright;
+-    c[VanGuiCol_Button] = VanVec4(0.140f, 0.170f, 0.140f, 1.0f);
+-    c[VanGuiCol_ButtonHovered] = VanVec4(0.260f, 0.235f, 0.150f, 1.0f);
+-    c[VanGuiCol_ButtonActive] = VanVec4(0.420f, 0.340f, 0.160f, 1.0f);
++    c[VanGuiCol_Button] = VanVec4(0.100f, 0.135f, 0.170f, 1.0f);
++    c[VanGuiCol_ButtonHovered] = VanVec4(0.180f, 0.200f, 0.210f, 1.0f);
++    c[VanGuiCol_ButtonActive] = VanVec4(0.480f, 0.270f, 0.110f, 1.0f);
+     c[VanGuiCol_Header] = p.select;
+     c[VanGuiCol_HeaderHovered] = p.hover;
+-    c[VanGuiCol_HeaderActive] = VanVec4(0.36f, 0.30f, 0.14f, 1.0f);
+-    c[VanGuiCol_Separator] = VanVec4(0.0f, 0.0f, 0.0f, 0.8f);
+-    c[VanGuiCol_Tab] = VanVec4(0.105f, 0.135f, 0.115f, 1.0f);
+-    c[VanGuiCol_TabHovered] = VanVec4(0.270f, 0.240f, 0.150f, 1.0f);
++    c[VanGuiCol_HeaderActive] = VanVec4(0.34f, 0.22f, 0.12f, 1.0f);
++    c[VanGuiCol_Separator] = VanVec4(0.14f, 0.18f, 0.23f, 0.8f);
++    c[VanGuiCol_Tab] = VanVec4(0.080f, 0.105f, 0.132f, 1.0f);
++    c[VanGuiCol_TabHovered] = VanVec4(0.220f, 0.190f, 0.140f, 1.0f);
+     c[VanGuiCol_TabSelected] = p.select;
+     c[VanGuiCol_TableHeaderBg] = p.panel_title;
+     c[VanGuiCol_TableBorderStrong] = VanVec4(0, 0, 0, 1);
+-    c[VanGuiCol_TableBorderLight] = VanVec4(0.24f, 0.28f, 0.24f, 0.6f);
++    c[VanGuiCol_TableBorderLight] = VanVec4(0.18f, 0.23f, 0.28f, 0.6f);
+     c[VanGuiCol_TableRowBg] = VanVec4(0, 0, 0, 0);
+-    c[VanGuiCol_TableRowBgAlt] = VanVec4(1, 1, 1, 0.025f);
+-    c[VanGuiCol_TextSelectedBg] = VanVec4(0.48f, 0.39f, 0.20f, 0.6f);
++    c[VanGuiCol_TableRowBgAlt] = VanVec4(1, 1, 1, 0.03f);
++    c[VanGuiCol_TextSelectedBg] = VanVec4(0.50f, 0.28f, 0.12f, 0.6f);
+     c[VanGuiCol_ModalWindowDimBg] = VanVec4(0, 0, 0, 0.55f);
+     c[VanGuiCol_NavCursor] = p.gold;
+ }
+@@ -272,20 +272,27 @@
+ void panel(VanDrawList* dl, float x, float y, float w, float h, const char* title, bool brown) {
+     const Palette& p = pal();
+     const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
+-    // A soft drop shadow, then the kit's grey (or brown) fill, the black keyline and a bevel.
+-    dl->AddRectFilled({a.x + px(4), a.y + px(5)}, {b.x + px(4), b.y + px(5)}, VAN_COL32(0, 0, 0, 90));
+-    dl->AddRectFilled(a, b, col(brown ? p.panel_brown : p.panel));
+-    dl->AddRect({a.x - 1, a.y - 1}, {b.x + 1, b.y + 1}, col(p.keyline), 0, 0, 1.0f);
+-    dl->AddRect({a.x + 1, a.y + 1}, {b.x - 1, b.y - 1}, col(p.bevel), 0, 0, 1.0f);
++    const VanVec4 base = brown ? p.panel_brown : p.panel;
++    // A soft drop shadow, a slate vertical gradient, a black keyline with a bevel, and the
++    // Frontborne signature: an orange cap on the top edge and corner ticks like a targeting frame.
++    dl->AddRectFilled({a.x + px(4), a.y + px(5)}, {b.x + px(4), b.y + px(5)}, VAN_COL32(0, 0, 0, 110));
++    dl->AddRectFilledMultiColor(a, b, col(mix(base, VanVec4(0.11f, 0.145f, 0.18f, 1.0f), 0.55f)), col(mix(base, VanVec4(0.11f, 0.145f, 0.18f, 1.0f), 0.55f)),
++                                col(base), col(mix(base, p.ink, 0.35f)));
++    dl->AddRect({a.x - 1, a.y - 1}, {b.x + 1, b.y + 1}, col(p.keyline), 0, 0, px(1.5f));
++    dl->AddRect({a.x + 1, a.y + 1}, {b.x - 1, b.y - 1}, col(p.bevel, 0.65f), 0, 0, px(1.0f));
++    const float cap = std::min(px(92.0f), (b.x - a.x) * 0.3f);
++    dl->AddRectFilled(a, {a.x + cap, a.y + px(3)}, col(p.gold));
++    const float tick = px(10.0f);
++    dl->AddLine({b.x - tick, a.y}, {b.x, a.y}, col(p.gold, 0.8f), px(1.5f));
++    dl->AddLine({a.x, b.y}, {a.x + tick, b.y}, col(p.gold, 0.55f), px(1.5f));
+     if (title) {
+         const float th = 28;
+         const VanVec2 tb = stage(x + w, y + th);
+-        dl->AddRectFilledMultiColor(a, tb, col(p.panel_title), col(p.panel_title), VAN_COL32(28, 28, 24, 240), VAN_COL32(28, 28, 24, 240));
+-        dl->AddLine({a.x, tb.y}, {tb.x, tb.y}, col(p.keyline), 1.0f);
+-        dl->AddLine({a.x, tb.y + 1}, {tb.x, tb.y + 1}, col(p.gold, 0.35f), 1.0f);
+-        // A gold tick at the left, like the kit's title boxes.
++        dl->AddRectFilledMultiColor(a, tb, col(p.panel_title, 0.98f), col(p.panel_title, 0.98f), VAN_COL32(14, 20, 27, 235), VAN_COL32(14, 20, 27, 235));
++        dl->AddLine({a.x, tb.y}, {tb.x, tb.y}, col(p.keyline), px(1.0f));
++        dl->AddLine({a.x, tb.y + px(1)}, {tb.x, tb.y + px(1)}, col(p.gold, 0.55f), px(1.0f));
+         dl->AddRectFilled(stage(x + 8, y + 9), stage(x + 12, y + th - 9), col(p.gold));
+-        text(dl, font_heading(), 17, x + 20, y + 5, col(p.gold_bright), title);
++        text(dl, font_heading(), 17, x + 20, y + 5, col(p.text), title);
+     }
+ }
+ 
+@@ -355,23 +362,25 @@
+     VanGui::EndDisabled();
+     const float warm = hover_ease(VanGui::GetID(label), hovered && enabled);
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+-    VanVec4 top = VanVec4(0.155f, 0.195f, 0.160f, 1), bot = VanVec4(0.065f, 0.090f, 0.072f, 1), edge = VanVec4(0.0f, 0.0f, 0.0f, 1);
++    VanVec4 top = VanVec4(0.135f, 0.175f, 0.215f, 1), bot = VanVec4(0.065f, 0.090f, 0.115f, 1), edge = VanVec4(0.0f, 0.0f, 0.0f, 1);
+     VanVec4 label_col = p.text;
+     switch (style) {
+-        case Style::Primary: top = VanVec4(0.47f, 0.38f, 0.17f, 1), bot = VanVec4(0.24f, 0.19f, 0.08f, 1), label_col = p.gold_bright; break;
+-        case Style::Danger: top = VanVec4(0.45f, 0.13f, 0.10f, 1), bot = VanVec4(0.22f, 0.05f, 0.04f, 1); break;
+-        case Style::Red: top = VanVec4(0.55f, 0.12f, 0.06f, 1), bot = VanVec4(0.28f, 0.05f, 0.02f, 1); break;
+-        case Style::Blue: top = VanVec4(0.13f, 0.20f, 0.55f, 1), bot = VanVec4(0.05f, 0.08f, 0.28f, 1); break;
+-        case Style::Ghost: top = VanVec4(0, 0, 0, 0.25f), bot = VanVec4(0, 0, 0, 0.45f); break;
++        case Style::Primary: top = VanVec4(1.00f, 0.58f, 0.22f, 1), bot = VanVec4(0.62f, 0.29f, 0.08f, 1), label_col = VanVec4(0.07f, 0.08f, 0.09f, 1); break;
++        case Style::Danger: top = VanVec4(0.52f, 0.16f, 0.13f, 1), bot = VanVec4(0.26f, 0.07f, 0.05f, 1); break;
++        case Style::Red: top = VanVec4(0.62f, 0.16f, 0.10f, 1), bot = VanVec4(0.32f, 0.07f, 0.04f, 1); break;
++        case Style::Blue: top = VanVec4(0.16f, 0.34f, 0.66f, 1), bot = VanVec4(0.07f, 0.15f, 0.34f, 1); break;
++        case Style::Ghost: top = VanVec4(0.08f, 0.11f, 0.14f, 0.55f), bot = VanVec4(0.04f, 0.06f, 0.08f, 0.75f); break;
+         default: break;
+     }
+-    top = mix(top, mix(top, VanVec4(0.62f, 0.52f, 0.28f, 1), 0.35f), warm);
++    top = mix(top, mix(top, VanVec4(1.00f, 0.62f, 0.28f, 1), 0.35f), warm);
+     if (held) std::swap(top, bot);
+-    const float a = enabled ? 1.0f : 0.45f;
++    const float a = enabled ? 1.0f : 0.4f;
+     const VanVec2 b{pos.x + size.x, pos.y + size.y};
+     dl->AddRectFilledMultiColor(pos, b, col(top, a), col(top, a), col(bot, a), col(bot, a));
+-    dl->AddRect(pos, b, col(edge, a), 0, 0, 1.0f);
+-    dl->AddRect({pos.x + 1, pos.y + 1}, {b.x - 1, b.y - 1}, col(mix(p.bevel, p.gold, warm), a * (0.55f + 0.45f * warm)), 0, 0, 1.0f);
++    dl->AddRect(pos, b, col(edge, a), 0, 0, px(1.0f));
++    dl->AddRect({pos.x + 1, pos.y + 1}, {b.x - 1, b.y - 1}, col(mix(p.bevel, p.gold, warm), a * (0.6f + 0.4f * warm)), 0, 0, px(1.0f));
++    // A vertical accent on the left edge: orange when the button is warm.
++    dl->AddRectFilled({pos.x, pos.y}, {pos.x + px(3), b.y}, col(mix(p.bevel, p.gold, std::max(warm, style == Style::Primary ? 1.0f : 0.0f)), a));
+     const float fs = std::min(17.0f, h * 0.48f);
+     const char* end = std::strstr(label, "##");
+     if (!end) end = label + std::strlen(label);
