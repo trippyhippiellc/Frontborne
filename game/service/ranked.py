@@ -5,10 +5,19 @@ matchmaking. Ratings start at 1000, use a fixed K factor of 32, and are hidden
 MMR values; the visible rank name comes from the tier table below.
 """
 
+import datetime
+import time
+
 START_RATING = 1000
 K_FACTOR = 32
 MIN_RATING = 100
 BOT_RATING = 1000
+
+# Ranked seasons are simple 90-day blocks counted from 1 January 2026 (UTC).
+SEASON_ANCHOR = datetime.date(2026, 1, 1)
+SEASON_DAYS = 90
+MODE_NAMES = {"tdm": "Team Deathmatch", "sd": "Search & Destroy", "br": "Battle Royale"}
+RANKED_MODES = tuple(MODE_NAMES.keys())
 
 # (tier name, lowest rating, next tier's lowest rating) -- Diamond has no cap.
 TIERS = (
@@ -83,3 +92,66 @@ def normalise_record(record):
     hist = rec.get("history")
     base["history"] = [h for h in hist if isinstance(h, dict)][-50:] if isinstance(hist, list) else []
     return base
+
+
+# -- seasons -----------------------------------------------------------
+def season_info(at=None):
+    """Return {"season", "name", "start", "end", "days_left"} for the current 90-day season."""
+    t = int(time.time()) if at is None else int(at)
+    day = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).date()
+    if day < SEASON_ANCHOR:
+        index = 0
+    else:
+        index = (day - SEASON_ANCHOR).days // SEASON_DAYS
+    number = index + 1
+    start_day = datetime.date.fromordinal(SEASON_ANCHOR.toordinal() + index * SEASON_DAYS)
+    end_day = datetime.date.fromordinal(start_day.toordinal() + SEASON_DAYS)
+    start_ts = int(datetime.datetime(end_day.year, end_day.month, end_day.day, tzinfo=datetime.timezone.utc).timestamp())
+    start_of = int(datetime.datetime(start_day.year, start_day.month, start_day.day, tzinfo=datetime.timezone.utc).timestamp())
+    return {
+        "season": number,
+        "name": "Season %d" % number,
+        "start": start_of,
+        "end": start_ts,
+        "days_left": max(0, (end_ts_or(end_day, t)) // 86400),
+    }
+
+
+def end_ts_or(end_day, t):
+    end_ts = int(datetime.datetime(end_day.year, end_day.month, end_day.day, tzinfo=datetime.timezone.utc).timestamp())
+    return max(0, end_ts - int(t))
+
+
+def season_of(at=None):
+    return season_info(at)["season"]
+
+
+# -- rank details --------------------------------------------------------
+def next_tier_info(rating):
+    """How far the rating is from the next tier label (None at the top)."""
+    r = max(0, int(rating))
+    for name, low, high in TIERS:
+        if high is None:
+            return {"next": "", "next_label": "", "to_next": 0}
+        if r < high:
+            return {"next": name, "next_label": tier_for(high)[2], "to_next": max(0, high - r)}
+    return {"next": "", "next_label": "", "to_next": 0}
+
+
+def placement_score(place, total):
+    """0.0 to 1.0 score for a Battle Royale placement: 1st = 1.0, last = 0.0."""
+    try:
+        p = int(place)
+        n = int(total)
+    except (TypeError, ValueError):
+        return 0.0
+    if n <= 1:
+        return 1.0 if p <= 1 else 0.0
+    p = max(1, min(p, n))
+    return float(n - p) / float(n - 1)
+
+
+def placement_delta(rating, place, total, opponent_rating=BOT_RATING):
+    """Rating change for a Battle Royale placement (placement based, not team winner)."""
+    score = placement_score(place, total)
+    return rating_delta(rating, opponent_rating, score)
