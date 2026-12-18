@@ -1,0 +1,22 @@
+--- a/Client/Source/Game/Screens/Screens.hpp
++++ b/Client/Source/Game/Screens/Screens.hpp
+@@ -30,6 +30,19 @@
+     // Ranked panel and automatic flow from a service match into its room.
+     bool home_ranked = false;
+     bool home_br = false;          // Battle Royale panel on Home
++    int home_play = 0;             // 0 closed, 1 Quick Play panel, 2 Training panel
++    int home_qp_mode = 0;          // Quick Play: 0 TDM, 1 Team Battle, 2 Single Battle, 3 Sniper
++    int home_team_size = 1;        // Quick Play: 0 2v2, 1 3v3, 2 4v4, 3 5v5
++    int home_view_pick = 0;        // Quick Play: 0 first person, 1 third person
++    int home_br_ranked = 0;        // 0 unranked, 1 ranked
++    int home_br_squad = 0;         // 0 solo, 1 duo, 2 trio, 3 squad
++    int home_br_bots = 1;          // 0 small, 1 normal, 2 large
++    bool home_quick = false;       // next room created by Home is a quick-play room with bots
++    bool home_autostart = false;   // start the quick-play room as soon as it exists
++    double home_auto_at = 0;
++    u8 home_max_players = 8;
++    u8 home_bot_skill = 1;
++    u8 home_view_mode = 0;
+     int home_account = 0;          // 0 closed, 1 Profile, 2 Loadout, 3 Shop
+     int home_shop_cat = 0;         // 0 primary, 1 secondary, 2 melee, 3 throwables
+     int home_shop_page = 0;
