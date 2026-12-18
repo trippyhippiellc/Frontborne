@@ -27,7 +27,7 @@
              eng::net::HttpRequest r;
              r.url = lsf::tvas::url(options_.tvas, "/v1/status");
              r.timeout = 5;
-@@ -359,8 +360,44 @@
+@@ -359,9 +360,44 @@
  }
  
  void Server::handle_join(Peer& p, const Join& m) {

@@ -112,7 +112,7 @@
              st.binding = st.pad_binding = -1;
 -            ui::click_sound();
          }
--        ui::sprite_at(tab_sprites[t], st.settings_tab == t ? 1 : 2, tx, ty, tx + 82, ty + 30,
+-        ui::sprite_at(tab_sprites[t], st.settings_tab == t ? 1 : 0, 2, tx, ty, tx + 82, ty + 30,
 -                      st.settings_tab == t || hovered ? 0xFFFFFFFF : VAN_COL32(255, 255, 255, 190));
      }
      ui::fill_at(X0 + 10, Y0 + 63, X1 - 10, Y0 + 64, kRule);
