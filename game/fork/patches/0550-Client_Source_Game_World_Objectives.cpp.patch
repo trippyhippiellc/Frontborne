@@ -1,0 +1,179 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -129,6 +129,31 @@
+         if (storm && (!br_storm_ || m.phase != br_phase_)) audio_->storm_warning(0.9f);
+         br_storm_ = storm;
+         br_phase_ = m.phase;
++    }
++    // Battle Royale: the map's named points of interest (same br_maps.cfg the server reads), and a
++    // callout when you first stand inside one after landing.
++    if (settings_.mode == Mode::BattleRoyale) {
++        if (!br_pois_loaded_) {
++            br_pois_ = br_load_config(settings_.map).pois;
++            br_pois_loaded_ = true;
++        }
++        if (alive_) {
++            const Vec3 at = move_.origin;
++            std::string here;
++            for (const BrPoi& poi : br_pois_) {
++                const float dx = at.x - poi.at.x, dz = at.z - poi.at.z;
++                if (dx * dx + dz * dz <= poi.radius * poi.radius) {
++                    here = poi.name;
++                    break;
++                }
++            }
++            if (!here.empty() && here != br_poi_here_) {
++                mode_note("Landed at " + here, ui::team_colour(7));
++                br_poi_here_ = here;
++            }
++        }
+     }
+     // What each soldier now is: his body (an undead's, or his force's), his side (Horror's change
+     // with infection), a captain's head, out of the round by escaping.
+@@ -234,6 +259,17 @@
+             }
+             break;
+         case ModeEventKind::GirlRescued: mode_note(name(e.who) + " rescued the girl: every human made whole", ui::col(pal.good)); break;
++        case ModeEventKind::BrDowned:
++            mode_note(name(e.who) + (e.who == me_ ? " are DOWNED - crawl to cover, a teammate can revive you!" : " is down"), ui::col(e.who == me_ ? pal.warn : pal.text));
++            if (e.who == me_) banner_ = "DOWNED", banner_at_ = now;
++            break;
++        case ModeEventKind::BrRevived:
++            mode_note(name(e.who) + " revived by " + name(e.other), ui::col(pal.good));
++            if (e.who == me_) banner_ = "REVIVED", banner_at_ = now;
++            break;
++        case ModeEventKind::BrSupplyLanded:
++            mode_note("Supply drop landed - Epic loot, follow the smoke", ui::col(pal.gold_bright));
++            break;
+         case ModeEventKind::SkillUsed:
+             switch (Skill(e.value)) {
+                 case Skill::SelfBomb:
+@@ -609,15 +645,69 @@
+                 y += 28;
+             }
+         }
+-        if (alive_ && (mode_state_.br_armor > 0 || mode_state_.br_medkits > 0)) {
+-            const std::string kit = eng::str::format("Armor %u   Medkits %u", unsigned(mode_state_.br_armor), unsigned(mode_state_.br_medkits));
+-            ui::text(dl, ui::font_bold(), 14, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), kit, ui::Align::Center);
+-            ui::text(dl, ui::font_bold(), 14, cx, y, ui::col(pal.text), kit, ui::Align::Center);
+-            y += 20;
+-        }
+-        if (alive_ && mode_state_.br_medkit_left > 0.0f)
+-            bar("Using medkit - do not get hit", 1.0f - mode_state_.br_medkit_left / kBrMedkitSeconds, ui::col(pal.good));
++        if (alive_ && mode_state_.br_downed) {
++            // Downed: crawl, bleed timer, and how far a teammate's revive has got.
++            const std::string dn = eng::str::format("DOWNED   BLEEDING OUT IN %u s   CRAWL TO COVER", unsigned(std::ceil(std::max(0.0f, mode_state_.br_bleed_left))));
++            ui::text(dl, ui::font_heading(), 22, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), dn, ui::Align::Center);
++            ui::text(dl, ui::font_heading(), 22, cx, y, ui::col(pal.warn), dn, ui::Align::Center);
++            y += 30;
++            if (mode_state_.br_revive_left > 0.0f) bar("Teammate is reviving you - hold on", mode_state_.br_revive_left, ui::col(pal.good));
++        }
+         if (alive_) {
++            std::string kit = eng::str::format("Armor %u%s   Bandages %u   Medkits %u", unsigned(mode_state_.br_armor),
++                                               mode_state_.br_armor > 0 ? (std::string(" (") + br_tier_name(mode_state_.br_armor_tier) + ")").c_str() : "",
++                                               unsigned(mode_state_.br_bandages), unsigned(mode_state_.br_medkits_large));
++            if (mode_state_.br_armor > 0 || mode_state_.br_bandages > 0 || mode_state_.br_medkits_large > 0) {
++                ui::text(dl, ui::font_bold(), 14, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), kit, ui::Align::Center);
++                ui::text(dl, ui::font_bold(), 14, cx, y, ui::col(pal.text), kit, ui::Align::Center);
++                y += 20;
++            }
++        }
++        if (alive_ && mode_state_.br_medkit_left > 0.0f) {
++            const float total = mode_state_.br_heal_total > 0.0f ? mode_state_.br_heal_total : kBrMedkitSeconds;
++            bar(mode_state_.br_heal_kind >= 2 ? "Using large medkit - do not get hit" : "Using bandage - do not get hit",
++                1.0f - mode_state_.br_medkit_left / total, ui::col(pal.good));
++        }
++        if (alive_ && !mode_state_.br_downed) {
++            // A downed squad mate nearby: hold Use to revive him.
++            for (const BrMateNow& mate : mode_state_.br_mates) {
++                if (!(mate.flags & 2)) continue;
++                auto it = players_.find(mate.player);
++                if (it == players_.end()) continue;
++                if (eng::length(it->second.position - move_.origin) > kBrReviveReach) continue;
++                const unsigned use = app_.settings().bind(Action::Use);
++                const std::string key = use ? eng::Input::binding_name(use) : std::string("Use");
++                bar("Hold " + key + " to revive " + it->second.name, std::max(mate.revive, 0.02f), ui::col(pal.lime));
++                break;
++            }
++        }
++        // Your squad's list: colour, name, health or downed bleed timer.
++        if (alive_ && mode_state_.br_squad > 0 && !mode_state_.br_mates.empty()) {
++            float sy = 208;
++            const VanU32 title = ui::col(pal.gold_bright);
++            ui::text(dl, ui::font_bold(), 12, 22, sy, title, eng::str::format("SQUAD  /  %s", br_squad_mode_name(mode_state_.br_squad)));
++            sy += 18;
++            for (const BrMateNow& mate : mode_state_.br_mates) {
++                auto it = players_.find(mate.player);
++                const std::string nm = it == players_.end() ? std::string("Soldier") : it->second.name;
++                const VanU32 ink = ui::col(ui::team_colour(br_squad_colour(mate.squad)));
++                dl->AddRectFilled(ui::stage(18, sy - 2), ui::stage(214, sy + 22), VAN_COL32(10, 15, 22, 180));
++                dl->AddRectFilled(ui::stage(18, sy - 2), ui::stage(21, sy + 22), ink);
++                ui::text(dl, ui::font_bold(), 12, 26, sy, mate.flags & 1 ? ui::col(pal.text) : ui::col(pal.text_dim), nm);
++                if (mate.flags & 2) {
++                    ui::text(dl, ui::font_bold(), 11, 210, sy + 2, ui::col(pal.warn), eng::str::format("DOWN %u s", unsigned(std::ceil(std::max(0.0f, mate.bleed_left)))), ui::Align::Right);
++                    if (mate.revive > 0.0f) dl->AddRectFilled(ui::stage(22, sy + 20), ui::stage(22 + 188 * std::clamp(mate.revive, 0.0f, 1.0f), sy + 23), ui::col(pal.good));
++                } else if (mate.flags & 1) {
++                    const float hp = std::clamp(float(mate.health) / float(kMaxHealth), 0.0f, 1.0f);
++                    dl->AddRectFilled(ui::stage(22, sy + 20), ui::stage(210, sy + 23), VAN_COL32(0, 0, 0, 140));
++                    dl->AddRectFilled(ui::stage(22, sy + 20), ui::stage(22 + 188 * hp, sy + 23), hp > 0.5f ? ui::col(pal.good) : hp > 0.25f ? ui::col(pal.warn) : ui::col(pal.bad));
++                } else {
++                    ui::text(dl, ui::font_bold(), 11, 210, sy + 2, ui::col(pal.text_dim), "OUT", ui::Align::Right);
++                }
++                sy += 26;
++            }
++        }
++        if (alive_ && !mode_state_.br_downed) {
+             const ObjectiveNow* nearby = nullptr;
+             float best_d = kBrPickupReach + 40.0f;
+             for (const ObjectiveNow& o : mode_state_.objectives)
+@@ -628,6 +718,11 @@
+                 std::string what = br_item_name(item);
+                 if (item == BrItem::Weapon || item == BrItem::Throwable)
+                     if (const WeaponDef* w = weapon(u16(nearby->who))) what = w->name;
++                else if (item == BrItem::Ammo) what = std::string(br_ammo_name(nearby->aux)) + " Ammo";
++                else if (item == BrItem::Medkit) what = "Bandage";
++                else if (item == BrItem::MedkitLarge) what = "Large Medkit";
++                else if (item == BrItem::Armor) what = std::string(br_tier_name(nearby->tier)) + " Armor";
++                if (item == BrItem::Weapon) what = std::string(br_tier_name(nearby->tier)) + " " + what;
+                 const unsigned use = app_.settings().bind(Action::Use);
+                 const std::string key = use ? eng::Input::binding_name(use) : std::string("Use");
+                 ui::text(dl, ui::font_bold(), 16, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), key + "   Take " + what, ui::Align::Center);
+@@ -989,12 +1084,36 @@
+             ring(nc, mode_state_.br_next_radius, nc.y + 4.0f, 0xE0FFE090u);
+         }
+     }
+-    // Crates: a small cube outline on the floor, so they read as objects in the world.
++    // Supply drops: a smoke column (blue-white while falling, then thick smoke) at the landing spot.
++    for (const ObjectiveNow& o : mode_state_.objectives) {
++        if (Objective(o.kind) != Objective::SupplyDrop) continue;
++        if (eng::length(o.at - camera_.eye) > 60000.0f) continue;
++        const bool falling = o.state == 0;
++        const eng::u32 smoke_col = falling ? 0xF0FFD060u : 0xC0F0F0F0u;
++        const float top = falling ? 900.0f : 3200.0f;
++        for (int k = 0; k < 12; ++k) {
++            const float t = float(k) / 11.0f;
++            const float r = 14.0f + t * 36.0f;
++            const Vec3 p{o.at.x + std::sin(float(k) * 1.7f) * 18.0f, o.at.y + 30.0f + t * top, o.at.z + std::cos(float(k) * 1.3f) * 18.0f};
++            for (int s = 0; s < 3; ++s) {
++                const float a = float(s) / 3.0f * 6.2831853f + float(k) * 0.4f;
++                renderer_.line({p.x + std::cos(a) * r, p.y, p.z + std::sin(a) * r}, {p.x + std::cos(a) * r, p.y + 14.0f, p.z + std::sin(a) * r}, smoke_col);
++            }
++        }
++        // A ground ring and a vertical beam so the drop reads from across the valley.
++        for (int s = 0; s < 12; ++s) {
++            const float a0 = float(s) / 12.0f * 6.2831853f, a1 = float(s + 1) / 12.0f * 6.2831853f;
++            renderer_.line({o.at.x + std::cos(a0) * 150.0f, o.at.y + 4.0f, o.at.z + std::sin(a0) * 150.0f},
++                           {o.at.x + std::cos(a1) * 150.0f, o.at.y + 4.0f, o.at.z + std::sin(a1) * 150.0f}, 0xE060E0FFu);
++        }
++        renderer_.line({o.at.x, o.at.y + 10.0f, o.at.z}, {o.at.x, o.at.y + top + 400.0f, o.at.z}, smoke_col);
++    }
++    // Crates: a small cube outline on the floor, coloured by loot tier (common white, rare blue, epic gold).
+     for (const ObjectiveNow& o : mode_state_.objectives) {
+         if (Objective(o.kind) != Objective::Crate) continue;
+         if (eng::length(o.at - camera_.eye) > 4000.0f) continue;
+         const float x = o.at.x, y = o.at.y, z = o.at.z, h = 45.0f;
+-        const eng::u32 col = 0xE060E0FFu;
++        const eng::u32 col = o.tier >= 2 ? 0xE060E0FFu : o.tier == 1 ? 0xFFFFB040u : 0xE0F0F0F0u;
+         const Vec3 p0{x - 30, y, z - 30}, p1{x + 30, y, z - 30}, p2{x + 30, y, z + 30}, p3{x - 30, y, z + 30};
+         renderer_.line(p0, p1, col), renderer_.line(p1, p2, col), renderer_.line(p2, p3, col), renderer_.line(p3, p0, col);
+         renderer_.line(p0 + Vec3{0, h, 0}, p1 + Vec3{0, h, 0}, col), renderer_.line(p1 + Vec3{0, h, 0}, p2 + Vec3{0, h, 0}, col);
