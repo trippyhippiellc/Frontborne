@@ -18,7 +18,9 @@ Elo rating and visible tiers, a leaderboard, server-reported results and ranked 
 adds solo Battle Royale: server-owned shrinking zone, loot crates, timed medkits, bot fill and
 placement results. Round 6 adds server-authority checks (movement clamping, server ammo/reload,
 weapon ownership, hit-zone validation) and service rate limits plus signed-request nonce replay
-protection. The game and launcher still wait for the first Windows build.
+protection. The game and launcher still wait for the first Windows build. Round 8 fixes the
+missing weapon models, swaps to Ctrl crouch / Shift sprint, rebuilds the launcher and Home
+mode flow, and adds D-pad menu input.
 
 ## Where it came from
 
@@ -34,7 +36,7 @@ upstream protocol is 25; Frontborne's protocol version is 28 (Battle Royale's zo
 The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(52 small unified diffs against the pinned upstream base), the new
+(60 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `CMakeLists.txt`, the launcher, build/setup scripts
 and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
 repo; `Get-Source.ps1` downloads the pinned archive above, extracts the complete source tree
@@ -82,14 +84,18 @@ this repo.
    `bin\Frontborne.exe --service URL --profile NAME --token TOKEN`. If the service cannot be
    reached, it falls back to local profiles (`%LOCALAPPDATA%\Frontborne\accounts.json`, PBKDF2
    hash) and starts `--offline --profile NAME`. **Continue as guest** starts offline `Recruit`.
-6. **New Home menu.** After boot you land on a clean dark/gold deployment menu (`Screens/Home.cpp`):
-   large tiles for Team Deathmatch, Single Battle, Team Battle, Sniper Mode, Training and Battle
-   Royale, plus Settings, a Ranked panel and a Social / Friends / Clan area. A play tile starts
-   This PC, enters a channel that plays that mode, opens New Room with the mode already set, then
-   you confirm and play. The old channels, lobby, room, bots, shops and matches still run behind
-   it. A HOME button on the old top bar returns to the new menu. The Home profile chip and status
-   panel show the player's ranked tier, rating and win/loss/draw record while signed in to the
-   Frontborne service.
+6. **New Home menu.** After boot you land on a clean dark/gold landing screen
+   (`Screens/Home.cpp`): three big tiles for Quick Play, Battle Royale and Training, with a
+   tidy footer row for Profile, Loadout, Shop, Ranked, Social, Settings, Servers and Exit.
+   Quick Play opens a mode screen (Team Deathmatch, Team Battle, Single Battle, Sniper Mode;
+   team size and first or third person) whose PLAY button creates and starts a bot-filled local
+   match with no room screen. Battle Royale opens a mode screen with Unranked/Ranked and
+   Solo/Duo/Trio/Squad selectors plus lobby size; Ranked and the larger squads are shown
+   disabled until they exist. The old room list stays reachable as Custom / Private room
+   inside Quick Play. The old channels, lobby, room, bots, shops and matches still run behind
+   it. A HOME button on the old top bar returns to the new menu. The Home profile chip and
+   status panel show the player's ranked tier, rating and win/loss/draw record while signed in
+   to the Frontborne service.
 
 Battle Royale has its own Home tile and panel (see "Battle Royale mode" below). Ranked is real:
 the Home Ranked panel is the entry point (see "Ranked mode" below).
@@ -148,15 +154,14 @@ The wire protocol is **28**: `Mode::BattleRoyale`, `Objective::Crate`, the zone/
 at the end of `ModeState`, and the client-to-server `BrAction` message (crate pickup / medkit use).
 Client and server both use `kProtocolVersion = 28`.
 
-**Starting a match:** From Home open **Battle Royale**. The panel offers **CREATE A BR ROOM**
-(This PC: enters a channel and opens Make Room with Battle Royale preset) and **JOIN A BR ROOM**
-(opens the same room list on This PC). In Make Room the game type is `Battle Royale`; the `Bots`
-selector (0 to 15) fills the room up to `max players - humans`, the map list uses normal maps that
-offer Battle Royale, and View chooses First or Third Person. Make the room, ready/start as usual.
-To play solo against bots immediately, keep the default (7 bots) and start; the room's max players is set on the same card.
-Humans can join the same BR room from the lobby room list; BR conversations are ordinary rooms
-and show `BATTLE ROYALE` in the lobby Type column and `Battle Royale / First Person` (or Third
-Person) with `players/max` in the room preview. No Team Vanilla wording is added.
+**Starting a match:** From Home open **Battle Royale**. The mode screen offers
+**Unranked / Ranked**, **Solo / Duo / Trio / Squad** and a lobby size (8, 12 or 16 players) with
+one **PLAY** button that starts a bot-filled match on This PC. Ranked and the non-Solo squads are
+shown disabled for now. The old room-based path is still available through
+**Custom / Private room** in Quick Play: Make Room keeps the game type `Battle Royale`, the `Bots`
+selector (0 to 15), normal maps that offer Battle Royale, and First or Third Person view.
+BR rooms show `BATTLE ROYALE` in the lobby Type column and `Battle Royale / First Person` (or
+Third Person) with `players/max` in the room preview. No Team Vanilla wording is added.
 
 **Rules:** Every soldier (human or bot) starts with only a knife, 100 HP and no armour, medkits
 or guns. There is no respawn: a dead player is eliminated and spectates until the match ends.
@@ -266,9 +271,9 @@ This is a plain-language summary. It is not a claim that the game is hack proof.
 - In the offline dev profile the Sign in / Sign out button is replaced by "Offline profile".
   `This PC` works; other servers do not.
 - Online accounts now have a real **Profile**, **Loadout** and **Shop** panel on the Home menu
-  (buttons at the bottom of the left status box), and the old lobby Shop/Inventory buttons send
-  signed-in online players to those panels. Offline/guest profiles keep the old screens and
-  cannot use the online shop or loadout.
+  (buttons in the footer and in the old left status box), and the old lobby Shop/Inventory
+  buttons send signed-in online players to those panels. Offline/guest profiles keep the old
+  screens and cannot use the online shop or loadout.
 - Capsules, reward boxes, item use, recharge, staff tools and XP level rewards are still not
   enabled (see `service/README.md`). Normal match reports now update stats and coins through
   signed server reports; only **ranked** reports also change ranked rating and history.
@@ -280,7 +285,7 @@ This is a plain-language summary. It is not a claim that the game is hack proof.
 Everything below is server/service-side: clients ask, and the signed game server plus the
 Frontborne service decide and store the result. Offline/guest profiles have none of it.
 
-- **Profile** (Home left status box, `PROFILE`): shows your code name, rank tier, XP, coins,
+- **Profile** (Home footer `PROFILE`): shows your code name, rank tier, XP, coins,
   matches, wins/losses, kills/deaths, headshots, accuracy and play time from `/v1/me`. A
   **Claim Daily** button grants 25 coins once per UTC day.
 - **Match stats and coins**: when a normal or Ranked match ends, the game server sends its
@@ -288,7 +293,7 @@ Frontborne service decide and store the result. Offline/guest profiles have none
   headshots/shots/hits/play time and pays coins: 10 per reported match, +10 for a win, +25 for
   your first reported match of the UTC day. Reports are deduplicated by match id (or ranked
   match id) so a retry cannot pay twice, and only the registered server's signature counts.
-- **Loadout** (Home left status box, `LOADOUT`): six slots (primary, secondary, melee, three
+- **Loadout** (Home footer `LOADOUT`): six slots (primary, secondary, melee, three
   throwable cells). Click a slot to cycle through weapons your account owns that fit that cell;
   throwables cannot repeat. Saving sends `/v1/loadout`; the service validates ownership, cell
   fit and uniqueness, stores the codes in the account record and returns them on
@@ -296,7 +301,7 @@ Frontborne service decide and store the result. Offline/guest profiles have none
   right cell when the player joins a match, and replaces anything unowned with the starter kit.
   Battle Royale still starts with only a knife. The old inventory equip button also uses the
   same saved loadout endpoint.
-- **Shop** (Home left status box, `SHOP`): the catalog is generated from the game's own weapon
+- **Shop** (Home footer `SHOP`): the catalog is generated from the game's own weapon
   table (65 non-admin weapons: primaries, secondaries, melee and throwables). The starter kit
   (M4A1, Glock23, M9, M67) is owned by default; other items cost coins, priced from the game's
   SP price (`max(20, sp_price / 100)`). Buying calls `/v1/shop/buy`; the service checks the
@@ -306,7 +311,7 @@ Frontborne service decide and store the result. Offline/guest profiles have none
 - **Password reset**: on the service host run
   `py -3 service\frontborne_service.py --reset-token USERNAME --data service\data`. It prints a
   signed 15-minute reset code bound to that account (the service's Ed25519 key). In the
-  launcher click **Forgot password? (reset code)**, type username, code and a new password, and
+  launcher click **Forgot password?**, type username, code and a new password, and
   press **Set new password**. Old sessions are signed out.
 - **Account deletion**: in the launcher type your username and password and click **Delete
   account**. The launcher signs in, then calls `/v1/account/delete` with the password
@@ -319,16 +324,16 @@ claim plus first-match-of-day bonus. The old lobby shop/inventory screens remain
 screens for offline/guest profiles and still show old local data.
 
 How to use it from Home: sign in on the launcher, open the game, then use the `PROFILE`,
-`LOADOUT` and `SHOP` buttons at the bottom of the left status box. `BACK TO PLAY` closes the
-panel. Profile needs a moment to load after sign-in; the shop loads when opened (tabs:
-Primary, Secondary, Melee, Throw; 8 items per page).
+`LOADOUT` and `SHOP` buttons in the footer. `BACK TO PLAY` closes the panel. Profile needs a
+moment to load after sign-in; the shop loads when opened (tabs: Primary, Secondary, Melee,
+Throw; 8 items per page).
 
 ## Build on your PC
 
 Tools to install once:
 
-- **Visual Studio 2026** with the **Desktop development with C++** workload (MSVC C++23 tools and
-  the Windows SDK). The CMake generator is `Visual Studio 18 2026`.
+- **Visual Studio 2022** (17.10 or newer) with the **Desktop development with C++** workload
+  (MSVC C++23 tools and the Windows SDK). The CMake generator is `Visual Studio 17 2022`.
 - **CMake 3.28 or newer** (add it to PATH).
 - **Python 3** with the `py` launcher on PATH (it embeds the shaders at build time).
 
@@ -343,7 +348,7 @@ Steps:
    - runs `Get-Source.ps1`: downloads the pinned OpenSF source archive, extracts the full source
      tree into `game\`, applies the Frontborne fork patches and new files, and installs
      `vendor/` and `Client/Content` (first run only, about 130 MB);
-   - configures with `-G "Visual Studio 18 2026" -A x64 -DFRONTBORNE_DEV_BYPASS=ON`;
+   - configures with `-G "Visual Studio 17 2022" -A x64 -DFRONTBORNE_DEV_BYPASS=ON`;
    - builds `bin\Frontborne.exe` and `bin\FrontborneServer.exe` in Release;
    - links `bin\data` to `play-soldier-front\data` with a folder junction (no second 1.3 GB copy).
 4. Start the Frontborne service in a terminal (keep it open):
@@ -354,7 +359,7 @@ Steps:
 
    For dev-only ranked bot fill, add `--ranked-dev-bots` to that command (default off).
 
-5. Double-click **`game\Play Frontborne.cmd`**. Leave SERVICE URL at
+5. Double-click **`game\Play Frontborne.cmd`**. Leave Service address at
    `http://127.0.0.1:8787/` (or enter the URL of your service PC), create an account or sign in,
    then the game opens on the new Home menu signed in with that account. To play offline, close
    the service and use a local profile or **Continue as guest**; the launcher falls back to
@@ -364,7 +369,7 @@ Exact commands if you prefer a terminal (from `game\`):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-Source.ps1
-cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DFRONTBORNE_DEV_BYPASS=ON
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DFRONTBORNE_DEV_BYPASS=ON
 cmake --build build --config Release --target Frontborne FrontborneServer
 ```
 
@@ -395,7 +400,7 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 ```
 game/
   service/                      Frontborne online service (Python 3, tests, README)
-  fork/patches/                 52 unified diffs against the pinned upstream base
+  fork/patches/                 60 unified diffs against the pinned upstream base
   fork/Apply-Fork.py            applies the patches with py -3
   fork/UPSTREAM.txt             upstream URLs and commit SHAs
   launcher/                     FrontborneLauncher.ps1 (service sign-in + offline fallback)
@@ -415,63 +420,71 @@ game/
 
 ## Checks done here and known risks for the first compile
 
-- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 52 patches
-  applied, and the result matched the edited tree byte-for-byte (including   `Home.cpp` and `service/`). Re-run after Round 7: all 52 patches apply cleanly with the account
-  progression, loadout, shop, reward, password reset/deletion and Home panel changes.
-- Every changed C++ file that can be checked on Linux (`Home.cpp`, `App.cpp`, `App.hpp`,
-  `SessionTvas.cpp`, `Session.hpp`, `Tvas.hpp`, `Tvas.cpp`, `Https.cpp`, `Server.cpp`,
-  `Pages.cpp`, `Common.cpp`, `Front.cpp`, `Screens.hpp`, `TvasClient.cpp/.hpp`, `Ui.hpp`,
-  `Ui.cpp`, `Page.cpp`, `Kit.cpp`, `Options.cpp`, `Credits.cpp`, `Social.cpp`, `Staff.cpp`,
-  `ShopEditor.cpp`, `Match.cpp`, `Hud.cpp`, `Session.cpp`, `Server.hpp`, `Server/Shop.cpp`,
-  `Server/Staff.cpp`, `Server/TvasLink.cpp`, server `main.cpp`, `Rules.hpp/.cpp`,
-  `Protocol.hpp`, `Settings.hpp/.cpp`, `Lobby.cpp`, `GameWorld.hpp/.cpp`) passed
-  `g++ -std=c++23 -fsyntax-only` with the dev-bypass define. Round 5 added syntax-only passes for
-  `Shared/Game/Modes.hpp/.cpp`, `Shared/Game/Protocol.cpp`, `Server/Source/Match.hpp`,
-  `Server/Source/Modes.cpp`, `Client/Source/Game/World/Objectives.cpp` and `Radar.cpp` (along with
-  the earlier changed files). `Client/PC/main.cpp` includes `windows.h` and was not re-checked
-  here (only `--service` and `--token` parsing lines changed). This checks C++ syntax and types,
-  not MSVC linking or runtime.
-- The service's own tests pass on Linux (`python3 -m unittest test_service`, 11 tests including
-  Ranked queue/match, win/loss/draw rating, leaderboard, duplicate/invalid report rejection,
-  nonce replay rejection, rate limits on register/sign-in/queue/report and restart persistence),
-  and the service's Ed25519 signatures were checked against the game's C++ Ed25519 code both ways.
-- Round 6 re-ran `g++ -std=c++23 -fsyntax-only` on the changed server/shared files
-  (`Server/Source/Match.cpp`, `Match.hpp`, `Modes.cpp`, `Server.cpp`, `Shared/Game/Rules.cpp`).
-- Round 7 service tests pass on Linux (`python3 -m unittest test_service`, 14 tests: the earlier
-  11 plus match stats/coins/report dedupe, daily reward claim, shop balance/ownership and racing
-  buys, loadout save/load/ownership validation, signed password reset and account deletion).
-  Round 7 changed C++ files (`Session.hpp`, `SessionTvas.cpp`, `Screens.hpp`, `Home.cpp`,
-  `Common.cpp`, `Match.cpp`, `Server.cpp`) passed `g++ -std=c++23 -fsyntax-only` with the
-  dev-bypass define. The launcher additions were not run in WPF.
+- `fork/Apply-Fork.py` was tested on a clean copy of the pinned upstream tree: all 60 patches
+  applied, and the result matched the edited tree byte-for-byte (including `Home.cpp` and
+  `service/`). Round 8 added patches 0053-0060 on top of the Round 7 set.
+- Every changed C++ file that can be checked on Linux passed `g++ -std=c++23 -fsyntax-only` with
+  the dev-bypass define (Round 8 changed files: `Accounts.cpp`, `Match.cpp`, `Settings.cpp`,
+  `Settings.hpp`, `Options.cpp`, `App.cpp`, `Screens.hpp`, `Pages.cpp`, `Home.cpp`). This checks
+  C++ syntax and types, not MSVC linking or runtime.
+- Round 7 service tests pass on Linux (`python3 -m unittest test_service`, 14 tests: Ranked
+  queue/match, rating, leaderboard, duplicate/invalid report rejection, nonce replay rejection,
+  rate limits, match stats/coins/report dedupe, daily reward claim, shop balance/ownership and
+  racing buys, loadout save/load/ownership validation, signed password reset and account
+  deletion). Round 8 did not change the service.
 - The launcher script is ASCII-only and its XAML parses as XML; it was not run in WPF.
   PowerShell scripts were brace/paren checked but not run on Windows.
 - Nothing here was compiled with MSVC or run on Windows. Watch for MSVC-only warnings/errors,
   especially in `Home.cpp`, `App.cpp`, `Pages.cpp` and the scripts.
-- The launcher's WPF window and the Home menu layout have not been viewed yet.
+- The launcher's WPF window and the Home menu layout have not been viewed on Windows yet.
+- Round 8 weapon fix: check on Windows that the player's first-person viewmodel and every bot's
+  third-person gun show in Quick Play and Training, and that a fresh local profile still starts
+  with the starter kit. If a gun is still invisible, check `bin\data\weapon` exists and that the
+  client log does not report a missing weapon model.
+- Round 8 Home flow: check the three tiles, Quick Play mode screen and PLAY starting a bot match
+  with no room screen, BR mode screen (Ranked and non-Solo disabled), Training PLAY, the footer
+  buttons, and Custom / Private room opening the old room list.
+- Round 8 controls and pad: check Left Shift runs and Left Ctrl crouches in a match and in the
+  Options list; check an old settings file with Shift = crouch moves over; check an Xbox pad moves
+  the menu pointer with sticks and D-pad, A confirms, B backs out, Start opens pause, and the
+  match buttons fire, aim, reload, use and crouch.
 - `This PC` online flow, dedicated server registration/listing and friends/whisper/clan in the
-  game UI should be tested first on Windows.
-- Ranked in the game UI has not been compiled, linked, viewed or played on Windows. Check on
-  Windows: Home Ranked panel layout and buttons; solo queue searching/cancel and waiting state;
-  two-client match assignment on a listed dedicated server; host room creation and guest join by
-  `Ranked #` title/password; guest auto-ready and host auto-start; dev-bot fill with
-  `--ranked-dev-bots`; rank line in Home/profile/in-game HUD/result screen; leaderboard tab;
-  and that the service receives one signed ranked report per match.
-- Battle Royale has not been compiled, linked, viewed or played on Windows either. Check on
-  Windows: Home Battle Royale tile/panel layout (new 4th tile row and moved Social panel); create
-  BR room with presets and `Bots` count; join from the room list; start on This PC with default
-  bots; bots loot/fight/take zone damage; crate models/markers/pickup prompt and Use pickup; ammo,
-  armor and medkit pickup and HUD values; timed medkit plus hit interruption; zone wall in first
-  and third person, radar circles and crate marks; HUD alive/zone/kills/outside warning; no respawn
-  and spectating after death; result screen placement and winner; dedicated-server BR room with
-  two clients and protocol 28 handshake; and that Ranked/other modes still start as before.
-- Round 6 server authority and service hardening have not been compiled, linked or played on
-  Windows either. Use the **What to test on Windows** list in the security section above.
-- Round 7 account progression, loadout, shop, rewards and password reset/deletion have not been
-  compiled, linked, viewed or played on Windows. Check on Windows: Home Profile/Loadout/Shop
-  button layout and panel heights; Profile loading after sign-in and daily claim; Loadout clicks
-  cycling owned weapons and saving; Shop tabs/pages and BUY with enough/too few coins; old lobby
-  Shop/Inventory redirect for signed-in players; a normal and a Ranked match paying coins and
-  updating Profile stats (and no double pay on retry); the saved loadout appearing in the next
-  match on a dedicated server and an unowned code being refused/replaced; launcher Forgot
-  password and Delete account against the service; and that offline/guest still opens the old
-  screens. Re-run `--reset-token USERNAME` on the service host to get a code for the launcher.
+  game UI should be tested on Windows.
+- Ranked and Battle Royale have not been compiled, linked, viewed or played on Windows yet. Use
+  the earlier checklists for Ranked, Battle Royale, server authority and Round 7 progression.
+
+## Round 8: weapons visible, new controls, clean launcher and Home
+
+**Weapons fix.** A local profile with no saved `record` in its profile used to replace the
+starter kit with empty slots, so the player and their view model had no gun. The server now
+keeps the starter kit when a profile has no saved loadout, and the match fills an empty primary,
+sidearm or knife with the issued starter weapon. Bots use the same starter kit. This makes the
+player, the first-person view model and bots carry visible guns; the client still loads weapon
+models from `bin\data\weapon` (the data folder must exist).
+
+**Controls.** Left Ctrl crouches and Left Shift sprints/runs now (the action formerly called
+"Walk" is labelled "Sprint"). Existing settings files that still had Shift = crouch and
+Ctrl = walk are moved to the new keys once. The Options controls list shows the new names.
+Controller support already existed for matches; the menu pointer now also moves with the
+D-pad (A confirms, B goes back, X is right-click, Start is Esc), and a connected Xbox-style
+pad switches on by itself.
+
+**Launcher.** `launcher/FrontborneLauncher.ps1` is rebuilt: a quiet brand panel and one sign-in
+card (username, password, Play, Create account, Continue as guest, Forgot password?, Delete
+account, optional service address). Build-status text and the account-service box are gone.
+Service sign-in, offline local profiles and guest mode are kept.
+
+**Home menu.** The landing screen is now three large tiles: Quick Play, Battle Royale and
+Training, with a tidy footer row for Profile, Loadout, Shop, Ranked, Social, Settings, Servers
+and Exit. Quick Play opens a mode screen (Team Deathmatch, Team Battle, Single Battle, Sniper
+Mode; 2v2 to 5v5; first or third person) with one big PLAY button that creates a bot-filled
+local match and starts it without any room screen. Battle Royale opens a mode screen
+(Unranked/Ranked, Solo/Duo/Trio/Squad, lobby size) with one PLAY button; Ranked Battle Royale
+and Duo/Trio/Squad are shown as not available yet. The old room list and Make Room stay
+reachable as "Custom / Private room" inside Quick Play.
+
+**Still weak.** The in-game HUD, old lobby screens, shop/profile panels and fonts still use the
+old layout; only the landing screen, mode screens and launcher got the clean pass. There is no
+new art. Controller menu navigation is a virtual pointer, not focus-based highlight navigation.
+Battle Royale squads and Ranked Battle Royale are not implemented. Weapon visuals depend on the
+Soldier Front `bin\data` pack.
