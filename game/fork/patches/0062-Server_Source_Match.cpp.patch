@@ -1,0 +1,42 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -1234,7 +1234,9 @@
+                     const Vec3 look = eng::normalize(s.direction);
+                     const Vec3 to = victim->position + Vec3{0, hull_height_by_flags(move_def_, victim->flags) * 0.55f, 0} - eye;
+                     const float len = eng::length(to);
+-                    if (len > w->melee_range * 1.35f + 130.0f || (len > 1.0f && eng::dot(eng::normalize(to), look) < 0.2f)) {
++                    // The blade reaches the whole front half of a soldier in reach, not only a narrow cone:
++                    // a stab at a shoulder or a side counts.
++                    if (len > w->melee_range * 1.35f + 150.0f || (len > 1.0f && eng::dot(eng::normalize(to), look) < 0.0f)) {
+                         ++me->blocked;
+                         continue;
+                     }
+@@ -1252,8 +1254,10 @@
+                     if (hit_zone == HitZone::None || int(h.zone) > int(HitZone::Legs)) hit_zone = HitZone::Chest;
+                 } else {
+                     const Vec3 rel = hit_point - victim->position;
+-                    if (rel.y >= hh - 45.0f) hit_zone = HitZone::Head;
+-                    else if (rel.y >= hh * 0.48f) hit_zone = HitZone::Chest;
++                    // The same seams as the hit shapes (Game/Ballistics.cpp): head from 30 cm under the
++                    // crown, chest from 45 % of the height, legs below.
++                    if (rel.y >= hh - 30.0f) hit_zone = HitZone::Head;
++                    else if (rel.y >= hh * 0.45f) hit_zone = HitZone::Chest;
+                     else hit_zone = HitZone::Legs;
+                 }
+                 // In sight (or seen a moment ago: the lag's benefit), a plain hit. Through a wall the
+@@ -1265,7 +1269,14 @@
+                 if (map_) {
+                     const Vec3 point = hit_point;
+                     const bool told = me->sees.contains(victim->id) && me->sees[victim->id] > now;
+-                    const bool open = !h.wall && (line_of_sight(*me, *victim) || told);
++                    // A hit on any visible sliver (a shoulder, an arm, the top of a helmet) is a real hit:
++                    // check the line to the hit point itself as well as the body's five sample points.
++                    bool point_open = false;
++                    if (!h.wall) {
++                        const eng::TraceResult sight = map_->sight.trace_ray(eye, point);
++                        point_open = !sight.hit() || eng::length(sight.end - point) < 15.0f;
++                    }
++                    const bool open = !h.wall && (point_open || line_of_sight(*me, *victim) || told);
+                     if (!open) {
+                         const float thick = limit > 0 ? wall_thickness(map_->collision, eye, point, limit) : -1.0f;
+                         if (thick < 0 && !(h.wall && told && line_of_sight(*me, *victim))) {
