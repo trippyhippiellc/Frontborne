@@ -1,0 +1,17 @@
+--- a/Client/Source/Game/Screens/Lobby.cpp
++++ b/Client/Source/Game/Screens/Lobby.cpp
+@@ -193,10 +193,11 @@
+     }
+ 
+     ui::heading(489, 352, 825, "OPTIONS");
+-    (void)ui::check(20, 495, 372, "3rd person view (Q)", r.third_person, true, "Q switches to a camera behind your soldier");
+-    (void)ui::check(21, 662, 372, "Join in progress", r.free_join, true, "Others may join once the game has started");
++    ui::text_at(495, 372, 558, 390, "View", kLabel, ui::Align::Left, true);
++    if (const int d = ui::arrows(24, 562, 372, 690, 390, view_mode_name(r.view_mode), true)) r.view_mode = d > 0 ? ViewMode::ThirdPerson : ViewMode::FirstPerson;
++    (void)ui::check(21, 700, 372, "Join in progress", r.free_join, true, "Others may join once the game has started");
+     (void)ui::check(22, 495, 394, "Observer seats", r.observers, true, "Spectators may watch from the observer seats");
+-    (void)ui::check(23, 662, 394, "Balance the teams", r.team_balance, mi.teams, "New arrivals join the smaller side");
++    (void)ui::check(23, 700, 394, "Balance the teams", r.team_balance, mi.teams, "New arrivals join the smaller side");
+ 
+     // The map's mission, for each side.
+     ui::heading(489, 420, 825, "MISSION");

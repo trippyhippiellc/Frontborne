@@ -1,0 +1,192 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -26,6 +26,10 @@
+ 
+ namespace {
+ 
++// A gun with sights the player can aim down. Sniper rifles use their scope instead, and blades
++// and throwables have nothing to look through.
++bool has_iron_sights(const WeaponDef& w) { return w.klass != WeaponClass::Knife && w.klass != WeaponClass::Grenade && !w.scoped; }
++
+ // The arms' clips (u_<nn>_...) by weapon.kst's grip. Read off the force archive's point files: each
+ // was exported standing in the wait clip of the set its gun is held with (139 of them match one to
+ // within 2 degrees), so a gun's grip says which set puts both hands on it: 1 pistols u_02, 2 rifles
+@@ -152,7 +156,7 @@
+     me_ = load.you;
+     seed_ = load.seed;
+     g_rng.seed(load.seed ^ 0x5F17);
+-    third_person_ = false;
++    third_person_ = load.settings.view_mode == ViewMode::ThirdPerson;
+     for (const MatchPlayer& mp : load.players) {
+         PlayerView p;
+         p.id = mp.id;
+@@ -1132,7 +1136,7 @@
+         tc.control = !typing && !menu_open_ && !match_over_ && !dialog_up();
+         tc.alive = alive_;
+         const WeaponDef* tw = my_weapon(slot_);
+-        tc.scope = tw && tw->scoped;
++        tc.scope = tw && (tw->scoped || has_iron_sights(*tw));
+         const eng::Gamepad* tp = app_.pad_in_hand();
+         const u32 first = in.first_pressed();
+         tc.other_input = (tp && tp->active()) || (first != 0 && first < 0x100 && first != VK_ESCAPE);
+@@ -1157,14 +1161,23 @@
+     app_.window().touch_is_mouse = !(control && touch_.shown());
+ #endif
+ 
++    // Aiming down a gun's sight: eased in and out over about a tenth of a second, held on the
++    // Zoom key (the scope key's right mouse). A reload puts it away; a sniper rifle keeps its scope.
++    const WeaponDef* aim_weapon = my_weapon(slot_);
++    const bool ads_want = control && alive_ && aim_weapon && has_iron_sights(*aim_weapon) && reload_left_ <= 0 && binding_down(Action::Zoom);
++    ads_blend_ += ((ads_want ? 1.0f : 0.0f) - ads_blend_) * (1.0f - std::exp(-dt / 0.10f));
++    if (!ads_want && ads_blend_ < 0.002f) ads_blend_ = 0.0f;
+     if (control) {
+         // The mouse turns you on the ground and in the air alike.
+         // Through a scope the aim slows by its magnification, times the table's SCOPE_MOVEFACTOR
+-        // (and the player's own scope speed, the options').
+-        float scope_slow = 1.0f;
++        // (and the player's own scope speed, the options'). Aiming down a sight scales it by the
++        // player's ADS sensitivity, eased with the aim.
++        float look_slow = 1.0f;
+         if (const WeaponDef* sw = my_weapon(slot_); scoped_ && sw)
+-            scope_slow = std::clamp(sw->scope_move / std::max(1.0f, zoom_now()), 0.05f, 1.0f) * app_.settings().scope_speed;
+-        const float sens = 0.022f * 3.0f * app_.settings().sensitivity * scope_slow;
++            look_slow = std::clamp(sw->scope_move / std::max(1.0f, zoom_now()), 0.05f, 1.0f) * app_.settings().scope_speed;
++        else if (ads_blend_ > 0.0f)
++            look_slow = 1.0f + (std::clamp(app_.settings().ads_sensitivity, 0.05f, 5.0f) - 1.0f) * ads_blend_;
++        const float sens = 0.022f * 3.0f * app_.settings().sensitivity * look_slow;
+         yaw_ = eng::wrap_degrees(yaw_ + in.mouse_dx() * sens);
+         pitch_ = std::clamp(pitch_ - in.mouse_dy() * sens * (app_.settings().invert_mouse ? -1.0f : 1.0f), -88.0f, 88.0f);
+         // A controller in hand: its looking stick turns you at a rate (a mouse turns by distance),
+@@ -1174,15 +1187,15 @@
+         if (pad) {
+             float lx = ps.swap_sticks ? pad->lx() : pad->rx(), ly = ps.swap_sticks ? pad->ly() : pad->ry();
+             shape_stick(lx, ly, ps.dead_look, ps.smooth);
+-            const float rate = kPadTurnRate * ps.look * scope_slow * dt;
++            const float rate = kPadTurnRate * ps.look * look_slow * dt;
+             yaw_ = eng::wrap_degrees(yaw_ + lx * rate);
+             pitch_ = std::clamp(pitch_ + ly * rate * ps.look_vertical * (ps.invert_y ? -1.0f : 1.0f), -88.0f, 88.0f);
+         }
+         // A finger swiped: turned as far as it went (as a mouse turns by distance), slowed through
+         // a scope the same, up and down as the mouse's.
+         if (touch_.look_x() != 0 || touch_.look_y() != 0) {
+-            yaw_ = eng::wrap_degrees(yaw_ + touch_.look_x() * scope_slow);
+-            pitch_ = std::clamp(pitch_ - touch_.look_y() * scope_slow * (app_.settings().invert_mouse ? -1.0f : 1.0f), -88.0f, 88.0f);
++            yaw_ = eng::wrap_degrees(yaw_ + touch_.look_x() * look_slow);
++            pitch_ = std::clamp(pitch_ - touch_.look_y() * look_slow * (app_.settings().invert_mouse ? -1.0f : 1.0f), -88.0f, 88.0f);
+         }
+         // The radio's list on a pad: the d-pad moves the line picked, A (Cross) says it, B (Circle)
+         // puts the list away; while it is up those four are the list's, whatever they are bound to.
+@@ -1202,7 +1215,7 @@
+                 radio_menu_ = -1;
+             }
+         }
+-        if (binding_pressed(Action::CameraMode) && settings_.third_person) third_person_ = !third_person_;
++        if (binding_pressed(Action::CameraMode)) hud_tip(std::string("[") + view_mode_name(settings_.view_mode) + "]   The room sets the view mode.");
+         // H: the HUD off (and the line saying how to have it back); B: blood on or off, kept.
+         if (binding_pressed(Action::HideHud)) {
+             hud_hidden_ = !hud_hidden_;
+@@ -1297,6 +1310,8 @@
+             if (r->flags & kRoleSpeed) speed *= 1.5f;
+             if (r->flags & kRoleJump) def.jump_speed *= 1.45f;
+         }
++        // Aiming down a sight slows the walk a little (a full aim: 72 % of the pace).
++        speed *= 1.0f - 0.28f * ads_blend_;
+         // Fixed steps so a slow frame moves the same as a fast one; the camera is drawn between
+         // the last two, so at any frame rate it glides instead of stepping 64 times a second.
+         move_acc_ += dt;
+@@ -1342,6 +1357,10 @@
+         camera_.pitch += std::sin(t * 47.0f + 1.3f) * shake_ * 1.2f;
+     }
+     camera_.fov_x = app_.settings().fov;
++    if (!scoped_ && ads_blend_ > 0.0f) {
++        const float ads_fov = std::clamp(app_.settings().ads_fov, 35.0f, camera_.fov_x);
++        camera_.fov_x += (ads_fov - camera_.fov_x) * ads_blend_;
++    }
+     if (scoped_)
+         camera_.fov_x = 2.0f * std::atan(std::tan(camera_.fov_x * 0.5f * eng::kDegToRad) / std::max(1.0f, zoom_now())) / eng::kDegToRad;
+     Vec3 eye = eye_position(move_def_, shown);
+@@ -1354,7 +1373,9 @@
+     if (third_person_ && alive_ && !scoped_) {
+         // Tests may swing the camera round to see the soldier from the side.
+         if (orbit_ != 0) camera_.yaw = yaw_ + orbit_, camera_.pitch = orbit_pitch_;
+-        const Vec3 back = camera_.forward() * (orbit_ != 0 ? -230.0f : -180.0f) + Vec3{0, 30, 0};
++        // Aiming pulls the third-person camera a little closer and lower behind the shoulder.
++        const Vec3 back = camera_.forward() * ((orbit_ != 0 ? -230.0f : -180.0f) + 35.0f * ads_blend_) +
++                          Vec3{0, 30.0f - 6.0f * ads_blend_, 0};
+         Vec3 want = eye + back;
+         if (collision_) {
+             const eng::TraceResult tr = collision_->trace_ray(eye, want);
+@@ -1371,7 +1392,7 @@
+     const u16 flags = u16((alive_ ? kFlagAlive : 0) | (move_.ducked ? kFlagCrouched : 0) | (move_.on_ground ? kFlagOnGround : 0) |
+                           (move_.on_ladder ? kFlagOnLadder : 0) |
+                         (reload_left_ > 0 ? kFlagReloading : 0) | (scoped_ ? kFlagScoped : 0) | (walking_ ? kFlagWalking : 0) |
+-                        (firing_ ? kFlagFiring : 0));
++                        (firing_ ? kFlagFiring : 0) | (ads_blend_ > 0.5f ? kFlagAiming : 0));
+     // Tell the server where we are, 30 times a second.
+     if (!offline_ && app_.now() - last_input_send_ >= 1.0 / 30.0) {
+         last_input_send_ = app_.now();
+@@ -1556,7 +1577,8 @@
+     if (!move_.on_ground) cone *= w->air_spread;
+     else if (h > 30.0f) cone *= walking_ ? w->walk_spread : w->run_spread;
+     if (w->scoped && !scoped_) cone += 4.0f;
+-    return cone;
++    // The reticle tightens while aiming down a sight (a full aim: 55 % of the cone).
++    return cone * (1.0f - 0.45f * ads_blend_);
+ }
+ 
+ void GameWorld::update_weapon(float dt) {
+@@ -1573,11 +1595,12 @@
+         // fired a shot or a few at a time it stays at rest. The kick stays while the burst goes on
+         // (a shot's gap and a little after), or it would never climb, and comes back once the
+         // trigger rests. The view follows the kick in a few hundredths of a second, not at once.
+-        spread_ = std::max(0.0f, spread_ - w->spread_recover * dt);
++        const float steady = 1.0f + 1.25f * ads_blend_;
++        spread_ = std::max(0.0f, spread_ - w->spread_recover * steady * dt);
+         const bool settling = app_.now() - muzzle_flash_at_ > std::max(0.15, 1.5 * 60.0 / std::max(1.0f, w->rpm));
+         if (settling) {
+-            recoil_pitch_ = std::max(0.0f, recoil_pitch_ - w->recoil_recover * dt);
+-            recoil_yaw_ -= recoil_yaw_ * std::min(1.0f, w->recoil_recover * 0.3f * dt);
++            recoil_pitch_ = std::max(0.0f, recoil_pitch_ - w->recoil_recover * steady * dt);
++            recoil_yaw_ -= recoil_yaw_ * std::min(1.0f, w->recoil_recover * 0.3f * steady * dt);
+         }
+         const float ease = 1.0f - std::exp(-dt / 0.035f);
+         kick_pitch_ += (recoil_pitch_ - kick_pitch_) * ease;
+@@ -1585,8 +1608,9 @@
+         // Moving opens the cone up to the gun's MOVING_MAX_ANGLE, as fast as its MOVING_VALUE_INC;
+         // standing still it closes twice as fast.
+         const bool moving = flat_speed(move_.velocity) > 30.0f;
+-        moving_spread_ = moving ? std::min(w->spread_move, moving_spread_ + w->spread_move_rate * dt)
+-                                : std::max(0.0f, moving_spread_ - w->spread_move_rate * 2.0f * dt);
++        const float move_cap = w->spread_move * (1.0f - 0.35f * ads_blend_);
++        moving_spread_ = moving ? std::min(move_cap, moving_spread_ + w->spread_move_rate * (1.0f - 0.35f * ads_blend_) * dt)
++                                : std::max(0.0f, moving_spread_ - w->spread_move_rate * 2.0f * (1.0f + 0.5f * ads_blend_) * dt);
+     }
+     if (reload_left_ > 0) {
+         reload_left_ -= dt;
+@@ -1865,9 +1889,10 @@
+         else if (frand(g_rng, 0, 1) < 0.2f) kick_side_ = -kick_side_;
+         muzzle_flash_at_ = now;
+         muzzle_star_ = int(g_rng() % 3);
+-        spread_ = std::min(w->spread_max, spread_ + w->spread_per_shot);
+-        recoil_pitch_ = std::min(w->recoil_up_max, recoil_pitch_ + w->recoil_up);
+-        recoil_yaw_ = std::clamp(recoil_yaw_ + float(kick_side_) * w->recoil_side * frand(g_rng, 0.5f, 1.0f), -w->recoil_side_max, w->recoil_side_max);
++        const float steady = 1.0f - 0.45f * ads_blend_;
++        spread_ = std::min(w->spread_max, spread_ + w->spread_per_shot * steady);
++        recoil_pitch_ = std::min(w->recoil_up_max, recoil_pitch_ + w->recoil_up * steady);
++        recoil_yaw_ = std::clamp(recoil_yaw_ + float(kick_side_) * w->recoil_side * steady * frand(g_rng, 0.5f, 1.0f), -w->recoil_side_max, w->recoil_side_max);
+     }
+     if (!offline_) app_.session().send(s);
+ }
+@@ -2241,6 +2266,12 @@
+     // panel that let a player move it was taken out on 2026-10-05.
+     const Mat4 cam_world = camera_.view.inverse();
+     vm_world_ = Mat4::translation(-cam) * cam_world;
++    // Aiming down the sight: bring the gun in toward the centre of the view, a little up and back.
++    if (ads_blend_ > 0.001f && !third_person_) {
++        const Vec3 fwd = camera_.forward(), right = eng::yaw_to_right(camera_.yaw), up = eng::cross(fwd, right);
++        const Vec3 shift = right * (-7.0f * ads_blend_) + up * (4.5f * ads_blend_) + fwd * (-2.0f * ads_blend_);
++        vm_world_ = Mat4::translation(shift) * vm_world_;
++    }
+     // The muzzle as drawn, and the same point in the world's lens: the view model is drawn with a
+     // narrower lens, so on screen its muzzle sits where the world's lens puts this other point.
+     const Vec3 fwd = camera_.forward();

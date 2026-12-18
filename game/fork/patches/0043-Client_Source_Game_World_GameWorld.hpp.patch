@@ -1,0 +1,22 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -221,7 +221,8 @@
+                " cm/s, legs " + std::to_string(int(it->second.leg_yaw)) + " degrees off the aim";
+     }
+     float tracer_gap_px() const { return tracer_gap_px_; }
+-    void toggle_third_person() { third_person_ = !third_person_; }
++    float aim_blend() const { return ads_blend_; }
++    void toggle_third_person() { third_person_ = !third_person_; }   // tests (screenshots) only: players get the room's view
+     // Tests: turn to the longest clear line from here (a run that is not into a wall), and swing
+     // the third-person camera round the soldier by this many degrees (0: behind him).
+     void face_open_space();
+@@ -629,7 +630,8 @@
+     std::map<std::string, ScopeArt> scope_art_;
+     float zoom_now() const;        // the magnification looked through now (1: none)
+     void draw_scope();
+-    bool third_person_ = false;
++    bool third_person_ = false;   // from the room's ViewMode (MatchLoad); not switched locally
++    float ads_blend_ = 0.0f;      // 0: hip, 1: aiming down a sight (eased)
+     // The view model's clip, and how fast it plays (a reload's and a draw's follow their timers).
+     std::string vm_clip_ = "draw";
+     u32 swings_ = 0;   // a blade's swings so far: its attack clips take turns

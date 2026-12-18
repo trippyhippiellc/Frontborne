@@ -1,0 +1,34 @@
+--- a/Client/Source/Game/Settings.hpp
++++ b/Client/Source/Game/Settings.hpp
+@@ -20,10 +20,13 @@
+ //   auto_switch = true       # a gun taken up off the floor comes to hand (false: it is slung, and you keep what you hold)
+ //   scope_hold = false       # true: scoped while the Scope key is held (false: a press in, a press out)
+ //   scope_speed = 1.0        # the aim's speed through a scope, against the weapon's own
++//   ads_sensitivity = 1.0    # aiming down a sight: times the hip-fire sensitivity
++//   ads_fov = 65.0           # horizontal field of view at full aim, in degrees (clamped to the room's FOV)
+ //   show_netgraph = false    # the ping and the frame rate over the last seconds, in a match
+ //   damage_numbers = false   # each hit's damage over whoever you hit, your total for him under it
+ //   fidelity = false         # see Docs/Options.md; its parts are the fidelity_* lines (FidelitySettings)
+-//   sensitivity = 1.0, invert_mouse = false
++//   sensitivity = 1.0        # hip-fire mouse speed
++//   invert_mouse = false
+ //   master_volume = 1.0, effects_volume = 1.0, music_volume = 0.7, ui_volume = 1.0
+ //   lobby_music = true       # the lobby's music (its sound switch)
+ //   global_chat = true       # global chat heard (and spoken on) everywhere, matches too
+@@ -277,13 +280,15 @@
+     bool always_run = true;                    // config.cfg *setalwaysrun
+     bool scope_hold = false;                   // scoped while Scope is held (the original: a press in, a press out)
+     float scope_speed = 1.0f;                  // the aim through a scope, times the weapon's own (weapon.kst SCOPE_MOVEFACTOR)
++    float ads_sensitivity = 1.0f;              // aiming down a sight: times the hip-fire sensitivity
++    float ads_fov = 65.0f;                     // horizontal field of view at full aim, in degrees
+     bool show_netgraph = false;                // the match's ping and frame rate graph (the original had none)
+     bool damage_numbers = false;               // each hit of yours as a number over the soldier, your total for him under them (the original had none)
+     // Fidelity: a finer finish over the same picture (Docs/Options.md). Not listed in the options
+     // until it has been found.
+     bool fidelity = false, fidelity_found = false;
+     FidelitySettings finish;
+-    float sensitivity = 1.0f;
++    float sensitivity = 1.0f;                  // hip-fire mouse speed
+     bool invert_mouse = false;
+     float master_volume = 1.0f, effects_volume = 1.0f, music_volume = 0.7f, ui_volume = 1.0f;
+     bool lobby_music = true;   // the lobby's sound switch: its music on or off

@@ -1,0 +1,25 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -597,12 +597,13 @@
+     bool free_join = true;
+     bool observers = true;
+     u8 time_of_day = 0;        // TimeOfDay
++    u8 view_mode = 0;          // ViewMode: the room's point of view, for everyone
+     bool no_snipers = false;   // the game type's "(no sniper)" variant
+     bool clan_battle = false;  // a Clan War channel's room: the two clans (blue's empty until one has come)
+     std::string red_clan, blue_clan;
+     template <typename S> void serialize(S& s) {
+         s.u16(id), s.str(title, 32), s.u8(mode), s.str(map, 32), s.str(host, kNameMax);
+-        s.u8(players), s.u8(max_players), s.u8(phase), s.boolean(locked), s.boolean(free_join), s.boolean(observers), s.u8(time_of_day);
++        s.u8(players), s.u8(max_players), s.u8(phase), s.boolean(locked), s.boolean(free_join), s.boolean(observers), s.u8(time_of_day), s.u8(view_mode);
+         s.boolean(no_snipers), s.boolean(clan_battle), s.str(red_clan, 24), s.str(blue_clan, 24);
+     }
+ };
+@@ -960,6 +961,7 @@
+     // server's sight cull): only that they are alive. Not drawn, not hit, not on the radar.
+     kFlagHidden = 1 << 7,
+     kFlagOnLadder = 1 << 8,   // climbing: the legs walk the rungs, the gun stays in hand
++    kFlagAiming = 1 << 9,     // aiming down a sight (not a scope: kFlagScoped)
+ };
+ 
+ // The client's own movement, sent every tick. The rewrite trusts a client with its own position

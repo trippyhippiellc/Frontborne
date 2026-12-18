@@ -1,0 +1,29 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -39,7 +39,7 @@
+     {"weapon_2", "WEAPON_2", "Sidearm", '2', 0},
+     {"weapon_3", "WEAPON_3", "Melee", '3', eng::kPadRThumb},
+     {"weapon_4", "WEAPON_4", "Throwing", '4', eng::kPadLB},
+-    {"camera", "CAMERA_MODE", "3rd person (room allowing)", 'Q', eng::kPadDown},
++    {"camera", "CAMERA_MODE", "View mode (set by room)", 'Q', eng::kPadDown},
+     {"scores", "SCORE_VIEW", "Scores", VK_TAB, eng::kPadBack},
+     {"radio_command", "RADIOMESSAGE_COMMAND", "Radio: command", 'Z', eng::kPadLeft},
+     {"radio_general", "RADIOMESSAGE_GENERAL", "Radio: general", 'X', eng::kPadUp},
+@@ -343,6 +343,8 @@
+         num("fidelity_render_scale", f.render_scale, 0.5f, 2.0f);
+     }
+     sensitivity = std::clamp(r.get_float("sensitivity", sensitivity), 0.05f, 10.0f);
++    ads_sensitivity = std::clamp(r.get_float("ads_sensitivity", ads_sensitivity), 0.05f, 5.0f);
++    ads_fov = std::clamp(r.get_float("ads_fov", ads_fov), 35.0f, 90.0f);
+     invert_mouse = r.get_bool("invert_mouse", invert_mouse);
+     auto vol = [&](const char* k, float& v) { v = std::clamp(r.get_float(k, v), 0.0f, 1.0f); };
+     vol("master_volume", master_volume);
+@@ -510,6 +512,8 @@
+         num("fidelity_render_scale", f.render_scale);
+     }
+     r.set("sensitivity", eng::str::format("%.2f", double(sensitivity)));
++    r.set("ads_sensitivity", eng::str::format("%.2f", double(ads_sensitivity)));
++    r.set("ads_fov", eng::str::format("%.0f", double(ads_fov)));
+     flag("invert_mouse", invert_mouse);
+     r.set("master_volume", eng::str::format("%.2f", double(master_volume)));
+     r.set("effects_volume", eng::str::format("%.2f", double(effects_volume)));
