@@ -518,15 +518,18 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/v1/loadout" and method == "GET":
             progression.ensure_account(acc)
-            self.send_json(200, {"ok": True, "loadout": list(acc["loadout"]), "owned": list(acc["owned"]), "me": s.me(acc)})
+            self.send_json(200, {"ok": True, "loadout": list(acc["loadout"]), "owned": list(acc["owned"]),
+                                 "owned_forces": list(acc.get("owned_forces", [])), "owned_items": list(acc.get("owned_items", [])),
+                                 "force": int(acc.get("force", 0)), "equipped_items": list(acc.get("equipped_items", [])),
+                                 "me": progression._account_me(s, acc)})
             return True
         if path == "/v1/loadout" and method == "POST":
             if not self.rate_guard("loadout", acc["id"]):
                 return True
             weapons = body.get("weapons", body.get("loadout", body.get("slots")))
-            ok, text = progression.save_loadout(s, acc, weapons, body.get("force"))
+            ok, text = progression.save_loadout(s, acc, weapons, body.get("force"), body.get("equipped"))
             if ok:
-                self.send_json(200, {"ok": True, "text": text, "loadout": list(acc["loadout"]), "me": s.me(acc)})
+                self.send_json(200, {"ok": True, "text": text, "loadout": list(acc["loadout"]), "me": progression._account_me(s, acc)})
             else:
                 self.fail(400, text)
             return True
