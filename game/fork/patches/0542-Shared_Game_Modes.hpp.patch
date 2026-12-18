@@ -1,0 +1,58 @@
+--- a/Shared/Game/Modes.hpp
++++ b/Shared/Game/Modes.hpp
+@@ -204,10 +204,35 @@
+ const char* br_item_name(BrItem i);
+ inline constexpr float kBrZoneDamageEvery = 1.0f;
+ inline constexpr float kBrPickupReach = 180.0f;
+-inline constexpr float kBrMedkitSeconds = 4.0f;
++inline constexpr float kBrMedkitSeconds = 4.0f;      // large medkit: the longer heal
+ inline constexpr int kBrMedkitHeal = 75;
+-inline constexpr int kBrArmorMax = 100, kBrArmorPerCrate = 50;
++inline constexpr float kBrBandageSeconds = 2.5f;     // small bandage: the short heal
++inline constexpr int kBrBandageHeal = 35;
++inline constexpr int kBrArmorMax = 100;
++inline constexpr int kBrMaxHeals = 4;                // of each size a soldier can carry
+ inline constexpr int kBrPhaseCount = kBrMaxPhases;
++// Squads: a downed soldier bleeds out after this long, crawls, and is revived by a teammate
++// holding Use beside them for this long. Solo soldiers are eliminated as before.
++inline constexpr float kBrBleedSeconds = 30.0f;
++inline constexpr float kBrReviveSeconds = 3.0f;
++inline constexpr float kBrReviveReach = 180.0f;
++inline constexpr int kBrReviveHealth = 50;
++inline constexpr float kBrCrawlSpeed = 150.0f;       // cm/s a downed soldier drags himself at
++inline constexpr float kBrPoiDefaultRadius = 8000.0f;
++inline constexpr float kBrSupplyFallSeconds = 12.0f; // a supply drop takes this long to land
++inline constexpr u8 kBrSupplyTier = u8(2);           // supply crates and POI caches are Epic
++// Pure squad-rule helpers shared by client and server (headless-tested in fork/rules_selftest.cpp):
++// a squad soldier with a standing mate goes down instead of dying; a downed soldier bleeds out
++// when the timer runs out; a teammate holding Use revives him once the hold has lasted long enough.
++inline bool br_should_down(u8 squad, int mates_standing) { return squad != 0 && mates_standing > 0; }
++inline bool br_bleed_due(double bleed_until, double now) { return bleed_until > 0.0 && now >= bleed_until; }
++inline float br_revive_progress(double revive_from, double now) {
++    return revive_from > 0.0 ? std::clamp(float((now - revive_from) / double(kBrReviveSeconds)), 0.0f, 1.0f) : 0.0f;
++}
++inline bool br_revive_complete(double revive_from, double now) { return revive_from > 0.0 && now - revive_from >= double(kBrReviveSeconds); }
++inline bool br_supply_due(int done, int max, double next_at, double now) { return done < max && next_at > 0.0 && now >= next_at; }
++inline int br_heal_amount(bool large) { return large ? kBrMedkitHeal : kBrBandageHeal; }
++inline float br_heal_seconds(bool large) { return large ? kBrMedkitSeconds : kBrBandageSeconds; }
+ 
+ // ── State on the wire ──────────────────────────────────────────────────────────
+ 
+@@ -226,6 +251,7 @@
+     Weapon,        // a gun on the floor (proto::DropWeapon): `who` the weapon's id, `timer` how long it lies
+     Cannon,        // Pirate: a cannon to man: state 0 free, 1 manned (who); `timer` its reload
+     Crate,         // Battle Royale: a loot crate; state is BrItem, who the gun's id (weapon crates), index its number
++    SupplyDrop,    // Battle Royale: a timed supply drop; state 0 falling (timer left), 1 landed (a crate), at its landing spot
+     Count
+ };
+ 
+@@ -235,6 +261,9 @@
+     NewCaptain, CaptainDown, Infected, HostsTurned, ConsoleTaken, StrongholdTaken, TreasureOpened, SupplyTaken,
+     GirlRescued, SkillUsed, RageOn, MagazineTaken, ClassPicked, RankUp,
+     SidesChanged,   // a Team Battle's half: every soldier is on the other side now
++    BrDowned,       // Battle Royale: a soldier is downed (value: squad), other: who downed him
++    BrRevived,      // Battle Royale: a downed soldier is back on his feet
++    BrSupplyLanded, // Battle Royale: a supply drop landed at `at`
+     Count
+ };
+ 

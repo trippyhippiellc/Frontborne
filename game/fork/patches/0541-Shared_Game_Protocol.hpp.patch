@@ -1,0 +1,77 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -914,9 +914,10 @@
+     std::vector<u16> parts;    // worn: the soldier's model is his force's with these on
+     u16 spray = kNoSpray;      // the spray he carries (Game/Shop.hpp)
+     u16 marks = 0;             // what marks his row on the Tab board (Game/Items.hpp RowMark)
++    u8 squad = 0;              // Battle Royale squad (0 solo; squads share a colour, placement and victory)
+     template <typename S> void serialize(S& s) {
+         s.u32(id), s.str(name, kNameMax), s.u8(team), s.u8(force), s.array(loadout), s.u32(xp), s.u8(name_colour), s.words(parts, 32);
+-        s.u16(spray), s.u16(marks);
++        s.u16(spray), s.u16(marks), s.u8(squad);
+     }
+ };
+ 
+@@ -963,6 +964,7 @@
+     kFlagHidden = 1 << 7,
+     kFlagOnLadder = 1 << 8,   // climbing: the legs walk the rungs, the gun stays in hand
+     kFlagAiming = 1 << 9,     // aiming down a sight (not a scope: kFlagScoped)
++    kFlagDowned = 1 << 10,    // Battle Royale squad: downed, crawling, waiting for a revive
+ };
+ 
+ // The client's own movement, sent every tick. The rewrite trusts a client with its own position
+@@ -1252,9 +1254,24 @@
+     float radius = 0;
+     float progress = 0;        // 0..1: a plant, a defuse, a capture
+     float timer = 0;           // seconds: the fuse left, the return, the next treasure
++    u8 tier = 0;               // Battle Royale: loot quality (BrTier) of a crate or supply drop
++    u8 aux = 0;                // Battle Royale: an ammo crate's type (BrAmmo)
+     template <typename S> void serialize(S& s) {
+         s.u8(kind), s.u8(state), s.u8(team), s.u8(index), s.u32(who), s.vec3(at), s.f32(radius), s.f32(progress), s.f32(timer);
+-    }
++        s.u8(tier), s.u8(aux);
++    }
++};
++
++// One teammate on a Battle Royale squad's HUD list: health, alive or downed, the bleed timer
++// and how far a revive has got.
++struct BrMateNow {
++    u32 player = 0;
++    u16 health = 0;
++    u8 squad = 0;
++    u8 flags = 0;              // bit 0 alive, bit 1 downed
++    float bleed_left = 0;
++    float revive = 0;          // 0..1
++    template <typename S> void serialize(S& s) { s.u32(player), s.u16(health), s.u8(squad), s.u8(flags), s.f32(bleed_left), s.f32(revive); }
+ };
+ 
+ // What the game made of a soldier: a captain, a host zombie, an undead and its class, escaped.
+@@ -1302,6 +1319,18 @@
+     Vec3 br_next_center;         // where the next circle is (phase 29)
+     u16 br_drop_left = 0;        // seconds of the drop grace left (no combat)
+     u8 br_phases = 0;            // number of storm phases on this map's config
++    // Phase 30: squads, downed/revive, loot quality of what you carry, two heal sizes.
++    u8 br_squad = 0;             // squad mode (BrSquadMode)
++    u8 br_downed = 0;            // you are downed (crawling, waiting for a revive)
++    float br_bleed_left = 0;     // seconds before you bleed out
++    float br_revive_left = 0;    // 0..1 progress of a revive on you
++    u8 br_bandages = 0;          // small heals carried
++    u8 br_medkits_large = 0;     // large medkits carried
++    u8 br_heal_kind = 0;         // 0 none, 1 bandage, 2 medkit in use
++    float br_heal_total = 0;     // length of the heal in use (for the bar)
++    u8 br_armor_tier = 0;        // quality of the armour worn
++    u8 br_gun_tier = 0;          // quality of the primary carried
++    std::vector<BrMateNow> br_mates;   // your squad, for the HUD team list
+     template <typename S> void serialize(S& s) {
+         s.u8(phase), s.f32(phase_left), s.array(counts), s.array(points), s.list(objectives, 512), s.list(roles, kMaxMatchPlayers);
+         for (float& c : cooldowns) s.f32(c);
+@@ -1312,6 +1341,9 @@
+         s.u8(br_medkits), s.f32(br_medkit_left);
+         s.vec3(br_next_center);
+         s.u16(br_drop_left), s.u8(br_phases);
++        s.u8(br_squad), s.u8(br_downed), s.f32(br_bleed_left), s.f32(br_revive_left);
++        s.u8(br_bandages), s.u8(br_medkits_large), s.u8(br_heal_kind), s.f32(br_heal_total);
++        s.u8(br_armor_tier), s.u8(br_gun_tier), s.list(br_mates, kMaxMatchPlayers);
+     }
+ };
+ 

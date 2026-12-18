@@ -1,0 +1,53 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -189,6 +189,17 @@
+         double medkit_until = 0, zone_hurt_at = 0;
+         u16 br_placement = 0;
+         u32 damage_dealt = 0;   // Battle Royale's end screen: damage done to other soldiers
++        // Battle Royale squads and loot quality (phase 30): squad id (0 solo), the downed state
++        // and its revive, the two heal sizes, the loot tier of armour and of each gun slot.
++        u8 squad = 0;
++        bool downed = false, finishing = false;
++        double bleed_until = 0;
++        u32 downed_by = 0;
++        double revive_from = 0;
++        u8 bandages = 0, medkits_large = 0, heal_kind = 0;
++        float heal_total = 0;
++        u8 armor_tier = 0;
++        std::array<u8, 2> gun_tier{0, 0};
+     };
+     // Someone who left before the end (PR-3: the report names them too): their forfeit and their guns'
+     // penalty wear (Docs/Gaps.md), or nothing when they were put out.
+@@ -257,6 +268,8 @@
+         u16 value = 0;              // a magazine's rounds; a supply's kind
+         // A gun on the floor (Objective::Weapon, `who` its id): the rounds in it.
+         u16 clip = 0, reserve = 0;
++        // Battle Royale loot quality (BrTier) and an ammo crate's type (BrAmmo).
++        u8 tier = 0, aux = 0;
+     };
+     bool undead(const Player& p) const { return p.role == MatchRole::Host || p.role == MatchRole::Zombie; }
+     bool horror() const { return settings_.mode == Mode::Horror || settings_.mode == Mode::Horror2; }
+@@ -269,6 +282,12 @@
+     void br_build_spawns(const std::vector<int>& pool, const eng::Vec3& centroid, float centroid_reach);
+     void br_pick_next_center(const std::vector<int>& pool, eng::Vec3& c, float r, float next_r);
+     void br_rebuild_safe_nodes();
++    void br_assign_squads();
++    void br_supply_tick(double now);
++    void br_down(Player& victim, Player& attacker, u16 weapon_id, u16 flags, double now);
++    void br_bleed_out(Player& victim, double now);
++    void br_revive(Player& p, Player& by);
++    void br_squads_tick(double now);
+     bool br_in_drop(double now) const { return battle_royale() && now < br_drop_ends_ && br_drop_ends_ > 0.0; }
+     void mode_begin(double now);                  // the match's first round is about to start
+     void mode_round_start(double now);            // before anyone spawns into a round
+@@ -421,6 +440,10 @@
+     std::vector<int> br_pool_;
+     std::vector<int> br_safe_nodes_;
+     int br_safe_key_ = -999;
++    double br_next_supply_ = 0;
++    int br_supply_count_ = 0;
++    u16 br_supply_seq_ = 0;
++    u8 br_winning_squad_ = 0;
+     std::array<u8, 2> captain_turn_{};   // CTC: whose turn it is to be captain, each side
+     double round_started_ = 0;
+     bool round_first_kill_ = false;   // this round's first kill is made
