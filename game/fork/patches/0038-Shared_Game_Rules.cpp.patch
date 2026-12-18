@@ -56,4 +56,5 @@
 +const char* view_mode_short(ViewMode v) { return v == ViewMode::ThirdPerson ? "3P" : "1P"; }
  
  bool baked_at_night(std::string_view level_id) {
-     // The four horror maps: dark, moonlit or lamp-lit bakes (their lobby pictures, and sfcheck nights).
+     // The four horror maps: dark, moonlit or lamp-lit bakes (their lobby pictures, and sfcheck
+     // nights).
