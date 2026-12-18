@@ -28,7 +28,8 @@ function Test-SourceReady {
         'Client\Source\Game\Screens\Home.cpp',
         'Client\PC\legacysf.ico',
         'Client\Content\fidelity',
-        'vendor\VanGUI\cmake'
+        'vendor\VanGUI\cmake',
+        'fork\.ready'
     )
     foreach ($c in $checks) {
         if (-not (Test-Path -LiteralPath (Join-Path $Root $c))) { return $false }
@@ -53,6 +54,9 @@ if (Test-SourceReady) {
     Write-Host 'Frontborne source tree and build dependencies are already prepared.'
     exit 0
 }
+
+# Setup is about to run: drop any old ready marker so a failed run never looks finished.
+Remove-Item -LiteralPath (Join-Path $Root 'fork\.ready') -Force -ErrorAction SilentlyContinue
 
 $py = Get-Command 'py' -ErrorAction SilentlyContinue
 if (-not $py) {
@@ -159,6 +163,8 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not apply the Frontborne fork patches to the pinned source.'
     }
+    # Marker: only a complete setup (base copied, Home.cpp written, all patches applied) counts as ready.
+    [System.IO.File]::WriteAllText((Join-Path $Root 'fork\.ready'), "ready`r`n")
 
     if (-not (Test-SourceReady)) {
         throw 'The source tree is incomplete after setup (a required file is missing).'
