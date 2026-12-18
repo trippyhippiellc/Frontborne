@@ -1,0 +1,38 @@
+--- a/Client/Source/Game/Screens/Servers.cpp
++++ b/Client/Source/Game/Screens/Servers.cpp
+@@ -87,6 +87,7 @@
+     bool hovered = false;
+     const bool pressed = hit(id, x, y, w, h, &hovered) && enabled;
+     const float warm = enabled ? follow((std::string("srv.chip.") + id).c_str(), hovered ? 1.0f : 0.0f, 0.12f) : 0.0f;
++    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x71u, hovered && enabled);
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+     const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
+     const VanVec4 base = !enabled ? VanVec4(0.045f, 0.058f, 0.072f, 0.85f) : active ? VanVec4(0.150f, 0.190f, 0.225f, 0.98f) : VanVec4(0.072f, 0.096f, 0.122f, 0.95f);
+@@ -95,7 +96,10 @@
+     dl->AddRect(a, b, col(active ? p.gold : p.bevel, 0.75f + 0.25f * warm), 0, 0, px(1.1f));
+     if (active) dl->AddRectFilled(a, stage(x + w, y + 3), col(p.gold));
+     text(dl, font_bold(), 13, x + w * 0.5f, y + (h - 14.0f) * 0.5f, col(enabled && (active || warm > 0.5f) ? p.text : p.text_dim), label, Align::Center);
+-    if (pressed) click_sound();
++    if (pressed) {
++        click_sound();
++        if (is_back_label(label)) back_sound();
++    }
+     return pressed;
+ }
+ 
+@@ -104,6 +108,7 @@
+     bool hovered = false;
+     const bool pressed = hit(id, x, y, w, 54, &hovered);
+     const float warm = follow((std::string("srv.nav.") + id).c_str(), hovered ? 1.0f : 0.0f, 0.12f);
++    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x72u, hovered);
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+     const VanVec2 a = stage(x, y), b = stage(x + w, y + 54);
+     dl->AddRectFilled(a, b, col(mix(active ? VanVec4(0.14f, 0.18f, 0.215f, 0.98f) : VanVec4(0.06f, 0.08f, 0.10f, 0.9f), VanVec4(0.24f, 0.18f, 0.12f, 0.95f), warm * 0.5f)));
+@@ -355,6 +360,7 @@
+             bool hovered = false;
+             const bool pressed = hit((std::string("##srvrow") + std::to_string(idx)).c_str(), lx + 24, y, lw - 48, row_h - 4, &hovered);
+             const float warm = follow((std::string("srv.row.") + std::to_string(idx)).c_str(), hovered && !sel ? 1.0f : 0.0f, 0.10f);
++            hover_sound_for(0x9000ul + static_cast<unsigned long>(idx), hovered && !sel);
+             const VanVec2 a = stage(lx + 24, y), b = stage(lx + lw - 24, y + row_h - 4);
+             dl->AddRectFilled(a, b, col(sel ? p.select : mix(VanVec4(0.060f, 0.082f, 0.108f, 0.85f), VanVec4(0.16f, 0.12f, 0.08f, 0.9f), warm)));
+             dl->AddRect(a, b, col(sel ? p.gold : p.bevel, sel ? 0.95f : 0.45f + 0.3f * warm), 0, 0, px(sel ? 1.4f : 1.0f));

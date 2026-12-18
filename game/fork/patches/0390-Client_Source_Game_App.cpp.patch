@@ -1,0 +1,61 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -157,6 +157,21 @@
+         }
+     }
+     sounds_.attach(&mixer_, &data_);
++    // Original cues ship in game/audio (the exe is in game/bin, Content in game/Client/Content).
++    {
++        std::error_code ec;
++        std::filesystem::path audio = opts.content_dir.parent_path() / "audio";
++        if (!std::filesystem::exists(audio / "manifest.json", ec)) {
++            const auto exe = eng::fs::executable_directory();
++            for (const auto& c : {exe / "audio", exe.parent_path() / "audio", exe.parent_path() / "game" / "audio"})
++                if (std::filesystem::exists(c / "manifest.json", ec)) {
++                    audio = c;
++                    break;
++                }
++        }
++        sounds_.set_audio_dir(audio);
++        LOG_INFO("Audio cues: %s", eng::str::narrow(audio.wstring()).c_str());
++    }
+     sounds_.apply(settings_);
+     session_.set_global_chat(settings_.global_chat);
+     session_.set_room_invites(settings_.room_invites);
+@@ -196,6 +211,8 @@
+     }
+     sounds_.set_logging(!opts.autotest.empty());
+     ui::set_click_sound([this] { sounds_.play(Sounds::Menu::Click); });
++    ui::set_hover_sound([this] { sounds_.play(Sounds::Menu::Hover); });
++    ui::set_back_sound([this] { sounds_.play(Sounds::Menu::Back); });
+     atlas_.set_device(&device_, &data_);
+     atlas_.set_clan_marks(&clan_marks_);
+     stage_ = std::make_unique<ModelStage>(*this);
+@@ -622,6 +639,16 @@
+ 
+ void App::go(Screen s) {
+     if (s == screen_) return;
++    // Going up a level (Shop -> Home, Servers -> Home) plays the back tick.
++    auto depth = [](Screen x) {
++        switch (x) {
++            case Screen::Home: case Screen::Servers: case Screen::CodeName: case Screen::Boot: return 1;
++            case Screen::Channels: case Screen::Shop: case Screen::Recordings: return 2;
++            case Screen::Lobby: case Screen::Room: return 3;
++            default: return 0;
++        }
++    };
++    if (depth(s) > 0 && depth(screen_) > 0 && depth(s) < depth(screen_)) ui::back_sound();
+     LOG_INFO("Screen: %s -> %s", screen_name(screen_), screen_name(s));
+     screen_ = s;
+     screen_since_ = now_;
+@@ -923,6 +950,10 @@
+ }
+ 
+ void App::draw_screen() {
++    // Esc in the menus: the back tick (the screens themselves do the leaving).
++    const bool menu_screen = screen_ == Screen::Home || screen_ == Screen::Servers || screen_ == Screen::CodeName || screen_ == Screen::Channels ||
++                             screen_ == Screen::Lobby || screen_ == Screen::Room || screen_ == Screen::Shop || screen_ == Screen::Recordings;
++    if (menu_screen && !state_->settings_open && window_.input().key_pressed(VK_ESCAPE)) ui::back_sound();
+     switch (screen_) {
+         case Screen::Boot: draw_boot(*this); break;
+         case Screen::Home: draw_home(*this); break;

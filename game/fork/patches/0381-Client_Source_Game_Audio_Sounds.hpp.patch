@@ -1,0 +1,126 @@
+--- a/Client/Source/Game/Audio/Sounds.hpp
++++ b/Client/Source/Game/Audio/Sounds.hpp
+@@ -6,6 +6,14 @@
+ // and its `BGM` (glum.mp3, looped): read on the boot thread so the first click is not a hitch. The match's sounds are placed in
+ // the world (play_at) around a listener: each fades with distance by its own table's reach and
+ // sits left or right of where the listener faces.
++//
++// Original sounds (game/audio/manifest.json, made by tools/gen_audio.py) fill the gaps: cues the
++// archives lack (hit tick, head shot ping, hurt, death, the storm) and stand-ins for a sound
++// archive that does not hold a file (shots by weapon class, reload and bolt, steps by surface, the
++// menu theme). They are loaded from disk by load_originals() beside the exe (game/audio).
++//
++// Playback is budgeted: a cue has a minimum gap (no spam), 3D one-shots stop at a fixed count of
++// voices and the mixer steals the oldest one-shot past its own cap.
+ #pragma once
+ 
+ #include "Engine/Audio/Mixer.hpp"
+@@ -14,6 +22,8 @@
+ #include "SF/Data.hpp"
+ #include "SF/SoundTables.hpp"
+ 
++#include <array>
++#include <filesystem>
+ #include <map>
+ #include <memory>
+ #include <mutex>
+@@ -27,14 +37,27 @@
+ class Sounds {
+ public:
+     enum class Menu : eng::u8 {
+-        Click, Spend, WeaponType, WeaponEquip,
++        Click, Hover, Back, Spend, WeaponType, WeaponEquip,
+         CapsuleBuy, CapsuleShake, CapsuleOpen, CapsuleWin, CapsuleLose, CapsuleList,
+         Count
+     };
+ 
++    // The original cues (ids match game/audio/manifest.json, one WAV each).
++    enum class Cue : eng::u8 {
++        ShotRifle, ShotSmg, ShotSniper, ShotShotgun, ShotPistol,
++        Reload, Bolt, EmptyClick, KnifeSwing, Hitmarker, Headshot,
++        StepConcrete, StepDirt, StepMetal, Jump, Land, Hurt, Death,
++        UiClick, UiHover, UiBack, MatchStart, RoundStart, RoundEnd, StormWarning, MenuTheme,
++        Count
++    };
++
+     void attach(eng::audio::Mixer* mixer, const sf::Data* data) { mixer_ = mixer, data_ = data; }
+-    // The tables, the menu set and the music, read now (the boot thread).
++    // Where the original WAVs and manifest.json live (game/audio). Set before preload().
++    void set_audio_dir(const std::filesystem::path& dir) { audio_dir_ = dir; }
++    // The tables, the menu set, the music and the original cues, read now (the boot thread).
+     void preload();
++    // Reads manifest.json and decodes every original cue; a missing file is logged, not fatal.
++    void load_originals();
+     const sf::SoundTables& tables() const { return tables_; }
+     // A server's own weapons are numbered per session: which sounds a number has is forgotten when
+     // its packs come or go.
+@@ -43,8 +66,16 @@
+     // A sound from the archives by its table name ("General\\hit1.mp3"), decoded the first
+     // time and kept. Null when the archives lack it. Safe from any thread.
+     std::shared_ptr<const eng::audio::Pcm> get(std::string_view name);
++    // An original cue's decoded sound (null when its WAV was not found).
++    std::shared_ptr<const eng::audio::Pcm> cue_pcm(Cue c) const;
++    bool has_cue(Cue c) const { return cue_pcm(c) != nullptr; }
+ 
+     void play(Menu which);
++    // Original cues in the listener's own head (your gun, a hit you made, the alarm) and at a
++    // point in the world (another soldier's fall-back sound): own volume, bus and gap from the
++    // manifest; play_cue_at adds the same distance falloff and pan as play_at.
++    eng::audio::VoiceId play_cue(Cue c, float volume = 1, float pitch = 1);
++    eng::audio::VoiceId play_cue_at(Cue c, const eng::Vec3& at, float min, float max, float volume = 1, float pitch = 1);
+     // The lobby's music: fades in when on, out when off; the same track carries on between.
+     void set_music(bool on);
+     // The settings' volumes onto the mixer's buses.
+@@ -58,7 +89,7 @@
+     // Where the ears are (centimetres, yaw in degrees).
+     void set_listener(const eng::Vec3& position, float yaw);
+     // A file at a point in the world: full volume within `min` metres, fading to nothing a
+-    // little past `max`. 0 when it is too far to hear or missing.
++    // little past `max`. 0 when it is too far to hear, missing or over the 3D voice budget.
+     eng::audio::VoiceId play_at(std::string_view file, const eng::Vec3& at, float min, float max, float volume = 1, float pitch = 1);
+     // A file in the listener's own head (your gun, your footsteps, what hits you).
+     eng::audio::VoiceId play_2d(std::string_view file, float volume = 1, float pitch = 1);
+@@ -72,14 +103,35 @@
+     void stop_world();
+     // Tests: every world sound into the log (what, how far, how loud).
+     void set_logging(bool on) { logging_ = on; }
++    // How many 3D one-shots may sound at once on the Sfx bus (budget for many shooters).
++    static constexpr int kWorldVoices = 40;
+ 
+ private:
++    struct CueState {
++        std::shared_ptr<const eng::audio::Pcm> pcm;
++        eng::audio::Bus bus = eng::audio::Bus::Sfx;
++        float volume = 1;
++        bool loop = false;
++        double gap = 0.03;   // seconds between two plays of the same cue
++    };
++    // Where a point in the world sits against the listener: gain by distance, pan, rear damping.
++    struct Placed {
++        float gain = 0, pan = 0, behind = 1;
++    };
++    Placed place(const eng::Vec3& at, float min, float max) const;
++    bool allow(const std::string& key, double gap);
++    eng::audio::VoiceId spatial(const std::shared_ptr<const eng::audio::Pcm>& pcm, const eng::Vec3& at, float min, float max, float volume, float pitch,
++                                eng::audio::Bus bus);
++
+     eng::audio::Mixer* mixer_ = nullptr;
+     const sf::Data* data_ = nullptr;
+     sf::SoundTables tables_;
+     std::mutex mutex_;
+     std::map<std::string, std::shared_ptr<const eng::audio::Pcm>> cache_;
+     std::map<u16, const sf::WeaponSounds*> weapon_cache_;
++    std::array<CueState, size_t(Cue::Count)> cues_{};
++    bool cues_loaded_ = false;
++    std::filesystem::path audio_dir_;
+     eng::audio::VoiceId music_ = 0;
+     bool music_on_ = false;
+     int last_click_frame_ = -1;
+@@ -87,6 +139,7 @@
+     eng::Vec3 ear_;
+     float ear_yaw_ = 0;
+     eng::u32 rng_ = 0x9E3779B9u;
++    std::map<std::string, double> last_played_;   // rate limit: key -> monotonic seconds
+     bool logging_ = false;
+ };
+ 

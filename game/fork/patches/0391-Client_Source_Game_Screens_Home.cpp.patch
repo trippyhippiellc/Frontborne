@@ -1,0 +1,46 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -120,6 +120,7 @@
+     const bool hovered = enabled && VanGui::IsItemHovered();
+     const std::string key = std::string("home.chip.") + id;
+     const float warm = enabled ? follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f) : 0.0f;
++    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x61u, hovered && enabled);
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+     const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
+     const VanVec4 base = !enabled ? VanVec4(0.045f, 0.058f, 0.072f, 0.85f)
+@@ -135,7 +136,10 @@
+     const bool has_sub = sub && *sub;
+     text(dl, font_bold(), 16, tx, y + (has_sub ? 10.0f : (h - 19.0f) * 0.5f), col(enabled ? (active ? p.gold_bright : p.text) : p.text_mute), label);
+     if (has_sub) text(dl, font_body(), 12, tx, y + 31.0f, col(enabled ? p.text_dim : p.text_mute), sub);
+-    if (pressed && enabled) click_sound();
++    if (pressed && enabled) {
++        click_sound();
++        if (is_back_label(label)) back_sound();
++    }
+     return pressed && enabled;
+ }
+ 
+@@ -146,6 +150,7 @@
+     const bool hovered = enabled && VanGui::IsItemHovered();
+     const std::string key = std::string("home.play.") + id;
+     const float warm = enabled ? follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f) : 0.0f;
++    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x62u, hovered && enabled);
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+     const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
+     const VanVec4 c1 = enabled ? mix(VanVec4(0.98f, 0.50f, 0.16f, 1.0f), VanVec4(1.0f, 0.68f, 0.34f, 1.0f), warm) : VanVec4(0.12f, 0.15f, 0.18f, 1.0f);
+@@ -171,6 +176,7 @@
+     const bool hovered = VanGui::IsItemHovered();
+     const std::string key = std::string("home.nav.") + id;
+     const float warm = follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f);
++    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x63u, hovered);
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+     const VanVec2 a = stage(x, y), b = stage(x + w, y + 54);
+     dl->AddRectFilled(a, b, col(mix(active ? VanVec4(0.14f, 0.18f, 0.215f, 0.98f) : VanVec4(0.06f, 0.08f, 0.10f, 0.9f), VanVec4(0.24f, 0.18f, 0.12f, 0.95f),
+@@ -803,6 +809,7 @@
+     const bool held = VanGui::IsItemActive();
+     const std::string key = std::string("home.mode.") + id;
+     const float warm = follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f);
++    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x64u, hovered);
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+     const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
+     dl->AddRectFilled(stage(x + 5, y + 7), stage(x + w + 5, y + h + 7), VAN_COL32(0, 0, 0, 140));

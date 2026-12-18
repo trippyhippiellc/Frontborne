@@ -1,0 +1,104 @@
+--- a/Client/Source/Game/Ui/Ui.cpp
++++ b/Client/Source/Game/Ui/Ui.cpp
+@@ -7,6 +7,7 @@
+ #include <vangui/misc/vangui_notify.h>
+ 
+ #include <algorithm>
++#include <cctype>
+ #include <cmath>
+ #include <cstdarg>
+ #include <cstdio>
+@@ -324,12 +325,14 @@
+                       VanGuiWindowFlags_NoFocusOnAppearing);
+     VanGui::PopStyleVar(2);
+     dl = VanGui::GetWindowDrawList();
++    const unsigned long hov_key = static_cast<unsigned long>(VanGui::GetID("##hover"));
+     VanGui::BeginDisabled(!enabled);
+     const bool pressed = VanGui::InvisibleButton("##b", {px(w), px(h)});
+     const bool hovered = VanGui::IsItemHovered();
+     const bool held = VanGui::IsItemActive();
+     VanGui::EndDisabled();
+     const float warm = hover_ease(VanGui::GetID("##warm"), hovered && enabled);
++    hover_sound_for(hov_key, hovered && enabled);
+     int state = 0;
+     if (!enabled) state = states >= 4 ? 3 : 0;
+     else if (held) state = std::min(2, states - 1);
+@@ -361,6 +364,7 @@
+     const bool held = VanGui::IsItemActive();
+     VanGui::EndDisabled();
+     const float warm = hover_ease(VanGui::GetID(label), hovered && enabled);
++    hover_sound_for(static_cast<unsigned long>(VanGui::GetID("##hover")) ^ 0x51u, hovered && enabled);
+     VanDrawList* dl = VanGui::GetWindowDrawList();
+     VanVec4 top = VanVec4(0.135f, 0.175f, 0.215f, 1), bot = VanVec4(0.065f, 0.090f, 0.115f, 1), edge = VanVec4(0.0f, 0.0f, 0.0f, 1);
+     VanVec4 label_col = p.text;
+@@ -388,7 +392,10 @@
+     const VanVec2 tp{pos.x + (size.x - tsz.x) * 0.5f, pos.y + (size.y - tsz.y) * 0.5f + (held ? 1.0f : 0.0f)};
+     dl->AddText(font_bold(), px(fs), {tp.x + 1, tp.y + 1}, VAN_COL32(0, 0, 0, int(200 * a)), label, end);
+     dl->AddText(font_bold(), px(fs), tp, col(mix(label_col, p.gold_bright, warm * 0.6f), a), label, end);
+-    if (pressed && enabled) click_sound();
++    if (pressed && enabled) {
++        click_sound();
++        if (is_back_label(label)) back_sound();
++    }
+     return pressed && enabled;
+ }
+ 
+@@ -415,6 +422,7 @@
+             click_sound();
+         }
+         const bool hov = VanGui::IsItemHovered();
++        hover_sound_for(static_cast<unsigned long>(VanGui::GetID("##hover")), hov);
+         const float on = follow("##on", selected == int(i) ? 1.0f : 0.0f, 0.15f);
+         const float warm = hover_ease(VanGui::GetID("##h"), hov);
+         const VanVec2 b{pos.x + px(tw), pos.y + px(h)};
+@@ -619,14 +627,50 @@
+ 
+ namespace {
+ std::function<void()> g_click;
++std::function<void()> g_hover;
++std::function<void()> g_back;
++unsigned long g_hover_key = 0;
++bool back_label(const char* s) {
++    if (!s) return false;
++    while (*s == ' ' || *s == '#') ++s;
++    auto starts = [&](const char* word) {
++        for (const char* w = word; *w; ++w, ++s)
++            if (std::toupper(static_cast<unsigned char>(*s)) != *w) return false;
++        return true;
++    };
++    return starts("BACK") || starts("CANCEL") || starts("CLOSE");
+ }
++}  // namespace
+ 
+ void set_click_sound(std::function<void()> play) { g_click = std::move(play); }
++void set_hover_sound(std::function<void()> play) { g_hover = std::move(play); }
++void set_back_sound(std::function<void()> play) { g_back = std::move(play); }
+ 
+ void click_sound() {
+     if (g_click) g_click();
+ }
+ 
++void hover_sound() {
++    if (g_hover) g_hover();
++}
++
++void back_sound() {
++    if (g_back) g_back();
++}
++
++void hover_sound_for(unsigned long key, bool hovered) {
++    if (hovered) {
++        if (key != g_hover_key) {
++            g_hover_key = key;
++            hover_sound();
++        }
++    } else if (g_hover_key == key) {
++        g_hover_key = 0;
++    }
++}
++
++bool is_back_label(const char* label) { return back_label(label); }
++
+ // ── Modals ─────────────────────────────────────────────────────────────────────
+ 
+ void open_modal(const char* id) {

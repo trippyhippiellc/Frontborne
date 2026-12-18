@@ -1,0 +1,67 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -669,6 +669,7 @@
+                 announced_ = true;
+                 banner_ = mode_name(settings_.mode);
+                 banner_at_ = now;
++                audio_->round_start(true);   // the match start sting
+             }
+             break;
+         }
+@@ -680,6 +681,7 @@
+             banner_ = mode_info(settings_.mode).rounds ? eng::str::format("ROUND %u", unsigned(m.round)) : std::string(mode_name(settings_.mode));
+             if (now - sides_changed_at_ < 3.0) banner_ = "SIDES CHANGED  -  " + banner_;
+             banner_at_ = now;
++            if (m.round > 1) audio_->round_start(false);   // a later round's start sting
+             break;
+         }
+         case Msg::Spawn: {
+@@ -762,6 +764,7 @@
+                 damaged_at_ = now;
+                 if (!watching_) app_.rumble(0.75f, 0.18f);
+                 damage_from_ = m.from;
++                if (m.amount > 0) audio_->hurt(m.health <= 0);   // the hurt thud (the server's word)
+                 if (m.attacker != me_) taken_from_[m.attacker].first += m.amount, ++taken_from_[m.attacker].second;
+             }
+             if (m.attacker == me_ && m.victim != me_) dealt_to_[m.victim].first += m.amount, ++dealt_to_[m.victim].second;
+@@ -769,6 +772,7 @@
+             if (m.attacker == me_ && m.victim != me_) {
+                 hit_marker_ = now;
+                 zone_hit_at_ = now, zone_hit_ = m.zone, zone_hit_kill_ = false;
++                audio_->hit_confirm(HitZone(m.zone) == HitZone::Head, false);   // the hit tick (and ping)
+             }
+             if (auto it = players_.find(m.victim); it != players_.end()) it->second.health = m.health;
+             if (m.amount > 0) {
+@@ -825,6 +829,7 @@
+             if (m.victim == me_) {
+                 alive_ = false;
+                 died_at_ = now;
++                audio_->death_at(move_.origin, true);
+                 // The death screen's facts, taken now: they change once the killer moves on.
+                 DeathInfo d;
+                 d.killer = m.killer == m.victim ? 0 : m.killer;
+@@ -840,6 +845,9 @@
+                 if (auto it = dealt_to_.find(m.killer); it != dealt_to_.end()) d.dealt = it->second.first, d.hits_dealt = it->second.second;
+                 death_ = d;
+                 spectating_ = 0;
++            } else {
++                if (m.killer == me_) audio_->hit_confirm((m.flags & kKillHeadshot) != 0, true);   // the kill's confirm
++                if (auto it = players_.find(m.victim); it != players_.end()) audio_->death_at(it->second.position, false);
+             }
+             break;
+         }
+@@ -1058,6 +1066,14 @@
+     const double now = app_.now();
+     if (dev::enabled()) dev_update(dt, now);
+     audio_->update(now);
++    // Battle Royale: standing in the storm is a klaxon reminder every ten seconds.
++    if (settings_.mode == Mode::BattleRoyale && alive_ && br_storm_ && mode_state_.br_radius > 0 && mode_state_.br_drop_left == 0) {
++        const float dx = move_.origin.x - mode_state_.br_center.x, dz = move_.origin.z - mode_state_.br_center.z;
++        if (dx * dx + dz * dz > mode_state_.br_radius * mode_state_.br_radius && now - storm_out_at_ > 10.0) {
++            storm_out_at_ = now;
++            audio_->storm_warning(0.6f);
++        }
++    }
+     if (round_time_ > 0) round_time_ = std::max(0.0f, round_time_ - dt);
+     // A streak is gone once its tail has reached where the bullet stopped.
+     std::erase_if(tracers_, [&](const Tracer& t) { return float(now - t.time) * kTracerSpeed > eng::length(t.b - t.a) + kTracerLength || now - t.time > 1.5; });
