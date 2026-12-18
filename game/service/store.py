@@ -96,6 +96,7 @@ class Store:
         self.lock = threading.RLock()
         self.register_code = register_code
         self.registration_open = registration_open
+        self.ranked_dev_bots = False
         self.db = self._load_db()
         self.key_id = 1
         self.seed, self.pub = self._load_key()
@@ -147,6 +148,10 @@ class Store:
         db.setdefault("clans", {})
         db.setdefault("next_clan", 1)
         db.setdefault("presence", {})
+        db.setdefault("ranked_records", {})
+        db.setdefault("ranked_queue", [])
+        db.setdefault("ranked_matches", {})
+        db.setdefault("ranked_next_match", 1)
         return db
 
     def save(self):

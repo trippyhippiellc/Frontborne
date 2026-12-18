@@ -19,7 +19,7 @@ class Client:
     def __init__(self, base):
         self.base = base.rstrip("/")
 
-    def call(self, method, path, body=None, token=None, headers=None, raw_body=None):
+    def call(self, method, path, token=None, body=None, headers=None, raw_body=None):
         data = raw_body if raw_body is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
         req = urllib.request.Request(self.base + path, data=data, method=method)
         req.add_header("Content-Type", "application/json")
@@ -276,6 +276,197 @@ class ServiceTests(unittest.TestCase):
         code, body, _, _ = self.c.call("POST", "/v1/clan", {"op": "disband"}, token=at)
         self.assertTrue(body["ok"])
         self.assertFalse(body["state"]["member"])
+
+    def test_ranked_queue_match_report_leaderboard_and_restart(self):
+        alice = self.register("alice")
+        bob = self.register("bob")
+        carol = self.register("carol")
+        at, bt, ct = alice["token"], bob["token"], carol["token"]
+        # Initial profile: hidden rating 1000, visible Silver II.
+        code, body, _, _ = self.c.call("GET", "/v1/ranked/profile", token=at)
+        self.assertEqual(code, 200, body)
+        self.assertEqual(body["profile"]["rating"], 1000)
+        self.assertEqual(body["profile"]["label"], "Silver II")
+        self.assertEqual(body["profile"]["wins"], 0)
+        # Register and heartbeat a dedicated ranked server.
+        seed = b"\x17" * 32
+        pub = ed25519.public_key(seed).hex()
+        code, body, _, _ = self.c.call("POST", "/v1/server/redeem", {"code": "secret-code", "pubkey": pub})
+        self.assertEqual(code, 200, body)
+        dsid = body["server_id"]
+        hb = json.dumps({"name": "Ranked Server", "port": 27250, "players": 0, "slots": 16, "listed": True}).encode("utf-8")
+        h = signed_server_headers(seed, dsid, "POST", "/v1/server/heartbeat", hb)
+        self.assertEqual(self.c.call("POST", "/v1/server/heartbeat", raw_body=hb, headers=h)[0], 200)
+        # One player waits instead of being dropped.
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "join", "server_id": dsid}, token=at)
+        self.assertEqual(code, 200, body)
+        self.assertEqual(body["state"], "searching")
+        self.assertEqual(body["position"], 1)
+        self.assertEqual(body["size"], 1)
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "status"}, token=at)
+        self.assertEqual(body["state"], "searching")
+        # Second player is matched into the same room; host and guest see the same details.
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "join", "server_id": dsid}, token=bt)
+        self.assertEqual(code, 200, body)
+        self.assertEqual(body["state"], "matched")
+        bm = body["match"]
+        self.assertFalse(bm["host"])
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "status"}, token=at)
+        self.assertEqual(body["state"], "matched")
+        am = body["match"]
+        self.assertTrue(am["host"])
+        self.assertEqual(am["id"], bm["id"])
+        self.assertEqual(am["room_title"], bm["room_title"])
+        self.assertEqual(am["room_password"], bm["room_password"])
+        self.assertEqual(am["server"]["id"], dsid)
+        self.assertEqual(am["server"]["port"], 27250)
+        self.assertEqual(am["bots"], 0)
+        mid = am["id"]
+        # A client cannot report a ranked result without server credentials.
+        report = json.dumps({
+            "ranked_match": mid, "winner": 0,
+            "players": [{"account": alice["me"]["id"], "team": 0}, {"account": bob["me"]["id"], "team": 1}],
+        }).encode("utf-8")
+        code, body, _, _ = self.c.call("POST", "/v1/server/report", raw_body=report,
+                                         headers={"Authorization": "Bearer " + at})
+        self.assertEqual(code, 401)
+        # The assigned server reports a win for alice.
+        h = signed_server_headers(seed, dsid, "POST", "/v1/server/report", report)
+        code, body, _, _ = self.c.call("POST", "/v1/server/report", raw_body=report, headers=h)
+        self.assertEqual(code, 200, body)
+        code, ap, _, _ = self.c.call("GET", "/v1/ranked/profile", token=at)
+        code, bp, _, _ = self.c.call("GET", "/v1/ranked/profile", token=bt)
+        ap, bp = ap["profile"], bp["profile"]
+        self.assertGreater(ap["rating"], 1000)
+        self.assertLess(bp["rating"], 1000)
+        self.assertEqual((ap["wins"], ap["losses"]), (1, 0))
+        self.assertEqual((bp["wins"], bp["losses"]), (0, 1))
+        self.assertEqual(ap["history"][0]["match"], mid)
+        self.assertEqual(ap["history"][0]["result"], "win")
+        self.assertGreater(ap["history"][0]["delta"], 0)
+        self.assertEqual(bp["history"][0]["result"], "loss")
+        self.assertLess(bp["history"][0]["delta"], 0)
+        # One result per match: a duplicate report is rejected.
+        code, body, _, _ = self.c.call("POST", "/v1/server/report", raw_body=report, headers=h)
+        self.assertEqual(code, 409)
+        # Leaderboard orders by rating, highest first.
+        code, lb, _, _ = self.c.call("GET", "/v1/ranked/leaderboard", token=ct)
+        self.assertEqual(code, 200, lb)
+        rows = lb["leaderboard"]
+        self.assertEqual([r["name"] for r in rows[:2]], ["alice", "bob"])
+        self.assertEqual(rows[0]["rank"], 1)
+        self.assertEqual(rows[0]["wins"], 1)
+        self.assertEqual(rows[1]["losses"], 1)
+        self.assertGreaterEqual(rows[0]["rating"], rows[1]["rating"])
+        # A draw against a player with a different rating changes both by a point.
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "join", "server_id": dsid}, token=at)
+        self.assertEqual(body["state"], "searching")
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "join", "server_id": dsid}, token=ct)
+        self.assertEqual(body["state"], "matched")
+        cm = body["match"]
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "status"}, token=at)
+        self.assertEqual(body["state"], "matched")
+        draw_id = body["match"]["id"]
+        report2 = json.dumps({
+            "ranked_match": draw_id, "winner": 2,
+            "players": [{"account": alice["me"]["id"], "team": 0}, {"account": carol["me"]["id"], "team": 1}],
+        }).encode("utf-8")
+        h2 = signed_server_headers(seed, dsid, "POST", "/v1/server/report", report2)
+        code, body, _, _ = self.c.call("POST", "/v1/server/report", raw_body=report2, headers=h2)
+        self.assertEqual(code, 200, body)
+        code, cp, _, _ = self.c.call("GET", "/v1/ranked/profile", token=ct)
+        cp = cp["profile"]
+        self.assertEqual(cp["draws"], 1)
+        self.assertEqual(cp["history"][0]["result"], "draw")
+        self.assertNotEqual(cp["rating"], 1000)
+        # Another server cannot report the draw for a different match.
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "join", "server_id": dsid}, token=at)
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "join", "server_id": dsid}, token=bt)
+        bad_id = body["match"]["id"]
+        bad_report = json.dumps({
+            "ranked_match": bad_id, "winner": 0,
+            "players": [{"account": alice["me"]["id"], "team": 0}, {"account": bob["me"]["id"], "team": 1}],
+        }).encode("utf-8")
+        bad_seed = b"\x18" * 32
+        code, body, _, _ = self.c.call("POST", "/v1/server/redeem", {"code": "secret-code", "pubkey": ed25519.public_key(bad_seed).hex()})
+        other_sid = body["server_id"]
+        hb = json.dumps({"name": "Other Server", "port": 27251, "players": 0, "slots": 16, "listed": True}).encode("utf-8")
+        ho = signed_server_headers(bad_seed, other_sid, "POST", "/v1/server/heartbeat", hb)
+        self.assertEqual(self.c.call("POST", "/v1/server/heartbeat", raw_body=hb, headers=ho)[0], 200)
+        ho = signed_server_headers(bad_seed, other_sid, "POST", "/v1/server/report", bad_report)
+        self.assertEqual(self.c.call("POST", "/v1/server/report", raw_body=bad_report, headers=ho)[0], 403)
+        # Restart: rating, history and leaderboard come back from frontborne.json.
+        code, final, _, _ = self.c.call("GET", "/v1/ranked/profile", token=at)
+        ap_final = final["profile"]
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.httpd = svc.make_service("127.0.0.1", 0, self.tmp.name, register_code="secret-code", verbose=False)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.c = Client("http://127.0.0.1:%d/" % self.port)
+        code, body, _, _ = self.c.call("GET", "/v1/ranked/profile", token=at)
+        self.assertEqual(code, 200, body)
+        self.assertEqual(body["profile"]["rating"], ap_final["rating"])
+        self.assertEqual(body["profile"]["wins"], 1)
+        self.assertEqual(body["profile"]["draws"], 1)
+        self.assertEqual(body["profile"]["history"][0]["match"], draw_id)
+        code, lb, _, _ = self.c.call("GET", "/v1/ranked/leaderboard", token=at)
+        self.assertEqual(lb["leaderboard"][0]["name"], "alice")
+
+    def test_ranked_dev_bots_option_and_report_rules(self):
+        # The default service does not offer dev bot filling.
+        code, status, _, _ = self.c.call("GET", "/v1/status")
+        self.assertFalse(status["ranked_dev_bots"])
+        dave = self.register("dave")
+        dt = dave["token"]
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "join", "server_id": 0, "dev_bots": True}, token=dt)
+        self.assertEqual(code, 403)
+        # Restart with the dev-only option on.
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.httpd = svc.make_service("127.0.0.1", 0, self.tmp.name, register_code="secret-code", verbose=False, ranked_dev_bots=True)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.c = Client("http://127.0.0.1:%d/" % self.port)
+        code, status, _, _ = self.c.call("GET", "/v1/status")
+        self.assertTrue(status["ranked_dev_bots"])
+        # One queued player with the opt-in is filled with one bot on This PC at once.
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "join", "server_id": 0, "dev_bots": True}, token=dt)
+        self.assertEqual(code, 200, body)
+        self.assertEqual(body["state"], "matched")
+        m = body["match"]
+        self.assertTrue(m["host"])
+        self.assertEqual(m["bots"], 1)
+        self.assertTrue(m["server"]["local"])
+        self.assertEqual(len(m["players"]), 1)
+        # The player's local server registers as This PC and reports the win with its own key.
+        seed = b"\x19" * 32
+        pub = ed25519.public_key(seed).hex()
+        code, body, _, _ = self.c.call("POST", "/v1/thispc", {"pubkey": pub}, token=dt)
+        self.assertEqual(code, 200, body)
+        sid = body["server_id"]
+        report = json.dumps({
+            "ranked_match": m["id"], "winner": 0,
+            "players": [{"account": dave["me"]["id"], "team": 0}],
+        }).encode("utf-8")
+        h = signed_server_headers(seed, sid, "POST", "/v1/server/report", report)
+        code, body, _, _ = self.c.call("POST", "/v1/server/report", raw_body=report, headers=h)
+        self.assertEqual(code, 200, body)
+        code, prof, _, _ = self.c.call("GET", "/v1/ranked/profile", token=dt)
+        self.assertGreater(prof["profile"]["rating"], 1000)
+        self.assertEqual(prof["profile"]["wins"], 1)
+        # A report naming a player who was not assigned to the match is rejected.
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "join", "server_id": 0, "dev_bots": True}, token=dt)
+        m2 = body["match"]
+        code, body, _, _ = self.c.call("GET", "/v1/ranked/profile", token=dt)
+        evil_report = json.dumps({
+            "ranked_match": m2["id"], "winner": 0,
+            "players": [{"account": dave["me"]["id"], "team": 0}, {"account": 9999, "team": 1}],
+        }).encode("utf-8")
+        h = signed_server_headers(seed, sid, "POST", "/v1/server/report", evil_report)
+        self.assertEqual(self.c.call("POST", "/v1/server/report", raw_body=evil_report, headers=h)[0], 400)
+        code, body, _, _ = self.c.call("POST", "/v1/ranked/queue", {"op": "cancel"}, token=dt)
+        self.assertTrue(body["ok"])
 
     def test_persistence_across_restart(self):
         a = self.register("carol", "pass9911")
