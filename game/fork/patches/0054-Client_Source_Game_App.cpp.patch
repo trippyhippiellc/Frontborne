@@ -1,0 +1,15 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -1208,8 +1208,11 @@
+         io.AddMouseButtonEvent(1, d);
+     });
+     if (pointer) {
++        // D-pad steps the pointer too (menu navigation on an Xbox pad): a fixed nudge each frame.
++        const float dx = pad_.down(eng::kPadRight) ? 1.0f : pad_.down(eng::kPadLeft) ? -1.0f : 0.0f;
++        const float dy = pad_.down(eng::kPadUp) ? 1.0f : pad_.down(eng::kPadDown) ? -1.0f : 0.0f;
+         // Squared, so a nudge places it and a push crosses the screen in under a second.
+-        const float sx = pad_.lx(), sy = pad_.ly();
++        const float sx = std::clamp(pad_.lx() + dx, -1.0f, 1.0f), sy = std::clamp(pad_.ly() + dy, -1.0f, 1.0f);
+         const float len = std::sqrt(sx * sx + sy * sy);
+         if (len > 0.01f) {
+             const float speed = 1500.0f * (float(window_.height()) / 900.0f) * std::min(1.0f, len) * dt_;
