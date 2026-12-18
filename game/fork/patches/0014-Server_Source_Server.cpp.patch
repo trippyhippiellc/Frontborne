@@ -14,7 +14,7 @@
          if (!eng::net::url_allowed(options_.tvas, &bad)) return refuse("Team Vanilla's address in server.cfg is not usable: " + bad);
      }
 @@ -93,10 +94,10 @@
-         return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options_.port)));
+         return refuse(eng::str::format("Cannot open UDP port %u (another server running?)", unsigned(options.port)));
      net_.on_foreign = [this](const eng::net::Address& from, std::span<const u8> d) { on_foreign(from, d); };
      started_ = eng::time::now();
 -    if (options_.server_id && options_.key.valid) {
