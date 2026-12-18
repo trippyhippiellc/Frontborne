@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Screens/Shop.cpp
++++ b/Client/Source/Game/Screens/Shop.cpp
+@@ -871,6 +1065,7 @@
+     ui::end_area();
+     if (!s.dev_profile() && s.tv.signed_in) s.request_account_shop();
+     handle_nav(app, Nav::None);
++    if (g_viewer.open) viewer_dialog(app);
+ }
+ 
+ }  // namespace lsf

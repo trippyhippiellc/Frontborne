@@ -1,12 +1,93 @@
 --- a/Client/Source/Game/Screens/Shop.cpp
 +++ b/Client/Source/Game/Screens/Shop.cpp
-@@ -546,8 +572,7 @@
-     } else if (ui::card_button(key, "using_1", bx, by, owned, carried ? "Put it away" : "Carry it into your matches")) {
-         s.set_spray(carried ? kNoSpray : sp.id);
-     }
--    const std::string tip = std::string(sp.name) + "\n" + kSprayAbout + (line.listed ? "\n" + offers_lines(ShopKind::Spray, sp.id, line) : std::string());
--    (void)ui::card_button(key + 1, "view_1", bx + 48, by, true, tip.c_str());
-+    if (ui::card_button(key + 1, "view_1", bx + 48, by, true, "View this spray")) open_viewer(ShopKind::Spray, sp.id);
+@@ -551,7 +601,16 @@
+                          s.save_account_gear(s.account.force, eq);
+                      }
+                  },
+-                 sel_item ? "VIEW 3D" : std::string(), sel_item, [&]() { st.shop_view = true; });
++                 sel ? "VIEW 3D" : std::string(), sel != nullptr, [&]() {
++                     if (!sel) return;
++                     st.shop_view = true;
++                     if (sel->kind == "force") {
++                         const int fid = force_id_of_code(sel->code);
++                         if (fid >= 0) open_viewer(ShopKind::Force, u8(std::clamp(fid, 0, 11)));
++                     } else if (const ItemDef* d = item_by_code(sel->code)) {
++                         open_viewer(ShopKind::Item, d->id);
++                     }
++                 });
  }
  
- void spray_preview(App& app, const ui::Page& page, int picture_id, int text_id, const SprayDef* sp) {
+ // ── Item Shop ───────────────────────────────────────────────────────────────────
+@@ -592,12 +651,16 @@
+         const float cx = gx + float(i % 3) * (cw + gap), cy = gy + float(i / 3) * (ch + gap);
+         const ItemDef* d = item_by_code(it.code);
+         card(app, dl, cx, cy, cw, ch, it.code, it.name, eng::str::format("%u COINS", unsigned(it.price)), item_pic(d), st.shop_pick == it.code, it.owned, false,
+-             it.owned ? "OWNED" : "BUY", true, false,
++             it.owned ? "OWNED" : "BUY", true, true,
+              [&]() {
+                  st.shop_pick = it.code;
+                  if (!it.owned) s.buy_shop_item(it.code);
+              },
+-             nullptr, [&]() { st.shop_pick = it.code; });
++             [&]() {
++                 st.shop_pick = it.code;
++                 if (d) open_viewer(ShopKind::Item, d->id);
++             },
++             [&]() { st.shop_pick = it.code; });
+     }
+     if (pages > 1) {
+         if (action_button("##iprev", x + 24, y + h - 54, 130, 36, "PREV", st.shop_page > 0) && st.shop_page > 0) --st.shop_page;
+@@ -613,7 +676,9 @@
+                  [&]() {
+                      if (sel && !sel->owned) s.buy_shop_item(sel->code);
+                  },
+-                 std::string(), false, nullptr);
++                 sel ? "VIEW" : std::string(), sel != nullptr, [&]() {
++                     if (sd) open_viewer(ShopKind::Item, sd->id);
++                 });
+ }
+ 
+ // ── Inventory ───────────────────────────────────────────────────────────────────
+@@ -683,6 +748,7 @@
+                  [&]() {
+                      st.shop_pick = e.code;
+                      st.shop_view = true;
++                     if (e.wd) open_viewer(ShopKind::Weapon, e.wd->id);
+                  },
+                  [&]() {
+                      if (st.shop_pick != e.code) st.shop_view = false;
+@@ -714,7 +780,10 @@
+                          if (online) equip_online_weapon(app, *sel->wd);
+                          else equip_local_weapon(app, *sel->wd);
+                      },
+-                     "VIEW 3D", sel != nullptr, [&]() { st.shop_view = true; });
++                     "VIEW 3D", sel != nullptr, [&]() {
++                         st.shop_view = true;
++                         if (sel && sel->wd) open_viewer(ShopKind::Weapon, sel->wd->id);
++                     });
+     } else if (st.inv_sub == 1) {
+         struct Entry {
+             std::string code, name;
+@@ -749,7 +818,7 @@
+             const std::string id = e.code + "_" + std::to_string(start + i);
+             const std::string btn = e.is_force ? (e.equipped ? "IN USE" : "USE") : (e.equipped ? "WORN" : "WEAR");
+             card(app, dl, gx + float(i % 3) * (cw + gap), gy + float(i / 3) * (ch + gap), cw, ch, id, e.name, std::string("OWNED"), pic,
+-                 st.shop_pick == e.code, true, e.equipped, btn, true, false,
++                 st.shop_pick == e.code, true, e.equipped, btn, true, true,
+                  [&]() {
+                      if (!online) return;
+                      if (e.is_force) {
+@@ -767,7 +836,12 @@
+                          s.save_account_gear(s.account.force, eq);
+                      }
+                  },
+-                 nullptr, [&]() {
++                 [&]() {
++                     st.shop_pick = e.code;
++                     st.shop_view = true;
++                     if (e.is_force) open_viewer(ShopKind::Force, u8(std::clamp(e.force, 0, 11)));
++                     else if (const ItemDef* d = item_by_code(e.code)) open_viewer(ShopKind::Item, d->id);
++                 }, [&]() {
+                      if (st.shop_pick != e.code) st.shop_view = false;
+                      st.shop_pick = e.code;
+                  });
