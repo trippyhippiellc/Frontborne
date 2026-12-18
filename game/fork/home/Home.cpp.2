@@ -1,206 +1,270 @@
-                if (home_chip("##ranked_devbots", x + w - 490, y + h - 110, 220, 56,
-                              st.home_ranked_dev ? "DEV BOTS ON" : "DEV BOTS OFF", "Dev testing only", st.home_ranked_dev))
+// ── Ranked ──────────────────────────────────────────────────────────────────────
+
+void draw_ranked(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const float x = kL, y = 136.0f, w = kR - kL, h = 650.0f;
+    panel(dl, x, y, w, h, nullptr);
+    heading(dl, x + 32, y + 24, "RANKED", "Solo Queue");
+    if (chip("##ranked_tab_queue", x + w - 392, y + 26, 172, 54, "QUEUE", nullptr, st.home_ranked_tab == 0, true, 6)) st.home_ranked_tab = 0;
+    if (chip("##ranked_tab_board", x + w - 204, y + 26, 172, 54, "LEADERBOARD", nullptr, st.home_ranked_tab == 1, true, 6)) {
+        st.home_ranked_tab = 1;
+        s.request_ranked_leaderboard();
+    }
+    dl->AddLine(stage(x + 32, y + 108), stage(x + w - 32, y + 108), col(p.bevel, 0.8f), px(1.0f));
+    const bool online = !s.dev_profile() && s.tv.signed_in;
+    if (!online) {
+        text(dl, font_heading(), 26, x + 32, y + 170, col(p.text), "SIGN IN TO PLAY RANKED");
+        text(dl, font_body(), 15, x + 32, y + 214, col(p.text_dim), "Needs a Frontborne account and the online service.");
+        if (chip("##ranked_back_offline", x + w - 244, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_ranked = false;
+        return;
+    }
+    if (st.home_ranked_tab == 1) {
+        if (!s.ranked_board_known && !s.ranked_board_loading) s.request_ranked_leaderboard();
+        const float tx = x + 48;
+        text(dl, font_bold(), 12, tx, y + 126, col(p.text_dim), "#");
+        text(dl, font_bold(), 12, tx + 64, y + 126, col(p.text_dim), "PLAYER");
+        text(dl, font_bold(), 12, tx + 540, y + 126, col(p.text_dim), "RANK");
+        text(dl, font_bold(), 12, tx + 850, y + 126, col(p.text_dim), "RATING");
+        text(dl, font_bold(), 12, tx + 1020, y + 126, col(p.text_dim), "W-L");
+        dl->AddLine(stage(tx, y + 150), stage(x + w - 48, y + 150), col(p.bevel, 0.7f), px(1.0f));
+        if (!s.ranked_board_known) {
+            text(dl, font_body(), 16, tx, y + 172, col(p.text_dim), s.ranked_error.empty() ? "Loading leaderboard..." : s.ranked_error.c_str());
+        } else if (s.ranked_board.empty()) {
+            text(dl, font_body(), 16, tx, y + 172, col(p.text_dim), "No ranked results yet.");
+        } else {
+            const int count = std::min<int>(14, int(s.ranked_board.size()));
+            for (int i = 0; i < count; ++i) {
+                const RankedBoardRow& r = s.ranked_board[size_t(i)];
+                const float ry = y + 164 + float(i) * 31.0f;
+                if (i % 2 == 0) dl->AddRectFilled(stage(tx - 12, ry - 4), stage(x + w - 40, ry + 24), VAN_COL32(255, 255, 255, 10));
+                text(dl, font_bold(), 15, tx, ry, col(p.text_dim), std::to_string(r.rank).c_str());
+                text(dl, font_bold(), 16, tx + 64, ry, col(i == 0 ? p.gold_bright : p.text), r.name.c_str());
+                text(dl, font_body(), 15, tx + 540, ry, col(p.gold), r.label.c_str());
+                text(dl, font_bold(), 15, tx + 850, ry, col(p.text), std::to_string(r.rating).c_str());
+                text(dl, font_body(), 15, tx + 1020, ry, col(p.text_dim), eng::str::format("%d-%d", r.wins, r.losses).c_str());
+            }
+        }
+    } else {
+        const RankedProfile& rp = s.ranked;
+        // Left: your rank and last results.
+        text(dl, font_bold(), 12, x + 48, y + 128, col(p.text_dim), "YOUR RANK");
+        if (rp.known) {
+            text(dl, font_heading(), 38, x + 48, y + 150, col(p.gold_bright), rp.label.c_str());
+            float cy = y + 210;
+            stat_tile(dl, x + 48, cy, 210, 72, "RATING", std::to_string(rp.rating), true);
+            stat_tile(dl, x + 270, cy, 180, 72, "BEST", std::to_string(rp.best));
+            stat_tile(dl, x + 462, cy, 180, 72, "WINS", std::to_string(rp.wins));
+            stat_tile(dl, x + 654, cy, 180, 72, "LOSSES", std::to_string(rp.losses));
+            cy += 108;
+            text(dl, font_bold(), 12, x + 48, cy, col(p.text_dim), "LAST RESULTS");
+            cy += 26;
+            if (rp.history.empty()) {
+                text(dl, font_body(), 15, x + 48, cy, col(p.text_dim), "No ranked matches yet.");
+            } else {
+                const int count = std::min<int>(5, int(rp.history.size()));
+                for (int i = 0; i < count; ++i) {
+                    const RankedHistoryEntry& e = rp.history[size_t(i)];
+                    const char* result = e.result.empty() ? "result" : e.result.c_str();
+                    const std::string delta = e.delta >= 0 ? "+" + std::to_string(e.delta) : std::to_string(e.delta);
+                    const std::string line = std::string(result) + "   " + delta + "   ->   " + std::to_string(e.rating);
+                    const VanVec4 c = e.result == "win" ? p.good : (e.result == "loss" ? p.bad : p.text_dim);
+                    text(dl, font_body(), 15, x + 48, cy, col(c), line.c_str());
+                    cy += 26;
+                }
+            }
+        } else {
+            text(dl, font_body(), 16, x + 48, y + 180, col(p.text_dim), s.ranked_error.empty() ? "Loading rank..." : s.ranked_error.c_str());
+        }
+        // Right: the queue card.
+        const float qx = x + w - 530, qy = y + 136, qw = 482, qh = 420;
+        dl->AddRectFilled(stage(qx, qy), stage(qx + qw, qy + qh), VAN_COL32(13, 19, 27, 235));
+        dl->AddRect(stage(qx, qy), stage(qx + qw, qy + qh), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+        dl->AddRectFilled(stage(qx, qy), stage(qx + 92, qy + 3), col(p.gold));
+        icon(dl, 6, qx + 64, qy + 78, 34.0f, col(p.gold_bright));
+        text(dl, font_display(), 34, qx + 32, qy + 128, col(p.text), "FIND A MATCH");
+        text(dl, font_bold(), 13, qx + 32, qy + 180, col(p.text_dim), "SOLO  /  TEAM DEATHMATCH  /  1P");
+        if (s.ranked_queue.searching) {
+            const RankedQueue& q = s.ranked_queue;
+            text(dl, font_heading(), 26, qx + 32, qy + 226, col(p.gold_bright),
+                 eng::str::format("%us   POSITION %d OF %d", unsigned(q.since), q.position, q.size).c_str());
+            text(dl, font_body(), 14, qx + 32, qy + 264, col(p.text_dim), q.message.empty() ? "Searching..." : q.message.c_str());
+            if (chip("##ranked_cancel", qx + 32, qy + qh - 84, 220, 56, "CANCEL", nullptr, false, true, 0)) s.ranked_queue_cancel();
+        } else {
+            const u64 sid = ranked_pick_server(app);
+            text(dl, font_body(), 14, qx + 32, qy + 216, col(p.text_dim), sid ? "Ranked server online." : "No ranked server online.");
+            if (s.tv.ranked_dev_bots) {
+                if (chip("##ranked_devbots", qx + 32, qy + 250, 220, 50, st.home_ranked_dev ? "DEV BOTS ON" : "DEV BOTS OFF", nullptr, st.home_ranked_dev))
                     st.home_ranked_dev = !st.home_ranked_dev;
             }
-            if (home_chip("##ranked_queue", x + 28, y + h - 110, 250, 56, "QUEUE SOLO", "Find a ranked match", false)) {
+            if (play_button("##ranked_queue", qx + qw - 260, qy + qh - 96, 228, 66, "QUEUE", true)) {
                 s.ranked_queue_join(sid, s.tv.ranked_dev_bots && st.home_ranked_dev);
                 st.ranked_poll_at = app.now() + 1.0;
             }
         }
     }
-    if (!s.ranked_error.empty()) text(dl, font_body(), 13, x + 28, y + h - 36, col(p.warn), s.ranked_error.c_str());
-    else if (st.home_ranked_tab == 0 && s.ranked_queue.searching)
-        text(dl, font_body(), 13, x + 28, y + h - 36, col(p.text_mute), "Cancel stops the search; you stay on the Home menu.");
-    if (home_chip("##ranked_back", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_ranked = false;
+    if (!s.ranked_error.empty()) text(dl, font_body(), 13, x + 48, y + h - 44, col(p.warn), s.ranked_error.c_str());
+    if (chip("##ranked_back", x + w - 244, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_ranked = false;
 }
 
-
-constexpr Mode kQpModes[4] = {Mode::TeamDeathmatch, Mode::TeamBattle, Mode::SingleBattle, Mode::Sniper};
-const char* const kQpNames[4] = {"Team Deathmatch", "Team Battle", "Single Battle", "Sniper Mode"};
-const char* const kQpSubs[4] = {"Team fight. Respawns on.", "Rounds with an objective.", "Free-for-all. First to the goal.", "Sniper rifles only."};
-const char* const kQpSizes[4] = {"2 v 2", "3 v 3", "4 v 4", "5 v 5"};
+// ── Battle Royale ───────────────────────────────────────────────────────────────
 
 void draw_br_panel(App& app, VanDrawList* dl) {
     ScreenState& st = app.state();
     Session& s = app.session();
     const Palette& p = pal();
-    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 610.0f;
-    dl->AddRectFilled(stage(x + 5, y + 6), stage(x + w + 5, y + h + 6), VAN_COL32(0, 0, 0, 130));
-    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.11f, 0.15f, 0.13f, 1.0f)), col(VanVec4(0.11f, 0.15f, 0.13f, 1.0f)),
-                                col(VanVec4(0.05f, 0.065f, 0.055f, 1.0f)), col(VanVec4(0.05f, 0.065f, 0.055f, 1.0f)));
-    dl->AddRectFilled(stage(x, y), stage(x + w, y + 4), col(p.gold));
-    dl->AddRect(stage(x, y), stage(x + w, y + h), col(VanVec4(0.24f, 0.30f, 0.26f, 1.0f)), 0.0f, 0, px(1.5f));
-    text(dl, font_bold(), 14, x + 32, y + 28, col(p.gold), "BATTLE ROYALE");
-    text(dl, font_display(), 46, x + 32, y + 52, col(p.text), "Battle Royale");
-    text(dl, font_body(), 17, x + 32, y + 116, col(p.text_dim), "Drop in. Loot up. The last soldier standing wins.");
-    dl->AddLine(stage(x + 32, y + 160), stage(x + w - 32, y + 160), col(p.text_mute, 0.45f), px(1.0f));
+    const float x = kL, y = 136.0f, w = kR - kL, h = 650.0f;
+    panel(dl, x, y, w, h, nullptr);
+    heading(dl, x + 32, y + 24, "BATTLE ROYALE", "Drop In");
+    dl->AddLine(stage(x + 32, y + 108), stage(x + w - 32, y + 108), col(p.bevel, 0.8f), px(1.0f));
 
-    text(dl, font_bold(), 13, x + 32, y + 184, col(p.gold), "MODE");
-    if (home_chip("##br_unranked", x + 32, y + 208, 220, 64, "UNRANKED", "Play for fun", st.home_br_ranked == 0)) st.home_br_ranked = 0;
-    if (home_chip("##br_ranked", x + 264, y + 208, 220, 64, "RANKED", "Competitive", st.home_br_ranked == 1, !s.dev_profile() && s.tv.signed_in)) st.home_br_ranked = 1;
+    text(dl, font_bold(), 12, x + 32, y + 140, col(p.text_dim), "MODE");
+    if (chip("##br_unranked", x + 32, y + 164, 220, 62, "UNRANKED", nullptr, st.home_br_ranked == 0)) st.home_br_ranked = 0;
+    if (chip("##br_ranked", x + 268, y + 164, 220, 62, "RANKED", "SOON", st.home_br_ranked == 1, !s.dev_profile() && s.tv.signed_in && st.home_br_ranked == 1)) st.home_br_ranked = 1;
 
-    text(dl, font_bold(), 13, x + 32, y + 300, col(p.gold), "SQUAD");
-    if (home_chip("##br_solo", x + 32, y + 324, 164, 64, "SOLO", "1 player", st.home_br_squad == 0)) st.home_br_squad = 0;
-    if (home_chip("##br_duo", x + 208, y + 324, 164, 64, "DUO", "Soon", false, false)) st.home_br_squad = 1;
-    if (home_chip("##br_trio", x + 384, y + 324, 164, 64, "TRIO", "Soon", false, false)) st.home_br_squad = 2;
-    if (home_chip("##br_squad", x + 560, y + 324, 164, 64, "SQUAD", "Soon", false, false)) st.home_br_squad = 3;
+    text(dl, font_bold(), 12, x + 32, y + 256, col(p.text_dim), "SQUAD");
+    if (chip("##br_solo", x + 32, y + 280, 164, 62, "SOLO", nullptr, st.home_br_squad == 0)) st.home_br_squad = 0;
+    if (chip("##br_duo", x + 208, y + 280, 164, 62, "DUO", "SOON", false, false)) st.home_br_squad = 1;
+    if (chip("##br_trio", x + 384, y + 280, 164, 62, "TRIO", "SOON", false, false)) st.home_br_squad = 2;
+    if (chip("##br_squad", x + 560, y + 280, 164, 62, "SQUAD", "SOON", false, false)) st.home_br_squad = 3;
 
-    text(dl, font_bold(), 13, x + 32, y + 416, col(p.gold), "LOBBY SIZE");
+    text(dl, font_bold(), 12, x + 32, y + 372, col(p.text_dim), "LOBBY SIZE");
     static const char* const kSizes[3] = {"8 players", "12 players", "16 players"};
     for (int i = 0; i < 3; ++i) {
         const std::string id = std::string("##br_bots") + std::to_string(i);
-        if (home_chip(id.c_str(), x + 32 + float(i) * 176, y + 440, 164, 64, kSizes[i], i == 1 ? "Default" : "Bots fill seats", st.home_br_bots == i)) st.home_br_bots = i;
+        if (chip(id.c_str(), x + 32 + float(i) * 190, y + 396, 176, 62, kSizes[i], nullptr, st.home_br_bots == i)) st.home_br_bots = i;
     }
-    if (st.home_br_ranked == 1) text(dl, font_body(), 14, x + 32, y + 530, col(p.warn), "Ranked Battle Royale is not open yet. Pick Unranked to play.");
-    else text(dl, font_body(), 14, x + 32, y + 530, col(p.text_dim), "You start with a knife. Loot crates for guns, armor and medkits.");
-    const bool can_play = st.home_br_ranked == 0;
-    if (play_button("##br_play", x + w - 300, y + h - 118, 268, 82, "PLAY", can_play)) {
-        const u8 players = st.home_br_bots == 0 ? 8 : st.home_br_bots == 2 ? 16 : 12;
+    if (st.home_br_ranked == 1) text(dl, font_body(), 13, x + 32, y + 500, col(p.warn), "Ranked BR opens soon. Pick Unranked.");
+    else text(dl, font_body(), 13, x + 32, y + 500, col(p.text_dim), "Start with a knife. Loot crates for guns.");
+    if (chip("##br_back", x + 32, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_br = false;
+
+    // Right card: the zone mark and the play button.
+    const float qx = x + w - 560, qy = y + 132, qw = 512, qh = 468;
+    dl->AddRectFilled(stage(qx, qy), stage(qx + qw, qy + qh), VAN_COL32(12, 18, 26, 235));
+    dl->AddRect(stage(qx, qy), stage(qx + qw, qy + qh), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+    dl->AddRectFilled(stage(qx, qy), stage(qx + 92, qy + 3), col(p.gold));
+    icon(dl, 1, qx + qw * 0.5f, qy + 140, 82.0f, col(p.text, 0.9f), 2.8f);
+    text(dl, font_display(), 40, qx + qw * 0.5f, qy + 248, col(p.text), "LAST ONE STANDING", Align::Center);
+    const u8 players = st.home_br_bots == 0 ? 8 : st.home_br_bots == 2 ? 16 : 12;
+    text(dl, font_bold(), 13, qx + qw * 0.5f, qy + 304, col(p.gold_bright),
+         eng::str::format("SOLO  /  %u PLAYERS  /  BOTS FILL", unsigned(players)).c_str(), Align::Center);
+    if (play_button("##br_play", qx + qw - 292, qy + qh - 104, 260, 76, "PLAY", st.home_br_ranked == 0)) {
         start_quick_play(app, Mode::BattleRoyale, players, 1, 0);
     }
-    if (home_chip("##br_back", x + 32, y + h - 96, 200, 58, "BACK", "Home", false)) st.home_br = false;
 }
+
+// ── Quick Play and Training ─────────────────────────────────────────────────────
+
+constexpr Mode kQpModes[4] = {Mode::TeamDeathmatch, Mode::TeamBattle, Mode::SingleBattle, Mode::Sniper};
+const char* const kQpNames[4] = {"TEAM DEATHMATCH", "TEAM BATTLE", "SINGLE BATTLE", "SNIPER"};
+const char* const kQpSubs[4] = {"Respawns on", "Objective rounds", "Free-for-all", "Snipers only"};
+const char* const kQpSizes[4] = {"2v2", "3v3", "4v4", "5v5"};
 
 void draw_play_panel(App& app, VanDrawList* dl) {
     ScreenState& st = app.state();
     const Palette& p = pal();
-    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 610.0f;
+    const float x = kL, y = 136.0f, w = kR - kL, h = 650.0f;
+    panel(dl, x, y, w, h, nullptr);
     const bool training = st.home_play == 2;
-    dl->AddRectFilled(stage(x + 5, y + 6), stage(x + w + 5, y + h + 6), VAN_COL32(0, 0, 0, 130));
-    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.11f, 0.15f, 0.13f, 1.0f)), col(VanVec4(0.11f, 0.15f, 0.13f, 1.0f)),
-                                col(VanVec4(0.05f, 0.065f, 0.055f, 1.0f)), col(VanVec4(0.05f, 0.065f, 0.055f, 1.0f)));
-    dl->AddRectFilled(stage(x, y), stage(x + w, y + 4), col(p.gold));
-    dl->AddRect(stage(x, y), stage(x + w, y + h), col(VanVec4(0.24f, 0.30f, 0.26f, 1.0f)), 0.0f, 0, px(1.5f));
+    heading(dl, x + 32, y + 24, training ? "PRACTICE" : "QUICK PLAY", training ? "Training" : "Quick Play");
+    dl->AddLine(stage(x + 32, y + 108), stage(x + w - 32, y + 108), col(p.bevel, 0.8f), px(1.0f));
     if (training) {
-        text(dl, font_bold(), 14, x + 32, y + 28, col(p.gold), "TRAINING");
-        text(dl, font_display(), 46, x + 32, y + 52, col(p.text), "Training");
-        text(dl, font_body(), 17, x + 32, y + 116, col(p.text_dim), "Warm up against target bots on a local map.");
-        if (play_button("##training_play", x + w - 300, y + h - 118, 268, 82, "PLAY")) start_quick_play(app, Mode::Training, 8, 0, 0);
-        if (home_chip("##training_back", x + 32, y + h - 96, 200, 58, "BACK", "Home", false)) st.home_play = 0;
+        icon(dl, 2, x + 150, y + 280, 64.0f, col(p.text_dim), 2.6f);
+        text(dl, font_display(), 44, x + 250, y + 220, col(p.text), "TARGET PRACTICE");
+        text(dl, font_bold(), 14, x + 250, y + 286, col(p.text_dim), "LOCAL MAP  /  8 BOTS  /  NO TIMER");
+        if (play_button("##training_play", x + w - 324, y + h - 106, 292, 78, "PLAY", true)) start_quick_play(app, Mode::Training, 8, 0, 0);
+        if (chip("##training_back", x + 32, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_play = 0;
         return;
     }
-    text(dl, font_bold(), 14, x + 32, y + 28, col(p.gold), "QUICK PLAY");
-    text(dl, font_display(), 46, x + 32, y + 52, col(p.text), "Quick Play");
-    text(dl, font_body(), 17, x + 32, y + 116, col(p.text_dim), "Pick a mode and a size. Bots fill the match.");
-    dl->AddLine(stage(x + 32, y + 160), stage(x + w - 32, y + 160), col(p.text_mute, 0.45f), px(1.0f));
-
-    text(dl, font_bold(), 13, x + 32, y + 180, col(p.gold), "GAME MODE");
+    text(dl, font_bold(), 12, x + 32, y + 136, col(p.text_dim), "GAME MODE");
     for (int i = 0; i < 4; ++i) {
-        const float bx = x + 32 + float(i % 2) * 448, by = y + 206 + float(i / 2) * 86;
+        const float bx = x + 32 + float(i % 2) * 352, by = y + 162 + float(i / 2) * 86;
         const std::string id = std::string("##qp_mode") + std::to_string(i);
-        if (home_chip(id.c_str(), bx, by, 430, 72, kQpNames[i], kQpSubs[i], st.home_qp_mode == i)) st.home_qp_mode = i;
+        if (chip(id.c_str(), bx, by, 336, 74, kQpNames[i], kQpSubs[i], st.home_qp_mode == i)) st.home_qp_mode = i;
     }
-    text(dl, font_bold(), 13, x + 32, y + 392, col(p.gold), "TEAM SIZE");
+    text(dl, font_bold(), 12, x + 780, y + 136, col(p.text_dim), "TEAM SIZE");
     for (int i = 0; i < 4; ++i) {
         const std::string id = std::string("##qp_size") + std::to_string(i);
-        if (home_chip(id.c_str(), x + 32 + float(i) * 150, y + 416, 138, 62, kQpSizes[i], i == 1 ? "Default" : "", st.home_team_size == i)) st.home_team_size = i;
+        if (chip(id.c_str(), x + 780 + float(i) * 132, y + 162, 120, 62, kQpSizes[i], nullptr, st.home_team_size == i)) st.home_team_size = i;
     }
-    text(dl, font_bold(), 13, x + 660, y + 392, col(p.gold), "VIEW");
-    if (home_chip("##qp_view_fp", x + 660, y + 416, 130, 62, "FIRST", "In your eyes", st.home_view_pick == 0)) st.home_view_pick = 0;
-    if (home_chip("##qp_view_tp", x + 800, y + 416, 130, 62, "THIRD", "Behind soldier", st.home_view_pick == 1)) st.home_view_pick = 1;
+    text(dl, font_bold(), 12, x + 780, y + 258, col(p.text_dim), "VIEW");
+    if (chip("##qp_view_fp", x + 780, y + 284, 190, 62, "FIRST PERSON", nullptr, st.home_view_pick == 0)) st.home_view_pick = 0;
+    if (chip("##qp_view_tp", x + 982, y + 284, 190, 62, "THIRD PERSON", nullptr, st.home_view_pick == 1)) st.home_view_pick = 1;
 
-    if (play_button("##qp_play", x + w - 300, y + h - 118, 268, 82, "PLAY")) {
+    // A summary card on the right: the pick at a glance.
+    const float cx = x + w - 360, cy = y + 140, cw = 320, ch = h - 236;
+    dl->AddRectFilled(stage(cx, cy), stage(cx + cw, cy + ch), VAN_COL32(12, 18, 26, 232));
+    dl->AddRect(stage(cx, cy), stage(cx + cw, cy + ch), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+    dl->AddRectFilled(stage(cx, cy), stage(cx + 72, cy + 3), col(p.gold));
+    icon(dl, 0, cx + cw * 0.5f, cy + 96, 42.0f, col(p.gold_bright));
+    text(dl, font_bold(), 12, cx + 24, cy + 160, col(p.text_dim), "SELECTED");
+    text(dl, font_heading(), 24, cx + 24, cy + 182, col(p.text), kQpNames[std::clamp(st.home_qp_mode, 0, 3)]);
+    text(dl, font_body(), 14, cx + 24, cy + 220, col(p.text_dim), kQpSubs[std::clamp(st.home_qp_mode, 0, 3)]);
+    text(dl, font_bold(), 13, cx + 24, cy + 266, col(p.gold_bright),
+         eng::str::format("%s   /   %s", kQpSizes[std::clamp(st.home_team_size, 0, 3)], st.home_view_pick == 0 ? "1P" : "3P").c_str());
+
+    if (play_button("##qp_play", x + w - 324, y + h - 106, 292, 78, "PLAY", true)) {
         const Mode mode = kQpModes[std::clamp(st.home_qp_mode, 0, 3)];
         const u8 players = u8(2 * (2 + std::clamp(st.home_team_size, 0, 3)));
         start_quick_play(app, mode, players, 1, u8(std::clamp(st.home_view_pick, 0, 1)));
     }
-    if (home_chip("##qp_back", x + 32, y + h - 96, 200, 58, "BACK", "Home", false)) st.home_play = 0;
-    if (home_chip("##qp_custom", x + 252, y + h - 96, 300, 58, "CUSTOM / PRIVATE ROOM", "Old room list", false)) open_custom_rooms(app);
+    if (chip("##qp_back", x + 32, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_play = 0;
+    if (chip("##qp_custom", x + 780, y + 390, 392, 56, "CUSTOM / PRIVATE ROOM", "ROOM LIST", false, true, 9)) open_custom_rooms(app);
 }
+
+// ── Social ──────────────────────────────────────────────────────────────────────
 
 void draw_social(App& app, VanDrawList* dl) {
     ScreenState& st = app.state();
     Session& s = app.session();
     const Palette& p = pal();
-    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 500.0f;
-    dl->AddRectFilled(stage(x + 4, y + 5), stage(x + w + 4, y + h + 5), VAN_COL32(0, 0, 0, 120));
-    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)),
-                                col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)), col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)));
-    dl->AddRectFilled(stage(x + 1, y + 1), stage(x + w - 1, y + 4), col(p.gold));
-    dl->AddRect(stage(x, y), stage(x + w, y + h), col(p.bevel), 0.0f, 0, px(1.5f));
-    text(dl, font_bold(), 13, x + 28, y + 24, col(p.gold), st.home_social == 1 ? "SOCIAL / FRIENDS" : "SOCIAL / CLAN");
-    text(dl, font_heading(), 34, x + 28, y + 48, col(p.text), st.home_social == 1 ? "Friends" : "Clan");
-    dl->AddLine(stage(x + 28, y + 104), stage(x + w - 28, y + 104), col(p.gold, 0.35f), px(1.0f));
+    const float x = kL, y = 136.0f, w = kR - kL, h = 650.0f;
+    panel(dl, x, y, w, h, nullptr);
+    heading(dl, x + 32, y + 24, "SOCIAL", st.home_social == 1 ? "Friends" : "Clan");
+    dl->AddLine(stage(x + 32, y + 108), stage(x + w - 32, y + 108), col(p.bevel, 0.8f), px(1.0f));
     const bool offline_social = s.dev_profile();
-    text(dl, font_body(), 18, x + 28, y + 132, col(p.text), eng::str::format("%s profile: %s", offline_social ? "Local dev" : "Frontborne", s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str()).c_str());
+    text(dl, font_heading(), 26, x + 32, y + 132, col(p.text),
+         eng::str::format("%s PROFILE  /  %s", offline_social ? "LOCAL" : "FRONTBORNE", s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str()).c_str());
     if (offline_social) {
-        text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim),
-             st.home_social == 1 ? "No friends list is available in the offline dev profile."
-                                 : "No clan is available in the offline dev profile.");
-        text(dl, font_body(), 17, x + 28, y + 204, col(p.text_dim), "Friends, messages and clans need a Frontborne account and an online service.");
-        text(dl, font_body(), 17, x + 28, y + 236, col(p.text_dim), "Start the Frontborne service and sign in on the launcher to use them.");
-        text(dl, font_body(), 15, x + 28, y + 300, col(p.text_mute), "Offline mode makes no network calls.");
+        text(dl, font_body(), 16, x + 32, y + 190, col(p.text_dim), "Friends and clans need a Frontborne account and the online service.");
+        text(dl, font_body(), 14, x + 32, y + 222, col(p.text_mute), "Sign in on the launcher.");
     } else if (st.home_social == 1) {
         if (!s.friends) {
-            text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim), "Loading your friends list from the Frontborne service...");
+            text(dl, font_body(), 16, x + 32, y + 190, col(p.text_dim), "Loading friends...");
         } else if (s.friends->entries.empty()) {
-            text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim), "No friends yet. Open Friends and add a soldier by code name.");
+            text(dl, font_body(), 16, x + 32, y + 190, col(p.text_dim), "No friends yet.");
         } else {
             int shown = 0;
             for (const proto::FriendEntry& e : s.friends->entries) {
-                if (shown >= 7) break;
+                if (shown >= 11) break;
                 const char* state = e.state == u8(proto::FriendState::Friend) ? (e.online ? (e.where.empty() ? "Online" : e.where.c_str()) : "Offline")
-                                  : e.state == u8(proto::FriendState::Incoming) ? "Friend request"
-                                  : e.state == u8(proto::FriendState::Outgoing) ? "Request sent" : "Blocked";
-                const std::string line = e.name + "  -  " + state + (e.clan.empty() ? "" : "  [" + e.clan + "]");
-                text(dl, font_body(), 16, x + 28, y + 170 + float(shown) * 27, e.online ? col(p.lime) : col(p.text_dim), line.c_str());
+                                  : e.state == u8(proto::FriendState::Incoming) ? "Request"
+                                  : e.state == u8(proto::FriendState::Outgoing) ? "Sent" : "Blocked";
+                const float ry = y + 176 + float(shown) * 34.0f;
+                dl->AddRectFilled(stage(x + 32, ry), stage(x + w - 32, ry + 28), VAN_COL32(255, 255, 255, shown % 2 ? 0 : 9));
+                dl->AddCircleFilled(stage(x + 48, ry + 14), px(4.0f), e.online ? col(p.good) : col(p.text_mute), 10);
+                text(dl, font_bold(), 16, x + 66, ry + 5, col(e.online ? p.text : p.text_dim), e.name.c_str());
+                if (!e.clan.empty()) text(dl, font_body(), 13, x + 360, ry + 7, col(p.text_dim), ("[" + e.clan + "]").c_str());
+                text(dl, font_body(), 15, x + w - 60, ry + 6, col(e.online ? p.good : p.text_dim), state, Align::Right);
                 ++shown;
             }
         }
-        text(dl, font_body(), 14, x + 28, y + 390, col(p.text_mute), "Whispers, requests, blocks and the inbox work in the Friends window.");
+        text(dl, font_body(), 13, x + 32, y + h - 110, col(p.text_mute), "Whispers, requests and blocks are in the Friends window.");
     } else {
         if (s.clan && s.clan->member) {
-            text(dl, font_body(), 18, x + 28, y + 170, col(p.text), eng::str::format("Clan: %s", s.clan->name.c_str()).c_str());
-            text(dl, font_body(), 16, x + 28, y + 204, col(p.text_dim), eng::str::format("Members: %zu   Your rank: %u", s.clan->members.size(), unsigned(s.clan->my_rank)).c_str());
-            text(dl, font_body(), 16, x + 28, y + 236, col(p.text_dim), ("Notice: " + (s.clan->notice.empty() ? std::string("(none)") : s.clan->notice)).c_str());
+            text(dl, font_heading(), 28, x + 32, y + 190, col(p.gold_bright), s.clan->name.c_str());
+            text(dl, font_body(), 16, x + 32, y + 240, col(p.text_dim),
+                 eng::str::format("Members %zu   /   Your rank %u", s.clan->members.size(), unsigned(s.clan->my_rank)).c_str());
+            text(dl, font_body(), 15, x + 32, y + 272, col(p.text_dim), (std::string("Notice: ") + (s.clan->notice.empty() ? "(none)" : s.clan->notice)).c_str());
         } else {
-            text(dl, font_body(), 17, x + 28, y + 172, col(p.text_dim), "You are not in a clan. Ask an officer for an invite or use the old Lobby clan panel.");
+            text(dl, font_body(), 16, x + 32, y + 190, col(p.text_dim), "You are not in a clan.");
         }
-        text(dl, font_body(), 14, x + 28, y + 390, col(p.text_mute), "Clan data is live from the service; the old Lobby clan panels keep their old layout.");
     }
-    if (home_chip("##social_friends", x + 28, y + h - 84, 230, 58, offline_social ? "FRIENDS" : "OPEN FRIENDS", offline_social ? "Offline" : "Real list", st.home_social == 1)) {
+    if (chip("##social_friends", x + 32, y + h - 82, 220, 54, offline_social ? "FRIENDS" : "OPEN FRIENDS", nullptr, st.home_social == 1, true, 7)) {
         if (!offline_social) open_social(app, 0);
         else st.home_social = 1;
     }
-    if (home_chip("##social_clan", x + 278, y + h - 84, 230, 58, "CLAN", offline_social ? "Offline" : "Summary", st.home_social == 2)) st.home_social = 2;
-    if (home_chip("##social_back", x + w - 258, y + h - 84, 230, 58, "BACK TO PLAY", "Deploy tiles", false)) st.home_social = 0;
+    if (chip("##social_clan", x + 268, y + h - 82, 200, 54, "CLAN", nullptr, st.home_social == 2, true, 7)) st.home_social = 2;
+    if (chip("##social_back", x + w - 244, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_social = 0;
 }
-
-std::string home_weapon_name(const std::string& code) {
-    if (code.empty()) return "(empty)";
-    const u16 id = weapon_from_saved(code);
-    if (id) if (const WeaponDef* w = weapon(id)) return w->name;
-    return code;
-}
-
-int home_weapon_cell_slot(const std::string& code) {
-    const u16 id = weapon_from_saved(code);
-    const WeaponDef* w = id ? weapon(id) : nullptr;
-    if (!w) return -1;
-    switch (w->slot) {
-        case Slot::Primary: return 0;
-        case Slot::Secondary: return 1;
-        case Slot::Melee: return 2;
-        default: return 3;
-    }
-}
-
-void draw_account(App& app, VanDrawList* dl) {
-    ScreenState& st = app.state();
-    Session& s = app.session();
-    const Palette& p = pal();
-    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 610.0f;
-    const u32 tab = st.home_account == 1 ? 0 : st.home_account == 2 ? 1 : 2;
-    dl->AddRectFilled(stage(x + 4, y + 5), stage(x + w + 4, y + h + 5), VAN_COL32(0, 0, 0, 120));
-    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)),
-                                col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)), col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)));
-    dl->AddRectFilled(stage(x + 1, y + 1), stage(x + w - 1, y + 4), col(p.gold));
-    dl->AddRect(stage(x, y), stage(x + w, y + h), col(p.bevel), 0.0f, 0, px(1.5f));
-    const char* kicker = tab == 0 ? "ACCOUNT / PROFILE" : tab == 1 ? "ACCOUNT / LOADOUT" : "ACCOUNT / SHOP";
-    const char* title = tab == 0 ? "Profile" : tab == 1 ? "Loadout" : "Shop";
-    text(dl, font_bold(), 13, x + 28, y + 24, col(p.gold), kicker);
-    text(dl, font_heading(), 34, x + 28, y + 48, col(p.text), title);
-    if (home_chip("##acct_tab_profile", x + w - 560, y + 32, 160, 54, "PROFILE", "Stats", tab == 0)) st.home_account = 1;
-    if (home_chip("##acct_tab_loadout", x + w - 388, y + 32, 160, 54, "LOADOUT", "Your kit", tab == 1)) st.home_account = 2;
-    if (home_chip("##acct_tab_shop", x + w - 216, y + 32, 160, 54, "SHOP", "Coins", tab == 2)) {
-        st.home_account = 3;
