@@ -1,0 +1,27 @@
+--- a/Server/Source/Accounts.cpp
++++ b/Server/Source/Accounts.cpp
+@@ -310,10 +310,20 @@
+         if (exp.as_uint()) a.force_until[u8(f)] = exp.as_uint();
+     }
+     a.force = u8(std::min<u64>(r["force"].as_uint(), 255));
+-    // Six cells; a TVAS that keeps four leaves the last two throwables' empty.
+-    for (size_t s = 0; s < kLoadoutSlots; ++s) {
+-        const std::string code = r["loadout"][s].str();
+-        a.universal_loadout[s] = code.empty() ? kNoWeapon : weapon_from_saved(code);
++    // Six cells; a TVAS that keeps four leaves the last two throwables' empty. A profile with no
++    // saved kit (a local dev profile, or a service record with no loadout yet) keeps the issued
++    // starter kit instead of ending up with empty hands.
++    if (r["loadout"].is_array()) {
++        Loadout saved = kNoLoadout;
++        for (size_t s = 0; s < kLoadoutSlots; ++s) {
++            const std::string code = r["loadout"][s].str();
++            saved[s] = code.empty() ? kNoWeapon : weapon_from_saved(code);
++        }
++        sanitize_loadout(saved);
++        const Loadout starter = starter_loadout();
++        for (size_t s = 0; s < 3; ++s)
++            if (saved[s] == kNoWeapon) saved[s] = starter[s];
++        a.universal_loadout = saved;
+     }
+     sanitize_loadout(a.universal_loadout);
+     a.items.clear();
