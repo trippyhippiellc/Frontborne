@@ -1,29 +1,57 @@
 """Frontborne: export Blender's scene back to the console's format (OBJ + MTL + textures + sidecar).
 
-Run inside Blender:
-  Scripting workspace > Open > fb_export.py > Run Script (Alt+P).
-  Then File > Export > Frontborne Asset (.obj).
+Blender 4.x, no add-ons:
+  1. Scripting workspace > Open > game/devconsole/blender/fb_export.py > Run Script (Alt+P).
+  2. File > Export > Frontborne Asset (.obj + sidecar).
 
 Exports the selected mesh objects (or all meshes when nothing is selected), in
-metres, triangulated, with materials and copied texture files beside the OBJ.
-Writes <name>.json beside it; when the scene came from fb_import.py the sidecar
-keeps the original source key and export scale so the console's Import puts the
-mesh back at the game's native size (weapon 0.233 cm/unit, character/prop
+metres, Y up / -Z forward, triangulated, with materials and copied texture files
+beside the OBJ. Writes <name>.json beside it; when the scene came from fb_import.py
+the sidecar keeps the original source key and export scale so the console's Import
+puts the mesh back at the game's native size (weapon 0.233 cm/unit, character/prop
 0.5 cm/unit).
 """
-bl_info = {"name": "Frontborne Asset Export", "blender": (3, 6, 0), "category": "Import-Export"}
+bl_info = {"name": "Frontborne Asset Export", "blender": (4, 0, 0), "category": "Import-Export"}
+
+import sys
+from pathlib import Path
 
 import bpy
 from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper
-from pathlib import Path
 
 try:
-    from fb_common import read_sidecar, write_sidecar, export_scale_of, fallback_scale_for, VERSION
+    from fb_common import read_sidecar, write_sidecar, export_scale_of, fallback_scale_for, ensure_blender_preset, register_class_once, unregister_class_safe, VERSION
 except ImportError:
-    import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from fb_common import read_sidecar, write_sidecar, export_scale_of, fallback_scale_for, VERSION
+    from fb_common import read_sidecar, write_sidecar, export_scale_of, fallback_scale_for, ensure_blender_preset, register_class_once, unregister_class_safe, VERSION
+
+
+def _image_files(meshes) -> list[Path]:
+    """Image files used by the materials of the exported meshes (Blender 4.x node tree)."""
+    out: list[Path] = []
+    seen = set()
+
+    def add_image(img):
+        if not img or img.source != "FILE" or not img.filepath:
+            return
+        try:
+            p = Path(bpy.path.abspath(img.filepath))
+        except Exception:
+            return
+        if p.is_file() and str(p) not in seen:
+            seen.add(str(p))
+            out.append(p)
+
+    for obj in meshes:
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat or not getattr(mat, "node_tree", None):
+                continue
+            for node in mat.node_tree.nodes:
+                if node.type == "TEX_IMAGE":
+                    add_image(node.image)
+    return out
 
 
 class FB_OT_export_asset(bpy.types.Operator, ExportHelper):
@@ -34,7 +62,7 @@ class FB_OT_export_asset(bpy.types.Operator, ExportHelper):
 
     filename_ext = ".obj"
     filter_glob: StringProperty(default="*.obj", options={"HIDDEN"}, maxlen=255)
-    use_selection: BoolProperty(name="Selected objects only (or all meshes)", default=True)
+    use_selection: BoolProperty(name="Selected objects only (else all meshes)", default=True)
     triangulate: BoolProperty(name="Triangulate", default=True)
 
     def execute(self, context):
@@ -51,27 +79,33 @@ class FB_OT_export_asset(bpy.types.Operator, ExportHelper):
             self.report({"ERROR"}, "No mesh objects to export")
             return {"CANCELLED"}
         name = path.stem
-        prev_hidden = []
+        ensure_blender_preset(scene)
+        prev_sel = [(o, o.select_get()) for o in context.view_layer.objects]
+        visible = set()
         try:
-            # Hide/select only what is being exported without changing the user's selection for long.
             for o in context.view_layer.objects:
-                prev_hidden.append((o, o.hide_get(), o.select_get()))
-                o.select_set(o in meshes and o.visible_get())
-            kwargs = dict(filepath=str(path), export_selected_objects=True, export_materials=True,
-                          export_triangulated_mesh=self.triangulate, forward_axis="NEGATIVE_Z", up_axis="Y",
-                          apply_modifiers=True)
+                try:
+                    ok = o in meshes and o.visible_get()
+                except Exception:
+                    ok = o in meshes
+                if ok:
+                    visible.add(o)
+                o.select_set(ok)
             try:
-                # Blender 4.x
-                bpy.ops.wm.obj_export(path_mode="COPY", **kwargs)
+                # Blender 4.x OBJ exporter.
+                bpy.ops.wm.obj_export(filepath=str(path), export_selected_objects=True, export_materials=True,
+                                      export_triangulated_mesh=self.triangulate, forward_axis="NEGATIVE_Z", up_axis="Y",
+                                      path_mode="COPY", apply_modifiers=True, export_uv=True, export_normals=True)
             except (AttributeError, TypeError):
+                # Blender 3.6 fallback (the operator no longer exists in 4.x).
                 bpy.ops.export_scene.obj(filepath=str(path), use_selection=True, use_materials=True,
                                          use_triangles=self.triangulate, axis_forward="-Z", axis_up="Y",
-                                         path_mode="COPY", apply_modifiers=True)
+                                         path_mode="COPY", apply_modifiers=True, use_uvs=True, use_normals=True)
         except Exception as exc:
             self.report({"ERROR"}, f"Export failed: {exc}")
             return {"CANCELLED"}
         finally:
-            for o, hidden, selected in prev_hidden:
+            for o, selected in prev_sel:
                 try:
                     o.select_set(selected)
                 except Exception:
@@ -89,23 +123,21 @@ class FB_OT_export_asset(bpy.types.Operator, ExportHelper):
         else:
             # A fresh scene: the console divides by its template's scale; record the matching one.
             scale = base_scale
-        tex_files = []
-        for img in bpy.data.images:
-            if img.source == "FILE" and img.filepath:
-                p = Path(bpy.path.abspath(img.filepath))
-                if p.is_file() and p.parent.resolve() == out_dir.resolve():
-                    tex_files.append(p.name)
+        img_files = _image_files(meshes)
+        tex_files = sorted({p.name for p in img_files})
         side = {
             "format": "frontborne-asset/1", "console": VERSION, "name": name,
             "type": (old or {}).get("type", "weapon"),
             "source": (old or {}).get("source", {"key": "", "file": "blender"}),
-            "output": {"obj": path.name, "mtl": path.with_suffix(".mtl").name, "textures": sorted(set(tex_files))},
+            "output": {"obj": path.name, "mtl": path.with_suffix(".mtl").name, "textures": tex_files},
             "scale": {"export_scale": scale, "game_cm_per_unit": (old or {}).get("scale", {}).get("game_cm_per_unit", 0.5),
                       "obj_units": "metres (native units * export_scale)",
                       "import_note": "divide OBJ coordinates by export_scale to return to native units"},
+            "blender": {"preset": "frontborne", "unit_system": "METRIC", "unit_scale": 1.0, "obj_units": "metres",
+                        "up_axis": "Y", "forward_axis": "-Z", "triangulate": bool(self.triangulate)},
             "stats": {"objects": len(meshes), "vertices": sum(len(o.data.vertices) for o in meshes),
-                      "triangles": sum(len(o.data.loop_triangles) if o.data.loop_triangles else len(o.data.polygons) for o in meshes)},
-            "exported_by": f"Blender {bpy.app.version_string} / fb_export.py",
+                      "triangles": sum(len(o.data.polygons) for o in meshes)},
+            "exported_by": f"Blender {bpy.app.version_string} / fb_export.py {VERSION}",
         }
         write_sidecar(path.with_suffix(".json"), side)
         self.report({"INFO"}, f"Frontborne: exported {name} ({len(meshes)} meshes, export scale {scale:g})")
@@ -117,13 +149,11 @@ def menu_func(self, context):
 
 
 def register():
-    bpy.utils.register_class(FB_OT_export_asset)
-    bpy.types.TOPBAR_MT_file_export.append(menu_func)
+    register_class_once(FB_OT_export_asset, bpy.types.TOPBAR_MT_file_export, menu_func)
 
 
 def unregister():
-    bpy.types.TOPBAR_MT_file_export.remove(menu_func)
-    bpy.utils.unregister_class(FB_OT_export_asset)
+    unregister_class_safe(FB_OT_export_asset, bpy.types.TOPBAR_MT_file_export, menu_func)
 
 
 if __name__ == "__main__":

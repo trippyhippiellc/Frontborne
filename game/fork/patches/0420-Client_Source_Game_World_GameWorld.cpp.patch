@@ -1,0 +1,156 @@
+--- a/Client/Source/Game/World/GameWorld.cpp	2026-12-18 22:54:55.399675755 +0000
++++ b/Client/Source/Game/World/GameWorld.cpp	2026-12-18 22:54:14.302002238 +0000
+@@ -258,6 +258,12 @@
+     for (const MatchPlayer& mp : load.players)
+         for (size_t k = 0; k < 2; ++k)
+             if (std::find(first_person.begin(), first_person.end(), mp.loadout[k]) == first_person.end()) first_person.push_back(mp.loadout[k]);
++    // Dev Console: weapons placed by weapon_spawn / pickup props need their view model too.
++    if (dev::enabled())
++        for (const dev::Prop& dp : dev::props_for_map(settings_.map))
++            if ((dp.behaviour == "weapon_spawn" || dp.behaviour == "pickup") && !dp.weapon.empty())
++                if (const WeaponDef* w = weapon_by_code(dp.weapon); w && std::find(first_person.begin(), first_person.end(), w->id) == first_person.end())
++                    first_person.push_back(w->id);
+     int n = 0;
+     for (u16 wid : first_person) {
+         const WeaponDef* w = weapon(wid);
+@@ -386,6 +392,10 @@
+     say(0.95f, "Tuning the sounds");
+     std::vector<u16> held(loadout_.begin(), loadout_.end());
+     for (const MatchPlayer& mp : load.players) held.insert(held.end(), mp.loadout.begin(), mp.loadout.end());
++    if (dev::enabled())
++        for (const dev::Prop& dp : dev::props_for_map(settings_.map))
++            if ((dp.behaviour == "weapon_spawn" || dp.behaviour == "pickup") && !dp.weapon.empty())
++                if (const WeaponDef* w = weapon_by_code(dp.weapon)) held.push_back(w->id);
+     std::sort(held.begin(), held.end());
+     held.erase(std::unique(held.begin(), held.end()), held.end());
+     audio_->prepare(*level, held);
+@@ -2523,31 +2533,37 @@
+ 
+ void GameWorld::dev_update(float dt, double now) {
+     const auto& in = app_.window().input();
++    static bool typing = false;
++    static std::string label_buf;
++    static size_t model_i = 0, weapon_i = 0, behav_i = 0;
+     if (in.key_pressed(VK_F8)) {
+         dev_place_ = !dev_place_;
++        typing = false;
+         if (dev_place_ && dev_props_.empty()) dev_sel_ = -1;
+-        hud_tip(dev_place_ ? "DEV PLACE ON: F10 new | F9 next | arrows move | PgUp/PgDn height | Z/X rotate | -/+ scale | B behaviour | Enter save | Backspace delete"
++        hud_tip(dev_place_ ? "DEV PLACE ON: F10 new | F9 next | arrows move | PgUp/PgDn height | Z/X rotate | -/+ scale | B behaviour | L label | V weapon | G model | Enter save | Backspace delete"
+                            : "DEV PLACE OFF");
+     }
+     if (!dev_place_) return;
+     if (in.key_pressed(VK_F9) && !dev_props_.empty()) {
++        typing = false;
+         dev_sel_ = (dev_sel_ + 1) % int(dev_props_.size());
+         const dev::Prop& p = dev_props_[size_t(dev_sel_)].prop;
+-        hud_tip("DEV: " + p.id + " [" + p.behaviour + "] " + p.label);
++        hud_tip("DEV: " + p.id + " [" + p.behaviour + (p.weapon.empty() ? "" : " " + p.weapon) + "] " + p.label);
+     }
+-    if (in.key_pressed(VK_F10)) {
++    if (in.key_pressed(VK_F10) && !typing) {
+         if (dev_models_.empty()) {
+             hud_tip("DEV: import a prop model in the Dev Console first (Import > Prop)");
+         } else {
+-            DevPropView v;
+-            v.model = dev_models_.front().model;
+-            if (!v.model) {
++            DevModel& dm = dev_models_[model_i % dev_models_.size()];
++            if (!dm.model) {
+                 hud_tip("DEV: the prop model did not load");
+             } else {
++                DevPropView v;
++                v.model = dm.model;
+                 v.prop.id = eng::str::format("prop_%u", unsigned(std::fmod(now, 100000.0)));
+                 v.prop.label = "New Prop";
+                 v.prop.map = settings_.map;
+-                v.prop.model = dev_models_.front().key;
++                v.prop.model = dm.key;
+                 v.prop.behaviour = "static";
+                 v.prop.x = camera_.eye.x;
+                 v.prop.y = camera_.eye.y - 45.0f;
+@@ -2561,6 +2577,42 @@
+     }
+     if (dev_sel_ < 0 || size_t(dev_sel_) >= dev_props_.size()) return;
+     dev::Prop& p = dev_props_[size_t(dev_sel_)].prop;
++    // Label typing mode (L): letters, digits and space; Backspace erases; Enter keeps and saves; Esc cancels.
++    if (typing) {
++        bool changed = false;
++        for (int k = 'A'; k <= 'Z'; ++k)
++            if (in.key_pressed(k)) {
++                label_buf += char(k);
++                changed = true;
++            }
++        for (int k = '0'; k <= '9'; ++k)
++            if (in.key_pressed(k)) {
++                label_buf += char(k);
++                changed = true;
++            }
++        if (in.key_pressed(VK_SPACE)) {
++            label_buf += ' ';
++            changed = true;
++        }
++        if (in.key_pressed(VK_BACK) && !label_buf.empty()) {
++            label_buf.pop_back();
++            changed = true;
++        }
++        if (changed || in.key_pressed(VK_RETURN) || in.key_pressed(VK_ESCAPE)) {
++            if (in.key_pressed(VK_ESCAPE)) {
++                typing = false;
++                hud_tip("DEV: label unchanged");
++            } else if (in.key_pressed(VK_RETURN)) {
++                if (!label_buf.empty()) p.label = label_buf;
++                typing = false;
++                if (dev::save_prop(p)) hud_tip("DEV: saved " + p.id + " label \"" + p.label + "\" [" + p.behaviour + "]");
++                else hud_tip("DEV: could not save " + p.id + " (no dev registry)");
++            } else {
++                hud_tip("DEV label: " + label_buf + "_   (Enter keep, Esc cancel)");
++            }
++        }
++        return;
++    }
+     const eng::Vec3 f = camera_.forward();
+     const float fl = std::sqrt(f.x * f.x + f.z * f.z);
+     const eng::Vec3 fwd = fl > 1e-4f ? eng::Vec3{f.x / fl, 0, f.z / fl} : eng::Vec3{0, 0, 1};
+@@ -2577,11 +2629,39 @@
+     if (in.key_down(VK_OEM_MINUS)) p.scale = std::max(0.05f, p.scale * std::exp(-1.0f * dt));
+     if (in.key_down(VK_OEM_PLUS)) p.scale = std::min(20.0f, p.scale * std::exp(1.0f * dt));
+     if (in.key_pressed('B')) {
+-        p.behaviour = p.behaviour == "static" ? "pickup" : p.behaviour == "pickup" ? "weapon_spawn" : "static";
++        const std::vector<std::string> all = dev::prop_behaviours();
++        behav_i = (behav_i + 1) % all.size();
++        for (size_t i = 0; i < all.size(); ++i)
++            if (all[i] == p.behaviour) behav_i = (i + 1) % all.size();
++        p.behaviour = all[behav_i];
+         hud_tip("DEV: " + p.id + " behaviour = " + p.behaviour);
+     }
++    if (in.key_pressed('L')) {
++        typing = true;
++        label_buf = p.label;
++        hud_tip("DEV label: " + label_buf + "_   (type, Enter keep, Esc cancel)");
++        return;
++    }
++    if (in.key_pressed('G') && !dev_models_.empty()) {
++        model_i = (model_i + 1) % dev_models_.size();
++        DevModel& dm = dev_models_[model_i];
++        if (dm.model) {
++            dev_props_[size_t(dev_sel_)].model = dm.model;
++            dev_props_[size_t(dev_sel_)].gpu = renderer_.upload_model(*dm.model, sf::Pack::Force);
++            p.model = dm.key;
++            hud_tip("DEV: " + p.id + " model = " + p.model);
++        }
++    }
++    if (in.key_pressed('V')) {
++        const std::vector<std::string> guns = dev::weapon_choices();
++        if (!guns.empty()) {
++            weapon_i = (weapon_i + 1) % guns.size();
++            p.weapon = guns[weapon_i];
++            hud_tip("DEV: " + p.id + " weapon = " + p.weapon);
++        }
++    }
+     if (in.key_pressed(VK_RETURN)) {
+-        if (dev::save_prop(p)) hud_tip("DEV: saved " + p.id + " (" + p.behaviour + ") to dev_registry.json");
++        if (dev::save_prop(p)) hud_tip("DEV: saved " + p.id + " (" + p.behaviour + (p.weapon.empty() ? "" : " " + p.weapon) + ") to dev_registry.json");
+         else hud_tip("DEV: could not save " + p.id + " (no dev registry)");
+     }
+     if (in.key_pressed(VK_BACK)) {

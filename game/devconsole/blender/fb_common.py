@@ -1,9 +1,11 @@
 """Shared helpers for the Frontborne Blender scripts (fb_import.py, fb_export.py).
 
-Put this file, fb_import.py and fb_export.py in Blender's script folder or just run
-the two scripts from Blender's Text Editor (Scripting workspace > Open > Run Script).
-The console folder (game/devconsole) is added to sys.path so the scripts share
-sfexport.py with the console.
+Put this file, fb_import.py and fb_export.py in one folder (game\\devconsole\\blender\\)
+In Blender 4.x: Scripting workspace > Open > fb_import.py (or fb_export.py) > Run Script.
+The console folder (game/devconsole) is added to sys.path so the scripts share sfexport.py
+with the console when it is beside them.
+
+Python 3.11+ (Blender 4.x built-in) and standard library only: no add-ons needed.
 """
 from __future__ import annotations
 
@@ -11,8 +13,12 @@ import json
 import sys
 from pathlib import Path
 
-VERSION = "10.0"
-HERE = Path(__file__).resolve().parent
+VERSION = "10.1"
+
+try:
+    HERE = Path(__file__).resolve().parent
+except NameError:  # run from a text block with no file path
+    HERE = Path.cwd()
 CONSOLE_DIR = HERE.parent
 if str(CONSOLE_DIR) not in sys.path:
     sys.path.insert(0, str(CONSOLE_DIR))
@@ -56,3 +62,44 @@ def fallback_scale_for(side: dict | None) -> float:
         except (TypeError, ValueError):
             pass
     return 0.5 / 100.0
+
+
+def ensure_blender_preset(scene):
+    """Metres, unit scale 1.0, Y up, -Z forward: the export preset the sidecar records."""
+    try:
+        scene.unit_settings.system = "METRIC"
+        scene.unit_settings.scale_length = 1.0
+    except Exception:
+        pass
+
+
+def register_class_once(cls, menu=None, menu_func=None):
+    """Register an operator and append it to a menu; safe to run the script twice."""
+    import bpy
+    try:
+        bpy.utils.unregister_class(cls)
+    except Exception:
+        pass
+    bpy.utils.register_class(cls)
+    if menu is not None and menu_func is not None:
+        try:
+            menu.remove(menu_func)
+        except Exception:
+            pass
+        try:
+            menu.append(menu_func)
+        except Exception:
+            pass
+
+
+def unregister_class_safe(cls, menu=None, menu_func=None):
+    import bpy
+    if menu is not None and menu_func is not None:
+        try:
+            menu.remove(menu_func)
+        except Exception:
+            pass
+    try:
+        bpy.utils.unregister_class(cls)
+    except Exception:
+        pass

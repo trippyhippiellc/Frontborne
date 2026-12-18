@@ -1,0 +1,62 @@
+--- a/Server/Source/Match.cpp	2026-12-18 22:54:55.397970029 +0000
++++ b/Server/Source/Match.cpp	2026-12-18 22:54:37.416169534 +0000
+@@ -7,6 +7,7 @@
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
+ #include "Game/Ballistics.hpp"
++#include "Game/DevContent.hpp"
+ #include "Game/Wear.hpp"
+ 
+ #include <algorithm>
+@@ -674,6 +675,7 @@
+                 if (!p.left && p.loaded && !p.alive && p.respawn_at > 0 && now >= p.respawn_at) spawn(p, now);
+             mode_tick(now);
+             if (phase_ != Phase::Live) return;   // the game type ended the round (or the game)
++            if (lsf::dev::enabled()) dev_tick(now);
+             // Guns left on the floor go after a while.
+             if (std::erase_if(objs_, [&](const Obj& o) { return o.kind == Objective::Weapon && now >= o.until; })) mode_dirty_ = true;
+             if (now >= round_ends_) {
+@@ -1839,4 +1841,43 @@
+     mode_dirty_ = true;
+ }
+ 
++// ── Dev Console props (Round 10b) ────────────────────────────────────────────────
++// A registry prop with behaviour weapon_spawn or pickup and a weapon set puts that weapon on
++// the floor at the prop: the client's own pickup (PickUpWeapon / Rearm) then takes it and fires
++// it like any dropped gun. Only with --dev-console / FRONTBORNE_DEV=1 and the shared registry.
++void Match::dev_tick(double now) {
++    if (now < dev_spawn_at_) return;
++    dev_spawn_at_ = now + 5.0;
++    if (!lsf::dev::enabled()) return;
++    for (const lsf::dev::Prop& p : lsf::dev::props_for_map(settings_.map)) {
++        if (p.weapon.empty() || (p.behaviour != "weapon_spawn" && p.behaviour != "pickup")) continue;
++        const lsf::WeaponDef* w = lsf::weapon_by_model(p.weapon);
++        if (!w) w = lsf::weapon_by_code(p.weapon);
++        if (!w || (w->slot != lsf::Slot::Primary && w->slot != lsf::Slot::Secondary)) continue;
++        const Vec3 at{p.x, p.y, p.z};
++        bool lying_there = false;
++        int lying = 0;
++        for (const Obj& o : objs_) {
++            if (o.kind != Objective::Weapon) continue;
++            ++lying;
++            if (u16(o.who) == w->id && eng::length(o.at - at) < 150.0f) lying_there = true;
++        }
++        if (lying_there || lying >= kWeaponsLyingMax) continue;
++        Obj o;
++        o.kind = Objective::Weapon;
++        o.who = w->id;
++        o.at = at;
++        if (map_)
++            if (const eng::TraceResult tr = map_->collision.trace_ray(at + Vec3{0, 30, 0}, at - Vec3{0, 3000, 0}); tr.hit() && !tr.start_solid) o.at = tr.end;
++        o.radius = kPickUpReach;
++        o.since = now;
++        o.until = now + kWeaponLies;
++        o.clip = w->magazine;
++        o.reserve = w->reserve;
++        objs_.push_back(o);
++        mode_dirty_ = true;
++        LOG_INFO("Dev Console: weapon_spawn prop %s -> weapon %s (%s) at %.0f %.0f %.0f", p.id.c_str(), w->code.c_str(), w->name.c_str(), p.x, p.y, p.z);
++    }
++}
++
+ }  // namespace lsfs

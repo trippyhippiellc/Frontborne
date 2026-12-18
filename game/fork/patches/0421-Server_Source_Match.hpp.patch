@@ -1,0 +1,19 @@
+--- a/Server/Source/Match.hpp	2026-12-18 22:54:55.397501744 +0000
++++ b/Server/Source/Match.hpp	2026-12-18 22:54:37.415828857 +0000
+@@ -312,6 +312,8 @@
+     // a soldier's feet taken up (his own in that slot put down in its place).
+     void drop_weapon(Player& p, int slot, u16 clip, u16 reserve, const eng::Vec3& at, double now);
+     void pick_up(Player& p, const proto::PickUpWeapon& m, double now);
++    // Dev Console props (weapon_spawn / pickup): put the prop's weapon on the floor, re-checked every 5 s.
++    void dev_tick(double now);
+ 
+     // Anti-cheat (TacticalFPS's Phase 5): each soldier is sent an enemy only while it could see or
+     // hear them; a hit on somebody the shooter could not see is not believed; movement, fire rate,
+@@ -387,6 +389,7 @@
+ 
+     // The game type's state (Server/Modes.cpp).
+     std::vector<Obj> objs_;
++    double dev_spawn_at_ = 0;
+     std::vector<Ball> balls_;   // Pirate Mode: cannon balls in the air
+     u8 mode_phase_ = 0;
+     double mode_phase_ends_ = 0;
