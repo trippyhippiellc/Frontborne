@@ -148,7 +148,7 @@ Client and server both use `kProtocolVersion = 28`.
 (opens the same room list on This PC). In Make Room the game type is `Battle Royale`; the `Bots`
 selector (0 to 15) fills the room up to `max players - humans`, the map list uses normal maps that
 offer Battle Royale, and View chooses First or Third Person. Make the room, ready/start as usual.
-To play solo against bots immediately, keep the default (7 bots in an 8-seat room) and start.
+To play solo against bots immediately, keep the default (7 bots) and start; the room's max players is set on the same card.
 Humans can join the same BR room from the lobby room list; BR conversations are ordinary rooms
 and show `BATTLE ROYALE` in the lobby Type column and `Battle Royale / First Person` (or Third
 Person) with `players/max` in the room preview. No Team Vanilla wording is added.
