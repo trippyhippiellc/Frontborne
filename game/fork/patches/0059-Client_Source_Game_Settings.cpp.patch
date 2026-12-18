@@ -1,0 +1,37 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -29,8 +29,8 @@
+     {"strafe_left", "STRAFT_LEFT", "Left", 'A', 0},
+     {"strafe_right", "STRAFT_RIGHT", "Right", 'D', 0},
+     {"jump", "JUMP", "Jump", VK_SPACE, eng::kPadA},
+-    {"knee", "KNEE", "Crouch", VK_LSHIFT, eng::kPadB},
+-    {"walk", "WALK", "Walk", VK_LCONTROL, eng::kPadLThumb},
++    {"knee", "KNEE", "Crouch", VK_LCONTROL, eng::kPadB},
++    {"walk", "WALK", "Sprint", VK_LSHIFT, eng::kPadLThumb},
+     {"shoot", "SHOOT", "Fire", kMouse1, eng::kPadRT},
+     {"zoom", "ZOOM_VIEW", "Scope", kMouse2, eng::kPadLT},
+     {"reload", "RELOAD", "Reload", 'R', eng::kPadX},
+@@ -377,6 +377,15 @@
+         if (name == "NONE") binds[i] = 0;
+         else if (const unsigned code = name.empty() ? 0 : eng::Input::binding_from_name(name)) binds[i] = code;
+     }
++    // Older settings files had Shift crouching and Ctrl walking: move those to the usual shooter
++    // keys once (Ctrl crouches, Shift runs), keeping any custom binds the player chose.
++    if (r.get_int("binds_version", 0) < 2) {
++        if (binds[size_t(Action::Knee)] == VK_LSHIFT && binds[size_t(Action::Walk)] == VK_LCONTROL) {
++            binds[size_t(Action::Knee)] = VK_LCONTROL;
++            binds[size_t(Action::Walk)] = VK_LSHIFT;
++        }
++        always_run = false;
++    }
+     pad.enabled = r.get_bool("pad", pad.enabled);
+     for (size_t i = 0; i < pad.binds.size(); ++i) {
+         const std::string name = eng::str::upper(r.get_string(std::string("pad_") + kActions[i].key));
+@@ -563,6 +572,7 @@
+         r.set("touch_layout", layout);
+     }
+     r.set("viewmodel_fov", eng::str::format("%.1f", double(viewmodel_fov)));
++    r.set("binds_version", "2");
+     r.set("view_framing", std::to_string(kViewFramingVersion));
+     flag("remember", remember);
+     r.set("account", remember ? account : "");
