@@ -1,3 +1,4 @@
+                if (home_chip("##ranked_devbots", x + w - 490, y + h - 110, 220, 56,
                               st.home_ranked_dev ? "DEV BOTS ON" : "DEV BOTS OFF", "Dev testing only", st.home_ranked_dev))
                     st.home_ranked_dev = !st.home_ranked_dev;
             }
@@ -13,47 +14,98 @@
     if (home_chip("##ranked_back", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_ranked = false;
 }
 
+
+constexpr Mode kQpModes[4] = {Mode::TeamDeathmatch, Mode::TeamBattle, Mode::SingleBattle, Mode::Sniper};
+const char* const kQpNames[4] = {"Team Deathmatch", "Team Battle", "Single Battle", "Sniper Mode"};
+const char* const kQpSubs[4] = {"Team fight. Respawns on.", "Rounds with an objective.", "Free-for-all. First to the goal.", "Sniper rifles only."};
+const char* const kQpSizes[4] = {"2 v 2", "3 v 3", "4 v 4", "5 v 5"};
+
 void draw_br_panel(App& app, VanDrawList* dl) {
     ScreenState& st = app.state();
     Session& s = app.session();
     const Palette& p = pal();
-    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 520.0f;
-    dl->AddRectFilled(stage(x + 4, y + 5), stage(x + w + 4, y + h + 5), VAN_COL32(0, 0, 0, 120));
-    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)), col(VanVec4(0.10f, 0.13f, 0.11f, 1.0f)),
-                                col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)), col(VanVec4(0.055f, 0.068f, 0.06f, 1.0f)));
-    dl->AddRectFilled(stage(x + 1, y + 1), stage(x + w - 1, y + 4), col(p.gold));
-    dl->AddRect(stage(x, y), stage(x + w, y + h), col(p.bevel), 0.0f, 0, px(1.5f));
-    text(dl, font_bold(), 13, x + 28, y + 24, col(p.gold), "BATTLE ROYALE / LAST ONE STANDING");
-    text(dl, font_heading(), 34, x + 28, y + 48, col(p.text), "Battle Royale");
-    dl->AddLine(stage(x + 28, y + 104), stage(x + w - 28, y + 104), col(p.gold, 0.35f), px(1.0f));
-    text(dl, font_body(), 18, x + 28, y + 128, col(p.text), "Start with only a knife. Loot crates for guns, ammo, armor and medkits.");
-    text(dl, font_body(), 18, x + 28, y + 158, col(p.text), "The zone shrinks in phases and hurts anyone outside it. No respawn.");
-    text(dl, font_body(), 18, x + 28, y + 188, col(p.text), "The last soldier standing wins. Bots fill the room on This PC.");
-    text(dl, font_body(), 15, x + 28, y + 230, col(p.text_dim), "First Person or Third Person is chosen per room, like any other mode.");
-    text(dl, font_body(), 15, x + 28, y + 256, col(p.text_dim), "Create: This PC fills the room with bots; set the bot count, map and view in the room card.");
-    text(dl, font_body(), 15, x + 28, y + 282, col(p.text_dim), "Join: browse the room list (all servers use the same Battle Royale rooms).");
-    if (home_chip("##br_create", x + 28, y + 340, 410, 84, "CREATE A BR ROOM", "This PC: pick map, bots, view", false)) {
-        start_mode(app, Mode::BattleRoyale);
+    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 610.0f;
+    dl->AddRectFilled(stage(x + 5, y + 6), stage(x + w + 5, y + h + 6), VAN_COL32(0, 0, 0, 130));
+    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.11f, 0.15f, 0.13f, 1.0f)), col(VanVec4(0.11f, 0.15f, 0.13f, 1.0f)),
+                                col(VanVec4(0.05f, 0.065f, 0.055f, 1.0f)), col(VanVec4(0.05f, 0.065f, 0.055f, 1.0f)));
+    dl->AddRectFilled(stage(x, y), stage(x + w, y + 4), col(p.gold));
+    dl->AddRect(stage(x, y), stage(x + w, y + h), col(VanVec4(0.24f, 0.30f, 0.26f, 1.0f)), 0.0f, 0, px(1.5f));
+    text(dl, font_bold(), 14, x + 32, y + 28, col(p.gold), "BATTLE ROYALE");
+    text(dl, font_display(), 46, x + 32, y + 52, col(p.text), "Battle Royale");
+    text(dl, font_body(), 17, x + 32, y + 116, col(p.text_dim), "Drop in. Loot up. The last soldier standing wins.");
+    dl->AddLine(stage(x + 32, y + 160), stage(x + w - 32, y + 160), col(p.text_mute, 0.45f), px(1.0f));
+
+    text(dl, font_bold(), 13, x + 32, y + 184, col(p.gold), "MODE");
+    if (home_chip("##br_unranked", x + 32, y + 208, 220, 64, "UNRANKED", "Play for fun", st.home_br_ranked == 0)) st.home_br_ranked = 0;
+    if (home_chip("##br_ranked", x + 264, y + 208, 220, 64, "RANKED", "Competitive", st.home_br_ranked == 1, !s.dev_profile() && s.tv.signed_in)) st.home_br_ranked = 1;
+
+    text(dl, font_bold(), 13, x + 32, y + 300, col(p.gold), "SQUAD");
+    if (home_chip("##br_solo", x + 32, y + 324, 164, 64, "SOLO", "1 player", st.home_br_squad == 0)) st.home_br_squad = 0;
+    if (home_chip("##br_duo", x + 208, y + 324, 164, 64, "DUO", "Soon", false, false)) st.home_br_squad = 1;
+    if (home_chip("##br_trio", x + 384, y + 324, 164, 64, "TRIO", "Soon", false, false)) st.home_br_squad = 2;
+    if (home_chip("##br_squad", x + 560, y + 324, 164, 64, "SQUAD", "Soon", false, false)) st.home_br_squad = 3;
+
+    text(dl, font_bold(), 13, x + 32, y + 416, col(p.gold), "LOBBY SIZE");
+    static const char* const kSizes[3] = {"8 players", "12 players", "16 players"};
+    for (int i = 0; i < 3; ++i) {
+        const std::string id = std::string("##br_bots") + std::to_string(i);
+        if (home_chip(id.c_str(), x + 32 + float(i) * 176, y + 440, 164, 64, kSizes[i], i == 1 ? "Default" : "Bots fill seats", st.home_br_bots == i)) st.home_br_bots = i;
     }
-    if (home_chip("##br_join", x + 490, y + 340, 410, 84, "JOIN A BR ROOM", "Open the room list on This PC", false)) {
-        st.home_br = false;
-        st.home_social = 0;
-        st.home_mode = Mode::BattleRoyale;
-        st.home_auto_join = true;
-        st.home_auto_room = false;
-        bool ok = false;
-        for (const App::ServerRow& row : app.servers())
-            if (row.local) {
-                app.connect(row);
-                ok = true;
-                break;
-            }
-        if (!ok) {
-            st.home_auto_join = false;
-            toast(Toast::Bad, "This build cannot start a local This PC server.");
-        }
+    if (st.home_br_ranked == 1) text(dl, font_body(), 14, x + 32, y + 530, col(p.warn), "Ranked Battle Royale is not open yet. Pick Unranked to play.");
+    else text(dl, font_body(), 14, x + 32, y + 530, col(p.text_dim), "You start with a knife. Loot crates for guns, armor and medkits.");
+    const bool can_play = st.home_br_ranked == 0;
+    if (play_button("##br_play", x + w - 300, y + h - 118, 268, 82, "PLAY", can_play)) {
+        const u8 players = st.home_br_bots == 0 ? 8 : st.home_br_bots == 2 ? 16 : 12;
+        start_quick_play(app, Mode::BattleRoyale, players, 1, 0);
     }
-    if (home_chip("##br_back", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_br = false;
+    if (home_chip("##br_back", x + 32, y + h - 96, 200, 58, "BACK", "Home", false)) st.home_br = false;
+}
+
+void draw_play_panel(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    const Palette& p = pal();
+    const float x = kColX, y = 140.0f, w = kTileW * 2 + kGap, h = 610.0f;
+    const bool training = st.home_play == 2;
+    dl->AddRectFilled(stage(x + 5, y + 6), stage(x + w + 5, y + h + 6), VAN_COL32(0, 0, 0, 130));
+    dl->AddRectFilledMultiColor(stage(x, y), stage(x + w, y + h), col(VanVec4(0.11f, 0.15f, 0.13f, 1.0f)), col(VanVec4(0.11f, 0.15f, 0.13f, 1.0f)),
+                                col(VanVec4(0.05f, 0.065f, 0.055f, 1.0f)), col(VanVec4(0.05f, 0.065f, 0.055f, 1.0f)));
+    dl->AddRectFilled(stage(x, y), stage(x + w, y + 4), col(p.gold));
+    dl->AddRect(stage(x, y), stage(x + w, y + h), col(VanVec4(0.24f, 0.30f, 0.26f, 1.0f)), 0.0f, 0, px(1.5f));
+    if (training) {
+        text(dl, font_bold(), 14, x + 32, y + 28, col(p.gold), "TRAINING");
+        text(dl, font_display(), 46, x + 32, y + 52, col(p.text), "Training");
+        text(dl, font_body(), 17, x + 32, y + 116, col(p.text_dim), "Warm up against target bots on a local map.");
+        if (play_button("##training_play", x + w - 300, y + h - 118, 268, 82, "PLAY")) start_quick_play(app, Mode::Training, 8, 0, 0);
+        if (home_chip("##training_back", x + 32, y + h - 96, 200, 58, "BACK", "Home", false)) st.home_play = 0;
+        return;
+    }
+    text(dl, font_bold(), 14, x + 32, y + 28, col(p.gold), "QUICK PLAY");
+    text(dl, font_display(), 46, x + 32, y + 52, col(p.text), "Quick Play");
+    text(dl, font_body(), 17, x + 32, y + 116, col(p.text_dim), "Pick a mode and a size. Bots fill the match.");
+    dl->AddLine(stage(x + 32, y + 160), stage(x + w - 32, y + 160), col(p.text_mute, 0.45f), px(1.0f));
+
+    text(dl, font_bold(), 13, x + 32, y + 180, col(p.gold), "GAME MODE");
+    for (int i = 0; i < 4; ++i) {
+        const float bx = x + 32 + float(i % 2) * 448, by = y + 206 + float(i / 2) * 86;
+        const std::string id = std::string("##qp_mode") + std::to_string(i);
+        if (home_chip(id.c_str(), bx, by, 430, 72, kQpNames[i], kQpSubs[i], st.home_qp_mode == i)) st.home_qp_mode = i;
+    }
+    text(dl, font_bold(), 13, x + 32, y + 392, col(p.gold), "TEAM SIZE");
+    for (int i = 0; i < 4; ++i) {
+        const std::string id = std::string("##qp_size") + std::to_string(i);
+        if (home_chip(id.c_str(), x + 32 + float(i) * 150, y + 416, 138, 62, kQpSizes[i], i == 1 ? "Default" : "", st.home_team_size == i)) st.home_team_size = i;
+    }
+    text(dl, font_bold(), 13, x + 660, y + 392, col(p.gold), "VIEW");
+    if (home_chip("##qp_view_fp", x + 660, y + 416, 130, 62, "FIRST", "In your eyes", st.home_view_pick == 0)) st.home_view_pick = 0;
+    if (home_chip("##qp_view_tp", x + 800, y + 416, 130, 62, "THIRD", "Behind soldier", st.home_view_pick == 1)) st.home_view_pick = 1;
+
+    if (play_button("##qp_play", x + w - 300, y + h - 118, 268, 82, "PLAY")) {
+        const Mode mode = kQpModes[std::clamp(st.home_qp_mode, 0, 3)];
+        const u8 players = u8(2 * (2 + std::clamp(st.home_team_size, 0, 3)));
+        start_quick_play(app, mode, players, 1, u8(std::clamp(st.home_view_pick, 0, 1)));
+    }
+    if (home_chip("##qp_back", x + 32, y + h - 96, 200, 58, "BACK", "Home", false)) st.home_play = 0;
+    if (home_chip("##qp_custom", x + 252, y + h - 96, 300, 58, "CUSTOM / PRIVATE ROOM", "Old room list", false)) open_custom_rooms(app);
 }
 
 void draw_social(App& app, VanDrawList* dl) {
@@ -152,87 +204,3 @@ void draw_account(App& app, VanDrawList* dl) {
     if (home_chip("##acct_tab_loadout", x + w - 388, y + 32, 160, 54, "LOADOUT", "Your kit", tab == 1)) st.home_account = 2;
     if (home_chip("##acct_tab_shop", x + w - 216, y + 32, 160, 54, "SHOP", "Coins", tab == 2)) {
         st.home_account = 3;
-        s.request_account_shop(true);
-    }
-    dl->AddLine(stage(x + 28, y + 104), stage(x + w - 28, y + 104), col(p.gold, 0.35f), px(1.0f));
-    const bool online = !s.dev_profile() && s.tv.signed_in;
-    if (!online) {
-        text(dl, font_body(), 17, x + 28, y + 146, col(p.text_dim), "Profile, loadout and shop need a Frontborne account and the online service.");
-        text(dl, font_body(), 15, x + 28, y + 178, col(p.text_mute), "Sign in on the launcher, then open Profile again.");
-        if (home_chip("##acct_back_offline", x + w - 240, y + h - 78, 210, 56, "BACK TO PLAY", "Home tiles", false)) st.home_account = 0;
-        return;
-    }
-    const AccountProfile& ap = s.account;
-    if (tab == 0) {
-        s.request_account_profile();
-        float cy = y + 122;
-        if (!ap.known) {
-            text(dl, font_body(), 16, x + 28, cy, col(p.text_dim), s.account.error.empty() ? "Loading your profile..." : s.account.error.c_str());
-        } else {
-            text(dl, font_bold(), 16, x + 28, cy, col(p.gold_bright), s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str());
-            text(dl, font_body(), 15, x + 240, cy, col(p.text),
-                 eng::str::format("Rank %s   XP %u", rank_name(s.rank()), unsigned(s.tv.xp)).c_str());
-            text(dl, font_body(), 15, x + 560, cy, col(p.gold_bright), eng::str::format("Coins %u", unsigned(ap.coins)).c_str());
-            cy += 38;
-            const float col1 = x + 28, col2 = x + 400;
-            text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Matches  %u", unsigned(ap.matches)).c_str());
-            text(dl, font_body(), 16, col2, cy, col(p.text), eng::str::format("Wins  %u   Losses  %u", unsigned(ap.wins), unsigned(ap.losses)).c_str());
-            cy += 30;
-            text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Kills  %u   Deaths  %u", unsigned(ap.kills), unsigned(ap.deaths)).c_str());
-            text(dl, font_body(), 16, col2, cy, col(p.text),
-                 eng::str::format("Headshots  %u   Accuracy  %.1f%%", unsigned(ap.headshots), ap.shots ? 100.0 * double(ap.hits) / double(ap.shots) : 0.0).c_str());
-            cy += 30;
-            const u64 mins = ap.play_seconds / 60;
-            text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Play time  %uh %02um", unsigned(mins / 60), unsigned(mins % 60)).c_str());
-            cy += 44;
-            dl->AddLine(stage(x + 28, cy), stage(x + w - 28, cy), col(p.text_mute, 0.5f), px(1.0f));
-            cy += 20;
-            text(dl, font_bold(), 13, col1, cy, col(p.gold), "DAILY REWARD");
-            cy += 24;
-            if (ap.daily_available)
-                text(dl, font_body(), 16, col1, cy, col(p.text), eng::str::format("Claim %u coins once a day. Matches also pay coins; the first match of the day pays extra.", unsigned(ap.daily_amount)).c_str());
-            else
-                text(dl, font_body(), 16, col1, cy, col(p.text_dim), eng::str::format("Daily reward claimed today (%u coins).", unsigned(ap.daily_amount)).c_str());
-            if (ap.daily_available && home_chip("##acct_claim_daily", x + w - 240, cy - 8, 210, 48, "CLAIM DAILY", "Add coins", false)) s.claim_daily_reward();
-        }
-    } else if (tab == 1) {
-        s.request_account_profile();
-        if (!ap.known) {
-            text(dl, font_body(), 16, x + 28, y + 130, col(p.text_dim), s.account.error.empty() ? "Loading your loadout..." : s.account.error.c_str());
-        } else {
-            text(dl, font_body(), 15, x + 28, y + 122, col(p.text_dim), "Pick what you carry in normal and Ranked rooms. Battle Royale still starts with only a knife.");
-            static const char* const kCells[6] = {"PRIMARY", "SECONDARY", "MELEE", "THROW 1", "THROW 2", "THROW 3"};
-            for (int cell = 0; cell < 6; ++cell) {
-                const std::string current = ap.loadout[size_t(cell)];
-                std::vector<std::string> opts;
-                if (cell >= 3) opts.push_back("");
-                for (const std::string& code : ap.owned) {
-                    const int slot = home_weapon_cell_slot(code);
-                    const bool fits = cell < 3 ? slot == cell : slot == 3;
-                    if (!fits) continue;
-                    if (cell >= 3) {
-                        bool used = false;
-                        for (int o = 3; o < 6; ++o)
-                            if (o != cell && ap.loadout[size_t(o)] == code) used = true;
-                        if (used) continue;
-                    }
-                    opts.push_back(code);
-                }
-                const float row_y = y + 158 + float(cell) * 62;
-                const std::string label = std::string(kCells[cell]) + ": " + home_weapon_name(current);
-                const std::string id = std::string("##acct_loadout_") + std::to_string(cell);
-                if (home_chip(id.c_str(), x + 32, row_y, 560, 52, label.c_str(), opts.empty() ? "No owned weapon for this slot" : "Click to change", false) && !opts.empty()) {
-                    auto it = std::find(opts.begin(), opts.end(), current);
-                    const size_t next = it == opts.end() ? 0 : (size_t(it - opts.begin()) + 1) % opts.size();
-                    auto codes = ap.loadout;
-                    codes[size_t(cell)] = opts[next];
-                    s.save_account_loadout(codes);
-                }
-            }
-            text(dl, font_body(), 13, x + 640, y + 190, col(p.text_dim), "Owned weapons:");
-            int shown = 0;
-            for (const std::string& code : ap.owned) {
-                if (shown >= 8) break;
-                const std::string line = std::string("- ") + home_weapon_name(code);
-                text(dl, font_body(), 14, x + 640, y + 216 + float(shown) * 24, col(p.text_dim), line.c_str());
-                ++shown;
