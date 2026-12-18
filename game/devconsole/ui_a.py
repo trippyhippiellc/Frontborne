@@ -87,7 +87,7 @@ footer .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   <div class="brand"><span class="mark">F</span><span>Frontborne Dev Console<small id="ver"></small></span></div>
   <div class="databar">
     <span id="datadot" class="dot"></span>
-    <input id="datadir" type="text" class="grow mono" placeholder="data folder (game\bin\data or ..\play-soldier-front\data)" title="Soldier Front data folder">
+    <input id="datadir" type="text" class="grow mono" placeholder="data folder (game\\bin\\data or ..\\play-soldier-front\\data)" title="Soldier Front data folder">
     <button class="small" onclick="pickFolder('datadir')">Browse</button>
     <button class="small primary" onclick="applyDataDir()">Open</button>
     <button class="small" onclick="reloadAll()">Refresh</button>
@@ -104,6 +104,7 @@ footer .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     <div class="sec">Tool</div>
     <a data-v="jobs" onclick="go('jobs')"><span class="ico">&#8635;</span>Jobs &amp; Log</a>
     <a data-v="help" onclick="go('help')"><span class="ico">?</span>How it works</a>
+    <div class="foot" style="margin-top:6px;padding:4px 8px;line-height:1.7"><span class="keyhint">Ctrl</span>+<span class="keyhint">E</span> export &middot; <span class="keyhint">Ctrl</span>+<span class="keyhint">F</span> filter &middot; <span class="keyhint">Ctrl</span>+<span class="keyhint">S</span> save &middot; <span class="keyhint">Ctrl</span>+<span class="keyhint">J</span> jobs</div>
     <div class="foot">Python 3.12 stdlib<br>local only &middot; 127.0.0.1</div>
   </nav>
   <div id="work">
@@ -145,6 +146,10 @@ footer .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     <section id="v-import" class="view">
       <h2>Import</h2>
       <div class="sub">Bring OBJ / glTF (+ PNG textures) back into the game's formats. Everything writes to the dev layer (<span class="mono" id="layerdir"></span>) and the JSON registry (<span class="mono" id="regpath"></span>). Round trip: export the AK-74 (or any gun), edit it, import it with the same template.</div>
+      <div id="dropzone" class="card" style="border-style:dashed;text-align:center;margin-bottom:10px;padding:14px" ondragover="event.preventDefault();this.style.borderColor='var(--orange)'" ondragleave="this.style.borderColor=''" ondrop="onDropFiles(event)">
+        <b>Drag and drop</b> a folder, a .zip, or some .obj / .gltf / .glb + texture files here. They go into <span class="mono" id="inboxdir"></span>; then use <b>Batch import</b> below or fill a form from the found files.
+        <div class="row" style="justify-content:center;margin-top:8px"><input id="folderpick" type="file" webkitdirectory multiple style="display:none" onchange="onPickFolder(this.files)"><button class="small" onclick="document.getElementById('folderpick').click()">Pick a folder...</button><input id="zip_pick" type="file" accept=".zip,.obj,.gltf,.glb,.png,.jpg,.jpeg,.tga,.bmp,.dds" multiple style="display:none" onchange="onPickFolder(this.files)"><button class="small" onclick="document.getElementById('zip_pick').click()">Pick files / zip...</button><span class="mono muted" id="dropinfo"></span></div>
+      </div>
       <div class="tabs" id="imptabs">
         <button data-k="weapon" class="sel" onclick="impTab('weapon')">Weapon (LMA)</button>
         <button data-k="character" onclick="impTab('character')">Character (FXA/LMA)</button>
@@ -162,7 +167,7 @@ footer .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
               <label class="f"><span>Display name</span><input id="w_display" type="text" placeholder="My AK"></label>
               <label class="f"><span>Template weapon (rig, hands, clips)</span><select id="w_template"></select></label>
               <label class="f"><span>Replace base weapon code (optional)</span><input id="w_replace" type="text" placeholder="A013 = AK-74; blank = new slot"></label>
-              <label class="f" style="grid-column:1/-1"><span>Mesh file (.obj, .gltf, .glb)</span><div class="row"><input id="w_mesh" type="text" class="grow mono" placeholder="C:\...\sf_a_g_ak74.obj"><button class="small" onclick="pickFile('w_mesh')">Browse</button></div></label>
+              <label class="f" style="grid-column:1/-1"><span>Mesh file (.obj, .gltf, .glb)</span><div class="row"><input id="w_mesh" type="text" class="grow mono" placeholder="C:\\...\\sf_a_g_ak74.obj"><button class="small" onclick="pickFile('w_mesh')">Browse</button></div></label>
               <label class="f" style="grid-column:1/-1"><span>Textures (one PNG/JPG path; blank keeps the template's)</span><div class="row"><input id="w_tex" type="text" class="grow mono" placeholder="optional"><button class="small" onclick="pickFile('w_tex')">Browse</button></div></label>
             </div>
             <h3 style="margin-top:12px">Stats &amp; sounds</h3>
@@ -199,7 +204,8 @@ footer .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
               <label class="f"><span>Mesh file (.obj, .gltf, .glb)</span><div class="row"><input id="p_mesh" type="text" class="grow mono"><button class="small" onclick="pickFile('p_mesh')">Browse</button></div></label>
               <label class="f"><span>Texture (optional)</span><div class="row"><input id="p_tex" type="text" class="grow mono"><button class="small" onclick="pickFile('p_tex')">Browse</button></div></label>
               <label class="f"><span>Map (blank = place in game)</span><input id="p_map" type="text" placeholder="crossroad"></label>
-              <label class="f"><span>Behaviour</span><select id="p_behaviour"><option>static</option><option>pickup</option><option>weapon_spawn</option></select></label>
+              <label class="f"><span>Behaviour</span><select id="p_behaviour"><option>static</option><option>pickup</option><option>weapon_spawn</option><option>loot_spawn</option><option>door</option><option>cover</option></select></label>
+              <label class="f"><span>Weapon (weapon_spawn / pickup, e.g. ak74 or x:dev:myak)</span><input id="p_weapon" type="text" placeholder="ak74"></label>
               <label class="f"><span>X</span><input id="p_x" type="number" value="0"></label>
               <label class="f"><span>Y</span><input id="p_y" type="number" value="0"></label>
               <label class="f"><span>Z</span><input id="p_z" type="number" value="0"></label>
@@ -207,6 +213,7 @@ footer .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
               <label class="f"><span>Scale</span><input id="p_scale" type="number" step="0.05" value="1"></label>
             </div>
             <div class="row" style="margin-top:12px"><span class="grow"></span><button class="primary" onclick="doImport('prop')">&#8679; Import prop</button></div>
+            <p class="muted" style="font-size:11px;margin:8px 0 0">A <b>weapon_spawn</b> or <b>pickup</b> prop with a weapon code puts that gun on the floor at the prop in a <span class="mono">--dev-console</span> match; walk to it and press the Pick up key to take it.</p>
           </div>
           <div id="imp-texture" class="impform" style="display:none">
             <h3>Texture</h3>
@@ -240,7 +247,17 @@ footer .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
           </div>
         </div>
         <div class="card">
-          <h3>Result</h3>
+          <h3>Batch import (folder or zip from above)</h3>
+          <div class="grid" style="grid-template-columns:1fr 1fr">
+            <label class="f"><span>Kind</span><select id="b_kind"><option>weapon</option><option>character</option><option>prop</option></select></label>
+            <label class="f"><span>Source folder (inbox or any folder)</span><div class="row"><input id="b_dir" type="text" class="grow mono" placeholder="folder with .obj/.gltf/.glb files"><button class="small" onclick="pickFolder('b_dir')">Browse</button></div></label>
+            <label class="f"><span>Template weapon / character</span><input id="b_template" type="text" placeholder="ak74 / delta"></label>
+            <label class="f"><span>Character piece (character only)</span><input id="b_piece" type="text" placeholder="body"></label>
+            <label class="f"><span>Name prefix (optional)</span><input id="b_prefix" type="text" placeholder="dev_"></label>
+            <label class="f"><span>Replace base weapon code (optional)</span><input id="b_replace" type="text" placeholder="blank = new slots"></label>
+          </div>
+          <div class="row" style="margin-top:10px"><span class="muted" id="batchinfo"></span><span class="grow"></span><button class="small primary" onclick="doBatchImport()">&#8679; Batch import all meshes</button></div>
+          <h3 style="margin-top:14px">Result</h3>
           <div id="impresult" class="mono muted">Nothing imported yet in this session.</div>
           <div style="height:8px"></div>
           <div class="progress"><i id="impprog"></i></div>
@@ -267,11 +284,23 @@ footer .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         <button data-s="textures" onclick="regTab('textures')">Textures</button>
         <button data-s="sounds" onclick="regTab('sounds')">Sounds</button>
       </div>
+      <div class="row" style="margin-bottom:8px"><input id="regsearch" type="text" placeholder="Search label, name, slot, stats, sounds..." style="width:360px" oninput="renderRegistry()"><span class="muted" id="regfound"></span></div>
       <div class="tablewrap"><table><thead id="reghead"></thead><tbody id="regbody"></tbody></table></div>
       <div class="card" style="margin-top:10px">
-        <h3>Edit entry (JSON)</h3>
-        <textarea id="regedit" class="mono" style="width:100%;height:150px"></textarea>
-        <div class="row" style="margin-top:8px"><span class="muted" id="regeditinfo">Click a row to edit it here.</span><span class="grow"></span><button class="small" onclick="applyRegEdit()">Apply to registry (not saved yet)</button></div>
+        <h3>Edit entry: label, slot, stats, sounds</h3>
+        <div class="grid" style="grid-template-columns:repeat(4,1fr)">
+          <label class="f"><span id="reg_label_l">Label / display name</span><input id="reg_label" type="text" oninput="applyQuickFields()"></label>
+          <label class="f"><span>Slot</span><input id="reg_slot" type="text" placeholder="Primary / Secondary / Melee" oninput="applyQuickFields()"></label>
+          <label class="f"><span>Class</span><input id="reg_klass" type="text" placeholder="Rifle / Smg / Sniper" oninput="applyQuickFields()"></label>
+          <label class="f"><span>Behaviour (props)</span><input id="reg_behaviour" type="text" placeholder="static / pickup / weapon_spawn" oninput="applyQuickFields()"></label>
+        </div>
+        <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:8px">
+          <label class="f"><span>Stats (JSON object)</span><textarea id="reg_stats" class="mono" style="height:64px" oninput="applyQuickFields()"></textarea></label>
+          <label class="f"><span>Sounds (JSON object)</span><textarea id="reg_sounds" class="mono" style="height:64px" oninput="applyQuickFields()"></textarea></label>
+        </div>
+        <h3 style="margin-top:10px">Whole entry (JSON)</h3>
+        <textarea id="regedit" class="mono" style="width:100%;height:130px" oninput="applyRegEditJson()"></textarea>
+        <div class="row" style="margin-top:8px"><span class="muted" id="regeditinfo">Click a row to edit it here.</span><span class="grow"></span><button class="small" onclick="applyRegEdit()">Apply to registry (not saved yet)</button><button class="small primary" onclick="applyRegEdit();saveRegistry()">Apply &amp; save</button></div>
       </div>
     </section>
 
