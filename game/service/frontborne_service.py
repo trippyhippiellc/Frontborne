@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ed25519
+import progression
 import ranked_handlers
   # noqa: E402
 from store import (  # noqa: E402
@@ -186,6 +187,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.handle_sign_in(body)
             return
+        if path == "/v1/account/reset/confirm" and method == "POST":
+            if not self.rate_guard("reset", ip):
+                return
+            ok, text = progression.reset_password(self.store, body.get("username", ""), body.get("token", ""), str(body.get("new_password", "")))
+            if ok:
+                self.send_json(200, {"ok": True, "text": text})
+            else:
+                self.fail(400, text)
+            return
         if path == "/v1/server/redeem" and method == "POST":
             if not self.rate_guard("redeem", ip):
                 return
@@ -251,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, {
             "registration_open": s.registration_open,
             "min_build": 0,
-            "forgot_password": "Ask the person who runs this Frontborne service to reset the password.",
+            "forgot_password": "Ask the host for a reset code: run frontborne_service.py --reset-token NAME.",
             "news": "Frontborne online service is running.",
             "time": now(),
             "poll_intervals": {"chat": 2, "menu": 4, "match": 10},
@@ -476,24 +486,61 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_join_friend(body, acc)
             return True
         if path == "/v1/rewards" and method == "GET":
-            self.send_json(200, self.empty_rewards())
+            self.send_json(200, progression.rewards_payload(acc))
             return True
-        if path in ("/v1/rewards/claim", "/v1/rewards/box") and method == "POST":
-            self.send_json(200, {"ok": False, "text": "Rewards are not enabled on this Frontborne service yet.", "me": s.me(acc)})
+        if path == "/v1/rewards/claim" and method == "POST":
+            if not self.rate_guard("reward", acc["id"]):
+                return True
+            kind = str(body.get("kind", "daily")).strip().lower()
+            if kind not in ("daily", "signin", "day", "checkin"):
+                self.fail(400, "That reward is not available on this Frontborne service.")
+                return True
+            ok, text = progression.claim_daily(s, acc)
+            if ok:
+                self.send_json(200, {"ok": True, "text": text, "me": s.me(acc), "daily": progression.daily_payload(acc)})
+            else:
+                self.fail(409, text)
+            return True
+        if path == "/v1/rewards/box" and method == "POST":
+            self.send_json(200, {"ok": False, "text": "Reward boxes are not enabled on this Frontborne service yet.", "me": s.me(acc)})
+            return True
+        if path == "/v1/shop" and method == "GET":
+            self.send_json(200, progression.shop_payload(s, acc))
+            return True
+        if path == "/v1/shop/buy" and method == "POST":
+            if not self.rate_guard("shop", acc["id"]):
+                return True
+            status, text = progression.buy(s, acc, body.get("item", body.get("code", body.get("id", ""))))
+            if status == 200:
+                self.send_json(200, {"ok": True, "text": text, "me": s.me(acc), "shop": progression.shop_payload(s, acc)})
+            else:
+                self.fail(status, text)
+            return True
+        if path == "/v1/loadout" and method == "GET":
+            progression.ensure_account(acc)
+            self.send_json(200, {"ok": True, "loadout": list(acc["loadout"]), "owned": list(acc["owned"]), "me": s.me(acc)})
             return True
         if path == "/v1/loadout" and method == "POST":
-            self.send_json(200, {"ok": False, "text": "Loadout editing is not enabled on this Frontborne service yet.", "me": s.me(acc)})
+            if not self.rate_guard("loadout", acc["id"]):
+                return True
+            weapons = body.get("weapons", body.get("loadout", body.get("slots")))
+            ok, text = progression.save_loadout(s, acc, weapons, body.get("force"))
+            if ok:
+                self.send_json(200, {"ok": True, "text": text, "loadout": list(acc["loadout"]), "me": s.me(acc)})
+            else:
+                self.fail(400, text)
+            return True
+        if path == "/v1/account/delete" and method == "POST":
+            if not self.rate_guard("reset", acc["id"]):
+                return True
+            ok, text = progression.delete_account(s, acc, body.get("password", ""))
+            if ok:
+                self.send_json(200, {"ok": True, "text": text})
+            else:
+                self.fail(403, text)
             return True
         return False
 
-    @staticmethod
-    def empty_rewards():
-        return {
-            "now": now(), "day_ends": 0, "minutes": 0, "play": [], "play_claimed": 0,
-            "week": [], "week_at": 0, "signed_today": False, "quests": [],
-            "all_quests_sp": 0, "all_quests_box": 0, "all_claimed": False,
-            "boxes": [], "events": [], "tables": [],
-        }
 
     def handle_poll(self, body, acc):
         s = self.store
@@ -1189,7 +1236,7 @@ class Handler(BaseHTTPRequestHandler):
             if not acc:
                 self.fail(404, "That account does not exist on this Frontborne service.")
                 return
-            self.send_json(200, s.me(acc))
+            self.send_json(200, progression.me_for_server(s, acc))
             return
         if path == "/v1/server/report":
             ranked_handlers.handle_ranked_report(self, body, sid)
@@ -1341,9 +1388,18 @@ def main(argv=None):
                         default=os.environ.get("FRONTBORNE_RANKED_DEV_BOTS", "").strip().lower() in ("1", "true", "yes", "on"),
                         help="Allow ranked solo queue to fill the opponent with a dev bot (testing only)")
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--reset-token", metavar="USERNAME", default="",
+                        help="Print a signed 15-minute password-reset code for USERNAME, then exit")
     args = parser.parse_args(argv)
     store = Store(args.data, register_code=args.register_code, registration_open=args.open_registration)
     store.ranked_dev_bots = bool(args.ranked_dev_bots)
+    if args.reset_token:
+        acc = store.find_account(args.reset_token)
+        if not acc:
+            print("No account has that username: %s" % args.reset_token, file=sys.stderr)
+            return 1
+        print(progression.make_reset_token(store, acc), flush=True)
+        return 0
     httpd = Service((args.host, args.port), store, verbose=not args.quiet)
     print("Frontborne service on http://%s:%d/ (data: %s)" % (args.host, httpd.server_address[1], store.dir), flush=True)
     print("Signing key id %d: %s" % (store.key_id, store.pub.hex()), flush=True)
