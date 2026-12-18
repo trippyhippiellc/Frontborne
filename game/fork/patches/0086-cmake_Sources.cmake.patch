@@ -1,0 +1,10 @@
+--- a/cmake/Sources.cmake
++++ b/cmake/Sources.cmake
+@@ -60,6 +60,7 @@
+     ${LSF_ROOT}/Shared/Game/Navigation.cpp
+     ${LSF_ROOT}/Shared/Game/Movement.cpp
+     ${LSF_ROOT}/Shared/Game/Ballistics.cpp
++    ${LSF_ROOT}/Shared/Game/SoldierHit.cpp
+     ${LSF_ROOT}/Shared/Game/Wear.cpp
+     ${LSF_ROOT}/Shared/Game/Shop.cpp
+     ${LSF_ROOT}/Shared/Game/Registry.cpp

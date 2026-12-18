@@ -1,0 +1,61 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -18,6 +18,7 @@
+ #include "Game/Protocol.hpp"
+ #include "Game/Render/WorldRenderer.hpp"
+ #include "Game/Rules.hpp"
++#include "Game/SoldierHit.hpp"
+ #include "Game/Ui/Atlas.hpp"
+ #include "Game/World/KillEffects.hpp"
+ #include "Game/World/MatchAudio.hpp"
+@@ -145,19 +146,9 @@
+         };
+         std::deque<Sample> samples;
+         double snap_time = 0;        // when the last one came
+-        // Body.
++        // Body, and the clip state the shared pose (Game/SoldierHit.hpp) advances for it.
+         Animated body;
+-        std::string lower_clip, upper_clip;
+-        float lower_time = 0, upper_time = 0;
+-        float leg_yaw = 0;           // the legs turned toward where he runs, degrees off his aim
+-        bool was_grounded = true, was_crouched = false;
+-        double jumped_at = -10, crouch_changed_at = -10;
+-        u16 shown_weapon = kNoWeapon;
+-        double drew_at = -10;        // a weapon taken out (the take clip)
+-        double fired_at = -10, burst_from = -10;
+-        u32 swings = 0;              // shots seen from him: a blade's swings take turns
+-        std::string death_clip;
+-        double died_at = -10;
++        SoldierPose pose;
+         // The gun in his hand as last drawn, and its muzzle (where his tracers and flash come from).
+         eng::Vec3 muzzle, muzzle_dir;
+         double muzzle_at = -10;
+@@ -218,8 +209,8 @@
+         auto it = players_.find(me_);
+         if (it == players_.end()) return {};
+         const eng::Vec3& v = it->second.velocity;
+-        return it->second.lower_clip + " + " + it->second.upper_clip + " at " + std::to_string(int(std::sqrt(v.x * v.x + v.z * v.z))) +
+-               " cm/s, legs " + std::to_string(int(it->second.leg_yaw)) + " degrees off the aim";
++        return it->second.pose.lower_clip + " + " + it->second.pose.upper_clip + " at " + std::to_string(int(std::sqrt(v.x * v.x + v.z * v.z))) +
++               " cm/s, legs " + std::to_string(int(it->second.pose.leg_yaw)) + " degrees off the aim";
+     }
+     float tracer_gap_px() const { return tracer_gap_px_; }
+     float aim_blend() const { return ads_blend_; }
+@@ -381,6 +372,9 @@
+     // after it (round to the first).
+     void next_throwable();
+     bool trace_players(const eng::Vec3& from, const eng::Vec3& dir, float max_dist, u32& victim, proto::HitZone& zone, float& dist) const;
++    bool trace_knife_players(const eng::Vec3& eye, const eng::Vec3& dir, float reach, u32& victim, proto::HitZone& zone, float& dist) const;
++    // The hit body of a look (Game/SoldierHit.hpp): the drawn character model's own skinned mesh.
++    const SoldierHitMesh* hit_mesh_for(const std::string& look) const;
+     Animated* view_model_for(u16 weapon);
+     // A force in character parts (Game/Items.hpp): its model, and the key the match keeps it by.
+     std::shared_ptr<sf::Model> load_force_model(u8 force, const std::vector<u16>& parts);
+@@ -558,6 +552,7 @@
+     std::map<u16, Animated> view_models_;
+     std::map<std::string, std::shared_ptr<sf::Model>> force_models_;   // by look_of
+     std::map<std::string, std::shared_ptr<sf::ModelAnimation>> motions_;   // "clip|look"
++    mutable std::map<std::string, SoldierHitMesh> hit_meshes_;   // "look": the hit body (Round 11)
+     std::map<std::string, std::unique_ptr<ModelGpu>> force_gpu_;
+ 
+     // Dev Console props and placement mode (Round 10): loaded only with --dev.

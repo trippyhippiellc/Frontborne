@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/Radar.cpp
++++ b/Client/Source/Game/World/Radar.cpp
+@@ -200,7 +200,7 @@
+     for (const auto& [id, p] : players_) {
+         if (id == me_ || !p.alive || p.hidden) continue;
+         const bool mate = mode_info(settings_.mode).teams && p.team == team_;
+-        const float since_fired = float(now - p.fired_at);
++        const float since_fired = float(now - p.pose.fired_at);
+         if (!mate && since_fired > 2.0f) continue;
+         const Vec3 at = p.position;
+         const VanVec2 o = to_dial(at);

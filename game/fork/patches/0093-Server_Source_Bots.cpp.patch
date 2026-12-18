@@ -1,0 +1,48 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -130,28 +130,16 @@
+     return settle_spawn(move_def_, map_->collision, pick->position);
+ }
+ 
+-bool Match::trace_soldiers(const Player& shooter, const Vec3& from, const Vec3& dir, float max_dist, u32& victim, HitZone& zone, float& dist) const {
++bool Match::trace_soldiers(const Player& shooter, const Vec3& from, const Vec3& dir, float max_dist, u32& victim, HitZone& zone, float& dist) {
++    // Round 11: a bot's shot traces the same posed bodies the game traces, part by part
++    // (Game/SoldierHit.hpp): the soldier's own mesh in his current pose, no boxes, no padding.
+     float best = max_dist;
+     bool hit = false;
+-    for (const auto& [id, p] : players_) {
++    for (auto& [id, p] : players_) {
+         if (id == shooter.id || p.left || !p.alive || p.team == Team::Observer || !enemies(shooter, p)) continue;
+-        const float h = hull_height_by_flags(move_def_, p.flags);
+-        const Vec3 o = p.position;
+-        const float r = 20.0f;
+-        struct Shape {
+-            eng::Aabb box;
+-            HitZone zone;
+-        };
+-        const Shape shapes[3] = {
+-            {{o + Vec3{-10, h - 26, -10}, o + Vec3{10, h - 2, 10}}, HitZone::Head},
+-            {{o + Vec3{-r, h * 0.48f, -r}, o + Vec3{r, h - 26, r}}, HitZone::Chest},
+-            {{o + Vec3{-r * 0.9f, 0, -r * 0.9f}, o + Vec3{r * 0.9f, h * 0.48f, r * 0.9f}}, HitZone::Legs},
+-        };
+-        const Vec3 inv{dir.x != 0 ? 1.0f / dir.x : 1e30f, dir.y != 0 ? 1.0f / dir.y : 1e30f, dir.z != 0 ? 1.0f / dir.z : 1e30f};
+-        for (const Shape& s : shapes) {
+-            const float t = eng::ray_aabb(from, inv, s.box, best);
+-            if (t >= 0 && t < best) best = t, victim = id, zone = s.zone, hit = true;
+-        }
++        float t = 0;
++        HitZone z = HitZone::None;
++        if (hit_ray(p, from, dir, best, z, t)) best = t, victim = id, zone = z, hit = true;
+     }
+     dist = best;
+     return hit;
+@@ -248,6 +236,9 @@
+     --b.clip;
+     b.next_shot = now + 60.0 / std::max(1.0f, w->rpm);
+     p.fired_at = now;
++    if (now - p.pose.fired_at > 0.35) p.pose.burst_from = now;
++    p.pose.fired_at = now;
++    ++p.pose.swings;
+     p.last_shot[0] = now;
+     ++p.shots;
+     // The cone and the kick as a player's (Game/Rules.hpp's numbers), on the bot's own view.

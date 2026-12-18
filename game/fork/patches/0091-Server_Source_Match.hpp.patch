@@ -1,0 +1,62 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -17,6 +17,7 @@
+ #include "Game/Modes.hpp"
+ #include "Game/Movement.hpp"
+ #include "Game/Replay.hpp"
++#include "Game/SoldierHit.hpp"
+ 
+ #include <deque>
+ 
+@@ -147,6 +148,17 @@
+         // Sight (update_vision): whom this soldier is told of, until when; and their last shot.
+         std::map<u32, double> sees;
+         double fired_at = -10;
++        // Round 11: the shared soldier pose the server advances for this soldier (Game/SoldierHit.hpp)
++        // and his recent posed bodies, so a reported shot is checked against the body the shooter saw.
++        SoldierPose pose;
++        std::vector<eng::Mat4> pose_local, pose_model, pose_skin;
++        struct PoseFrame {
++            double t = 0;
++            eng::Vec3 position;
++            float yaw = 0;
++            std::vector<eng::Mat4> skin;
++        };
++        std::deque<PoseFrame> pose_hist;
+         // What this match saw of them, for review_outliers.
+         struct Aim {
+             double t;
+@@ -314,9 +326,31 @@
+     int bot_goal(Player& p, double now);
+     void bot_fire(Player& p, double now);
+     eng::Vec3 spawn_position(const Player& p, u8 index) const;
+-    // The nearest soldier along a ray (a bot's shot), boxes as the client's: head, chest, legs.
++    // The nearest soldier along a ray (a bot's shot): the same posed body the client traces.
+     bool trace_soldiers(const Player& shooter, const eng::Vec3& from, const eng::Vec3& dir, float max_dist, u32& victim, HitZone& zone,
+-                        float& dist) const;
++                        float& dist);
++
++    // Round 11: each look's hit body: the character model the game draws that soldier with, its
++    // skinned mesh (Game/SoldierHit.hpp), and the clips the shared pose plays.
++    struct HitLook {
++        std::shared_ptr<sf::Model> model;
++        SoldierHitMesh mesh;
++        std::map<std::string, std::shared_ptr<sf::ModelAnimation>> motions;
++        bool tried = false;
++    };
++    std::map<std::string, HitLook> hit_looks_;
++    double pose_now_ = 0;
++    std::string look_key(const Player& p) const;
++    HitLook* soldier_look(const Player& p);
++    void update_soldier_poses(double now);
++    // A ray against the soldier's body (newest pose; or the recent poses within the lag window for a
++    // reported shot, with the hit point nearest the one reported). The zone is the part hit.
++    bool hit_ray(const Player& victim, const eng::Vec3& from, const eng::Vec3& dir, float max_dist, HitZone& zone, float& dist,
++                 eng::Vec3* point = nullptr);
++    bool hit_ray_recent(const Player& victim, const eng::Vec3& from, const eng::Vec3& dir, float max_dist, const eng::Vec3& reported,
++                        HitZone& zone, float& dist, eng::Vec3* point);
++    bool knife_recent(const Player& victim, const eng::Vec3& eye, const eng::Vec3& dir, float reach, HitZone& zone, float& dist,
++                      eng::Vec3* point);
+     proto::MatchLoad load_message(u32 you) const;
+     // Every soldier still in the match (but `except`) is sent `msg`, and the recording keeps it.
+     void to_all(const std::vector<u8>& msg, bool reliable = true, u32 except = 0);

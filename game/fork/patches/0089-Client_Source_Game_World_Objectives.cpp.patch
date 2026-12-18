@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -134,7 +134,7 @@
+             p.look = look;
+             auto it = force_models_.find(look);
+             p.body.model = it != force_models_.end() ? it->second : nullptr;
+-            p.lower_clip.clear(), p.upper_clip.clear();
++            p.pose.reset_clips();
+         }
+         if (horror && p.team != Team::Observer) p.team = is_undead(id) ? Team::Red : Team::Blue;
+         p.big_head = r && MatchRole(r->role) == MatchRole::Captain;
