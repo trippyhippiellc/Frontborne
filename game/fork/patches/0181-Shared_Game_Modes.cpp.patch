@@ -1,0 +1,10 @@
+--- a/Shared/Game/Modes.cpp
++++ b/Shared/Game/Modes.cpp
+@@ -51,6 +51,7 @@
+         case BrItem::Ammo: return "Ammo";
+         case BrItem::Armor: return "Armor";
+         case BrItem::Medkit: return "Medkit";
++        case BrItem::Throwable: return "Throwable";
+         default: return "Crate";
+     }
+ }

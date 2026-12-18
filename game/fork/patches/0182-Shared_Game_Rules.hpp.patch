@@ -1,0 +1,338 @@
+--- a/Shared/Game/Rules.hpp
++++ b/Shared/Game/Rules.hpp
+@@ -3,11 +3,18 @@
+ // offers is one the server accepts. Sources are in Docs/Research.md (§2 flow, §3 modes).
+ #pragma once
+ 
++#include "Engine/Core/FileSystem.hpp"
++#include "Engine/Core/Math.hpp"
+ #include "Engine/Core/Types.hpp"
+ 
+ #include <algorithm>
+ #include <array>
++#include <cmath>
++#include <cstdlib>
++#include <filesystem>
++#include <fstream>
+ #include <span>
++#include <sstream>
+ #include <string>
+ #include <string_view>
+ #include <vector>
+@@ -31,13 +38,15 @@
+ //     ModeEvent, a mode's own two score columns, skills and an undead's class.
+ // The protocol both sides speak (PT-2): it must match exactly, in the transport's handshake and in
+ // Hello. Content is not part of it any more: what a server adds comes in its manifest (§11).
+-inline constexpr u32 kProtocolVersion = 28;   // 28: Battle Royale (Objective::Crate, ModeState's zone/item fields, BrAction); 27: Ranked match id in RoomSettings (Ranked rooms are First Person Team Deathmatch); 26: a room's view mode (First Person or Third Person) in RoomSettings and RoomSummary, an aiming flag; 25: a run 8 % slower (708), every gun's cone and kick 5 % wider, the PSG-1's magazine of five; 24: a server's game types and maps switched off by its Game Masters (GamesState, GamesEdit); 23: a kit of six (three throwables), the original's crouch (141 cm, the eye at 127; tucked in the air 118), a run of 770, the sniper rifles' weapon.kst DAMAGE; 22: a faster run (840) and a 12 % higher jump (688), one zoom on every sniper rifle but the AWP, the cone closing through a burst and a steadier kick; 21: no weapon upgrades (attachments, enchanting, elements and what they carried); 20: a faster run (700) and a higher jump (650): client and server predict movement alike; 19: Team Vanilla accounts (Join with a ticket, ServerInfo, Ready), a server's manifest and its download, channels a server edits, the server list's query; 18: the faster run, walk and crouch, a ladder caught in the air (Movement.hpp), a shot's hits no more than its pellets; 17: a Team Battle's sides change at the half; 16: guns on the floor, falls, forfeits and team kills on the record, wear, mending, selling back (Docs/Gaps.md); 15: Fire, Cold and Wind's own stats (burning, chilled, the hit's element); 14: the shop's catalog (rentals), attachments, enchanting, capsules, sprays, your own matches' recordings; 13: room invitations, wall shots and the kill marks' flags; 12: friends, messages, global chat, clan ranks, WarRock retired; 11: ladders, the 16-bit soldier flags; 10: game types; 9: rewards and events; 8: a clan's own emblem; 7: staff ranks, reports, votes, match recordings
++inline constexpr u32 kProtocolVersion = 29;   // 29: Battle Royale drop (ModeState br_next_center/br_drop_left/br_phases, ScoreRow damage) and larger matches (104); 28: Battle Royale (Objective::Crate, ModeState's zone/item fields, BrAction); 27: Ranked match id in RoomSettings (Ranked rooms are First Person Team Deathmatch); 26: a room's view mode (First Person or Third Person) in RoomSettings and RoomSummary, an aiming flag; 25: a run 8 % slower (708), every gun's cone and kick 5 % wider, the PSG-1's magazine of five; 24: a server's game types and maps switched off by its Game Masters (GamesState, GamesEdit); 23: a kit of six (three throwables), the original's crouch (141 cm, the eye at 127; tucked in the air 118), a run of 770, the sniper rifles' weapon.kst DAMAGE; 22: a faster run (840) and a 12 % higher jump (688), one zoom on every sniper rifle but the AWP, the cone closing through a burst and a steadier kick; 21: no weapon upgrades (attachments, enchanting, elements and what they carried); 20: a faster run (700) and a higher jump (650): client and server predict movement alike; 19: Team Vanilla accounts (Join with a ticket, ServerInfo, Ready), a server's manifest and its download, channels a server edits, the server list's query; 18: the faster run, walk and crouch, a ladder caught in the air (Movement.hpp), a shot's hits no more than its pellets; 17: a Team Battle's sides change at the half; 16: guns on the floor, falls, forfeits and team kills on the record, wear, mending, selling back (Docs/Gaps.md); 15: Fire, Cold and Wind's own stats (burning, chilled, the hit's element); 14: the shop's catalog (rentals), attachments, enchanting, capsules, sprays, your own matches' recordings; 13: room invitations, wall shots and the kill marks' flags; 12: friends, messages, global chat, clan ranks, WarRock retired; 11: ladders, the 16-bit soldier flags; 10: game types; 9: rewards and events; 8: a clan's own emblem; 7: staff ranks, reports, votes, match recordings
+ // The build: what a release is numbered (DS-5). Client and server of one release share it; TVAS
+ // tells servers the lowest it still lists. Packs have a format of their own (Game/Registry.hpp).
+ inline constexpr u32 kBuildNumber = 1;
+ // SFServer v2's game port (the original tree's GameServer had none fixed).
+ inline constexpr u16 kDefaultPort = 27240;
+ inline constexpr int kMaxRoomPlayers = 16;
++// Battle Royale's larger fill (humans plus bots) over the same wire lists: the lobby stays 16 seats.
++inline constexpr int kMaxMatchPlayers = 104;
+ inline constexpr int kTeamSlots = 8;
+ inline constexpr u32 kStartingSp = 60000;
+ inline constexpr u32 kSpRecharge = 10000;   // the SP recharge bar's pay-out
+@@ -573,4 +582,299 @@
+ const char* radio_group_name(u8 group);
+ u32 match_sp(int kills, bool won, int minutes);
+ 
++// ── Battle Royale rules (shared by client and server) ────────────────────────
++//
++// Moved here from BrRules.hpp so the fork ships them through a patch on an existing file.
++
++// A loot crate's contents (proto::ObjectiveNow::state on a Crate).
++enum class BrItem : u8 { Weapon = 0, Ammo, Armor, Medkit, Throwable, Count };
++
++// One storm phase, before the match length scales its wait and shrink times: the circle
++// stands for `wait` seconds, then shrinks to `radius_scale` of the start radius over
++// `shrink` seconds. Outside it a soldier takes `dps` damage a second.
++struct BrPhase {
++    float wait;
++    float shrink;
++    float radius_scale;
++    u16 dps;
++};
++
++// Eight phases from a wide opening circle to a small final one. The waits and shrinks are
++// scaled together so that drop + all phases = match_seconds (25 minutes by default).
++inline constexpr BrPhase kBrPhaseTemplate[] = {
++    {180.0f, 70.0f, 0.72f, 2},   {150.0f, 65.0f, 0.52f, 4},
++    {130.0f, 60.0f, 0.36f, 6},   {115.0f, 55.0f, 0.24f, 8},
++    {100.0f, 50.0f, 0.15f, 11},  {85.0f, 45.0f, 0.09f, 14},
++    {70.0f, 40.0f, 0.05f, 18},   {55.0f, 35.0f, 0.02f, 25},
++};
++inline constexpr int kBrMaxPhases = int(std::size(kBrPhaseTemplate));
++
++// The BR config for one map (all lengths in centimetres, times in seconds).
++struct BrConfig {
++    float match_seconds = 1500.0f;   // drop + every phase + final circle fight (20-30 min)
++    float drop_seconds = 20.0f;      // drop grace: nobody can hurt anyone
++    int participants = 60;           // soldiers in the match (humans + bots), 2..100
++    float zone_scale = 0.95f;        // start radius as a share of the map's walkable reach
++    float zone_radius_m = 0.0f;      // explicit start radius in metres (0: from the map)
++    float final_radius_m = 30.0f;    // the last circle's radius in metres
++    float spawn_spread = 1.0f;       // share of the map the drop spawns spread over
++    float loot_density = 1.0f;       // crate count = loot_max * loot_density (clamped)
++    int loot_min = 40;               // crate count bounds
++    int loot_max = 120;
++    std::vector<eng::Vec3> spawn_points;   // optional hand-placed spawn points (cm)
++    std::vector<eng::Vec3> loot_points;    // optional hand-placed loot points (cm)
++};
++
++// One phase worked out for a map: the actual radii and the scaled wait/shrink times.
++struct BrZonePlan {
++    double wait = 0, shrink = 0;
++    float r0 = 0, r1 = 0;
++    u16 dps = 0;
++};
++
++inline void br_default_config(BrConfig& c, bool reset_points) {
++    c.match_seconds = 1500.0f;
++    c.drop_seconds = 20.0f;
++    c.participants = 60;
++    c.zone_scale = 0.95f;
++    c.zone_radius_m = 0.0f;
++    c.final_radius_m = 30.0f;
++    c.spawn_spread = 1.0f;
++    c.loot_density = 1.0f;
++    c.loot_min = 40;
++    c.loot_max = 120;
++    if (reset_points) c.spawn_points.clear(), c.loot_points.clear();
++}
++
++inline std::string br_trim(std::string_view s) {
++    size_t a = 0, b = s.size();
++    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
++    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) --b;
++    return std::string(s.substr(a, b - a));
++}
++
++inline std::vector<eng::Vec3> br_parse_points(std::string_view text) {
++    std::vector<eng::Vec3> out;
++    for (std::string_view part : [&] {
++             std::vector<std::string_view> v;
++             size_t at = 0;
++             while (at <= text.size()) {
++                 const size_t next = text.find(';', at);
++                 if (next == std::string_view::npos) {
++                     v.push_back(text.substr(at));
++                     break;
++                 }
++                 v.push_back(text.substr(at, next - at));
++                 at = next + 1;
++             }
++             return v;
++         }()) {
++        const std::string p = br_trim(part);
++        if (p.empty()) continue;
++        std::stringstream ss(p);
++        std::string xs, ys, zs;
++        if (!std::getline(ss, xs, ',') || !std::getline(ss, ys, ',') || !std::getline(ss, zs, ',')) continue;
++        try {
++            out.push_back(eng::Vec3{std::stof(br_trim(xs)), std::stof(br_trim(ys)), std::stof(br_trim(zs))});
++        } catch (...) {
++            // A bad point is skipped; the rest still load.
++        }
++    }
++    return out;
++}
++
++// Apply one key = value line to a config.
++inline void br_apply_key(BrConfig& c, std::string_view key, std::string_view value) {
++    const std::string k = br_trim(key), v = br_trim(value);
++    auto num = [&](float& dst) {
++        try {
++            dst = std::stof(v);
++        } catch (...) {
++        }
++    };
++    auto integer = [&](int& dst) {
++        try {
++            dst = std::stoi(v);
++        } catch (...) {
++        }
++    };
++    if (k == "match_seconds") num(c.match_seconds);
++    else if (k == "drop_seconds") num(c.drop_seconds);
++    else if (k == "participants") integer(c.participants);
++    else if (k == "zone_scale") num(c.zone_scale);
++    else if (k == "zone_radius_m") num(c.zone_radius_m);
++    else if (k == "final_radius_m") num(c.final_radius_m);
++    else if (k == "spawn_spread") num(c.spawn_spread);
++    else if (k == "loot_density") num(c.loot_density);
++    else if (k == "loot_min") integer(c.loot_min);
++    else if (k == "loot_max") integer(c.loot_max);
++    else if (k == "spawn_points") c.spawn_points = br_parse_points(v);
++    else if (k == "loot_points") c.loot_points = br_parse_points(v);
++    // Clamp to what the game can carry and keep sane.
++    c.match_seconds = std::clamp(c.match_seconds, 60.0f, 3600.0f);
++    c.drop_seconds = std::clamp(c.drop_seconds, 0.0f, 120.0f);
++    c.participants = std::clamp(c.participants, 2, 100);
++    c.zone_scale = std::clamp(c.zone_scale, 0.2f, 1.5f);
++    c.zone_radius_m = std::clamp(c.zone_radius_m, 0.0f, 2000.0f);
++    c.final_radius_m = std::clamp(c.final_radius_m, 5.0f, 500.0f);
++    c.spawn_spread = std::clamp(c.spawn_spread, 0.1f, 1.5f);
++    c.loot_density = std::clamp(c.loot_density, 0.1f, 3.0f);
++    c.loot_max = std::clamp(c.loot_max, 1, 200);
++    c.loot_min = std::clamp(c.loot_min, 1, c.loot_max);
++}
++
++// Read a config file for `map_id`, applying [default] then [map:<map_id>] (case-insensitive
++// on the map id). Returns false when the file cannot be read.
++inline bool br_read_config_file(const std::filesystem::path& path, std::string_view map_id, BrConfig& cfg) {
++    std::ifstream in(path);
++    if (!in) return false;
++    br_default_config(cfg, true);
++    std::string lower_map(map_id);
++    for (char& ch : lower_map) ch = char(std::tolower(static_cast<unsigned char>(ch)));
++    std::string section = "default";
++    std::string line;
++    while (std::getline(in, line)) {
++        const std::string t = br_trim(line);
++        if (t.empty() || t[0] == '#' || t[0] == ';') continue;
++        if (t.front() == '[' && t.back() == ']') {
++            section = br_trim(std::string_view(t).substr(1, t.size() - 2));
++            for (char& ch : section) ch = char(std::tolower(static_cast<unsigned char>(ch)));
++            continue;
++        }
++        const size_t eq = t.find('=');
++        if (eq == std::string::npos) continue;
++        const bool wants = section == "default" || (section.starts_with("map:") && section.substr(4) == lower_map);
++        // [map:*] applies to every map (a base for all real maps).
++        const bool any_map = section == "map:*";
++        if (!wants && !any_map) continue;
++        br_apply_key(cfg, std::string_view(t).substr(0, eq), std::string_view(t).substr(eq + 1));
++    }
++    return true;
++}
++
++// The config for a map: defaults, then the first file found (see the header comment).
++inline BrConfig br_load_config(std::string_view map_id, const std::filesystem::path& exe_dir = {}) {
++    BrConfig cfg;
++    br_default_config(cfg, true);
++    std::vector<std::filesystem::path> candidates;
++    if (const char* env = std::getenv("FRONTBORNE_BR_CONFIG"); env && *env) candidates.emplace_back(env);
++    const std::filesystem::path ed = exe_dir.empty() ? eng::fs::executable_directory() : exe_dir;
++    if (!ed.empty()) {
++        candidates.push_back(ed / "br_maps.cfg");
++        candidates.push_back(ed / ".." / "br_maps.cfg");
++    }
++    std::error_code ec;
++    const std::filesystem::path cwd = std::filesystem::current_path(ec);
++    if (!ec) {
++        candidates.push_back(cwd / "br_maps.cfg");
++        candidates.push_back(cwd / ".." / "br_maps.cfg");
++    }
++    for (const auto& p : candidates) {
++        std::error_code e2;
++        if (!std::filesystem::exists(p, e2) || !std::filesystem::is_regular_file(p, e2)) continue;
++        BrConfig read;
++        if (br_read_config_file(p, map_id, read)) return read;
++    }
++    return cfg;
++}
++
++// Work out a map's zone plan from its start radius and the config: the waits and shrinks are
++// scaled so drop + every phase lasts match_seconds, and the last phase ends on the final
++// radius. Radii fall strictly, damage per second rises.
++inline std::vector<BrZonePlan> br_zone_plan(const BrConfig& cfg, float start_radius, float final_radius) {
++    std::vector<BrZonePlan> plan;
++    const float sr = std::max(100.0f, start_radius);
++    const float fr = std::clamp(final_radius, 100.0f, sr * 0.6f);
++    double sum = 0.0;
++    for (const BrPhase& t : kBrPhaseTemplate) sum += double(t.wait) + double(t.shrink);
++    const double target = std::max(30.0, double(cfg.match_seconds) - double(cfg.drop_seconds));
++    const double k = sum > 0.0 ? target / sum : 1.0;
++    // Map the template's radius scales onto this map's start and final radius: the last
++    // template scale lands exactly on the final radius, so every phase still shrinks.
++    const float last_scale = kBrPhaseTemplate[kBrMaxPhases - 1].radius_scale;
++    const float span = std::max(0.0001f, 1.0f - last_scale);
++    float r = sr;
++    for (int i = 0; i < kBrMaxPhases; ++i) {
++        const BrPhase& t = kBrPhaseTemplate[i];
++        const float t_frac = std::clamp((1.0f - t.radius_scale) / span, 0.0f, 1.0f);
++        float next = sr - (sr - fr) * t_frac;
++        next = std::min(next, r);
++        BrZonePlan p;
++        p.wait = double(t.wait) * k;
++        p.shrink = double(t.shrink) * k;
++        p.r0 = r;
++        p.r1 = next;
++        p.dps = t.dps;
++        plan.push_back(p);
++        r = next;
++    }
++    return plan;
++}
++
++// Pick `want` indices from `pts` spread as far apart as possible (farthest-point sampling):
++// the first is random, each next is the point furthest from every point already chosen.
++// Used for the drop spawn points so no two soldiers land side by side.
++template <typename Rng>
++inline std::vector<int> br_pick_spread_indices(const std::vector<eng::Vec3>& pts, int want, Rng& rng) {
++    std::vector<int> chosen;
++    if (pts.empty() || want <= 0) return chosen;
++    std::vector<int> order(pts.size());
++    for (size_t i = 0; i < order.size(); ++i) order[i] = int(i);
++    std::shuffle(order.begin(), order.end(), rng);
++    std::vector<char> used(pts.size(), 0);
++    chosen.push_back(order.back());
++    used[size_t(order.back())] = 1;
++    const int goal = std::min<int>(want, int(pts.size()));
++    while (int(chosen.size()) < goal) {
++        int best_i = -1;
++        float best_d = -1.0f;
++        int ties = 0;
++        for (size_t k = 0; k < pts.size(); ++k) {
++            if (used[k]) continue;
++            float md = 1e30f;
++            for (int si : chosen) {
++                const eng::Vec3 d = pts[k] - pts[size_t(si)];
++                const float dd = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
++                md = std::min(md, dd);
++            }
++            if (md > best_d) {
++                best_d = md, best_i = int(k), ties = 1;
++            } else if (md > best_d * 0.97f && int(rng() % u32(++ties)) == 0) {
++                best_i = int(k);
++            }
++        }
++        if (best_i < 0) break;
++        chosen.push_back(best_i);
++        used[size_t(best_i)] = 1;
++    }
++    return chosen;
++}
++
++// Order the soldiers still alive at the end for Battle Royale's placement: most health
++// first, then most kills, then most damage, then lowest id. Their places are 1, 2, 3...
++struct BrAliveRank {
++    u32 id = 0;
++    int health = 0;
++    u16 kills = 0;
++    u32 damage = 0;
++};
++inline std::vector<u32> br_rank_alive(std::vector<BrAliveRank> alive) {
++    std::sort(alive.begin(), alive.end(), [](const BrAliveRank& a, const BrAliveRank& b) {
++        if (a.health != b.health) return a.health > b.health;
++        if (a.kills != b.kills) return a.kills > b.kills;
++        if (a.damage != b.damage) return a.damage > b.damage;
++        return a.id < b.id;
++    });
++    std::vector<u32> out;
++    out.reserve(alive.size());
++    for (const BrAliveRank& a : alive) out.push_back(a.id);
++    return out;
++}
++
++// Radius at `t` (0..1) through a shrink from r0 to r1.
++inline float br_lerp_radius(float r0, float r1, float t) {
++    return r0 + (r1 - r0) * std::clamp(t, 0.0f, 1.0f);
++}
++
++
+ }  // namespace lsf
