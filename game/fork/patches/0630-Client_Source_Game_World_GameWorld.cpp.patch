@@ -1,0 +1,139 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -131,6 +131,7 @@
+             team_ = Team(mp.team);
+             loadout_ = mp.loadout;
+             own_loadout_ = brought_ = mp.loadout;
++            attach_ = mp.attach;
+         }
+     }
+     thread_ = std::thread([this, load] { loader(load); });
+@@ -577,6 +578,7 @@
+     team_ = Team(s.team);
+     loadout_ = s.loadout;
+     own_loadout_ = brought_;
++    attach_ = s.attach;
+     for (int i = 0; i < int(kLoadoutSlots); ++i) {
+         const WeaponDef* w = my_weapon(i);
+         clip_[size_t(i)] = w ? w->magazine : 0;
+@@ -608,6 +610,8 @@
+         recoil_pitch_ = recoil_yaw_ = kick_pitch_ = kick_yaw_ = 0.0f;
+         fire_cooldown_ = 0.0f;
+         fire_overshoot_ = 0.0f;
++        burst_left_ = 0;
++        bolt_at_ = -1;
+     }
+     slot_ = slot;
+     const WeaponDef* w = my_weapon(slot);
+@@ -951,7 +955,7 @@
+                     eject_case(p.eject, right, Vec3{0, 1, 0}, fwd, p.velocity, m.weapon);
+                 }
+             }
+-            audio_->fire(m.shooter, m.weapon, &m.origin);
++            audio_->fire(m.shooter, m.weapon, &m.origin, m.sound);
+             // Where it stopped, when the map stopped it: the sound, and the mark and the dust.
+             if (const Vec3 d = m.end - m.origin; collision_ && eng::length(d) > 1.0f) {
+                 const Vec3 dir = eng::normalize(d);
+@@ -1196,7 +1200,8 @@
+     // Zoom key (the scope key's right mouse). A reload puts it away; a sniper rifle keeps its scope.
+     const WeaponDef* aim_weapon = my_weapon(slot_);
+     const bool ads_want = control && alive_ && aim_weapon && has_iron_sights(*aim_weapon) && reload_left_ <= 0 && binding_down(Action::Zoom);
+-    ads_blend_ += ((ads_want ? 1.0f : 0.0f) - ads_blend_) * (1.0f - std::exp(-dt / 0.10f));
++    const float ads_time = 0.10f / std::clamp(aim_weapon ? aim_weapon->ads_speed : 1.0f, 0.25f, 3.0f);
++    ads_blend_ += ((ads_want ? 1.0f : 0.0f) - ads_blend_) * (1.0f - std::exp(-dt / ads_time));
+     if (!ads_want && ads_blend_ < 0.002f) ads_blend_ = 0.0f;
+     if (control) {
+         // The mouse turns you on the ground and in the air alike.
+@@ -1389,7 +1394,9 @@
+     }
+     camera_.fov_x = app_.settings().fov;
+     if (!scoped_ && ads_blend_ > 0.0f) {
+-        const float ads_fov = std::clamp(app_.settings().ads_fov, 35.0f, camera_.fov_x);
++        float ads_fov = app_.settings().ads_fov;
++        if (const WeaponDef* aw = my_weapon(slot_)) ads_fov /= std::max(0.5f, aw->ads_zoom);
++        ads_fov = std::clamp(ads_fov, 20.0f, camera_.fov_x);
+         camera_.fov_x += (ads_fov - camera_.fov_x) * ads_blend_;
+     }
+     if (scoped_)
+@@ -1664,6 +1671,7 @@
+     }
+     if (!control) {
+         trigger_released_ = true;
++        burst_left_ = 0;
+         firing_ = false;
+         // Dead: a pin pulled goes nowhere. Otherwise a grenade already let go still leaves the hand.
+         if (!alive_) grenade_held_ = false, throw_at_ = -1;
+@@ -1750,9 +1758,12 @@
+     // Fire: on the ground or in the air alike (the air only widens the cone).
+     // (At a cannon the trigger is the cannon's: World/Objectives.cpp.)
+     const bool held = (binding_down(Action::Shoot) || auto_fire_) && !manning_cannon();
+-    if (!held) trigger_released_ = true;
++    if (!held) trigger_released_ = true, burst_left_ = 0;
++    // Fire mode: a burst gun (WeaponDef::burst) fires its burst on one pull and waits for the
++    // trigger to be let go; an automatic holds; a single-shot needs a fresh pull.
++    const bool can_trigger = w->burst > 0 ? (burst_left_ > 0 || trigger_released_) : (w->automatic || trigger_released_);
+     bool shot = false;
+-    if (held && draw_left_ <= 0 && reload_left_ <= 0 && fire_cooldown_ <= 0 && (w->automatic || trigger_released_)) {
++    if (held && draw_left_ <= 0 && reload_left_ <= 0 && fire_cooldown_ <= 0 && can_trigger) {
+         if (w->klass == WeaponClass::Grenade) {
+             // The pin pulled: held back until the trigger is let go.
+             if ((clip_[size_t(slot_)] > 0 || reserve_[size_t(slot_)] > 0) && !grenade_held_ && throw_at_ < 0) {
+@@ -1773,9 +1784,18 @@
+         } else {
+             fire();
+             shot = true;
++            if (w->burst > 0) {
++                if (burst_left_ <= 0) burst_left_ = int(w->burst);
++                --burst_left_;
++            }
+         }
+         trigger_released_ = false;
+     }
++    // The bolt action of a bolt rifle sounds as the next round is ready.
++    if (bolt_at_ >= 0 && app_.now() >= bolt_at_) {
++        bolt_at_ = -1;
++        if (const WeaponDef* bw = my_weapon(slot_)) audio_->draw(me_, bw->id, nullptr);
++    }
+     // Let go: the throw clip, the grenade leaving the hand a third of the way through it.
+     if (grenade_held_ && !held && w->klass == WeaponClass::Grenade) {
+         grenade_held_ = false;
+@@ -1860,10 +1880,16 @@
+     if (!w) return;
+     const double now = app_.now();
+     const bool melee = w->klass == WeaponClass::Knife;
+-    fire_cooldown_ = std::max(0.0f, 60.0f / std::max(1.0f, w->rpm) - fire_overshoot_);
++    fire_cooldown_ = std::max(0.0f, std::max(60.0f / std::max(1.0f, w->rpm), w->bolt_time) - fire_overshoot_);
+     fire_overshoot_ = 0.0f;
+     if (!melee) --clip_[size_t(slot_)];
+-    audio_->fire(me_, w->id, nullptr);
++    audio_->fire(me_, w->id, nullptr, sound_variant_id(w->firing_sound));
++    if (w->bolt_time > 0) {
++        // Bolt cycle: the scope comes down as the bolt is worked, and comes back up when it is home.
++        scoped_ = false;
++        zoom_step_ = 0;
++        bolt_at_ = now + std::max(std::max(60.0 / std::max(1.0f, w->rpm), double(w->bolt_time)) - 0.25, 0.05);
++    }
+     app_.rumble(melee ? 0.2f : 0.3f, 0.07f);
+     vm_clip_ = "shoot";
+     // A blade's attack clips take turns: the M9's slash and its stab (shoot, shoot_01), a sword's
+@@ -2705,7 +2731,19 @@
+ 
+ const WeaponDef* GameWorld::my_weapon(int slot) const {
+     if (slot < 0 || slot >= int(kLoadoutSlots)) return nullptr;
+-    return weapon(loadout_[size_t(slot)]);
++    const size_t c = size_t(slot);
++    const WeaponDef* base = weapon(loadout_[c]);
++    if (!base) return nullptr;
++    // The gun as the cell's attachment kit makes it (patches 0620-0659). Cached per cell: the
++    // copy is rebuilt only when the weapon or its kit changes, never per frame.
++    AttachKit kit = kit_from_wire(attach_, c);
++    const std::array<u16, kAttachSlots> raw = kit.ids;
++    if (armed_id_[c] == base->id && armed_kit_[c] == raw) return &armed_[c];
++    sanitize_kit(*base, kit);
++    armed_[c] = attach_weapon(*base, kit);
++    armed_id_[c] = base->id;
++    armed_kit_[c] = raw;
++    return &armed_[c];
+ }
+ 
+ // ── Damage numbers ─────────────────────────────────────────────────────────────────────────────────────

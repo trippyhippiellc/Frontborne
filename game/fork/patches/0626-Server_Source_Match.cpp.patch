@@ -1,0 +1,158 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -83,6 +83,17 @@
+             const WeaponDef* issue = weapon(starter[0]);
+             server_.notice(p.id, NoticeKind::Info, "This room takes no sniper rifles: your " + w->name + " stays behind, and you carry the " + (issue ? issue->name : std::string("issued rifle")) + ".");
+         }
++    // Attachments (patches 0620-0659): the kit chosen for each weapon he owns, kept per cell.
++    p.attach.fill(0);
++    for (size_t s = 0; s < kLoadoutSlots; ++s) {
++        const WeaponDef* w = weapon(p.loadout[s]);
++        if (!w) continue;
++        auto it = a.attachments.find(w->id);
++        if (it == a.attachments.end()) continue;
++        AttachKit kit = it->second;
++        sanitize_kit(*w, kit);
++        kit_to_wire(kit, p.attach, s);
++    }
+     p.parts = a.worn(a.force, now);
+     p.name_colour = a.name_colour;
+     p.shown_xp = a.shown_xp(now);
+@@ -200,6 +211,7 @@
+         mp.team = u8(p.team);
+         mp.force = p.force;
+         mp.loadout = p.loadout;
++        mp.attach = p.attach;
+         mp.xp = p.shown_xp;
+         mp.name_colour = p.name_colour;
+         mp.parts = p.parts;
+@@ -337,11 +349,30 @@
+     return a.team != b.team;
+ }
+ 
++// The gun in a cell as the account's attachments make it (patches 0620-0659). A gun picked up
++// in the match (not the cell's own) keeps its plain stats.
++WeaponDef Match::effective_weapon(const Player& p, size_t slot) const {
++    const WeaponDef* base = slot < kLoadoutSlots ? weapon(p.loadout[slot]) : nullptr;
++    if (!base) {
++        WeaponDef none;
++        none.id = kNoWeapon;
++        none.magazine = 0;
++        none.reserve = 0;
++        return none;
++    }
++    if (slot < kLoadoutSlots && p.loadout[slot] == p.own_loadout[slot]) {
++        AttachKit kit = kit_from_wire(p.attach, slot);
++        sanitize_kit(*base, kit);
++        return attach_weapon(*base, kit);
++    }
++    return *base;
++}
++
+ void Match::reset_ammo(Player& p) {
+     for (size_t s = 0; s < kLoadoutSlots; ++s) {
+-        const WeaponDef* w = weapon(p.loadout[s]);
+-        p.clip[s] = w ? w->magazine : 0;
+-        p.reserve[s] = w ? w->reserve : 0;
++        const WeaponDef w = effective_weapon(p, s);
++        p.clip[s] = w.magazine;
++        p.reserve[s] = w.reserve;
+         p.reload_done[s] = 0;
+         p.reload_seen[s] = 0;
+     }
+@@ -350,17 +381,17 @@
+ void Match::refill_ammo(Player& p) {
+     // Mirrors the client's MagazineTaken/SupplyTaken handling: reserves back to the gun's own.
+     for (size_t s = 0; s < std::min<size_t>(4, kLoadoutSlots); ++s) {
+-        const WeaponDef* w = weapon(p.loadout[s]);
+-        if (w) p.reserve[s] = w->reserve;
++        const WeaponDef w = effective_weapon(p, s);
++        if (weapon(p.loadout[s])) p.reserve[s] = w.reserve;
+     }
+ }
+ 
+ void Match::finish_reloads(Player& p, double now) {
+     for (size_t s = 0; s < kLoadoutSlots; ++s) {
+         if (p.reload_done[s] <= 0 || now < p.reload_done[s] - 0.25) continue;
+-        const WeaponDef* w = weapon(p.loadout[s]);
+-        if (w && w->klass != WeaponClass::Knife && w->klass != WeaponClass::Grenade) {
+-            const int need = int(w->magazine) - int(p.clip[s]);
++        const WeaponDef w = effective_weapon(p, s);
++        if (w.klass != WeaponClass::Knife && w.klass != WeaponClass::Grenade && w.magazine > 0) {
++            const int need = int(w.magazine) - int(p.clip[s]);
+             const int take = std::clamp(need, 0, int(p.reserve[s]));
+             p.clip[s] = u16(int(p.clip[s]) + take);
+             p.reserve[s] = u16(int(p.reserve[s]) - take);
+@@ -388,6 +419,7 @@
+     if (p.bot && p.bot->skill != BotSkill::Target) s.index = bot_spawn_index(p, s.index);
+     s.force = p.force;
+     s.loadout = p.own_loadout;
++    s.attach = p.attach;
+     s.health = kMaxHealth;
+     // The game type's: the health, what is carried, a team changed, where (Server/Modes.cpp).
+     mode_spawn(p, s, now);
+@@ -395,6 +427,13 @@
+     p.health = s.health;
+     p.health_max = std::max<int>(s.health, kMaxHealth);
+     p.loadout = s.loadout;
++    // A new life starts on the first gun carried (a round's reset, or after a loot pickup).
++    p.hand = 0;
++    for (size_t c = 0; c < kLoadoutSlots; ++c)
++        if (p.loadout[c] != kNoWeapon) {
++            p.hand = u8(c);
++            break;
++        }
+     reset_ammo(p);
+     p.last_input_at = 0;
+     if (p.bot) {
+@@ -406,7 +445,7 @@
+         p.bot->repath_at = 0;
+         p.bot->target = 0;
+         p.bot->reset_round();
+-        if (const WeaponDef* w = weapon(p.loadout[0])) p.bot->clip = w->magazine, p.bot->reload_until = 0;
++        if (const WeaponDef* w = weapon(p.loadout[0])) p.bot->clip = effective_weapon(p, 0).magazine, p.bot->reload_until = 0;
+         p.bot->yaw = s.here ? s.yaw : float(p.bot->rng.next() % 360);
+     }
+     p.position = s.here ? s.at : spawn_position(p, s.index);
+@@ -1233,6 +1272,7 @@
+                     s.health = u16(std::clamp(other.health, 0, 65535));
+                     s.force = other.force;
+                     s.loadout = other.loadout;
++                    s.attach = other.attach;
+                     server_.send(peer_id, encode(s));
+                 }
+                 if (mode_.respawn || phase_ == Phase::RoundOver) me->respawn_at = now + 1.0;
+@@ -1304,9 +1344,9 @@
+             if (in.flags & kFlagReloading) {
+                 const size_t r = me->hand;
+                 if (me->reload_done[r] <= 0) {
+-                    const WeaponDef* rw = weapon(me->loadout[r]);
+-                    if (rw && rw->klass != WeaponClass::Knife && rw->klass != WeaponClass::Grenade && me->clip[r] < rw->magazine && me->reserve[r] > 0) {
+-                        me->reload_done[r] = now + double(std::max(0.15f, rw->reload_time));
++                    const WeaponDef rw = effective_weapon(*me, r);
++                    if (rw.klass != WeaponClass::Knife && rw.klass != WeaponClass::Grenade && me->clip[r] < rw.magazine && me->reserve[r] > 0) {
++                        me->reload_done[r] = now + double(std::max(0.15f, rw.reload_time));
+                         me->reload_seen[r] = now;
+                     }
+                 } else {
+@@ -1403,8 +1443,11 @@
+                 ++me->rejected_shots;
+                 break;
+             }
++            // The gun as this soldier's attached kit makes it (damage, pellets, magazine, rate).
++            const WeaponDef eff = effective_weapon(*me, size_t(carried_slot));
++            w = &eff;
+             const int slot = int(w->slot);
+-            const double min_gap = 60.0 / std::max(1.0f, w->rpm) * 0.85;
++            const double min_gap = std::max(60.0 / std::max(1.0f, w->rpm), double(w->bolt_time)) * 0.85;
+             if (now - me->last_shot[slot] < min_gap) {
+                 ++me->rejected_shots;
+                 break;
+@@ -1445,6 +1488,7 @@
+             ShotFx fx;
+             fx.shooter = peer_id;
+             fx.weapon = s.weapon;
++            fx.sound = sound_variant_id(w->firing_sound);
+             fx.origin = s.origin;
+             fx.end = s.end;
+             send_shot(*me, fx);
