@@ -1,0 +1,233 @@
+--- a/Client/Source/Game/Screens/Shop.cpp
++++ b/Client/Source/Game/Screens/Shop.cpp
+@@ -1145,143 +702,87 @@
+-        }
+-        ui::text(page, 3011, eng::str::thousands(price), kWhite);
+-        if (ui::button(page, 3001, can && picked, nullptr, "Buy one of the bag picked")) s.buy_bag(picked->id, 1);
+-    } else if (st.item_tab == 2) {
+-        // Horror Mode's seven items (Game/Rules.hpp HorrorItem): bought one at a time, carried into
+-        // Horror Mode and Horror Mode 2, each spent there on its key.
+-        if (st.item_sel < 0 || st.item_sel >= kHorrorItems) st.item_sel = 0;
+-        ui::Atlas* a = ui::atlas();
+-        const int clicked = ui::card_grid(page, 3007, kHorrorItems, st.item_sel, [&](const ui::Card& c) {
+-            const HorrorItem it = HorrorItem(c.index);
+-            const HorrorItemInfo& info = horror_item(it);
+-            const u16 have = s.horror_items[size_t(c.index)];
+-            card_head(c, info.name, "SP " + eng::str::thousands(info.price), kWhite);
+-            if (a) ui::picture_at(a->picture(sf::Pack::Menu, info.icon), c.x0 + 70, c.y0 + 46, c.x1 - 70, c.y1 - 34, 0xFFFFFFFF, true);
+-            ui::text_at(c.x0 + 6, c.y0 + 40, c.x1 - 6, c.y0 + 56, info.undead ? "An undead's" : "A human's", info.undead ? kOrange : kGreen, Align::Right, true, 10.0f);
+-            ui::text_at(c.x0 + 6, c.y1 - 26, c.x0 + 100, c.y1 - 4, eng::str::format("YOU HAVE %u", unsigned(have)), have ? kLime : kDim, Align::Left, true, 10.0f);
+-            const bool room = have < kHorrorItemMax && s.profile.sp >= info.price;
+-            if (ui::card_button(41000 + c.index * 2, "buy_1", c.x1 - 48, c.y1 - 27, room, room ? "Buy one" : have >= kHorrorItemMax ? "You can carry no more" : "Not enough SP"))
+-                s.buy_horror_item(it, 1);
+-        });
+-        if (clicked >= 0) st.item_sel = clicked;
+-        const HorrorItemInfo& info = horror_item(HorrorItem(st.item_sel));
+-        if (a) ui::picture(page, 4013, a->picture(sf::Pack::Menu, info.icon), true);
+-        ui::paragraph(page, 3013,
+-                      std::string(info.name) + "\n\n" + info.about + "\n\nFor Horror Mode and Horror Mode 2. " +
+-                          (HorrorItem(st.item_sel) == HorrorItem::Rebirth ? "It is spent by itself when the undead bring you down."
+-                                                                         : "It is spent on its key (Options, Controls); each use takes one.") +
+-                          eng::str::format("\n\nYou have %u.", unsigned(s.horror_items[size_t(st.item_sel)])),
+-                      kSoft);
+-        price = info.price;
+-        can = s.horror_items[size_t(st.item_sel)] < kHorrorItemMax;
+-        ui::text(page, 3011, eng::str::thousands(price), kWhite);
+-        if (ui::button(page, 3001, can, nullptr, "Buy one of the item picked")) s.buy_horror_item(HorrorItem(st.item_sel), 1);
+-    } else if (st.item_tab == 3) {
+-        // The Supply Crate (Game/Shop.hpp): a random part for the force you play, for 7 or 30 days,
+-        // or once in a long while one of the crates' guns for good.
+-        if (st.item_sel != 30) st.item_sel = st.item_sel == 30 ? 30 : 7;
+-        ui::Atlas* a = ui::atlas();
+-        const size_t parts = crate_parts(s.profile.force).size();
+-        const ForceDef* mine = force(s.profile.force);
+-        const int clicked = ui::card_grid(page, 3007, 2, st.item_sel == 30 ? 1 : 0, [&](const ui::Card& c) {
+-            const u16 days = c.index == 1 ? 30 : 7;
+-            const u32 cost = days == 30 ? kCratePrice30 : kCratePrice7;
+-            card_head(c, eng::str::format("Supply Crate (%u days)", unsigned(days)), "SP " + eng::str::thousands(cost), kWhite);
+-            if (a) ui::picture_at(a->picture(sf::Pack::Lobby, days == 30 ? "supplycrate_001_30d_lb.bmp" : "supplycrate_001_7d_lb.bmp"), c.x0 + 10, c.y0 + 42, c.x1 - 10, c.y1 - 30, 0xFFFFFFFF, true);
+-            const bool ok = parts > 0 && s.profile.sp >= cost;
+-            if (ui::card_button(42000 + c.index * 2, "buy_1", c.x1 - 48, c.y1 - 27, ok, !parts ? "Your force cannot use the Supply Crate" : ok ? "Buy it and open it" : "Not enough SP"))
+-                s.supply_crate(days);
+-        });
+-        if (clicked >= 0) st.item_sel = clicked == 1 ? 30 : 7;
+-        const u16 days = st.item_sel == 30 ? 30 : 7;
+-        if (a) ui::picture(page, 4013, a->picture(sf::Pack::Lobby, days == 30 ? "supplycrate_001_30d_lb.bmp" : "supplycrate_001_7d_lb.bmp"), true);
+-        std::string t = eng::str::format("Supply Crate (%u days)\n\nThe Supply Crate contains various pieces of equipment that users can use regardless of rank limitations.", unsigned(days));
+-        if (parts)
+-            t += eng::str::format("\n\nOpened at once: one of %zu pieces of equipment for %s, for %u days, put on as it comes; or, %d times in a hundred, one of the crates' %zu guns, yours for good.",
+-                                  parts, mine ? mine->name : "your force", unsigned(days), kCrateWeaponRate, crate_weapons().size());
+-        else
+-            t += std::string("\n\n") + (mine ? mine->name : "Your force") + " cannot use the Supply Crate. Please purchase another character before you purchase a Supply Crate.";
+-        ui::paragraph(page, 3013, t, kSoft);
+-        price = days == 30 ? kCratePrice30 : kCratePrice7;
+-        can = parts > 0;
+-        ui::text(page, 3011, eng::str::thousands(price), kWhite);
+-        if (ui::button(page, 3001, can, nullptr, "Buy the crate picked and open it")) s.supply_crate(days);
+-    } else if (st.item_tab == 1) {
+-        std::vector<const SprayDef*> list;
+-        for (const SprayDef& sp : sprays())
+-            if (s.shop_line(ShopKind::Spray, sp.id).listed) list.push_back(&sp);
+-        int chosen = -1;
+-        const SprayDef* picked = nullptr;
+-        for (int i = 0; i < int(list.size()); ++i)
+-            if (int(list[size_t(i)]->id) == st.item_sel) chosen = i, picked = list[size_t(i)];
+-        const int clicked = ui::card_grid(page, 3007, int(list.size()), chosen, [&](const ui::Card& c) { spray_card(app, c, *list[size_t(c.index)], true); });
+-        if (clicked >= 0) st.item_sel = int(list[size_t(clicked)]->id);
+-        if (list.empty()) ui::text_at(359, 240, 996, 270, "No sprays are on sale.", kDim, Align::Center, true);
+-        spray_preview(app, page, 4013, 3013, picked);
+-        if (picked) {
+-            const ShopLine line = s.shop_line(ShopKind::Spray, picked->id);
+-            price = line.cheapest() ? line.cheapest()->price : 0;
+-            can = line.listed && s.spray_seconds_left(picked->id, app.now()) != OwnedItem::kForGood;
+-        }
+-        ui::text(page, 3011, eng::str::thousands(price), kWhite);
+-        if (ui::button(page, 3001, can, nullptr, "Buy the spray picked")) open_buy(app, ShopKind::Spray, picked->id);
+-    } else {
+-        std::vector<const ItemDef*> list;
+-        for (const ItemDef& d : items())
+-            if (d.kind == ItemKind::Boost && s.shop_line(ShopKind::Item, d.id).listed) list.push_back(&d);
+-        int chosen = -1;
+-        const ItemDef* picked = nullptr;
+-        for (int i = 0; i < int(list.size()); ++i)
+-            if (int(list[size_t(i)]->id) == st.item_sel) chosen = i, picked = list[size_t(i)];
+-        const int clicked = ui::card_grid(page, 3007, int(list.size()), chosen, [&](const ui::Card& c) { item_card(app, c, *list[size_t(c.index)], true); });
+-        if (clicked >= 0) st.item_sel = int(list[size_t(clicked)]->id);
+-        item_preview(app, page, 4013, 3013, picked);
+-        if (picked) {
+-            const ShopLine line = s.shop_line(ShopKind::Item, picked->id);
+-            price = line.offers.empty() ? 0 : line.offers.front().price;
+-            can = line.listed;
+-        }
+-        ui::text(page, 3011, eng::str::thousands(price), kWhite);
+-        if (ui::button(page, 3001, can, nullptr, "Buy the item picked")) open_buy(app, ShopKind::Item, picked->id);
+-    }
+-    if (ui::button(page, 3002, true, nullptr, "Put it back")) st.item_sel = -1;
+-    holdings(app, page, 3009, 3010);
+-    if (ui::button(page, 3008, true, nullptr, "Back")) leave_shop(app);
+-    bottom_strip(app, "Item Shop");
+-    ui::page_end();
+-    handle_nav(app, nav);
+-}
+-
+-// ── The inventory's items (PageItem) ──
+-
+-void item_inventory(App& app) {
+-    ScreenState& st = app.state();
+-    Session& s = app.session();
+-    const ui::Page& page = lobby_page(app, "PageItem");
+-    ui::page_begin("##page_item");
+-    const Nav nav = common_chrome(app, 3);
+-    ui::draw_static(page, {11, 111});
+-    inventory_common(app, page);
+-    std::vector<const ItemDef*> list;
+-    for (const proto::OwnedItem& o : s.owned_items)
+-        if (const ItemDef* d = item(o.id); d && d->kind == ItemKind::Boost && item_listed(*d)) list.push_back(d);
+-    int chosen = -1;
+-    const ItemDef* picked = nullptr;
+-    for (int i = 0; i < int(list.size()); ++i)
+-        if (int(list[size_t(i)]->id) == st.item_sel) chosen = i, picked = list[size_t(i)];
+-    const int clicked = ui::card_grid(page, 7, int(list.size()), chosen, [&](const ui::Card& c) { item_card(app, c, *list[size_t(c.index)], false); });
+-    if (clicked >= 0) st.item_sel = int(list[size_t(clicked)]->id);
+-    if (list.empty()) ui::text_at(359, 190, 996, 220, "You own no items yet: the Item Shop sells them.", kDim, Align::Center, true);
+-    item_preview(app, page, 111, 11, picked);
+-    bottom_strip(app, "Inventory");
+-    ui::page_end();
+-    handle_nav(app, nav);
+-}
+-
+-// ── The inventory's sprays (PageItem's grid): which one you carry into a match ──
+-
+-void spray_inventory(App& app) {
+-    ScreenState& st = app.state();
+-    Session& s = app.session();
+-    const ui::Page& page = lobby_page(app, "PageItem");
+-    ui::page_begin("##page_sprays");
+-    const Nav nav = common_chrome(app, 3);
++        bool loading = false;
++        if (sel && sel->wd && st.shop_view) {
++            big = app.stage().weapon_live(sel->wd->id, 26.0f * std::sin(float(app.now()) * 0.7f));
++            loading = app.stage().weapon_loading(sel->wd->id);
++        } else if (sel && sel->wd) {
++            big = weapon_icon(app, *sel->wd);
++        }
++        preview_pane(app, dl, px0, py0, pw, ph, big, loading, sel ? sel->name : std::string("Select a weapon"),
++                     sel && sel->wd ? std::string(weapon_class_name(sel->wd->klass)) + (st.shop_view ? "  /  3D VIEW" : "  /  Press VIEW for 3D") : std::string(),
++                     sel ? (sel->equipped ? "EQUIPPED" : "EQUIP") : std::string(), sel && !sel->equipped, true,
++                     [&]() {
++                         if (!sel || !sel->wd || sel->equipped) return;
++                         if (online) equip_online_weapon(app, *sel->wd);
++                         else equip_local_weapon(app, *sel->wd);
++                     },
++                     "VIEW 3D", sel != nullptr, [&]() { st.shop_view = true; });
++    } else if (st.inv_sub == 1) {
++        struct Entry {
++            std::string code, name;
++            bool is_force = false;
++            int force = 0;
++            bool equipped = false;
++        };
++        std::vector<Entry> list;
++        if (online) {
++            for (const int fid : s.account.owned_forces) {
++                const ForceDef* f = force(u8(std::clamp(fid, 0, 11)));
++                if (!f) continue;
++                list.push_back({force_code(fid), f->name, true, fid, fid == s.account.force});
++            }
++            for (const std::string& code : s.account.owned_items) {
++                const ItemDef* d = item_by_code(code);
++                if (!d || d->kind != ItemKind::Part) continue;
++                list.push_back({code, d->name, false, d->force, std::find(s.account.equipped.begin(), s.account.equipped.end(), code) != s.account.equipped.end()});
++            }
++        } else if (const ForceDef* f = force(s.profile.force)) {
++            list.push_back({f->model, f->name, true, int(f->id), true});
++        }
++        const int per_page = 9;
++        const int pages = std::max(1, (int(list.size()) + per_page - 1) / per_page);
++        st.shop_page = std::clamp(st.shop_page, 0, pages - 1);
++        const int start = st.shop_page * per_page;
++        const bool picked_in_list = std::any_of(list.begin(), list.end(), [&](const Entry& e) { return e.code == st.shop_pick; });
++        if (!picked_in_list && !list.empty()) st.shop_pick = list.front().code;
++        for (int i = 0; i < per_page && start + i < int(list.size()); ++i) {
++            const Entry& e = list[size_t(start + i)];
++            Picture pic = e.is_force ? app.stage().photo(u8(std::clamp(e.force, 0, 11))) : item_pic(item_by_code(e.code));
++            const std::string id = e.code + "_" + std::to_string(start + i);
++            const std::string btn = e.is_force ? (e.equipped ? "IN USE" : "USE") : (e.equipped ? "WORN" : "WEAR");
++            card(app, dl, gx + float(i % 3) * (cw + gap), gy + float(i / 3) * (ch + gap), cw, ch, id, e.name, std::string("OWNED"), pic,
++                 st.shop_pick == e.code, true, e.equipped, btn, true, false,
++                 [&]() {
++                     if (!online) return;
++                     if (e.is_force) {
++                         if (e.equipped) return;
++                         s.save_account_gear(e.force, equipped_for_force(s, e.force));
++                     } else {
++                         const ItemDef* d = item_by_code(e.code);
++                         if (!d) return;
++                         if (d->force != s.account.force && d->force != 0xFF) {
++                             ui::toast(ui::Toast::Warning, "Equip the force this part belongs to first.");
++                             return;
++                         }
++                         std::vector<std::string> eq = s.account.equipped;
++                         toggle_part(eq, e.code);
++                         s.save_account_gear(s.account.force, eq);
++                     }
++                 },
++                 nullptr, [&]() {
++                     if (st.shop_pick != e.code) st.shop_view = false;
++                     st.shop_pick = e.code;
++                 });
++        }
++        if (list.empty()) label(dl, 15, gx + 20, gy + 40, ui::col(p.text_dim), "You own no gear yet: the Character Shop sells forces and parts.");
++        if (pages > 1) {
++            if (action_button("##gprev", x + 24, y + h - 54, 130, 36, "PREV", st.shop_page > 0) && st.shop_page > 0) --st.shop_page;
++            label(dl, 13, x + 170, y + h - 44, ui::col(p.text_dim), eng::str::format("PAGE %d / %d", st.shop_page + 1, pages));
++            if (action_button("##gnext", x + 256, y + h - 54, 130, 36, "NEXT", st.shop_page + 1 < pages) && st.shop_page + 1 < pages) ++st.shop_page;
++        }
++        const Entry* sel = nullptr;
++        for (const Entry& e : list)
++            if (e.code == st.shop_pick) sel = &e;
++        const int show_force = sel && sel->is_force ? sel->force : (online ? s.account.force : int(s.profile.force));
++        Picture pic;
++        bool loading = false;
++        if (sel && !sel->is_force) {
++            pic = item_pic(item_by_code(sel->code));
