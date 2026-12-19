@@ -7,8 +7,7 @@ Options rows. All pool state lives in `Shared/Game/Feedback.hpp`; drawing is in
 
 ## Audit before this pass
 
-Read from `GameWorld.cpp`, `Feedback`-related code in `Effects.cpp`, `Arms.cpp`, `Hud.cpp` and
-`Objectives.cpp`.
+Read from `GameWorld.cpp`, `Effects.cpp`, `Arms.cpp`, `Hud.cpp` and `Objectives.cpp`.
 
 | Event | What the player saw before |
 |---|---|
@@ -46,7 +45,7 @@ Read from `GameWorld.cpp`, `Feedback`-related code in `Effects.cpp`, `Arms.cpp`,
   group were replaced by one small dust puff (6 to 21 cm, 0.30 s) and, on metal, concrete or
   tile, one warm additive spark (4.2 or 3.2 to 0.8 cm, 0.16 s).
 - Player hits: a small hit puff with zone flavour. Head and chest make warm armour sparks
-  (additive, 4.0 to 1.2 cm, 0.18 s); stomach, arms and legs make a pale cloth puff (5 to 18 cm,
+  (additive, 4.0 to 0.9 cm, 0.18 s); stomach, arms and legs make a pale cloth puff (5 to 18 cm,
   0.26 s). Existing blood puff and blood decal stay.
 - Spawned locally from your traced shot for immediate feedback; remote hits spawn from the
   existing `Damage` message. Local `Damage` messages do not double-spawn it.
@@ -102,7 +101,8 @@ gets it immediately from its own trace. No event is missing for the work request
   `Watch.cpp`, `Feedback.cpp`, plus the new `Feedback.hpp` through those translation units.
 - Existing self-tests re-run: `combat_selftest` 47/47, `hud_v2_selftest` 1864/1864,
   `ui_layout_selftest` 4086/4086, `movement_selftest` 76/76.
-- `Apply-Fork.py` on a fresh clean checkout from `main`: 346 files written.
+- `Apply-Fork.py` on a fresh clean checkout from `main` (setup files staged as `Get-Source.ps1`
+  does): 354 files written, our six patches 1780-1785 apply cleanly.
 
 ## Files touched
 
