@@ -1,0 +1,273 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -10,6 +10,7 @@
+ #include "Game/Ui/Ui.hpp"
+ 
+ #include "Game/Attachments.hpp"
++#include "Game/Cosmetics.hpp"
+ #include "Engine/Core/Strings.hpp"
+ 
+ #include <vangui/vangui.h>
+@@ -813,12 +814,227 @@
+     }
+ }
+ 
++// ── Customize (patches 1060-1099): operator looks and weapon camos ───────────────
++
++VanU32 hex_col(u32 hex, float a = 1.0f) {
++    return col(VanVec4(float((hex >> 16) & 0xFF) / 255.0f, float((hex >> 8) & 0xFF) / 255.0f, float(hex & 0xFF) / 255.0f, a));
++}
++
++bool home_look_owned(const Session& s, const char* code) {
++    return std::find(s.account.owned_looks.begin(), s.account.owned_looks.end(), std::string(code)) != s.account.owned_looks.end();
++}
++
++bool home_camo_owned(const Session& s, const char* code) {
++    return std::find(s.account.owned_camos.begin(), s.account.owned_camos.end(), std::string(code)) != s.account.owned_camos.end();
++}
++
++std::string home_camo_of(const Session& s, const std::string& weapon_code) {
++    auto it = s.account.camos.find(weapon_code);
++    return it == s.account.camos.end() ? std::string() : it->second;
++}
++
++// A compact cosmetic card (look or camo): name, state, small colour swatches top right, a price
++// or unlock note bottom right. Same gunmetal/slate/orange look as the kit cards.
++bool cosmetic_card(const char* id, float x, float y, float w, float h, const std::string& label, const std::string& sub,
++                   const std::string& note, bool active, bool owned, const u32* swatches, int n_swatch, u32 accent) {
++    const Palette& p = pal();
++    VanGui::SetCursorScreenPos(stage(x, y));
++    const bool pressed = VanGui::InvisibleButton(id, {px(w), px(h)});
++    const bool hovered = VanGui::IsItemHovered();
++    const std::string key = std::string("home.cos.") + id;
++    const float warm = follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f);
++    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x67u, hovered);
++    VanDrawList* dl = VanGui::GetWindowDrawList();
++    const VanVec4 base = !owned ? VanVec4(0.045f, 0.058f, 0.072f, 0.88f)
++                        : active ? VanVec4(0.150f, 0.190f, 0.225f, 0.98f)
++                                 : VanVec4(0.072f, 0.096f, 0.122f, 0.95f);
++    const VanVec4 fill = mix(base, VanVec4(0.26f, 0.19f, 0.12f, 0.98f), warm * 0.55f);
++    dl->AddRectFilled(stage(x, y), stage(x + w, y + h), col(fill));
++    dl->AddRect(stage(x, y), stage(x + w, y + h), col(mix(active ? p.gold : p.bevel, p.gold_bright, warm), 0.75f + 0.25f * warm), 0.0f, 0, px(1.2f));
++    if (active) dl->AddRectFilled(stage(x, y), stage(x + 3, y + h), col(p.gold));
++    dl->PushClipRect(stage(x + 6, y), stage(x + w - 4, y + h), true);
++    text(dl, font_bold(), 12, x + 10, y + 6, col(active ? p.gold_bright : owned ? p.text : p.text_dim), label);
++    float sx = x + w - 12;
++    for (int i = n_swatch - 1; i >= 0; --i) {
++        sx -= 15.0f;
++        dl->AddRectFilled(stage(sx, y + 8), stage(sx + 12, y + 20), hex_col(swatches[i]));
++        dl->AddRect(stage(sx, y + 8), stage(sx + 12, y + 20), col(p.bevel, 0.8f), 0.0f, 0, px(1.0f));
++    }
++    if (accent) {
++        sx -= 18.0f;
++        dl->AddRectFilled(stage(sx, y + 8), stage(sx + 12, y + 20), hex_col(accent));
++        dl->AddRect(stage(sx, y + 8), stage(sx + 12, y + 20), col(p.gold, 0.9f), 0.0f, 0, px(1.0f));
++    }
++    if (!sub.empty()) text(dl, font_bold(), 10, x + 10, y + 25, col(owned ? (active ? p.gold_bright : p.text_dim) : p.text_dim), sub);
++    if (!note.empty()) text(dl, font_bold(), 10, x + w - 10, y + h - 16, col(owned ? p.text_dim : p.gold_bright), note, Align::Right);
++    dl->PopClipRect();
++    if (pressed) click_sound();
++    return pressed;
++}
++
++// The soldier preview in a chosen operator look (a preview style around the stage draw).
++ui::Picture custom_soldier_pic(App& app, u8 look_id, bool& busy) {
++    Session& s = app.session();
++    const u8 f = s.profile.force ? s.profile.force : 1;
++    const std::vector<u16> parts = s.worn(f);
++    busy = app.stage().loading(f, parts);
++    ModelStyle style;
++    style.look = look_id;
++    style.soldier = true;
++    style.active = true;
++    app.stage().renderer().set_style_override(style);
++    const ui::Picture pic = app.stage().live(f, 22.0f * std::sin(float(app.now()) * 0.6f), parts);
++    app.stage().renderer().clear_style_override();
++    return pic;
++}
++
++// The weapon preview in a chosen camo (0: the plain finish).
++ui::Picture custom_weapon_pic(App& app, u16 wid, u8 camo_id) {
++    if (!wid) return {};
++    ModelStyle style;
++    style.camo = camo_id;
++    style.active = true;
++    app.stage().renderer().set_style_override(style);
++    const ui::Picture pic = app.stage().weapon_live(wid, 26.0f * std::sin(float(app.now()) * 0.7f));
++    app.stage().renderer().clear_style_override();
++    return pic;
++}
++
++// Operator looks on the left, the soldier and the picked weapon live in the middle and right,
++// the weapon's camo chips under the weapon. Owned looks and camos equip at once (they save to the
++// account loadout); locked ones preview and show how to earn or buy them.
++void draw_customize_picker(App& app, VanDrawList* dl, Session& s, float x, float y, float w, const std::string& weapon_code) {
++    ScreenState& st = app.state();
++    const Palette& p = pal();
++    const AccountProfile& ap = s.account;
++    const u16 wid = weapon_from_saved(weapon_code);
++    const std::string gname = home_weapon_name(weapon_code);
++    text(dl, font_bold(), 12, x + 32, y + 120, col(p.gold_bright), "CUSTOMIZE");
++    text(dl, font_heading(), 22, x + 164, y + 112, col(p.text), (gname + "   /   OPERATOR + CAMO").c_str());
++    text(dl, font_bold(), 12, x + w - 262, y + 124, col(p.gold_bright), eng::str::format("%u COINS", unsigned(ap.coins)).c_str(), Align::Right);
++    if (chip("##custom_done", x + w - 244, y + 110, 212, 44, "DONE", nullptr, false, true, 10)) {
++        st.home_custom_open = 0;
++        st.home_custom_sel = 0;
++        st.home_custom_camo = 0;
++    }
++
++    // What is previewed: the equipped look / camo, or a locked one the player clicked to look at.
++    const LookDef* equipped_look = look_from_code(ap.look);
++    const LookDef* shown_look = equipped_look ? equipped_look : look_def(kDefaultLook);
++    if (st.home_custom_sel > 0)
++        if (const LookDef* l = look_def(u8(st.home_custom_sel))) shown_look = l;
++    const std::string equipped_camo_code = home_camo_of(s, weapon_code);
++    const CamoDef* equipped_camo = equipped_camo_code.empty() ? nullptr : camo_from_code(equipped_camo_code);
++    const CamoDef* shown_camo = equipped_camo;
++    if (st.home_custom_camo > 0)
++        if (const CamoDef* c = camo_def(u8(st.home_custom_camo))) shown_camo = c;
++
++    // Left: the six operator looks (two columns, three rows).
++    text(dl, font_bold(), 12, x + 32, y + 164, col(p.text_dim), "OPERATOR LOOK");
++    int li = 0;
++    for (const LookDef& l : looks()) {
++        const float cx = x + 32 + float(li % 2) * 288.0f, cy = y + 184 + float(li / 2) * 90.0f;
++        ++li;
++        const bool owned = home_look_owned(s, l.code);
++        const bool equipped = ap.look == l.code;
++        const bool previewing = shown_look && shown_look->id == l.id;
++        const u32 sw[5] = {l.helmet, l.jacket, l.vest, l.trousers, l.gloves};
++        const std::string sub = equipped ? std::string("EQUIPPED") : owned ? std::string("OWNED") : std::string("LOCKED  ") + l.unlock;
++        const std::string note = owned ? std::string() : eng::str::format("%u COINS", unsigned(l.price));
++        const std::string id = std::string("##look_") + l.code;
++        if (cosmetic_card(id.c_str(), cx, cy, 272, 82, l.name, sub, note, previewing, owned, sw, 5, l.accent)) {
++            if (owned) {
++                s.save_account_look(l.code);
++                st.home_custom_sel = 0;
++            } else {
++                st.home_custom_sel = int(l.id);
++            }
++        }
++    }
++    if (shown_look) {
++        const bool owned = home_look_owned(s, shown_look->code);
++        const bool equipped = equipped_look && equipped_look->code == shown_look->code;
++        const std::string info = equipped ? std::string("EQUIPPED") : owned ? std::string("OWNED  /  CLICK TO EQUIP")
++            : std::string("LOCKED  /  ") + shown_look->unlock + eng::str::format("  OR  %u COINS", unsigned(shown_look->price));
++        text(dl, font_bold(), 12, x + 32, y + 458, col(equipped ? p.gold_bright : owned ? p.text : p.warn), (std::string(shown_look->name) + "   /   " + info).c_str());
++    }
++    text(dl, font_body(), 12, x + 32, y + 492, col(p.text_mute), "Owned looks equip on click. Locked looks unlock by playing, or buy them with coins.");
++    text(dl, font_body(), 12, x + 32, y + 512, col(p.text_mute), "Saved to your account: other players see your look and camos in matches.");
++
++    // Middle: the soldier in the previewed look.
++    bool busy = false;
++    const u8 look_preview = shown_look ? shown_look->id : 0;
++    const ui::Picture spic = custom_soldier_pic(app, look_preview, busy);
++    preview_box(app, dl, x + 616, y + 164, 280, 340, spic, busy, "NO SOLDIER MODEL");
++    text(dl, font_bold(), 11, x + 616 + 140, y + 512, col(p.text_dim), "OPERATOR  /  LIVE", Align::Center);
++
++    // Right: the picked weapon in the previewed camo, its info and the camo chips.
++    const u8 camo_preview = shown_camo ? shown_camo->id : 0;
++    preview_box(app, dl, x + 920, y + 164, 360, 220, custom_weapon_pic(app, wid, camo_preview), wid && app.stage().weapon_loading(wid),
++                weapon_code.empty() ? "NO WEAPON" : "NO WEAPON MODEL");
++    const float ix = x + 1296;
++    text(dl, font_bold(), 11, ix, y + 168, col(p.text_dim), shown_camo ? "CAMO" : "FINISH");
++    text(dl, font_heading(), 20, ix, y + 186, col(shown_camo ? p.text : p.text_dim), shown_camo ? shown_camo->name : "Standard");
++    if (shown_camo) {
++        const bool owned = home_camo_owned(s, shown_camo->code);
++        const bool equipped = equipped_camo_code == shown_camo->code;
++        text(dl, font_bold(), 11, ix, y + 220, col(equipped ? p.gold_bright : owned ? p.text : p.warn),
++             equipped ? "EQUIPPED" : owned ? "OWNED  /  CLICK TO EQUIP" : "LOCKED");
++        if (!owned) {
++            text(dl, font_bold(), 11, ix, y + 242, col(p.text_dim), (std::string("EARN: ") + shown_camo->unlock).c_str());
++            text(dl, font_bold(), 11, ix, y + 262, col(p.text_dim), eng::str::format("OR BUY: %u COINS", unsigned(shown_camo->price)).c_str());
++        } else {
++            u32 sw[2] = {shown_camo->light, shown_camo->dark};
++            for (int i = 0; i < 2; ++i) {
++                dl->AddRectFilled(stage(ix + float(i) * 34.0f, y + 246), stage(ix + float(i) * 34.0f + 28, y + 274), hex_col(sw[size_t(i)]));
++                dl->AddRect(stage(ix + float(i) * 34.0f, y + 246), stage(ix + float(i) * 34.0f + 28, y + 274), col(p.bevel, 0.8f), 0.0f, 0, px(1.0f));
++            }
++        }
++    } else {
++        text(dl, font_bold(), 11, ix, y + 220, col(equipped_camo_code.empty() ? p.gold_bright : p.text_dim), equipped_camo_code.empty() ? "EQUIPPED" : "OWNED");
++        text(dl, font_body(), 11, ix, y + 242, col(p.text_mute), "Factory finish.");
++    }
++    text(dl, font_bold(), 11, x + 920, y + 398, col(p.text_dim), "WEAPON CAMO");
++    int cell = 1;   // cell 0 is Standard, drawn after the six camos
++    for (const CamoDef& c : camos()) {
++        const int place = cell++;
++        const float cx = x + 920 + float(place % 4) * 148.0f, cy = y + 420 + float(place / 4) * 64.0f;
++        const bool owned = home_camo_owned(s, c.code);
++        const bool equipped = equipped_camo_code == c.code;
++        const bool previewing = shown_camo && shown_camo->id == c.id;
++        const std::string sub = equipped ? std::string("EQUIPPED") : owned ? std::string("OWNED") : std::string("LOCKED  ") + c.unlock;
++        const std::string note = owned ? std::string() : eng::str::format("%u C", unsigned(c.price));
++        const u32 sw[2] = {c.light, c.dark};
++        const std::string id = std::string("##camo_") + c.code;
++        if (cosmetic_card(id.c_str(), cx, cy, 140, 56, c.name, sub, note, previewing, owned, sw, 2, 0)) {
++            if (owned) {
++                s.save_account_camo(weapon_code, c.code);
++                st.home_custom_camo = 0;
++            } else {
++                st.home_custom_camo = int(c.id);
++            }
++        }
++    }
++    {
++        const u32 sw[2] = {0x8A9099u, 0x33383Fu};
++        const bool equipped = equipped_camo_code.empty();
++        if (cosmetic_card("##camo_std", x + 920, y + 420, 140, 56, "Standard", equipped ? "EQUIPPED" : "OWNED", "", equipped, true, sw, 2, 0)) {
++            s.save_account_camo(weapon_code, "");
++            st.home_custom_camo = 0;
++        }
++    }
++}
++
+ void draw_account(App& app, VanDrawList* dl) {
+     ScreenState& st = app.state();
+     Session& s = app.session();
+     const Palette& p = pal();
+     if (VanGui::IsKeyPressed(VanGuiKey_Escape)) {
+-        if (st.home_kit_open) st.home_kit_open = 0;
++        if (st.home_custom_open) {
++            st.home_custom_open = 0;
++            st.home_custom_sel = 0;
++            st.home_custom_camo = 0;
++        } else if (st.home_kit_open) st.home_kit_open = 0;
+         else st.home_account = 0;
+         back_sound();
+         return;
+@@ -902,11 +1118,14 @@
+         st.home_loadout_sel = std::clamp(st.home_loadout_sel, 0, 5);
+         const std::string picked_code = ap.loadout[size_t(st.home_loadout_sel)];
+         const WeaponDef* picked_def = home_weapon_def(picked_code);
+-        if (st.home_kit_open && (picked_code.empty() || !home_is_owned(s, picked_code) || !picked_def ||
+-                                 picked_def->klass == WeaponClass::Knife || picked_def->klass == WeaponClass::Grenade))
+-            st.home_kit_open = 0;
++        const bool can_kit = !picked_code.empty() && home_is_owned(s, picked_code) && picked_def &&
++                             picked_def->klass != WeaponClass::Knife && picked_def->klass != WeaponClass::Grenade;
++        if (st.home_kit_open && !can_kit) st.home_kit_open = 0;
++        if (st.home_custom_open && picked_code.empty()) st.home_custom_open = 0;
+         if (!ap.known) {
+             text(dl, font_body(), 16, x + 32, y + 150, col(p.text_dim), s.account.error.empty() ? "Loading loadout..." : s.account.error.c_str());
++        } else if (st.home_custom_open) {
++            draw_customize_picker(app, dl, s, x, y, w, picked_code);
+         } else if (st.home_kit_open) {
+             draw_attach_picker(app, dl, s, x, y, w, picked_code);
+         } else {
+@@ -948,8 +1167,13 @@
+             }
+             const bool gun = !picked_code.empty() && picked_def && picked_def->klass != WeaponClass::Knife &&
+                              picked_def->klass != WeaponClass::Grenade;
+-            if (chip("##kit_open", px0, py0 + ph + 62, 196, 44, "ATTACHMENTS", nullptr, false, gun)) st.home_kit_open = 1;
+-            if (chip("##kit_clear_all", px0 + 204, py0 + ph + 62, 168, 44, "CLEAR KIT", nullptr, false, home_kit_count(s, picked_code) > 0)) {
++            if (chip("##kit_open", px0, py0 + ph + 62, 122, 44, "ATTACH", nullptr, false, gun)) st.home_kit_open = 1;
++            if (chip("##custom_open", px0 + 129, py0 + ph + 62, 122, 44, "CUSTOMIZE", nullptr, false, gun)) {
++                st.home_custom_open = 1;
++                st.home_custom_sel = 0;
++                st.home_custom_camo = 0;
++            }
++            if (chip("##kit_clear_all", px0 + 258, py0 + ph + 62, 124, 44, "CLEAR KIT", nullptr, false, home_kit_count(s, picked_code) > 0)) {
+                 s.save_account_attachments(picked_code, {});
+             }
+             // Right: owned weapons for the picked slot; click one to equip and save it.
