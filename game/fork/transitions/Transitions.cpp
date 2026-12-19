@@ -87,7 +87,8 @@ std::string join_mode_label(std::string_view mode) {
     if (m == "tdm" || m == "teamdeathmatch") return "TEAM DEATHMATCH";
     if (m == "sd" || m == "teambattle") return "SEARCH & DESTROY";
     if (m == "br" || m == "battleroyale") return "BATTLE ROYALE";
-    if (m == "ffa" || m == "singlebattle") return "SINGLE BATTLE";
+    if (m == "ffa" || m == "freeforall" || m == "free-for-all") return "FREE-FOR-ALL";
+    if (m == "singlebattle") return "SINGLE BATTLE";
     if (m == "sniper") return "SNIPER";
     if (m == "training") return "TRAINING";
     return "MULTIPLAYER";
