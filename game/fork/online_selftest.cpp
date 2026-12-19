@@ -47,7 +47,7 @@ void packet_tests() {
     check(!parse_query(bad.data(), bad.size(), parsed), "wrong query magic refused");
     bad = q;
     bad[4] = 0;
-    bad[5] = 2;
+    bad[5] = 9;
     check(!parse_query(bad.data(), bad.size(), parsed), "wrong query version refused");
 
     Reply out;
@@ -61,12 +61,14 @@ void packet_tests() {
     out.name = "Host's match";
     out.map = "killhouse";
     out.mode = "TDM";
+    out.state = "playing";
+    out.join_code = "ABC12";
     const std::vector<std::uint8_t> raw = build_reply(out);
     check(raw.size() <= kMaxReply, "reply fits in 256 bytes");
     Reply in;
     const bool ok = parse_reply(raw.data(), raw.size(), in);
     check(ok && in.port == 27240 && in.protocol == 28 && in.build == 1001 && in.players == 3 && in.slots == 8 && in.locked && in.server_id == 42 &&
-              in.name == "Host's match" && in.map == "killhouse" && in.mode == "TDM",
+              in.name == "Host's match" && in.map == "killhouse" && in.mode == "TDM" && in.state == "playing" && in.join_code == "ABC12",
           "reply round-trips");
     check(!parse_reply(raw.data(), 10, in), "truncated reply refused");
     std::vector<std::uint8_t> extra = raw;
@@ -88,7 +90,7 @@ void packet_tests() {
     const std::vector<std::uint8_t> capped = build_reply(big);
     check(capped.size() <= kMaxReply, "long reply stays within 256 bytes");
     Reply cut;
-    check(parse_reply(capped.data(), capped.size(), cut) && cut.name.size() == kNameMax && cut.map.size() == kMapMax && cut.mode.size() == kModeMax, "long fields cut to limits");
+    check(parse_reply(capped.data(), capped.size(), cut) && cut.name.size() == kNameMax && cut.map.size() == kMapMax && cut.mode.size() == kModeMax && cut.state.size() <= kStateMax && cut.join_code.size() <= kCodeMax, "long fields cut to limits");
 }
 
 #ifndef _WIN32
@@ -140,12 +142,14 @@ void socket_tests() {
     rep.name = "Lan Host";
     rep.map = "killhouse";
     rep.mode = "TDM";
+    rep.state = "waiting";
+    rep.join_code = "Q7K2M";
     const std::vector<std::uint8_t> answer = build_reply(rep);
     check(::sendto(server, answer.data(), answer.size(), 0, reinterpret_cast<sockaddr*>(&from), flen) == std::ptrdiff_t(answer.size()), "server sent reply");
     const ssize_t m = ::recvfrom(client, buf, sizeof buf, 0, nullptr, nullptr);
     Reply back;
     check(m > 0 && parse_reply(buf, size_t(m), back) && back.port == 27240 && back.name == "Lan Host" && back.server_id == 7 && back.players == 2 && back.map == "killhouse" &&
-              back.mode == "TDM",
+              back.mode == "TDM" && back.state == "waiting" && back.join_code == "Q7K2M",
           "browser parsed the reply");
 
     ::close(client);
