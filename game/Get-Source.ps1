@@ -32,6 +32,8 @@ function Test-SourceReady {
         'vendor\VanGUI\cmake',
         'audio\manifest.json',
         'audio\menu_theme.wav',
+        'audio\music_manifest.json',
+        'audio\music\music_menu.wav',
         'fork\.ready'
     )
     foreach ($c in $checks) {
@@ -211,6 +213,13 @@ try {
     & $py.Source -3 (Join-Path $Root 'tools\gen_audio.py')
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not generate the original sound cues (game\audio).'
+    }
+    # Audio pass 2: music, per-map ambience and announcer (tools/audio_music.py writes
+    # game\audio\music\*.wav and game\audio\music_manifest.json, deterministic, about 20 s).
+    Write-Host 'Generating the music, per-map ambience and announcer cues (game\audio\music)...'
+    & $py.Source -3 (Join-Path $Root 'tools\audio_music.py')
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not generate the music, ambience and announcer cues (game\audio\music).'
     }
     # Marker: only a complete setup (base copied, Home.cpp written, all patches applied) counts as ready.
     [System.IO.File]::WriteAllText((Join-Path $Root 'fork\.ready'), "ready`r`n")
