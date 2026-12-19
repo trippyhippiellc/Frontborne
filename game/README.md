@@ -43,7 +43,7 @@ and 26 the room view mode and the aiming flag).
 The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(453 small unified diffs against the pinned upstream base), the new
+(455 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `fork/devcontent/DevContent.hpp/.cpp` (copied to
 `Shared/Game/` by `Get-Source.ps1`), `devconsole/`, `CMakeLists.txt`, the launcher, build/setup
 scripts and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
@@ -416,7 +416,7 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 game/
   service/                      Frontborne online service (Python 3, tests, README)
   devconsole/                   Frontborne Dev Console (Python 3 stdlib tool, tests, Blender scripts)
-  fork/patches/                 453 unified diffs against the pinned upstream base
+  fork/patches/                 455 unified diffs against the pinned upstream base
   fork/devcontent/              DevContent.hpp/.cpp copied to Shared/Game by Get-Source.ps1
   fork/Apply-Fork.py            applies the patches with py -3
   fork/hitbox_selftest.cpp      standalone hitbox check (Round 9, not part of the build)
