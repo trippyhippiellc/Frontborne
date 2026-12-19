@@ -63,10 +63,23 @@ if (Test-SourceReady) {
 # Setup is about to run: drop any old ready marker so a failed run never looks finished.
 Remove-Item -LiteralPath (Join-Path $Root 'fork\.ready') -Force -ErrorAction SilentlyContinue
 
-$py = Get-Command 'py' -ErrorAction SilentlyContinue
-if (-not $py) {
-    Write-Host 'ERROR: py (Python Launcher) was not found on PATH.' -ForegroundColor Red
-    Write-Host 'Install Python 3 from https://www.python.org/downloads/windows/ with the "py launcher" option.'
+$pyExe = $null
+$pyArgs = @()
+$pyLauncher = Get-Command 'py' -ErrorAction SilentlyContinue
+if ($pyLauncher) {
+    & $pyLauncher.Source -3 --version *> $null
+    if ($LASTEXITCODE -eq 0) { $pyExe = $pyLauncher.Source; $pyArgs = @('-3') }
+}
+if (-not $pyExe) {
+    $pythonCmd = Get-Command 'python' -ErrorAction SilentlyContinue
+    if ($pythonCmd) {
+        & $pythonCmd.Source --version *> $null
+        if ($LASTEXITCODE -eq 0) { $pyExe = $pythonCmd.Source; $pyArgs = @() }
+    }
+}
+if (-not $pyExe) {
+    Write-Host 'ERROR: Python 3 was not found on PATH (tried "py -3" and "python").' -ForegroundColor Red
+    Write-Host 'Install Python 3 from https://www.python.org/downloads/windows/.'
     exit 1
 }
 
@@ -206,21 +219,27 @@ try {
 
     # Apply the Frontborne fork layer (patches against the pinned base).
     Write-Host 'Applying the Frontborne fork (dev bypass, launcher hooks, Home menu, server mode)...'
-    & $py.Source -3 (Join-Path $Root 'fork\Apply-Fork.py') $Root
+    $forkScript = Join-Path $Root 'fork\Apply-Fork.py'
+    if ($pyArgs.Count -gt 0) { & $pyExe @pyArgs $forkScript $Root }
+    else { & $pyExe $forkScript $Root }
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not apply the Frontborne fork patches to the pinned source.'
     }
     # Original audio (Round 13): game\audio\manifest.json is in the repo; the 26 small WAV cues are
     # written by the generator into game\audio (deterministic, about 4 s, standard library only).
     Write-Host 'Generating the original sound cues (game\audio)...'
-    & $py.Source -3 (Join-Path $Root 'tools\gen_audio.py')
+    $audioScript = Join-Path $Root 'tools\gen_audio.py'
+    if ($pyArgs.Count -gt 0) { & $pyExe @pyArgs $audioScript }
+    else { & $pyExe $audioScript }
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not generate the original sound cues (game\audio).'
     }
     # Audio pass 2: music, per-map ambience and announcer (tools/audio_music.py writes
     # game\audio\music\*.wav and game\audio\music_manifest.json, deterministic, about 20 s).
     Write-Host 'Generating the music, per-map ambience and announcer cues (game\audio\music)...'
-    & $py.Source -3 (Join-Path $Root 'tools\audio_music.py')
+    $musicScript = Join-Path $Root 'tools\audio_music.py'
+    if ($pyArgs.Count -gt 0) { & $pyExe @pyArgs $musicScript }
+    else { & $pyExe $musicScript }
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not generate the music, ambience and announcer cues (game\audio).'
     }

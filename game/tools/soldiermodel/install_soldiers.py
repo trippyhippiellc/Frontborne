@@ -5,7 +5,7 @@
         [--samples game/devconsole/sample_soldier_v3] [--full-colour] [--check]
 
 What it does (no --dev flag, no C++ edit needed for the models):
-  1. runs devconsole/sample_soldier_v3/build_v3.py for any missing v3 look (.lma or texture),
+  1. runs devconsole/sample_soldier_v3/build_v3.py for any missing v3 look (manifest, .lma or texture),
   2. copies the template force's rig (`delta`'s *_bone file) and its gear accessories (sf_o_*,
      with their _point files and textures) from the shipped force archives, so every worn gear
      item still mounts on the same 51 bone names,
@@ -83,25 +83,35 @@ def skeleton_names() -> list[str]:
     return [n["name"] for n in doc["nodes"]]
 
 
+def build_look(meta: dict) -> None:
+    """Runs the sample generator for one look (writes its manifest, .lma and textures)."""
+    builder = SOLDIER / "build_v3.py"
+    if not builder.is_file():
+        raise SystemExit(f"install_soldiers: missing {builder} (needed to build the v3 looks)")
+    print(f"sample files for {meta['key']} missing, running build_v3.py ...")
+    res = subprocess.run([sys.executable, str(builder), "--look", meta["key"], "--no-export"],
+                         cwd=str(SOLDIER))
+    if res.returncode != 0:
+        raise SystemExit(f"install_soldiers: build_v3.py --look {meta['key']} failed")
+
+
 def ensure_samples(meta: dict) -> None:
-    """Builds the look with build_v3.py when its .lma or a texture is missing."""
+    """Builds the look with build_v3.py when its manifest, .lma or a texture is missing."""
     folder = look_dir(meta)
     manifest = folder / "manifest.json"
     if not manifest.is_file():
-        raise SystemExit(f"install_soldiers: missing {manifest}")
+        # The standard look folder (including its manifest) is generated only; on a clean
+        # checkout build_v3.py must run once before the manifest can list its textures.
+        build_look(meta)
+        if not manifest.is_file():
+            raise SystemExit(f"install_soldiers: missing {manifest}")
     import json
     names = json.loads(manifest.read_text(encoding="utf-8")).get("textures", [])
     need = [folder / model_file(meta)] + [SOLDIER / "shared_tex" / n for n in names if n in SHARED_NAMES] + \
            [folder / n for n in names if n not in SHARED_NAMES]
     if all(p.is_file() for p in need):
         return
-    if not (SOLDIER / "build_v3.py").is_file():
-        raise SystemExit(f"install_soldiers: missing {SOLDIER / 'build_v3.py'} (needed to build the v3 looks)")
-    print(f"sample files for {meta['key']} missing, running build_v3.py ...")
-    res = subprocess.run([sys.executable, str(SOLDIER / "build_v3.py"), "--look", meta["key"], "--no-export"],
-                         cwd=str(SOLDIER))
-    if res.returncode != 0:
-        raise SystemExit(f"install_soldiers: build_v3.py --look {meta['key']} failed")
+    build_look(meta)
     missing = [str(p) for p in need if not p.is_file()]
     if missing:
         raise SystemExit("install_soldiers: build_v3.py did not write: " + ", ".join(missing))
