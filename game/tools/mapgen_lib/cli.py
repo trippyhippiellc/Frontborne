@@ -42,6 +42,8 @@ def main(argv=None):
     ap.add_argument("--out", default=str(game / "maps" / "out"), help="output folder")
     ap.add_argument("--archive-name", default="area_900.sff", help="archive file name in the data area folder")
     ap.add_argument("--install", default="", help="data folder to install into (e.g. game/bin/data)")
+    ap.add_argument("--no-textures", action="store_true",
+                    help="with --install: do not also install the procedural texture pack area_901.sff")
     ap.add_argument("--verify-data", default="", help="data folder to check textures/props against")
     args = ap.parse_args(argv)
     sources = [Path(p) for p in args.map]
@@ -98,4 +100,14 @@ def main(argv=None):
         for mid, doc in br_docs.items():
             (fb / f"{mid}_br_spawns.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
         print(f"installed into {area / args.archive_name} and {fb}/")
+        if not args.no_textures:
+            # The modern-look texture pack (texgen.py) goes beside the maps as area_901.sff.
+            # It is a separate archive on purpose: the maps' area_900.sff and the shipped
+            # archives are never overwritten, and deleting area_901.sff undoes the new look.
+            try:
+                sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+                import texgen
+                texgen.install_texture_pack(data, say=lambda s: print(f"  texgen: {s}"))
+            except Exception as ex:   # the maps are installed; a texture failure must not hide that
+                print(f"  warning: texture pack not installed ({ex}); run game/tools/texgen.py --install {data}")
     return 0
