@@ -208,6 +208,94 @@ class MapBuilderStructures(MapBuilderTerrain):
             y0 = self.height(cx, cz) + wl.get("dy", 0.0)
             self.add_oriented_box(cx, cz, L + thick, thick, y0, h, yaw, tex, mat_top=top, collide=True, top=True)
 
+    # ── landmarks: composite structures (silos, cranes, watchtowers, stacks...) ─────────────
+    def build_landmark(self, lm):
+        kind = lm.get("type", "silo")
+        x, z = lm["x"], lm["z"]
+        yaw = lm.get("yaw", 0.0)
+        y0 = self.height(x, z) + lm.get("dy", 0.0)
+        wall = lm.get("wall", "wall_concrete2")
+        trim = lm.get("trim", "wall_metal2")
+
+        def box(lx, lz, w, d, dy, h, tex, top=None, collide=True, axis_yaw=None):
+            ox, oz = rot_xz(lx, lz, yaw)
+            self.add_oriented_box(x + ox, z + oz, w, d, y0 + dy, h, yaw if axis_yaw is None else yaw + axis_yaw,
+                                  tex, mat_top=top or tex, collide=collide, top=True)
+
+        if kind == "silo":
+            # a grain / cement silo: a tall drum with a stepped conical cap
+            w, h = float(lm.get("w", 5.0)), float(lm.get("h", 14.0))
+            box(0, 0, w, w, 0, h, wall, "roof_flat")
+            box(0, 0, w * 0.78, w * 0.78, h, 0.9, wall, "roof_flat")
+            box(0, 0, w * 0.5, w * 0.5, h + 0.9, 0.9, wall, "roof_flat")
+            box(0, 0, w * 0.22, w * 0.22, h + 1.8, 0.9, trim, "roof_flat")
+        elif kind == "water_tower":
+            w, legs = float(lm.get("w", 7.0)), float(lm.get("legs", 7.0))
+            for sx in (-1, 1):
+                for sz in (-1, 1):
+                    box(sx * w * 0.34, sz * w * 0.34, 0.55, 0.55, 0, legs, trim)
+            box(0, 0, w, w, legs, 0.45, trim, "wall_metal")
+            box(0, 0, w * 0.84, w * 0.84, legs + 0.45, 4.6, wall, "roof_flat")
+            box(0, 0, w * 0.6, w * 0.6, legs + 5.05, 0.8, wall, "roof_flat")
+            box(0, 0, w * 0.3, w * 0.3, legs + 5.85, 0.8, trim, "roof_flat")
+        elif kind == "watchtower":
+            legs, wall = float(lm.get("legs", 5.2)), lm.get("wall", "wall_wood")
+            for sx in (-1, 1):
+                for sz in (-1, 1):
+                    box(sx * 1.5, sz * 1.5, 0.4, 0.4, 0, legs, wall)
+            box(0, 0, 3.8, 3.8, legs, 0.35, wall, "floor_wood")
+            for sx, sz, pw, pd in ((0, 1.8, 3.8, 0.16), (0, -1.8, 3.8, 0.16), (1.8, 0, 0.16, 3.4), (-1.8, 0, 0.16, 3.4)):
+                box(sx, sz, pw, pd, legs + 0.35, 1.05, wall)
+            for sx in (-1, 1):
+                for sz in (-1, 1):
+                    box(sx * 1.7, sz * 1.7, 0.22, 0.22, legs + 0.35, 2.4, wall)
+            box(0, 0, 4.6, 4.6, legs + 2.75, 0.28, trim, "roof_metal")
+        elif kind == "crane":
+            # a dock / yard gantry crane: two legs, a beam, a long jib and a counterweight
+            h, jib = float(lm.get("h", 20.0)), float(lm.get("jib", 26.0))
+            for sx in (-1, 1):
+                box(sx * 2.4, 0, 1.1, 1.6, 0, h, wall, "wall_metal")
+            box(0, 0, 6.2, 1.5, h, 1.3, trim, "roof_metal")
+            box(jib * 0.28, 0, jib, 1.0, h + 1.3, 1.0, trim, "roof_metal")
+            box(2.6, 0, 2.8, 2.8, h - 0.4, 2.6, wall, "roof_metal")
+            box(-4.6, 0, 3.6, 1.8, h + 1.3, 1.6, wall, "roof_metal")
+            box(jib * 0.5, 0, 0.5, 0.5, h + 0.3, 1.0, trim)
+        elif kind == "flare_stack":
+            h = float(lm.get("h", 24.0))
+            box(0, 0, 3.6, 3.6, 0, h * 0.45, wall, "roof_flat")
+            box(0, 0, 2.8, 2.8, h * 0.45, h * 0.35, wall, "roof_flat")
+            box(0, 0, 2.0, 2.0, h * 0.80, h * 0.20, trim, "roof_flat")
+        elif kind == "pipe_rack":
+            # refinery pipe bridge: posts and two parallel pipes (cover under and behind)
+            length, h = float(lm.get("len", 24.0)), float(lm.get("h", 2.8))
+            n = max(2, int(length // 6.0) + 1)
+            for k in range(n):
+                lx = -length * 0.5 + length * k / (n - 1)
+                box(lx, 0, 0.45, 2.2, 0, h, trim)
+            for pz in (-0.55, 0.55):
+                box(0, pz, length, 0.5, h - 0.5, 0.5, lm.get("pipe", "cover_metal"), "cover_metal")
+        elif kind == "gate":
+            w, h = float(lm.get("w", 9.0)), float(lm.get("h", 5.0))
+            for sx in (-1, 1):
+                box(sx * w * 0.5, 0, 1.2, 1.4, 0, h, wall)
+            box(0, 0, w + 1.2, 1.2, h - 0.2, 1.0, trim, "roof_metal")
+        elif kind == "container_stack":
+            w, d, h = float(lm.get("w", 6.0)), float(lm.get("d", 2.6)), 2.6
+            cols, rows, levels = int(lm.get("cols", 3)), int(lm.get("rows", 2)), int(lm.get("levels", 2))
+            gap = 0.3
+            texs = lm.get("tex", ["cover_container", "cover_container2"])
+            for ix in range(cols):
+                for iz in range(rows):
+                    lx = (ix - (cols - 1) * 0.5) * (w + gap)
+                    lz = (iz - (rows - 1) * 0.5) * (d + gap)
+                    lv = levels if (ix + iz) % 2 == 0 else max(1, levels - 1)
+                    for level in range(lv):
+                        off = 0.25 if level % 2 else 0.0
+                        box(lx + off, lz, w, d, level * h, h, texs[(ix + iz + level) % len(texs)],
+                            "cover_container" if level == lv - 1 else texs[(ix + iz + level) % len(texs)])
+        else:
+            raise KeyError(f"map {self.id}: unknown landmark '{kind}'")
+
     def build_cover(self, c):
         x, z = c["x"], c["z"]
         w, d, h = c["w"], c["d"], c.get("h", 1.2)
