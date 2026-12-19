@@ -43,6 +43,7 @@ struct Input {
     bool bolt_gun = false;       // bolt-action rifle
     bool pump_gun = false;       // pump shotgun
     bool heavy = false;          // heavy barrel fitted: the kick settles slower
+    bool tac_sprint = false;     // Round 17: tactical sprint, gun brought forward (not lowered)
 };
 
 // The result in camera axes (x right, y up, z forward), centimetres and degrees.
@@ -65,6 +66,7 @@ struct State {
     float kick_roll = 0.0f, kick_roll_v = 0.0f;
     float dip = 0.0f, dip_v = 0.0f;              // landing dip spring (cm)
     float sprint = 0.0f;                         // eased 0..1
+    float tac = 0.0f;                            // eased 0..1 tactical-sprint forward pose
     float strafe = 0.0f;                         // eased -1..1
     float scope = 0.0f;                          // eased 0..1 scope drop
     Pose last{};                                 // the pose computed last update
@@ -148,9 +150,12 @@ struct State {
         const bool run_goal = in.alive && in.on_ground && !in.walking && !in.ducked && !in.scoped && in.ads < 0.25f &&
                               fwd > 0.55f * kRunPace && fwd > 0.5f * speed;
         const float sprint_goal = run_goal ? 1.0f : 0.0f;
+        const float tac_goal = in.alive && in.tac_sprint ? 1.0f : 0.0f;
         if (d > 0.0f) {
             sprint += (sprint_goal - sprint) * (1.0f - std::exp(-d / 0.09f));
             if (sprint_goal == 0.0f && sprint < 0.002f) sprint = 0.0f;
+            tac += (tac_goal - tac) * (1.0f - std::exp(-d / 0.07f));
+            if (tac_goal == 0.0f && tac < 0.002f) tac = 0.0f;
             strafe += ((in.alive ? str : 0.0f) - strafe) * (1.0f - std::exp(-d / 0.08f));
             if (str == 0.0f && std::fabs(strafe) < 0.002f) strafe = 0.0f;
         }
@@ -193,15 +198,25 @@ struct State {
             p.pitch += std::sin(bob_phase * 2.0f) * 0.35f * bob_amp * steady;
         }
 
-        // Sprint pose: gun angled down and in toward the body.
-        if (sprint > 0.0f) {
-            const float sp = sprint * steady;
+        // Sprint pose: gun angled down and in toward the body. Tactical sprint fades that out and
+        // brings the gun forward and up toward the centre of the view (the forward gun pose).
+        const float tac_p = tac * steady;
+        const float sp = sprint * steady * (1.0f - tac_p);
+        if (sp > 0.0f) {
             p.offset.x -= 2.6f * sp;
             p.offset.y -= 4.2f * sp;
             p.offset.z -= 2.4f * sp;
             p.pitch -= 14.0f * sp;
             p.yaw += 10.0f * sp;
             p.roll += 6.0f * sp;
+        }
+        if (tac_p > 0.0f) {
+            p.offset.x -= 1.4f * tac_p;
+            p.offset.y += 1.2f * tac_p;
+            p.offset.z += 4.2f * tac_p;
+            p.pitch += 5.0f * tac_p;
+            p.yaw -= 3.0f * tac_p;
+            p.roll -= 3.5f * tac_p;
         }
 
         // Strafe tilt: the gun leans a little into the sidestep.
