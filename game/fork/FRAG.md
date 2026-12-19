@@ -25,8 +25,8 @@ from the original throwable-slot weapons. Rules live in `Shared/Game/Frag.hpp`, 
 
 - Keyboard: **G** default (`throw_frag` action): hold to cook, release to throw. Pick up weapon
   moved from G to **K** by default.
-- Controller: **Start** (`eng::kPadStart`). Both are rebindable like other actions; no Options rows
-  were added.
+- Controller: **Start** (`eng::kPadStart`). Both are rebindable like other actions and appear on
+  Options > Controls > Keybinds.
 
 ## Behaviour
 
@@ -49,10 +49,10 @@ from the original throwable-slot weapons. Rules live in `Shared/Game/Frag.hpp`, 
   from any live frag within 85% of the blast radius. Bots do not throw frags in this round.
 - Client renders the server's projectile with the shared fixed-step flight math using the existing
   simple grenade mesh (fixed array, no heap), plays the throw/fire cue and the explosion cue
-  (`MatchAudio::explosion`: archive `Explosion`, else new `frag_explode` cue), shows the count in
-  the ammo plate (`FRAG xN [G]`), a fuse bar while cooking, and a short `FRAG OUT` cue using the
-  shared HUD boxes.
+  (`MatchAudio::explosion`: archive `Explosion`, else new `frag_explode` cue), shows the throwable counts above
+  the ammo plate (`FRAG xN [G]`; smoke and flash lines in `docs/THROWABLES.md`), a fuse bar while
+  cooking, and a short `FRAG OUT` cue using the shared HUD boxes.
 - Protocol: `Msg::FragAction` (client) and `Msg::FragFx` (server: id, owner, op 0 thrown / 1
-  exploded, weapon, origin, velocity, fuse, owner frags left); `kProtocolVersion` is **37** since
-  throwables round 2 added the smoke grenade and the flashbang (see `docs/THROWABLES.md`; round 1
-  landed at 36).
+  exploded, weapon, origin, velocity, fuse, owner frags left); `kProtocolVersion` is **38** now (37 since
+  throwables round 2 added the smoke grenade and the flashbang, see `docs/THROWABLES.md`; round 1
+  landed at 36; Free-for-All raised it to 38).

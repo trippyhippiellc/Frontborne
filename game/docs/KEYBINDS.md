@@ -25,7 +25,8 @@ rules (`valid_keybind`, `bind_key`, `sanitize_binds`, `restore_default_binds`).
 | Reload | Reload | `bind_reload` | R |
 | Use | Use (plant, defuse, open) | `bind_use` | E |
 | Spray | Spray | `bind_spray` | T |
-| ThrowFrag | Throw frag (hold to cook) | `bind_throw_frag` | G |
+| ThrowFrag | Throw selected throwable (hold to cook frag) | `bind_throw_frag` | G |
+| ThrowCycle | Next throwable (frag, smoke, flash) | `bind_throw_cycle` | J |
 | LastWeapon | Last weapon | `bind_last_weapon` | F |
 | DropWeapon | Drop the weapon (hold) | `bind_drop_weapon` | F (same as Last weapon: tap switches, hold drops) |
 | PickUpWeapon | Pick up a weapon | `bind_pick_up` | K |
@@ -58,7 +59,7 @@ rules (`valid_keybind`, `bind_key`, `sanitize_binds`, `restore_default_binds`).
 
 The defaults are the current game's keys, unchanged (Left Shift sprints, Left Ctrl crouches,
 double-tap Shift tac-sprints, Ctrl slide while sprinting, Space jumps, R reloads, E uses, 1/2/3/4
-pick a weapon slot, G throws a frag and K picks up a weapon, Tab shows the scoreboard, M opens the
+pick a weapon slot, G throws the selected throwable (frag by default), J cycles frag/smoke/flash, and K picks up a weapon, Tab shows the scoreboard, M opens the
 Battle Royale map).
 
 Two pairs share a key out of the box on purpose: **Last weapon / Drop the weapon** on F (a tap
