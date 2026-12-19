@@ -29,29 +29,3 @@
  void Session::save_account_gear(int force, const std::vector<std::string>& equipped) {
     if (dev_profile_ || !tv.signed_in) return;
     Json slots = Json::array();
-@@ -610,6 +632,25 @@
-         for (const Json& o : me["equipped_items"].elements())
-            if (o.is_string()) account.equipped.push_back(o.str());
-    }
-+    if (me["owned_attachments"].is_array()) {
-+        account.owned_attachments.clear();
-+        for (const Json& o : me["owned_attachments"].elements())
-+            if (o.is_string()) account.owned_attachments.push_back(o.str());
-+    }
-+    const Json& ak = me["attachments"];
-+    if (ak.is_object()) {
-+        account.attach_kits.clear();
-+        for (const auto& [wcode, slots] : ak.items()) {
-+            if (!slots.is_object()) continue;
-+            std::array<std::string, 4> kit{};
-+            for (const auto& [sname, acode] : slots.items()) {
-+                const std::string name = eng::str::lower(sname);
-+                const int idx = name == "optic" ? 0 : name == "muzzle" ? 1 : name == "underbarrel" ? 2 : name == "magazine" ? 3 : -1;
-+                if (idx >= 0 && acode.is_string()) kit[size_t(idx)] = acode.str();
-+            }
-+            account.attach_kits[wcode] = kit;
-+        }
-+    }
-     if (me.has("force")) account.force = int(me["force"].as_int(account.force));
-     const Json& daily = me["daily"];
-     if (daily.is_object()) {
