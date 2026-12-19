@@ -161,7 +161,7 @@ try {
     Write-Host '  wrote Client\Source\Game\Screens\Home.cpp from fork\home parts.'
 
     # New C++ sources kept with the fork layer (Round 10): copied into the tree before the patches.
-    foreach ($f in @('DevContent.hpp', 'DevContent.cpp', 'SoldierHit.hpp', 'SoldierHit.cpp', 'Smoothness.hpp', 'ThirdPersonCamera.hpp', 'HudLayout.hpp', 'Attachments.hpp', 'Cosmetics.hpp', 'WeaponMotion.hpp', 'MatchRules.hpp', 'DeathCam.hpp')) {
+    foreach ($f in @('DevContent.hpp', 'DevContent.cpp', 'SoldierHit.hpp', 'SoldierHit.cpp', 'Smoothness.hpp', 'ThirdPersonCamera.hpp', 'HudLayout.hpp', 'Attachments.hpp', 'WeaponMotion.hpp', 'MatchRules.hpp', 'DeathCam.hpp')) {
         $src = Join-Path $Root ('fork\devcontent\' + $f)
         if (Test-Path -LiteralPath $src) {
             Copy-Item -LiteralPath $src -Destination (Join-Path $Root ('Shared\Game\' + $f)) -Force
@@ -173,11 +173,7 @@ try {
     $onlineFiles = @(
         @('LanDiscovery.hpp', 'Shared\Game\LanDiscovery.hpp'),
         @('Hosting.hpp', 'Client\Source\Game\Net\Hosting.hpp'),
-        @('Hosting.cpp', 'Client\Source\Game\Net\Hosting.cpp'),
-        @('Servers.cpp', 'Client\Source\Game\Screens\Servers.cpp'),
-        @('Servers.part1.inc', 'Client\Source\Game\Screens\Servers.part1.inc'),
-        @('Servers.part2.inc', 'Client\Source\Game\Screens\Servers.part2.inc'),
-        @('Servers.part3.inc', 'Client\Source\Game\Screens\Servers.part3.inc')
+        @('Hosting.cpp', 'Client\Source\Game\Net\Hosting.cpp')
     )
     foreach ($pair in $onlineFiles) {
         $src = Join-Path $Root ('fork\online\' + $pair[0])
@@ -188,6 +184,20 @@ try {
         Copy-Item -LiteralPath $src -Destination $dst -Force
         Write-Host ('  wrote ' + $pair[1] + ' from fork\online.')
     }
+
+    # The Servers screen is kept in fork\online as three text parts (each file stays small, same
+    # idea as Home.cpp); join them into Client\Source\Game\Screens\Servers.cpp before the patches.
+    $srvParts = @('fork\online\Servers.part1.inc', 'fork\online\Servers.part2.inc', 'fork\online\Servers.part3.inc')
+    $srvText = ''
+    foreach ($part in $srvParts) {
+        $partPath = Join-Path $Root $part
+        if (-not (Test-Path -LiteralPath $partPath)) { throw ('Servers.cpp part missing: ' + $part) }
+        $srvText += [System.IO.File]::ReadAllText($partPath)
+    }
+    $srvDir = Join-Path $Root 'Client\Source\Game\Screens'
+    if (-not (Test-Path -LiteralPath $srvDir)) { New-Item -ItemType Directory -Path $srvDir -Force | Out-Null }
+    [System.IO.File]::WriteAllText((Join-Path $srvDir 'Servers.cpp'), $srvText, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host '  wrote Client\Source\Game\Screens\Servers.cpp from fork\online parts.'
 
     # Apply the Frontborne fork layer (patches against the pinned base).
     Write-Host 'Applying the Frontborne fork (dev bypass, launcher hooks, Home menu, server mode)...'
