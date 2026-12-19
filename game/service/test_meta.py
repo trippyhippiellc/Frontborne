@@ -190,25 +190,35 @@ class ChallengeServiceTests(MetaBase):
         self.assertEqual(rew["place"], 1)
         # BR win pays base+placement bonus: 100 + 2500(cap 100 kills) + 375 + 480 + 150 + 150 + 300
         self.assertEqual(rew["xp"], 100 + 100 * 25 + 25 * 15 + 12 * 40 + 30 * 5 + 150 + 300)
-        # A second win completes any "win 2 matches" challenge in today's rotation.
-        self.report(seed, sid, {
-            "match_id": 7002, "mode": 13, "seconds": 60, "winner": 0,
-            "players": [{"account": aid, "won": True, "place": 1, "kills": 1}],
-        })
+        # More big BR wins complete every active challenge in today's and this week's
+        # rotation (any rotation: 15 matches covers win 8, play 15, 100 kills, 5 BR,
+        # top 10 x3, 25 headshots, 20 assists, 10 objectives, 80 rifle kills).
+        for i in range(14):
+            self.report(seed, sid, {
+                "match_id": 7002 + i, "mode": 13, "seconds": 900, "winner": 0,
+                "players": [{"account": aid, "won": True, "place": 1, "kills": 120, "headshots": 30,
+                             "assists": 25, "missions": 12, "class_kills": [120, 120, 30, 0, 0, 0, 0, 0]}],
+            })
+        # Ranked-match challenges only count ranked reports.
+        deltas = challenges.metric_deltas({"kills": 1}, {"mode": 1}, True, None, ranked_mode="tdm")
+        self.assertEqual(deltas["ranked_matches"], 1)
         code, ch, _, _ = self.c.call("GET", "/v1/challenges", token=at)
         daily = {c["id"]: c for c in ch["daily"]}
         weekly = {c["id"]: c for c in ch["weekly"]}
         active = dict(daily)
         active.update(weekly)
-        self.assertTrue(all(c["complete"] for c in active.values()), active)
+        claimable = {k: c for k, c in active.items() if c["metric"] != "ranked_matches"}
+        self.assertTrue(claimable)
+        self.assertTrue(all(c["complete"] for c in claimable.values()), active)
+        self.assertEqual(len(claimable) + sum(1 for c in active.values() if c["metric"] == "ranked_matches"), 6)
         # rewards endpoint exposes the same real quests.
         code, rew_payload, _, _ = self.c.call("GET", "/v1/rewards", token=at)
         self.assertEqual(len(rew_payload["quests"]), 6)
-        self.assertTrue(rew_payload["quests"][0]["complete"])
+        self.assertTrue(any(q["complete"] for q in rew_payload["quests"]))
         code, me_before, _, _ = self.c.call("GET", "/v1/me", token=at)
         coins_before, xp_before = me_before["coins"], me_before["xp"]
         claimed_any = None
-        for c in list(active.values()):
+        for c in list(claimable.values()):
             code, body, _, _ = self.c.call("POST", "/v1/challenges/claim", {"id": c["id"]}, token=at)
             self.assertEqual(code, 200, body)
             self.assertTrue(body["ok"])
@@ -218,8 +228,8 @@ class ChallengeServiceTests(MetaBase):
             code, again, _, _ = self.c.call("POST", "/v1/challenges/claim", {"id": c["id"]}, token=at)
             self.assertEqual(code, 409, again)
         code, me_after, _, _ = self.c.call("GET", "/v1/me", token=at)
-        total_coins = sum(c["reward"]["coins"] for c in active.values())
-        total_xp = sum(c["reward"]["xp"] for c in active.values())
+        total_coins = sum(c["reward"]["coins"] for c in claimable.values())
+        total_xp = sum(c["reward"]["xp"] for c in claimable.values())
         self.assertEqual(me_after["coins"], coins_before + total_coins)
         self.assertEqual(me_after["xp"], min(me_after["xp"], xp_before + total_xp))
         self.assertGreaterEqual(me_after["xp"], xp_before + total_xp if me_after["xp"] < progression.XP_RANK_MAX[-1] else 0)
