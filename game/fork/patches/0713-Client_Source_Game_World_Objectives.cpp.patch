@@ -1,0 +1,121 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -262,6 +262,51 @@
+                     if (const WeaponDef* w = my_weapon(i)) reserve_[size_t(i)] = w->reserve;
+             break;
+         case ModeEventKind::RankUp: mode_note(name(e.who) + eng::str::format(" evolved: rank %u", unsigned(e.value)), ui::col(pal.bad)); break;
++        case ModeEventKind::StreakEarned:
++            if (e.who == me_ && e.value >= u8(Streak::Recon) && e.value < u8(Streak::Count)) {
++                const unsigned use = app_.settings().bind(Action::StreakUse);
++                mode_note(std::string("Scorestreak ready: ") + streak_def(Streak(e.value)).name + "  [" + (use ? eng::Input::binding_name(use) : std::string("-")) + "]",
++                          ui::col(pal.gold_bright));
++            }
++            break;
++        case ModeEventKind::StreakUsed:
++            if (e.value >= u8(Streak::Recon) && e.value < u8(Streak::Count)) {
++                const Streak s = Streak(e.value);
++                if (s == Streak::AirStrike) {
++                    strikes_.push_back({e.at, now + double(kStrikeWarn)});
++                    banner_ = "AIR STRIKE INBOUND", banner_at_ = now;
++                    mode_note("Air strike called in: clear the marked area!", ui::col(pal.warn));
++                } else if (e.who == me_) {
++                    mode_note(std::string(streak_def(s).name) + ": " + streak_def(s).about, ui::col(pal.good));
++                    if (s == Streak::Supply)
++                        for (int i = 0; i < 4; ++i)
++                            if (const WeaponDef* w = my_weapon(i)) reserve_[size_t(i)] = w->reserve;
++                } else {
++                    mode_note(name(e.who) + " called in " + streak_def(s).name, side_ink);
++                }
++            }
++            break;
++        case ModeEventKind::AirStrikeInbound:
++            if (e.who != me_) mode_note(name(e.who) + " called in an air strike!", ui::col(pal.warn));
++            break;
++        case ModeEventKind::AirStrikeHit: {
++            // The blast: the client's own burst art and shake; the damage is the server's.
++            std::erase_if(strikes_, [&](const StrikeWarn& s) { return eng::length(s.at - e.at) < 100.0f; });
++            detonate(e.at + Vec3{0, 40, 0}, kNoWeapon);
++            shake_ = std::max(shake_, eng::length(e.at - camera_.eye) < kStrikeRadius * 2 ? 1.0f : 0.35f);
++            mode_note("Air strike impact!", ui::col(pal.warn));
++            break;
++        }
++        case ModeEventKind::SentryPlaced:
++            mode_note(e.who == me_ ? std::string("Sentry turret placed") : name(e.who) + " placed a sentry turret", e.who == me_ ? ui::col(pal.good) : side_ink);
++            break;
++        case ModeEventKind::CarrierSet:
++            if (e.who == me_) mode_note("You carry the bomb: plant it at site A or B", ui::col(pal.red));
++            break;
++        case ModeEventKind::CarrierDown: mode_note(name(e.who) + " dropped the bomb!", ui::col(pal.warn)); break;
++        case ModeEventKind::CarrierTaken:
++            mode_note(name(e.who) + (e.who == me_ ? " picked up the bomb: plant it at site A or B" : " took the bomb"), side_ink);
++            break;
+         case ModeEventKind::SidesChanged: {
+             // The half: everyone is on the other side (each soldier's next spawn says so too).
+             auto other = [](Team t) { return t == Team::Red ? Team::Blue : t == Team::Blue ? Team::Red : t; };
+@@ -465,6 +510,21 @@
+             }
+         }
+     }
++    // Scorestreaks (Team Deathmatch and Team Battle): one key cycles the selected ready slot, one
++    // calls it in; the server decides what it does. The air strike lands where you look.
++    if (alive_ && (settings_.mode == Mode::TeamDeathmatch || settings_.mode == Mode::TeamBattle)) {
++        if (binding_pressed(Action::StreakCycle)) {
++            UseStreak m;
++            m.op = 0;
++            app_.session().send(m);
++        }
++        if (binding_pressed(Action::StreakUse)) {
++            UseStreak m;
++            m.op = 1;
++            m.aim = camera_.eye + camera_.forward() * 2500.0f;
++            app_.session().send(m);
++        }
++    }
+     // Horror Mode's items: your side's three, each on its key, while you have one.
+     if (alive_ && (settings_.mode == Mode::Horror || settings_.mode == Mode::Horror2))
+         for (int k = 0; k < 3; ++k) {
+@@ -737,6 +797,7 @@
+             }
+             case Objective::Bomb:
+                 if (o.state >= 2 && o.state <= 3) label(o.at, eng::str::format("0:%02d", int(std::ceil(o.timer))), ui::col(pal.red), "inf/bomb.bmp", 40);
++                else if (o.state == 6) label(o.at, "BOMB", ui::col(pal.gold), nullptr, 40);
+                 break;
+             case Objective::Item: {
+                 if (o.state == 3) break;
+@@ -816,6 +877,28 @@
+     (void)now;
+ }
+ 
++// An air strike called in: its marked area and a countdown where it will land, drawn over the
++// world (the server's ModeEvent, code-drawn marks only). It goes when the blast comes or the
++// warning runs out.
++void GameWorld::draw_strike_marks(double now) {
++    if (strikes_.empty()) return;
++    std::erase_if(strikes_, [&](const StrikeWarn& s) { return now >= s.until + 0.4; });
++    if (strikes_.empty()) return;
++    VanDrawList* dl = VanGui::GetBackgroundDrawList();
++    const ui::Palette& pal = ui::pal();
++    for (const StrikeWarn& s : strikes_) {
++        VanVec2 p;
++        const float d = eng::length(s.at - camera_.eye);
++        if (!to_screen(s.at + Vec3{0, 20, 0}, p)) continue;
++        const float t = float(std::clamp(s.until - now, 0.0, double(kStrikeWarn)) / double(kStrikeWarn));
++        const float r = std::clamp(9000.0f / std::max(80.0f, d), 30.0f, 210.0f) * (0.55f + 0.45f * (1.0f - t));
++        dl->AddCircle(ui::stage(p.x, p.y), ui::px(r), VAN_COL32(255, 80, 50, 230), 40, 2.4f);
++        dl->AddCircle(ui::stage(p.x, p.y), ui::px(r * 0.45f), VAN_COL32(255, 80, 50, 170), 28, 1.6f);
++        if (s.until > now)
++            ui::text(dl, ui::font_bold(), 14, p.x, p.y - r - 20, ui::col(pal.warn), eng::str::format("AIR STRIKE %.1f", double(s.until - now)), ui::Align::Center);
++    }
++}
++
+ void GameWorld::draw_radar_objectives(VanDrawList* dl, const VanVec2& c, float r, const std::function<VanVec2(const Vec3&)>& to_dial) {
+     const ui::Palette& pal = ui::pal();
+     auto mark = [&](const Vec3& at, VanU32 ink, const char* letter) {
+@@ -837,6 +920,7 @@
+             case Objective::Site: mark(o.at, ui::col(pal.red), o.index ? "B" : "A"); break;
+             case Objective::Bomb:
+                 if (o.state >= 2 && o.state <= 3) mark(o.at, VAN_COL32(255, 60, 40, 255), "!");
++                else if (o.state == 6) mark(o.at, ui::col(pal.gold), "B");
+                 break;
+             case Objective::Item:
+                 if (o.state != 3) mark(o.at, ui::col(pal.gold), "*");
