@@ -403,7 +403,6 @@ def handle_ranked_queue(h, acc, body):
         })
         s.save()
         ranked_matchmake(h)
-        s.send = getattr(s, "send", None) or (lambda *a, **k: None)
         h.send_json(200, ranked_queue_payload(h, aid))
         return
     if op == "cancel":
