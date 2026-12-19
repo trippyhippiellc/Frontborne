@@ -1,0 +1,30 @@
+diff --git a/Client/Source/Game/Net/Session.cpp b/Client/Source/Game/Net/Session.cpp
+index d33b6a4..d76a98f 100644
+--- a/Client/Source/Game/Net/Session.cpp
++++ b/Client/Source/Game/Net/Session.cpp
+@@ -306,10 +306,13 @@ void Session::poll_lan(double now) {
+                 if (!rep.name.empty()) s.name = eng::str::sanitize_line(rep.name, 48);
+                 if (!rep.map.empty()) s.map = eng::str::sanitize_line(rep.map, 32);
+                 if (!rep.mode.empty()) s.mode = eng::str::sanitize_line(rep.mode, 24);
++                if (!rep.state.empty()) s.state = eng::str::sanitize_line(rep.state, 12);
++                if (!rep.join_code.empty()) s.join_code = eng::str::sanitize_line(rep.join_code, 8);
+                 s.players = rep.players, s.slots = rep.slots, s.locked = rep.locked, s.build = rep.build;
+                 if (rep.server_id) s.id = rep.server_id;
+                 s.answered = true;
+             }
++            if (s.ping_ms < 0) ping(s, now);   // Round 14: a real ping on LAN rows too
+             merged = true;
+             break;
+         }
+@@ -326,8 +329,11 @@ void Session::poll_lan(double now) {
+         s.ping_ms = 0;
+         s.map = eng::str::sanitize_line(rep.map, 32);
+         s.mode = eng::str::sanitize_line(rep.mode, 24);
++        s.state = eng::str::sanitize_line(rep.state, 12);
++        s.join_code = eng::str::sanitize_line(rep.join_code, 8);
+         s.lan_seen = now;
+         servers.push_back(std::move(s));
++        ping(servers.back(), now);   // Round 14: measure the LAN server's ping on its game port
+     }
+     // A LAN server that stopped answering leaves the list.
+     std::erase_if(servers, [&](const ListedServer& s) { return s.lan && s.direct && now - s.lan_seen > 8.0; });

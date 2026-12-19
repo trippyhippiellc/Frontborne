@@ -1,0 +1,160 @@
+diff --git a/Server/Source/Server.cpp b/Server/Source/Server.cpp
+index 98011ad..be49359 100644
+--- a/Server/Source/Server.cpp
++++ b/Server/Source/Server.cpp
+@@ -239,6 +239,7 @@ void Server::tick(double now) {
+     }
+     tick_votes();
+     tick_rooms();
++    expire_reserved();
+     lan_poll();
+     pump_replays();
+     pump_downloads(now);
+@@ -319,6 +320,15 @@ void Server::on_disconnect(u32 id) {
+     auto it = peers_.find(id);
+     if (it == peers_.end()) return;
+     Peer& p = it->second;
++    // Round 14: a connection lost mid-match keeps the soldier's seat for a short window so the
++    // same account can rejoin the same side and squad with stats intact (restore_reserved).
++    if (p.room && p.account) {
++        Room* r = find_room(p.room);
++        if (r && r->match && r->phase != RoomPhase::Waiting && !r->closing && r->match->has_player(id)) {
++            reserved_[p.account->id] = Reserved{p.account->id, r->id, id, now_ + kReconnectGrace};
++            p.room = 0;   // the seat stays in the room; do not leave it
++        }
++    }
+     if (p.room) leave_room(p, "");
+     if (p.channel) leave_channel(p);
+     Account* gone = p.account;
+@@ -498,6 +508,81 @@ void Server::welcome(Peer& p) {
+     p.presence_sent = false;
+     LOG_INFO("Server: %s (#%llu, %s) joined from %s", a.code_name.c_str(), (unsigned long long)a.id, global_role_name(a.global_role), platform_name(p.platform));
+     follow_intent(p);
++    restore_reserved(p);
++}
++
++// Round 14: the returning soldier takes back the seat, side, squad and stats kept for him.
++bool Server::restore_reserved(Peer& p) {
++    if (!p.account) return false;
++    auto it = reserved_.find(p.account->id);
++    if (it == reserved_.end()) return false;
++    const Reserved res = it->second;
++    Room* r = find_room(res.room);
++    if (now_ > res.until || !r || !r->match || r->phase == RoomPhase::Waiting) {
++        reserved_.erase(it);
++        if (r && r->match) r->match->leave(res.old_peer, true);
++        if (r) {
++            std::erase_if(r->seats, [&](const Seat& s) { return s.peer == res.old_peer; });
++            if (!r->seats.empty()) send_room_state(*r);
++            else remove_room(*r);
++        }
++        return false;
++    }
++    Seat* seat = nullptr;
++    for (Seat& s : r->seats)
++        if (s.peer == res.old_peer) seat = &s;
++    if (!seat) {
++        reserved_.erase(it);
++        return false;
++    }
++    if (r->host == res.old_peer) r->host = p.id;
++    seat->peer = p.id;
++    seat->state = r->phase == RoomPhase::Loading ? SlotState::Loading : SlotState::Playing;
++    p.channel = r->channel;
++    p.room = r->id;
++    reserved_.erase(it);
++    if (const ChannelDef* c = channel(r->channel)) {
++        ChannelJoined j;
++        j.id = c->id;
++        j.name = c->name;
++        send_msg(p.id, j);
++    }
++    send_lobby(p);
++    broadcast_lobby_user(p);
++    r->match->reconnect(res.old_peer, p.id);
++    send_room_state(*r);
++    broadcast_room_summary(*r);
++    LOG_INFO("Server: %s reconnected to room %u (#%u), seat kept", p.account->code_name.c_str(), unsigned(r->id), unsigned(p.id));
++    return true;
++}
++
++// Round 14: a kept seat nobody came back for is let go: the match counts it as a forfeit, like
++// any other soldier who left before the end.
++void Server::expire_reserved() {
++    for (auto it = reserved_.begin(); it != reserved_.end();) {
++        if (it->second.until > now_) {
++            ++it;
++            continue;
++        }
++        const Reserved res = it->second;
++        it = reserved_.erase(it);
++        Room* r = find_room(res.room);
++        if (!r) continue;
++        if (r->match) r->match->leave(res.old_peer, true);
++        std::erase_if(r->seats, [&](const Seat& s) { return s.peer == res.old_peer; });
++        if (r->seats.empty() && !r->match) {
++            remove_room(*r);
++            continue;
++        }
++        if (!r->seats.empty() && r->host == res.old_peer) {
++            r->host = r->seats.front().peer;
++            r->seats.front().state = SlotState::Wait;
++        }
++        if (!r->seats.empty()) {
++            send_room_state(*r);
++            broadcast_room_summary(*r);
++        }
++    }
+ }
+ 
+ void Server::prune_nonces() {
+@@ -1438,6 +1523,7 @@ bool Server::join_room(Peer& p, Room& r, bool observer, std::string* why) {
+ void Server::leave_room(Peer& p, std::string reason) {
+     Room* r = find_room(p.room);
+     p.room = 0;
++    std::erase_if(reserved_, [&](const auto& kv) { return kv.second.old_peer == p.id; });
+     RoomLeft left;
+     left.reason = std::move(reason);
+     send_msg(p.id, left);
+@@ -1464,6 +1550,7 @@ void Server::leave_room(Peer& p, std::string reason) {
+ void Server::remove_room(Room& r) {
+     const u16 id = r.id;
+     const u8 ch = r.channel;
++    std::erase_if(reserved_, [&](const auto& kv) { return kv.second.room == id; });
+     rooms_.erase(id);
+     RoomRemoved m;
+     m.id = id;
+@@ -1537,6 +1624,7 @@ void Server::start_match(Room& r, const std::string& map) {
+ 
+ void Server::match_over(Room& r) {
+     r.phase = RoomPhase::Waiting;
++    std::erase_if(reserved_, [&](const auto& kv) { return kv.second.room == r.id; });
+     for (Seat& s : r.seats) s.state = SlotState::Wait;
+     // CH-5: a room whose channel was deleted closes once its match is over.
+     if (r.closing || r.seats.empty()) {
+@@ -1618,6 +1706,7 @@ void Server::heartbeat(bool now_please) {
+     b["name"] = options_.name;
+     b["motd"] = options_.motd;
+     b["region"] = options_.region;
++    if (!options_.join_code.empty()) b["join_code"] = options_.join_code;
+     b["port"] = unsigned(net_.port());
+     if (!options_.public_address.empty()) b["public_address"] = options_.public_address;
+     if (options_.public_port) b["public_port"] = unsigned(options_.public_port);
+@@ -1636,6 +1725,7 @@ void Server::heartbeat(bool now_please) {
+             if (!busiest || room->seats.size() > busiest->seats.size()) busiest = room.get();
+         b["map"] = busiest ? busiest->settings.map : std::string();
+         b["mode"] = busiest ? std::string(mode_info(busiest->settings.mode).short_name) : std::string();
++        b["state"] = busiest ? (busiest->phase == RoomPhase::Waiting ? "waiting" : "playing") : std::string();
+     }
+     b["manifest"] = content_.manifest_hash();
+     b["pack_bytes"] = content_.total_bytes();
+@@ -1800,7 +1890,9 @@ void Server::fill_lan_reply(lsf::lan::Reply& r) const {
+     if (busiest) {
+         r.map = std::string_view(busiest->settings.map).substr(0, lsf::lan::kMapMax);
+         r.mode = std::string_view(mode_info(busiest->settings.mode).short_name).substr(0, lsf::lan::kModeMax);
++        r.state = std::string_view(busiest->phase == RoomPhase::Waiting ? "waiting" : "playing").substr(0, lsf::lan::kStateMax);
+     }
++    r.join_code = std::string_view(options_.join_code).substr(0, lsf::lan::kCodeMax);
+ }
+ 
+ void Server::lan_poll() {

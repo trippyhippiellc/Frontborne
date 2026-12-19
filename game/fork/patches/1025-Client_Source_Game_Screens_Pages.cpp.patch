@@ -1,0 +1,101 @@
+diff --git a/Client/Source/Game/Screens/Pages.cpp b/Client/Source/Game/Screens/Pages.cpp
+index b26ce60..31746a6 100644
+--- a/Client/Source/Game/Screens/Pages.cpp
++++ b/Client/Source/Game/Screens/Pages.cpp
+@@ -334,7 +334,9 @@ void draw_lobby(App& app) {
+     // mode, map and slots, and wait for players (no bots, no auto start).
+     if (st.host_auto_room && !st.create_open && !s.room) {
+         st.host_auto_room = false;
+-        const Mode mode = Mode(u8(std::min<int>(int(st.host_mode), int(Mode::Count) - 1)));
++        // Round 14: the host's settings from the Servers panel (ranked plays Team Deathmatch).
++        const Mode mode = st.host_ranked ? Mode::TeamDeathmatch : Mode(u8(std::min<int>(int(st.host_mode), int(Mode::Count) - 1)));
++        const ModeInfo& hmi = mode_info(mode);
+         RoomSettings rs;
+         rs.title = (s.profile.code_name.empty() ? std::string("Host") : s.profile.code_name) + "'s match";
+         rs.mode = mode;
+@@ -350,19 +352,40 @@ void draw_lobby(App& app) {
+             if (map.empty() && !maps.empty()) map = maps.front();
+         }
+         rs.map = map;
+-        rs.goal = mode_info(mode).goal_default;
+-        rs.minutes = mode_info(mode).minutes_default;
+-        rs.max_players = std::max<u8>(2, st.host_slots);
++        const u8 goal_max = hmi.goal_max ? hmi.goal_max : hmi.goal_default;
++        rs.goal = st.host_goal ? u8(std::clamp<int>(st.host_goal, std::min<int>(hmi.goal_min, goal_max), goal_max)) : hmi.goal_default;
++        rs.minutes = st.host_minutes ? st.host_minutes : hmi.minutes_default;
++        rs.max_players = hmi.teams ? u8(std::max(2, std::min(16, st.host_team_size * 2))) : std::max<u8>(2, st.host_slots);
+         rs.view_mode = ViewMode::FirstPerson;
+         rs.observers = false;
+-        rs.free_join = true;   // late join: players may enter a match in progress
++        rs.free_join = !st.host_ranked;   // late join: players may enter a match in progress
+         rs.team_balance = true;
+-        rs.bots = 0;
++        rs.bots = st.host_ranked ? 0 : st.host_bots;
++        rs.ranked = st.host_ranked;
+         sanitize(rs);
+         st.create = rs;
+         s.create_room(rs);
+         st.room_sel = -1;
+     }
++    // Round 14: a friend's join code lands straight in the match's room when the lobby lists it.
++    if (st.auto_join_room && !st.create_open && !s.room && s.channel && !s.rooms.empty()) {
++        u16 pick = 0;
++        const proto::RoomSummary* best = nullptr;
++        auto better = [](const proto::RoomSummary& a, const proto::RoomSummary& b) {
++            const bool ao = a.players < a.max_players, bo = b.players < b.max_players;
++            if (ao != bo) return ao;
++            if ((a.phase == 0) != (b.phase == 0)) return a.phase == 0;
++            return a.players > b.players;
++        };
++        for (const auto& [id, r] : s.rooms) {
++            if (r.locked) continue;
++            if (!best || better(r, *best)) best = &r, pick = id;
++        }
++        if (best) {
++            st.auto_join_room = false;
++            s.join_room(pick);
++        }
++    }
+     // Frontborne Home: quick play makes the room and starts it with bots, with no room screen.
+     if (st.home_auto_room && !st.create_open) {
+         st.home_auto_room = false;
+@@ -923,12 +946,39 @@ void draw_room(App& app) {
+         edit.free_join = !room.settings.free_join;
+         s.change_room(edit);
+     }
++    // Round 14: team size / players, bot fill and ranked rules, on the room's own option lines.
++    {
++        const std::string players_text = mi.teams ? eng::str::format("%u v %u", unsigned(room.settings.max_players / 2), unsigned(room.settings.max_players / 2))
++                                                  : eng::str::format("%u players", unsigned(room.settings.max_players));
++        if (ui::selector(p.room, 76, players_text, can_edit && !room.settings.ranked_match) != 0) {
++            const int step = mi.teams ? 2 : 1;
++            edit.max_players = u8(std::clamp(int(room.settings.max_players) + step, 2, kMaxRoomPlayers));
++            if (edit.bots >= edit.max_players) edit.bots = u8(edit.max_players - 1);
++            s.change_room(edit);
++        }
++    }
++    if (room.settings.mode != Mode::BattleRoyale) {
++        if (ui::selector(p.room, 77, eng::str::format("Bots: %u", unsigned(room.settings.bots)), can_edit && !room.settings.ranked) != 0) {
++            edit.bots = room.settings.bots + 1 < room.settings.max_players ? u8(room.settings.bots + 1) : u8(0);
++            s.change_room(edit);
++        }
++    }
++    if (ui::selector(p.room, 78, room.settings.ranked ? "Ranked: ON" : "Ranked: OFF", can_edit && !st.ranked_flow && !room.settings.ranked_match) != 0) {
++        edit.ranked = !room.settings.ranked;
++        if (edit.ranked) edit.mode = Mode::TeamDeathmatch;
++        s.change_room(edit);
++    }
+ 
+     // The room's chat.
+     chat_box(app, p.room, 11, 13, 14, true);
+     if (ui::button(p.room, 2, true, nullptr, "Leave the room")) s.leave_room();
+     ui::text(p.room, 65, eng::str::format("%03u  %s", unsigned(room.id), room.settings.title.c_str()), kWhite, Align::Left);
+     ui::text_at(0, 748, 258, 768, eng::str::format("%s  Room : %u", s.channel_name.c_str(), unsigned(room.id)), kLocation, Align::Center, true, 11.0f);
++    // Round 14: the host's join code, clearly on the room screen for friends to type.
++    if (const Hosting::Info* hi = app.host_info(); hi && !hi->join_code.empty()) {
++        ui::text_at(0, 714, 258, 736, eng::str::format("JOIN CODE  %s", hi->join_code.c_str()), VAN_COL32(255, 190, 90, 255), Align::Center, true, 15.0f);
++        ui::text_at(0, 734, 258, 748, hi->listed ? "Listed on the server list" : "Friends only: share the code", kSoft, Align::Center, true, 10.0f);
++    }
+     soldier_menu(app);
+     ui::page_end();
+     handle_nav(app, Nav::None);

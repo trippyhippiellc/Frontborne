@@ -1,0 +1,223 @@
+diff --git a/Client/Source/Game/App.cpp b/Client/Source/Game/App.cpp
+index cb4e176..048e92d 100644
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -46,6 +46,7 @@ const char* screen_name(Screen s) {
+         case Screen::Boot: return "boot";
+         case Screen::Home: return "home";
+         case Screen::Servers: return "servers";
++        case Screen::Reconnect: return "reconnect";
+         case Screen::CodeName: return "codename";
+         case Screen::Channels: return "channels";
+         case Screen::Lobby: return "lobby";
+@@ -782,6 +783,7 @@ void App::replay_seek(double ms) {
+ void App::begin_match_load() {
+     if (!session_.match_load) return;
+     if (state_) state_->ranked_flow = false;
++    if (reconnect_ && reconnect_->active) end_reconnect_ok();
+     session_.ranked_active_match = session_.match_load->settings.ranked_match;
+     world_ = std::make_unique<GameWorld>(*this);
+     world_->start_loading(*session_.match_load, false);
+@@ -795,9 +797,82 @@ void App::leave_match() {
+     leave_pending_ = true;
+ }
+ 
++// Round 14: reconnect state. While active the client tries the same server again every few
++// seconds until the window closes; a welcome, a room state or a match load ends it.
++void App::reconnect_tick() {
++    if (!reconnect_ || !reconnect_->active) return;
++    Session& s = session_;
++    Reconnect& rc = *reconnect_;
++    if (now_ >= rc.deadline) return finish_reconnect("Could not reconnect in time. Returned to Home.");
++    if (s.signed_in()) {
++        if (rc.welcomed_at >= 0 && now_ - rc.welcomed_at > 2.0) finish_reconnect("That match is over. Returned to Home.");
++        return;
++    }
++    if (!rc.connecting && now_ >= rc.next_try) {
++        rc.connecting = true;
++        ++rc.attempts;
++        ScreenState& st = *state_;
++        st.joining = true;
++        st.join_started = now_;
++        if (!s.connect(rc.row.endpoint(), now_, rc.row.id, rc.password)) {
++            rc.connecting = false;
++            rc.next_try = now_ + 3.0;
++        }
++    }
++}
++
++void App::reconnect_now() {
++    if (!reconnect_ || !reconnect_->active) return;
++    if (session_.signed_in() || reconnect_->connecting) return;
++    reconnect_->next_try = now_;
++}
++
++void App::cancel_reconnect() {
++    if (!reconnect_) return;
++    finish_reconnect("Left the match. Returned to Home.", true);
++}
++
++void App::end_reconnect_ok() {
++    if (!reconnect_) return;
++    reconnect_.reset();
++    ScreenState& st = *state_;
++    st.joining = false;
++    if (st.join_toast) ui::resolve(st.join_toast, true, "Reconnected."), st.join_toast = 0;
++    ui::toast(ui::Toast::Good, "Reconnected: back in the same room and side.");
++}
++
++void App::finish_reconnect(const std::string& note, bool good) {
++    if (!reconnect_) return;
++    reconnect_.reset();
++    ScreenState& st = *state_;
++    st.joining = false;
++    if (st.join_toast) ui::resolve(st.join_toast, false, note.c_str()), st.join_toast = 0;
++    if (session_.state() != Session::State::Offline) session_.disconnect("left");
++    world_.reset();
++    window_.set_mouse_captured(false);
++    ui::toast(good ? ui::Toast::Info : ui::Toast::Bad, "%s", note.c_str());
++    if (screen_ == Screen::Reconnect || screen_ == Screen::Match || screen_ == Screen::Loading) go(Screen::Home);
++}
++
+ void App::handle_session() {
+     Session& s = session_;
+     ScreenState& st = *state_;
++    reconnect_tick();
++    // Round 14: a friend's join code: the service answered with the match to join, or why not.
++    if (!s.join_code_error.empty() && !s.join_code_busy) {
++        ui::toast(ui::Toast::Bad, "%s", s.join_code_error.c_str());
++        s.join_code_error.clear();
++    }
++    if (s.join_code_result) {
++        ServerRow row = *s.join_code_result;
++        s.join_code_result.reset();
++        st.join_code_open = false;
++        st.join_code_text.clear();
++        st.auto_join_room = true;
++        st.home_auto_join = true;
++        st.home_mode = Mode::TeamDeathmatch;
++        connect(row);
++    }
+     // TV-8: how often Team Vanilla is asked for news.
+     s.set_poll_pace(screen_ == Screen::Match || screen_ == Screen::Loading ? PollPace::Match : st.social_open || VanGui::GetIO().WantTextInput ? PollPace::Chat : PollPace::Menu);
+     // Team Vanilla: signing in (ID-11).
+@@ -838,6 +913,8 @@ void App::handle_session() {
+         s.ev_tv_signed_out = false;
+         st.joining = false;
+         st.ranked_flow = false;
++        st.auto_join_room = false;
++        reconnect_.reset();
+         if (!s.tv_error.empty()) ui::toast(ui::Toast::Warning, "%s", s.tv_error.c_str());
+         if (screen_ != Screen::Boot) {
+             world_.reset();
+@@ -852,16 +929,30 @@ void App::handle_session() {
+         st.home_auto_join = false;
+         st.home_auto_room = false;
+         st.ranked_flow = false;
++        st.auto_join_room = false;
+         st.login_error = s.refused;
+-        if (st.join_toast) ui::resolve(st.join_toast, false, s.refused), st.join_toast = 0;
+-        else ui::toast(ui::Toast::Bad, "%s", s.refused.c_str());
++        if (reconnect_ && reconnect_->active) {
++            reconnect_->connecting = false;
++            reconnect_->welcomed_at = -1;
++            reconnect_->note = s.refused;
++            reconnect_->next_try = now_ + 3.0;
++            if (st.join_toast) ui::resolve(st.join_toast, false, s.refused), st.join_toast = 0;
++        } else {
++            if (st.join_toast) ui::resolve(st.join_toast, false, s.refused), st.join_toast = 0;
++            else ui::toast(ui::Toast::Bad, "%s", s.refused.c_str());
++        }
+     }
+     if (s.ev_welcomed) {
+         s.ev_welcomed = false;
+     }
+     if (s.signed_in() && s.has_profile && st.joining) {
+         st.joining = false;
+-        if (st.join_toast) ui::resolve(st.join_toast, true, "Joined " + s.server_name), st.join_toast = 0;
++        if (reconnect_ && reconnect_->active) {
++            // Back on the server: the server now says whether the room and the match still stand.
++            reconnect_->connecting = false;
++            reconnect_->welcomed_at = now_;
++            if (st.join_toast) ui::resolve(st.join_toast, true, "Reconnected."), st.join_toast = 0;
++        } else if (st.join_toast) ui::resolve(st.join_toast, true, "Joined " + s.server_name), st.join_toast = 0;
+         settings_.last_server = server_row_.name;   // picked again on the server list next time
+         if (const u64 id = s.server_info ? s.server_info->server_id : 0; id && !server_row_.local) {
+             auto& recent = settings_.recent;
+@@ -870,8 +961,12 @@ void App::handle_session() {
+             if (recent.size() > 12) recent.resize(12);
+         }
+         save_settings();
+-        if (s.server_info && s.server_info->no_progress) ui::toast(ui::Toast::Info, "This PC: nothing played here counts toward your rank, record or SP.");
+-        go(Screen::Channels);
++        if (reconnect_ && reconnect_->active) {
++            // Stay on the reconnecting screen: RoomState (room) or MatchLoad (match) takes over.
++        } else {
++            if (s.server_info && s.server_info->no_progress) ui::toast(ui::Toast::Info, "This PC: nothing played here counts toward your rank, record or SP.");
++            go(Screen::Channels);
++        }
+     }
+     if (s.ev_channel_joined) {
+         s.ev_channel_joined = false;
+@@ -881,6 +976,8 @@ void App::handle_session() {
+     }
+     if (s.ev_room_joined) {
+         s.ev_room_joined = false;
++        st.auto_join_room = false;
++        if (reconnect_ && reconnect_->active) end_reconnect_ok();
+         if (screen_ != Screen::Match && screen_ != Screen::Loading && screen_ != Screen::Result && screen_ != Screen::Replay) go(Screen::Room);
+     }
+     if (s.ev_room_left) {
+@@ -901,9 +998,24 @@ void App::handle_session() {
+         st.home_auto_join = false;
+         st.home_auto_room = false;
+         st.ranked_flow = false;
+-        if (!s.disconnect_reason.empty() && s.disconnect_reason != "left" && s.disconnect_reason != "closed")
+-            ui::toast(ui::Toast::Bad, "Disconnected from the server%s%s", s.disconnect_reason.empty() ? "" : ": ", s.disconnect_reason.c_str());
+-        go(s.dev_profile() ? Screen::Home : Screen::Servers);
++        st.auto_join_room = false;
++        const bool mid_match = screen_ == Screen::Match || screen_ == Screen::Loading;
++        if (mid_match && (s.tv.signed_in || s.dev_profile()) && !server_row_.address.empty() && reconnect_ == std::nullopt) {
++            Reconnect rc;
++            rc.active = true;
++            rc.row = server_row_;
++            rc.deadline = now_ + 45.0;
++            rc.next_try = now_ + 1.0;
++            rc.note = s.disconnect_reason;
++            reconnect_ = rc;
++            ui::toast(ui::Toast::Warning, "Connection lost. Reconnecting to %s...", rc.row.name.c_str());
++            go(Screen::Reconnect);
++        } else {
++            reconnect_.reset();
++            if (!s.disconnect_reason.empty() && s.disconnect_reason != "left" && s.disconnect_reason != "closed")
++                ui::toast(ui::Toast::Bad, "Disconnected from the server%s%s", s.disconnect_reason.empty() ? "" : ": ", s.disconnect_reason.c_str());
++            go(s.dev_profile() ? Screen::Home : Screen::Servers);
++        }
+     }
+     while (!s.notices.empty()) {
+         const auto n = s.notices.front();
+@@ -963,13 +1075,14 @@ void App::handle_session() {
+ 
+ void App::draw_screen() {
+     // Esc in the menus: the back tick (the screens themselves do the leaving).
+-    const bool menu_screen = screen_ == Screen::Home || screen_ == Screen::Servers || screen_ == Screen::CodeName || screen_ == Screen::Channels ||
++    const bool menu_screen = screen_ == Screen::Home || screen_ == Screen::Servers || screen_ == Screen::Reconnect || screen_ == Screen::CodeName || screen_ == Screen::Channels ||
+                              screen_ == Screen::Lobby || screen_ == Screen::Room || screen_ == Screen::Shop || screen_ == Screen::Recordings;
+     if (menu_screen && !state_->settings_open && window_.input().key_pressed(VK_ESCAPE)) ui::back_sound();
+     switch (screen_) {
+         case Screen::Boot: draw_boot(*this); break;
+         case Screen::Home: draw_home(*this); break;
+         case Screen::Servers: draw_servers(*this); break;
++        case Screen::Reconnect: draw_reconnect(*this); break;
+         case Screen::CodeName: draw_code_name(*this); break;
+         case Screen::Channels: draw_channels(*this); break;
+         case Screen::Lobby: draw_lobby(*this); break;
+@@ -1057,7 +1170,7 @@ void App::frame() {
+     ui::tick(now_, dt_);
+     // The lobby's music plays through the front end and stops for the match.
+     sounds_.tick();
+-    const bool front_end = screen_ != Screen::Boot && screen_ != Screen::Loading && screen_ != Screen::Match && screen_ != Screen::Result &&
++    const bool front_end = screen_ != Screen::Boot && screen_ != Screen::Reconnect && screen_ != Screen::Loading && screen_ != Screen::Match && screen_ != Screen::Result &&
+                            screen_ != Screen::Replay;
+     sounds_.set_music(front_end && boot_done_ && settings_.lobby_music);
+     const float ui_scale = std::max(0.5f, ui::view().h / ui::kStageH);
