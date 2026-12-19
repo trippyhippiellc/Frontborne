@@ -1,7 +1,8 @@
     }
-    if (chip("##social_clan", x + 268, y + h - 82, 200, 54, "CLAN", nullptr, st.home_social == 2, true, 7)) st.home_social = 2;
-    if (chip("##social_back", x + w - 244, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_social = 0;
+    if (chip("##social_clan", g.clan.x, g.clan.y, g.clan.w, g.clan.h, "CLAN", nullptr, st.home_social == 2, true, 7)) st.home_social = 2;
+    if (chip("##social_back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_social = 0;
 }
+
 // ── Account: Profile, Loadout, Shop (with 3D previews) ───────────────────────────
 
 std::string home_weapon_name(const std::string& code) {
@@ -23,6 +24,89 @@ int home_weapon_cell_slot(const std::string& code) {
     }
 }
 
+const WeaponDef* home_weapon_def(const std::string& code) {
+    const u16 id = weapon_from_saved(code);
+    return id ? weapon(id) : nullptr;
+}
+
+bool home_is_owned(const Session& s, const std::string& code) {
+    return !code.empty() && std::find(s.account.owned.begin(), s.account.owned.end(), code) != s.account.owned.end();
+}
+
+int home_kit_count(const Session& s, const std::string& weapon_code) {
+    if (weapon_code.empty()) return 0;
+    auto it = s.account.attach_kits.find(weapon_code);
+    if (it == s.account.attach_kits.end()) return 0;
+    int n = 0;
+    for (const std::string& c : it->second)
+        if (!c.empty()) ++n;
+    return n;
+}
+
+std::array<std::string, 4> home_kit_slots(const Session& s, const std::string& weapon_code) {
+    if (weapon_code.empty()) return {};
+    auto it = s.account.attach_kits.find(weapon_code);
+    return it == s.account.attach_kits.end() ? std::array<std::string, 4>{} : it->second;
+}
+
+bool home_attach_owned(const Session& s, const char* code) {
+    return std::find(s.account.owned_attachments.begin(), s.account.owned_attachments.end(), std::string(code)) !=
+           s.account.owned_attachments.end();
+}
+
+// One short line for an attachment's effect (e.g. "-15% RECOIL -4% SPR").
+std::string home_attach_effect(const AttachDef& a) {
+    std::string out;
+    auto add = [&](float mult, const char* name) {
+        if (std::fabs(mult - 1.0f) < 0.005f) return;
+        const int pct = int(std::lround((mult - 1.0f) * 100.0f));
+        if (!pct) return;
+        if (!out.empty()) out += ' ';
+        out += pct > 0 ? eng::str::format("+%d%% %s", pct, name) : eng::str::format("-%d%% %s", -pct, name);
+    };
+    if (a.mag_pct > 0.0001f) out = eng::str::format("+%d%% AMMO", int(std::lround(a.mag_pct * 100.0f)));
+    add(a.recoil, "RCL");
+    add(a.spread, "SPR");
+    add(a.spread_move, "MOVE");
+    add(a.ads_speed, "ADS");
+    add(a.zoom, "ZOOM");
+    add(a.reload, "RLD");
+    return out.empty() ? std::string("NO STAT CHANGE") : out;
+}
+
+// A compact card for the kit and attachment lists: name, one effect line, a right-aligned note.
+// Same metrics as chip(): 14-unit label, 13-unit caption, 12-unit card padding.
+bool kit_card(const char* id, float x, float y, float w, float h, const std::string& label, const std::string& sub,
+              const std::string& note, bool active, bool enabled) {
+    const Palette& p = pal();
+    VanGui::SetCursorScreenPos(stage(x, y));
+    const bool pressed = VanGui::InvisibleButton(id, {px(w), px(h)});
+    const bool hovered = enabled && VanGui::IsItemHovered();
+    const std::string key = std::string("home.kit.") + id;
+    const float warm = enabled ? follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f) : 0.0f;
+    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x66u, hovered);
+    VanDrawList* dl = VanGui::GetWindowDrawList();
+    const VanVec4 base = !enabled ? VanVec4(0.045f, 0.058f, 0.072f, 0.85f)
+                        : active ? VanVec4(0.190f, 0.240f, 0.290f, 0.99f)
+                                 : VanVec4(0.072f, 0.096f, 0.122f, 0.95f);
+    const VanVec4 fill = mix(base, VanVec4(0.26f, 0.19f, 0.12f, 0.98f), warm * 0.55f);
+    dl->AddRectFilled(stage(x, y), stage(x + w, y + h), col(fill));
+    dl->AddRect(stage(x, y), stage(x + w, y + h),
+                col(enabled ? mix(active ? p.gold : p.bevel, p.gold_bright, warm) : VanVec4(0.12f, 0.15f, 0.18f, 1.0f),
+                    enabled ? (active ? 1.0f : 0.75f + 0.25f * warm) : 0.8f), 0.0f, 0, px(active ? 1.8f : 1.2f));
+    if (active) dl->AddRectFilled(stage(x, y), stage(x + 5, y + h), col(p.gold));
+    dl->PushClipRect(stage(x + 6, y), stage(x + w - 5, y + h), true);
+    const bool has_sub = !sub.empty();
+    const float fs = 14.0f, label_h = fs * 1.25f;
+    const float ly = has_sub ? y + 8.0f : y + (h - label_h) * 0.5f;
+    text(dl, font_bold(), fs, x + 12, ly, col(enabled ? (active ? p.gold_bright : p.text) : p.text_dim), label);
+    if (has_sub) text(dl, font_body(), lay::kFontSmall, x + 12, y + 28.0f, col(enabled ? p.gold_bright : p.text_mute), sub);
+    if (!note.empty()) text(dl, font_bold(), lay::kFontTiny, x + w - 12, y + h - 19.0f, col(enabled ? (active ? p.gold_bright : p.text_dim) : p.text_mute), note, Align::Right);
+    dl->PopClipRect();
+    if (pressed && enabled) click_sound();
+    return pressed && enabled;
+}
+
 ui::Picture soldier_pic(App& app) {
     Session& s = app.session();
     const u8 f = s.profile.force ? s.profile.force : 1;
@@ -41,135 +125,538 @@ ui::Picture weapon_pic(App& app, u16 wid) {
     return app.stage().weapon_live(wid, 26.0f * std::sin(float(app.now()) * 0.7f));
 }
 
+// The attachment picker: four slot rows (optic, muzzle, underbarrel, magazine), six compatible items each.
+// Owned items are selectable and save straight to the service loadout; unowned ones show their price.
+void draw_attach_picker(App& app, VanDrawList* dl, Session& s, const std::string& weapon_code) {
+    ScreenState& st = app.state();
+    const Palette& p = pal();
+    const lay::Rect pn = lay::panel();
+    const lay::Attach g = lay::attach();
+    const WeaponDef* wd = home_weapon_def(weapon_code);
+    static const char* const kSlots[4] = {"OPTIC", "MUZZLE", "UNDERBARREL", "MAGAZINE"};
+    auto slots = home_kit_slots(s, weapon_code);
+    const std::string title = home_weapon_name(weapon_code) + eng::str::format("   /   KIT %d / 4", home_kit_count(s, weapon_code));
+    text(dl, font_bold(), lay::kFontSmall, pn.x + lay::kPad, pn.y + g.kicker_y, col(p.gold_bright), "ATTACHMENTS");
+    dl->PushClipRect(stage(pn.x + 160, pn.y + 104), stage(pn.x + pn.w - lay::kPad - 232, pn.y + 170), true);
+    text(dl, font_heading(), lay::kFontHead, pn.x + 160, pn.y + g.title_y, col(p.text), title.c_str());
+    dl->PopClipRect();
+    if (chip("##kit_done", g.done.x, g.done.y, g.done.w, g.done.h, "DONE", nullptr, false, true, 10)) st.home_kit_open = 0;
+    for (int sIdx = 0; sIdx < 4; ++sIdx) {
+        const lay::Rect row = g.row[sIdx];
+        dl->AddRectFilled(stage(row.x, row.y), stage(row.x + row.w, row.y + row.h), VAN_COL32(12, 18, 26, 232));
+        dl->AddRect(stage(row.x, row.y), stage(row.x + row.w, row.y + row.h), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+        dl->AddRectFilled(stage(row.x, row.y), stage(row.x + 4, row.y + row.h), col(slots[size_t(sIdx)].empty() ? p.bevel : p.gold));
+        text(dl, font_bold(), lay::kFontSmall, row.x + 16, row.y + 10, col(p.gold_bright), kSlots[sIdx]);
+        dl->PushClipRect(stage(row.x + 12, row.y + 26), stage(row.x + 130, row.y + 48), true);
+        const AttachDef* cur = slots[size_t(sIdx)].empty() ? nullptr : attachment_by_code(slots[size_t(sIdx)]);
+        text(dl, font_body(), lay::kFontSmall, row.x + 16, row.y + 30, col(cur ? p.text : p.text_mute), cur ? cur->name : "EMPTY");
+        dl->PopClipRect();
+        const std::string clear_id = std::string("##kit_clear_") + std::to_string(sIdx);
+        if (chip(clear_id.c_str(), g.clear[sIdx].x, g.clear[sIdx].y, g.clear[sIdx].w, g.clear[sIdx].h, "CLEAR", nullptr, false, !slots[size_t(sIdx)].empty())) {
+            auto next = slots;
+            next[size_t(sIdx)].clear();
+            s.save_account_attachments(weapon_code, next);
+            slots = next;
+        }
+        int shown_col = 0;
+        for (const AttachDef& a : attachments()) {
+            if (a.slot != AttachSlot(sIdx)) continue;
+            if (!wd || !attach_fits(a, *wd)) continue;
+            if (shown_col >= 6) break;
+            const lay::Rect card = g.item[sIdx][shown_col];
+            const bool owned = home_attach_owned(s, a.code);
+            const bool equipped = slots[size_t(sIdx)] == a.code;
+            const std::string id = std::string("##kit_item_") + a.code;
+            const std::string note = equipped ? std::string("EQUIPPED") : owned ? std::string("OWNED") : eng::str::format("%u COINS", unsigned(a.price));
+            if (kit_card(id.c_str(), card.x, card.y, card.w, card.h, a.name, home_attach_effect(a), note, equipped, owned)) {
+                auto next = slots;
+                next[size_t(sIdx)] = std::string(a.code);
+                s.save_account_attachments(weapon_code, next);
+                slots = next;
+            }
+            ++shown_col;
+        }
+        if (shown_col == 0) text(dl, font_body(), lay::kFontSmall, row.x + 144, row.y + 36, col(p.text_mute), "NO COMPATIBLE ATTACHMENTS");
+    }
+}
+
+// ── Customize (patches 1060-1099): operator looks and weapon camos ───────────────
+
+VanU32 hex_col(u32 hex, float a = 1.0f) {
+    return col(VanVec4(float((hex >> 16) & 0xFF) / 255.0f, float((hex >> 8) & 0xFF) / 255.0f, float(hex & 0xFF) / 255.0f, a));
+}
+
+bool home_look_owned(const Session& s, const char* code) {
+    return std::find(s.account.owned_looks.begin(), s.account.owned_looks.end(), std::string(code)) != s.account.owned_looks.end();
+}
+
+bool home_camo_owned(const Session& s, const char* code) {
+    return std::find(s.account.owned_camos.begin(), s.account.owned_camos.end(), std::string(code)) != s.account.owned_camos.end();
+}
+
+std::string home_camo_of(const Session& s, const std::string& weapon_code) {
+    auto it = s.account.camos.find(weapon_code);
+    return it == s.account.camos.end() ? std::string() : it->second;
+}
+
+// A cosmetic card (look or camo): name, state, colour swatches, a price or unlock note.
+// Large cards (looks, 96 high) put the swatches top right and the state under the name; compact
+// cards (camos, 62 high) put the swatches bottom left and the price bottom right, so long names
+// never run into the swatches and nothing touches a card edge.
+bool cosmetic_card(const char* id, float x, float y, float w, float h, const std::string& label, const std::string& sub,
+                   const std::string& note, bool active, bool owned, const u32* swatches, int n_swatch, u32 accent) {
+    const Palette& p = pal();
+    VanGui::SetCursorScreenPos(stage(x, y));
+    const bool pressed = VanGui::InvisibleButton(id, {px(w), px(h)});
+    const bool hovered = VanGui::IsItemHovered();
+    const std::string key = std::string("home.cos.") + id;
+    const float warm = follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f);
+    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x67u, hovered);
+    VanDrawList* dl = VanGui::GetWindowDrawList();
+    const VanVec4 base = !owned ? VanVec4(0.045f, 0.058f, 0.072f, 0.88f)
+                        : active ? VanVec4(0.190f, 0.240f, 0.290f, 0.99f)
+                                 : VanVec4(0.072f, 0.096f, 0.122f, 0.95f);
+    const VanVec4 fill = mix(base, VanVec4(0.26f, 0.19f, 0.12f, 0.98f), warm * 0.55f);
+    dl->AddRectFilled(stage(x, y), stage(x + w, y + h), col(fill));
+    dl->AddRect(stage(x, y), stage(x + w, y + h), col(mix(active ? p.gold : p.bevel, p.gold_bright, warm), active ? 1.0f : 0.75f + 0.25f * warm),
+                0.0f, 0, px(active ? 1.8f : 1.2f));
+    if (active) dl->AddRectFilled(stage(x, y), stage(x + 5, y + h), col(p.gold));
+    const bool compact = h < 80.0f;
+    dl->PushClipRect(stage(x + 6, y), stage(x + w - 5, y + h), true);
+    if (!compact) {
+        text(dl, font_bold(), 14.0f, x + 14, y + 10, col(active ? p.gold_bright : owned ? p.text : p.text_dim), label);
+        float sx = x + w - 14;
+        for (int i = n_swatch - 1; i >= 0; --i) {
+            sx -= 15.0f;
+            dl->AddRectFilled(stage(sx, y + 12), stage(sx + 12, y + 24), hex_col(swatches[i]));
+            dl->AddRect(stage(sx, y + 12), stage(sx + 12, y + 24), col(p.bevel, 0.8f), 0.0f, 0, px(1.0f));
+        }
+        if (accent) {
+            sx -= 15.0f;
+            dl->AddRectFilled(stage(sx, y + 12), stage(sx + 12, y + 24), hex_col(accent));
+            dl->AddRect(stage(sx, y + 12), stage(sx + 12, y + 24), col(p.gold, 0.9f), 0.0f, 0, px(1.0f));
+        }
+        if (!sub.empty()) text(dl, font_body(), lay::kFontSmall, x + 14, y + 34, col(owned ? (active ? p.gold_bright : p.text_dim) : p.text_dim), sub);
+        if (!note.empty()) text(dl, font_bold(), lay::kFontSmall, x + w - 14, y + h - 24, col(owned ? p.text_dim : p.gold_bright), note, Align::Right);
+    } else {
+        text(dl, font_bold(), lay::kFontSmall, x + 8, y + 5, col(active ? p.gold_bright : owned ? p.text : p.text_dim), label);
+        if (!sub.empty()) text(dl, font_body(), lay::kFontTiny, x + 8, y + 22, col(owned ? (active ? p.gold_bright : p.text_dim) : p.text_dim), sub);
+        float sx = x + 8;
+        for (int i = 0; i < n_swatch; ++i) {
+            dl->AddRectFilled(stage(sx, y + h - 16), stage(sx + 10, y + h - 6), hex_col(swatches[i]));
+            dl->AddRect(stage(sx, y + h - 16), stage(sx + 10, y + h - 6), col(p.bevel, 0.8f), 0.0f, 0, px(1.0f));
+            sx += 13.0f;
+        }
+        if (accent) {
+            dl->AddRectFilled(stage(sx, y + h - 16), stage(sx + 10, y + h - 6), hex_col(accent));
+            dl->AddRect(stage(sx, y + h - 16), stage(sx + 10, y + h - 6), col(p.gold, 0.9f), 0.0f, 0, px(1.0f));
+        }
+        if (!note.empty()) text(dl, font_bold(), lay::kFontTiny, x + w - 8, y + h - 17, col(owned ? p.text_dim : p.gold_bright), note, Align::Right);
+    }
+    dl->PopClipRect();
+    if (pressed) click_sound();
+    return pressed;
+}
+
+// The soldier preview in a chosen operator look (a preview style around the stage draw).
+ui::Picture custom_soldier_pic(App& app, u8 look_id, bool& busy) {
+    Session& s = app.session();
+    const u8 f = s.profile.force ? s.profile.force : 1;
+    const std::vector<u16> parts = s.worn(f);
+    busy = app.stage().loading(f, parts);
+    ModelStyle style;
+    style.look = look_id;
+    style.soldier = true;
+    style.active = true;
+    app.stage().renderer().set_style_override(style);
+    const ui::Picture pic = app.stage().live(f, 22.0f * std::sin(float(app.now()) * 0.6f), parts);
+    app.stage().renderer().clear_style_override();
+    return pic;
+}
+
+// The weapon preview in a chosen camo (0: the plain finish).
+ui::Picture custom_weapon_pic(App& app, u16 wid, u8 camo_id) {
+    if (!wid) return {};
+    ModelStyle style;
+    style.camo = camo_id;
+    style.active = true;
+    app.stage().renderer().set_style_override(style);
+    const ui::Picture pic = app.stage().weapon_live(wid, 26.0f * std::sin(float(app.now()) * 0.7f));
+    app.stage().renderer().clear_style_override();
+    return pic;
+}
+
+// Operator looks on the left, the soldier and the picked weapon live in the middle and right,
+// the weapon's camo chips under the weapon. Owned looks and camos equip at once (they save to the
+// account loadout); locked ones preview and show how to earn or buy them.
+void draw_customize_picker(App& app, VanDrawList* dl, Session& s, const std::string& weapon_code) {
+    ScreenState& st = app.state();
+    const Palette& p = pal();
+    const AccountProfile& ap = s.account;
+    const lay::Rect pn = lay::panel();
+    const lay::Customize g = lay::customize();
+    const u16 wid = weapon_from_saved(weapon_code);
+    const std::string gname = home_weapon_name(weapon_code);
+    text(dl, font_bold(), lay::kFontSmall, pn.x + lay::kPad, pn.y + g.kicker_y, col(p.gold_bright), "CUSTOMIZE");
+    dl->PushClipRect(stage(pn.x + 160, pn.y + 104), stage(pn.x + 1150, pn.y + 170), true);
+    text(dl, font_heading(), lay::kFontHead, pn.x + 160, pn.y + g.title_y, col(p.text), (gname + "   /   OPERATOR + CAMO").c_str());
+    dl->PopClipRect();
+    text(dl, font_bold(), 14.0f, pn.x + pn.w - lay::kPad - lay::kBackW - 20, pn.y + 128, col(p.gold_bright),
+         eng::str::format("%u COINS", unsigned(ap.coins)).c_str(), Align::Right);
+    if (chip("##custom_done", g.done.x, g.done.y, g.done.w, g.done.h, "DONE", nullptr, false, true, 10)) {
+        st.home_custom_open = 0;
+        st.home_custom_sel = 0;
+        st.home_custom_camo = 0;
+    }
+
+    // What is previewed: the equipped look / camo, or a locked one the player clicked to look at.
+    const LookDef* equipped_look = look_from_code(ap.look);
+    const LookDef* shown_look = equipped_look ? equipped_look : look_def(kDefaultLook);
+    if (st.home_custom_sel > 0)
+        if (const LookDef* l = look_def(u8(st.home_custom_sel))) shown_look = l;
+    const std::string equipped_camo_code = home_camo_of(s, weapon_code);
+    const CamoDef* equipped_camo = equipped_camo_code.empty() ? nullptr : camo_from_code(equipped_camo_code);
+    const CamoDef* shown_camo = equipped_camo;
+    if (st.home_custom_camo > 0)
+        if (const CamoDef* c = camo_def(u8(st.home_custom_camo))) shown_camo = c;
+
+    // Left: the six operator looks (two columns, three rows).
+    text(dl, font_bold(), lay::kFontSmall, pn.x + lay::kPad, pn.y + g.label_look_y, col(p.text_dim), "OPERATOR LOOK");
+    int li = 0;
+    for (const LookDef& l : looks()) {
+        if (li >= 6) break;
+        const lay::Rect card = g.look[li];
+        ++li;
+        const bool owned = home_look_owned(s, l.code);
+        const bool equipped = ap.look == l.code;
+        const bool previewing = shown_look && shown_look->id == l.id;
+        const u32 sw[5] = {l.helmet, l.jacket, l.vest, l.trousers, l.gloves};
+        const std::string sub = equipped ? std::string("EQUIPPED") : owned ? std::string("OWNED") : std::string("LOCKED  ") + l.unlock;
+        const std::string note = owned ? std::string() : eng::str::format("%u COINS", unsigned(l.price));
+        const std::string id = std::string("##look_") + l.code;
+        if (cosmetic_card(id.c_str(), card.x, card.y, card.w, card.h, l.name, sub, note, previewing, owned, sw, 5, l.accent)) {
+            if (owned) {
+                s.save_account_look(l.code);
+                st.home_custom_sel = 0;
+            } else {
+                st.home_custom_sel = int(l.id);
+            }
+        }
+    }
+    dl->PushClipRect(stage(pn.x + lay::kPad, pn.y + g.look_info_y - 4), stage(pn.x + 596, pn.y + pn.h - 8), true);
+    if (shown_look) {
+        const bool owned = home_look_owned(s, shown_look->code);
+        const bool equipped = equipped_look && equipped_look->code == shown_look->code;
+        const std::string info = equipped ? std::string("EQUIPPED") : owned ? std::string("OWNED  /  CLICK TO EQUIP")
+            : std::string("LOCKED  /  ") + shown_look->unlock + eng::str::format("  OR  %u COINS", unsigned(shown_look->price));
+        text(dl, font_bold(), 14.0f, pn.x + lay::kPad, pn.y + g.look_info_y, col(equipped ? p.gold_bright : owned ? p.text : p.warn),
+             (std::string(shown_look->name) + "   /   " + info).c_str());
+    }
+    text(dl, font_body(), lay::kFontSmall, pn.x + lay::kPad, pn.y + g.look_help_y, col(p.text_mute), "Owned looks equip on click. Locked looks unlock by playing, or buy them with coins.");
+    text(dl, font_body(), lay::kFontSmall, pn.x + lay::kPad, pn.y + g.look_help2_y, col(p.text_mute), "Saved to your account: other players see your look and camos in matches.");
+    dl->PopClipRect();
+
+    // Middle: the soldier in the previewed look.
+    bool busy = false;
+    const u8 look_preview = shown_look ? shown_look->id : 0;
+    const ui::Picture spic = custom_soldier_pic(app, look_preview, busy);
+    preview_box(app, dl, g.soldier.x, g.soldier.y, g.soldier.w, g.soldier.h, spic, busy, "NO SOLDIER MODEL");
+    text(dl, font_bold(), lay::kFontSmall, g.soldier.x + g.soldier.w * 0.5f, pn.y + g.soldier_caption_y, col(p.text_dim), "OPERATOR  /  LIVE", Align::Center);
+
+    // Right: the picked weapon in the previewed camo, its info and the camo chips.
+    const u8 camo_preview = shown_camo ? shown_camo->id : 0;
+    preview_box(app, dl, g.weapon.x, g.weapon.y, g.weapon.w, g.weapon.h, custom_weapon_pic(app, wid, camo_preview), wid && app.stage().weapon_loading(wid),
+                weapon_code.empty() ? "NO WEAPON" : "NO WEAPON MODEL");
+    const float ix = pn.x + g.weapon_info_x;
+    const float iy = g.weapon.y;
+    dl->PushClipRect(stage(ix - 2, iy), stage(pn.x + lay::kPanelW - lay::kPad + 2, iy + 220), true);
+    text(dl, font_bold(), lay::kFontTiny, ix, iy - 10, col(p.text_dim), shown_camo ? "CAMO" : "FINISH");
+    text(dl, font_heading(), 20, ix, iy + 8, col(shown_camo ? p.text : p.text_dim), shown_camo ? shown_camo->name : "Standard");
+    if (shown_camo) {
+        const bool owned = home_camo_owned(s, shown_camo->code);
+        const bool equipped = equipped_camo_code == shown_camo->code;
+        text(dl, font_bold(), lay::kFontSmall, ix, iy + 42, col(equipped ? p.gold_bright : owned ? p.text : p.warn),
+             equipped ? "EQUIPPED" : owned ? "OWNED  /  CLICK TO EQUIP" : "LOCKED");
+        if (!owned) {
+            text(dl, font_bold(), lay::kFontTiny, ix, iy + 66, col(p.text_dim), (std::string("EARN: ") + shown_camo->unlock).c_str());
+            text(dl, font_bold(), lay::kFontTiny, ix, iy + 86, col(p.text_dim), eng::str::format("OR BUY: %u COINS", unsigned(shown_camo->price)).c_str());
+        } else {
+            u32 sw[2] = {shown_camo->light, shown_camo->dark};
+            for (int i = 0; i < 2; ++i) {
+                dl->AddRectFilled(stage(ix + float(i) * 34.0f, iy + 68), stage(ix + float(i) * 34.0f + 28, iy + 96), hex_col(sw[size_t(i)]));
+                dl->AddRect(stage(ix + float(i) * 34.0f, iy + 68), stage(ix + float(i) * 34.0f + 28, iy + 96), col(p.bevel, 0.8f), 0.0f, 0, px(1.0f));
+            }
+        }
+    } else {
+        text(dl, font_bold(), lay::kFontSmall, ix, iy + 42, col(equipped_camo_code.empty() ? p.gold_bright : p.text_dim), equipped_camo_code.empty() ? "EQUIPPED" : "OWNED");
+        text(dl, font_body(), lay::kFontSmall, ix, iy + 66, col(p.text_mute), "Factory finish.");
+    }
+    dl->PopClipRect();
+    text(dl, font_bold(), lay::kFontSmall, g.weapon.x, pn.y + g.label_camo_y, col(p.text_dim), "WEAPON CAMO");
+    int cell = 0;
+    for (const CamoDef& c : camos()) {
+        if (cell >= 6) break;
+        const lay::Rect card = g.camo[cell];
+        ++cell;
+        const bool owned = home_camo_owned(s, c.code);
+        const bool equipped = equipped_camo_code == c.code;
+        const bool previewing = shown_camo && shown_camo->id == c.id;
+        const std::string sub = equipped ? std::string("EQUIPPED") : owned ? std::string("OWNED") : std::string("LOCKED");
+        const std::string note = owned ? std::string() : eng::str::format("%u C", unsigned(c.price));
+        const u32 sw[2] = {c.light, c.dark};
+        const std::string id = std::string("##camo_") + c.code;
+        if (cosmetic_card(id.c_str(), card.x, card.y, card.w, card.h, c.name, sub, note, previewing, owned, sw, 2, 0)) {
+            if (owned) {
+                s.save_account_camo(weapon_code, c.code);
+                st.home_custom_camo = 0;
+            } else {
+                st.home_custom_camo = int(c.id);
+            }
+        }
+    }
+    {
+        const lay::Rect card = g.camo[6];
+        const u32 sw[2] = {0x8A9099u, 0x33383Fu};
+        const bool equipped = equipped_camo_code.empty();
+        if (cosmetic_card("##camo_std", card.x, card.y, card.w, card.h, "Standard", equipped ? "EQUIPPED" : "OWNED", "", equipped, true, sw, 2, 0)) {
+            s.save_account_camo(weapon_code, "");
+            st.home_custom_camo = 0;
+        }
+    }
+}
+
 void draw_account(App& app, VanDrawList* dl) {
     ScreenState& st = app.state();
     Session& s = app.session();
+
     const Palette& p = pal();
-    const float x = kL, y = 136.0f, w = kR - kL, h = 650.0f;
+    if (VanGui::IsKeyPressed(VanGuiKey_Escape)) {
+        if (st.home_custom_open) {
+            st.home_custom_open = 0;
+            st.home_custom_sel = 0;
+            st.home_custom_camo = 0;
+        } else if (st.home_kit_open) st.home_kit_open = 0;
+        else st.home_account = 0;
+        back_sound();
+        return;
+    }
+    const lay::Rect pn = lay::panel();
+    const float x = pn.x, y = pn.y, w = pn.w, h = pn.h;
     const u32 tab = st.home_account == 1 ? 0 : st.home_account == 2 ? 1 : 2;
     panel(dl, x, y, w, h, nullptr);
-    heading(dl, x + 32, y + 24, "ACCOUNT", tab == 0 ? "Profile" : tab == 1 ? "Loadout" : "Shop");
-    if (chip("##acct_tab_profile", x + w - 566, y + 26, 164, 54, "PROFILE", nullptr, tab == 0)) st.home_account = 1;
-    if (chip("##acct_tab_loadout", x + w - 390, y + 26, 164, 54, "LOADOUT", nullptr, tab == 1)) st.home_account = 2;
-    if (chip("##acct_tab_shop", x + w - 214, y + 26, 164, 54, "SHOP", nullptr, tab == 2)) {
-        st.home_account = 3;
-        s.request_account_shop(true);
+    heading(dl, x + lay::kPad, y + lay::kHeadTitleY, "ACCOUNT", tab == 0 ? "Profile" : tab == 1 ? "Loadout" : "Shop");
+    {
+        const lay::Rect t0 = lay::account_tab(0), t1 = lay::account_tab(1), t2 = lay::account_tab(2);
+        if (chip("##acct_tab_profile", t0.x, t0.y, t0.w, t0.h, "PROFILE", nullptr, tab == 0)) st.home_account = 1;
+        if (chip("##acct_tab_loadout", t1.x, t1.y, t1.w, t1.h, "LOADOUT", nullptr, tab == 1)) st.home_account = 2;
+        if (chip("##acct_tab_shop", t2.x, t2.y, t2.w, t2.h, "SHOP", nullptr, tab == 2)) {
+            st.home_account = 3;
+            s.request_account_shop(true);
+        }
     }
-    dl->AddLine(stage(x + 32, y + 108), stage(x + w - 32, y + 108), col(p.bevel, 0.8f), px(1.0f));
+    dl->AddLine(stage(x + lay::kPad, y + lay::kDividerY), stage(x + w - lay::kPad, y + lay::kDividerY), col(p.bevel, 0.8f), px(1.0f));
     const bool online = !s.dev_profile() && s.tv.signed_in;
+    const lay::Rect back = lay::back_button();
     if (!online) {
-        text(dl, font_heading(), 26, x + 32, y + 170, col(p.text), "SIGN IN REQUIRED");
-        text(dl, font_body(), 15, x + 32, y + 214, col(p.text_dim), "Profile, Loadout and Shop need a Frontborne account.");
-        if (chip("##acct_back_offline", x + w - 244, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_account = 0;
+        text(dl, font_heading(), 26, x + lay::kPad, y + 168, col(p.text), "SIGN IN REQUIRED");
+        text(dl, font_body(), lay::kFontLabel - 1, x + lay::kPad, y + 214, col(p.text_dim), "Profile, Loadout and Shop need a Frontborne account.");
+        if (chip("##acct_back_offline", back.x, back.y, back.w, back.h, "BACK", nullptr, false, true, 10)) st.home_account = 0;
         return;
     }
     const AccountProfile& ap = s.account;
     if (tab == 0) {
         s.request_account_profile();
+        const lay::Profile g = lay::profile();
         if (!ap.known) {
-            text(dl, font_body(), 16, x + 32, y + 150, col(p.text_dim), s.account.error.empty() ? "Loading profile..." : s.account.error.c_str());
+            text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 152, col(p.text_dim), s.account.error.empty() ? "Loading profile..." : s.account.error.c_str());
         } else {
-            text(dl, font_heading(), 30, x + 32, y + 128, col(p.text), s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str());
-            text(dl, font_bold(), 13, x + 32, y + 170, col(p.gold_bright),
-                 eng::str::format("%s   /   XP %u   /   %u COINS", rank_name(s.rank()), unsigned(s.tv.xp), unsigned(ap.coins)).c_str());
-            const float tx = x + 32, ty = y + 206, tw = 300, th = 88, gap = 14;
-            stat_tile(dl, tx, ty, tw, th, "MATCHES", std::to_string(ap.matches));
-            stat_tile(dl, tx + (tw + gap), ty, tw, th, "WINS", std::to_string(ap.wins));
-            stat_tile(dl, tx + 2 * (tw + gap), ty, tw, th, "KILLS", std::to_string(ap.kills), true);
-            stat_tile(dl, tx, ty + 102, tw, th, "DEATHS", std::to_string(ap.deaths));
-            stat_tile(dl, tx + (tw + gap), ty + 102, tw, th, "HEADSHOTS", std::to_string(ap.headshots));
-            stat_tile(dl, tx + 2 * (tw + gap), ty + 102, tw, th, "ACCURACY",
+            text(dl, font_heading(), lay::kFontBig, x + lay::kPad, y + g.name_y, col(p.text), s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str());
+            std::string who = rank_name(s.rank());
+            if (s.ranked.known && !s.ranked.label.empty()) who += "   /   " + s.ranked.label;
+            dl->PushClipRect(stage(x + lay::kPad, y + g.who_y - 4), stage(g.preview.x - 12, y + g.who_y + 28), true);
+            text(dl, font_bold(), 14.0f, x + lay::kPad, y + g.who_y, col(p.gold_bright),
+                 eng::str::format("%s   /   %u XP   /   %u SP   /   %u COINS", who.c_str(), unsigned(s.tv.xp), unsigned(s.tv.sp), unsigned(ap.coins)).c_str());
+            dl->PopClipRect();
+            stat_tile(dl, g.tile[0].x, g.tile[0].y, g.tile[0].w, g.tile[0].h, "MATCHES", std::to_string(ap.matches));
+            stat_tile(dl, g.tile[1].x, g.tile[1].y, g.tile[1].w, g.tile[1].h, "WINS", std::to_string(ap.wins));
+            stat_tile(dl, g.tile[2].x, g.tile[2].y, g.tile[2].w, g.tile[2].h, "KILLS", std::to_string(ap.kills), true);
+            stat_tile(dl, g.tile[3].x, g.tile[3].y, g.tile[3].w, g.tile[3].h, "DEATHS", std::to_string(ap.deaths));
+            stat_tile(dl, g.tile[4].x, g.tile[4].y, g.tile[4].w, g.tile[4].h, "HEADSHOTS", std::to_string(ap.headshots));
+            stat_tile(dl, g.tile[5].x, g.tile[5].y, g.tile[5].w, g.tile[5].h, "ACCURACY",
                       eng::str::format("%.1f%%", ap.shots ? 100.0 * double(ap.hits) / double(ap.shots) : 0.0));
             const u64 mins = ap.play_seconds / 60;
-            stat_tile(dl, tx, ty + 204, tw, th, "PLAY TIME", eng::str::format("%uh %02um", unsigned(mins / 60), unsigned(mins % 60)));
-            stat_tile(dl, tx + (tw + gap), ty + 204, tw, th, "DAILY REWARD",
+            stat_tile(dl, g.tile[6].x, g.tile[6].y, g.tile[6].w, g.tile[6].h, "PLAY TIME", eng::str::format("%uh %02um", unsigned(mins / 60), unsigned(mins % 60)));
+            stat_tile(dl, g.tile[7].x, g.tile[7].y, g.tile[7].w, g.tile[7].h, "DAILY REWARD",
                       ap.daily_available ? eng::str::format("+%u COINS", unsigned(ap.daily_amount)) : std::string("CLAIMED"), ap.daily_available);
-            if (ap.daily_available && chip("##acct_claim_daily", tx + 2 * (tw + gap), ty + 204, tw, th, "CLAIM DAILY", nullptr, false, true, 5)) s.claim_daily_reward();
-            if (!ap.daily_available)
-                text(dl, font_body(), 13, tx + 2 * (tw + gap) + 16, ty + 204 + th - 24, col(p.text_mute), "Come back tomorrow.");
-        }
-        // 3D soldier viewer.
-        const float px0 = x + w - 420, py0 = y + 128, pw = 388, ph = 500;
-        preview_box(app, dl, px0, py0, pw, ph, soldier_pic(app), soldier_busy(app), "NO SOLDIER MODEL");
-        text(dl, font_bold(), 12, px0, py0 + ph + 12, col(p.text_dim), "YOUR SOLDIER  /  LIVE PREVIEW");
-    } else if (tab == 1) {
-        s.request_account_profile();
-        if (!ap.known) {
-            text(dl, font_body(), 16, x + 32, y + 150, col(p.text_dim), s.account.error.empty() ? "Loading loadout..." : s.account.error.c_str());
-        } else {
-            static const char* const kCells[6] = {"PRIMARY", "SECONDARY", "MELEE", "THROW 1", "THROW 2", "THROW 3"};
-            for (int cell = 0; cell < 6; ++cell) {
-                const std::string current = ap.loadout[size_t(cell)];
-                std::vector<std::string> opts;
-                if (cell >= 3) opts.push_back("");
-                for (const std::string& code : ap.owned) {
-                    const int slot = home_weapon_cell_slot(code);
-                    const bool fits = cell < 3 ? slot == cell : slot == 3;
-                    if (!fits) continue;
-                    if (cell >= 3) {
-                        bool used = false;
-                        for (int o = 3; o < 6; ++o)
-                            if (o != cell && ap.loadout[size_t(o)] == code) used = true;
-                        if (used) continue;
-                    }
-                    opts.push_back(code);
-                }
-                const float row_y = y + 132 + float(cell) * 62.0f;
-                const std::string label = std::string(kCells[cell]) + "   /   " + home_weapon_name(current);
-                const std::string sub = opts.empty() ? "NO OWNED WEAPON" : "CLICK TO CHANGE";
-                const bool sel = st.home_loadout_sel == cell;
-                const std::string id = std::string("##acct_loadout_") + std::to_string(cell);
-                if (chip(id.c_str(), x + 32, row_y, 620, 54, label.c_str(), sub.c_str(), sel) && !opts.empty()) {
-                    auto it = std::find(opts.begin(), opts.end(), current);
-                    const size_t next = it == opts.end() ? 0 : (size_t(it - opts.begin()) + 1) % opts.size();
-                    auto codes = ap.loadout;
-                    codes[size_t(cell)] = opts[next];
-                    s.save_account_loadout(codes);
-                    st.home_loadout_sel = cell;
-                } else if (sel) {
-                    st.home_loadout_sel = cell;
-                }
+            if (ap.daily_available) {
+                if (chip("##acct_claim_daily", g.tile[8].x, g.tile[8].y, g.tile[8].w, g.tile[8].h, "CLAIM DAILY", nullptr, false, true, 5)) s.claim_daily_reward();
+            } else {
+                stat_tile(dl, g.tile[8].x, g.tile[8].y, g.tile[8].w, g.tile[8].h, "NEXT REWARD", "TOMORROW");
             }
-            st.home_loadout_sel = std::clamp(st.home_loadout_sel, 0, 5);
-            // 3D weapon viewer for the highlighted slot.
-            const u16 wid = weapon_from_saved(ap.loadout[size_t(st.home_loadout_sel)]);
-            const float px0 = x + 690, py0 = y + 128, pw = 372, ph = 440;
-            preview_box(app, dl, px0, py0, pw, ph, weapon_pic(app, wid), app.stage().weapon_loading(wid), "NO WEAPON IN SLOT");
-            text(dl, font_bold(), 12, px0, py0 + ph + 12, col(p.text_dim),
-                 eng::str::format("%s  /  LIVE PREVIEW", kCells[st.home_loadout_sel]).c_str());
-            if (wid) text(dl, font_heading(), 20, px0, py0 + ph + 34, col(p.text), home_weapon_name(ap.loadout[size_t(st.home_loadout_sel)]).c_str());
-            // Owned weapons.
-            const float ox = x + 1090, oy = y + 136;
-            text(dl, font_bold(), 12, ox, oy, col(p.text_dim), "OWNED WEAPONS");
+            // Daily challenges: 3 cards with claim buttons (progress is server-side).
+            text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_ch_y, col(p.text_dim), "DAILY CHALLENGES");
             int shown = 0;
-            for (const std::string& code : ap.owned) {
-                if (shown >= 13) break;
-                text(dl, font_body(), 14, ox, oy + 26 + float(shown) * 26.0f, col(p.text_dim), ("- " + home_weapon_name(code)).c_str());
+            for (const ChallengeEntry& c : ap.challenges) {
+                if (c.kind != "daily" || shown >= 3) break;
+                const lay::Rect card = g.challenge[shown];
+                const float cx0 = card.x, cy0 = card.y, cw0 = card.w, ch0 = card.h;
+                dl->AddRectFilled(stage(cx0, cy0), stage(cx0 + cw0, cy0 + ch0), VAN_COL32(15, 21, 29, 225));
+                dl->AddRect(stage(cx0, cy0), stage(cx0 + cw0, cy0 + ch0), col(c.complete && !c.claimed ? p.gold : p.bevel, 0.8f), 0, 0, px(1.0f));
+                dl->AddRectFilled(stage(cx0, cy0), stage(cx0 + 4, cy0 + ch0), col(c.claimed ? p.good : (c.complete ? p.gold : p.bevel)));
+                dl->PushClipRect(stage(cx0 + 12, cy0), stage(cx0 + (c.complete && !c.claimed ? cw0 - 108 : cw0 - 62), cy0 + ch0), true);
+                text(dl, font_bold(), 14.0f, cx0 + 16, cy0 + 10, col(c.claimed ? p.text_dim : p.text), c.title.c_str());
+                const std::string sub = c.claimed ? eng::str::format("+%d COINS CLAIMED", c.coins)
+                    : eng::str::format("%d / %d   +%d C  +%d XP", c.progress, c.target, c.coins, c.xp);
+                text(dl, font_body(), lay::kFontSmall, cx0 + 16, cy0 + 36, col(c.complete && !c.claimed ? p.gold_bright : p.text_dim), sub.c_str());
+                dl->PopClipRect();
+                if (c.complete && !c.claimed) {
+                    const std::string id = std::string("##acct_claim_ch_") + c.id;
+                    if (chip(id.c_str(), cx0 + cw0 - 104, cy0 + 12, 92, 40, "CLAIM", nullptr, true)) s.claim_challenge(c.id);
+                } else {
+                    text(dl, font_bold(), lay::kFontTiny, cx0 + cw0 - 14, cy0 + 24, col(c.claimed ? p.good : p.text_mute), c.claimed ? "DONE" : "LIVE", Align::Right);
+                }
                 ++shown;
             }
-            if (int(ap.owned.size()) > shown)
-                text(dl, font_body(), 13, ox, oy + 26 + float(shown) * 26.0f, col(p.text_mute), eng::str::format("+%zu MORE IN SHOP", ap.owned.size() - size_t(shown)).c_str());
+            if (shown == 0) text(dl, font_body(), lay::kFontSmall, x + lay::kPad, y + g.label_ch_y + 24, col(p.text_dim), "Loading challenges...");
+        }
+        // 3D soldier viewer.
+        preview_box(app, dl, g.preview.x, g.preview.y, g.preview.w, g.preview.h, soldier_pic(app), soldier_busy(app), "NO SOLDIER MODEL");
+        text(dl, font_bold(), lay::kFontSmall, g.preview.x, g.preview.y + g.preview.h + 12, col(p.text_dim), "YOUR SOLDIER  /  LIVE PREVIEW");
+    } else if (tab == 1) {
+        s.request_account_profile();
+        st.home_loadout_sel = std::clamp(st.home_loadout_sel, 0, 5);
+        const std::string picked_code = ap.loadout[size_t(st.home_loadout_sel)];
+        const WeaponDef* picked_def = home_weapon_def(picked_code);
+        const bool can_kit = !picked_code.empty() && home_is_owned(s, picked_code) && picked_def &&
+                             picked_def->klass != WeaponClass::Knife && picked_def->klass != WeaponClass::Grenade;
+        if (st.home_kit_open && !can_kit) st.home_kit_open = 0;
+        if (st.home_custom_open && picked_code.empty()) st.home_custom_open = 0;
+        if (!ap.known) {
+            text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 152, col(p.text_dim), s.account.error.empty() ? "Loading loadout..." : s.account.error.c_str());
+        } else if (st.home_custom_open) {
+            picker_scrim(dl, x + 8, y + lay::kDividerY + 4, w - 16, h - lay::kDividerY - 14);
+            draw_customize_picker(app, dl, s, picked_code);
+        } else if (st.home_kit_open) {
+            picker_scrim(dl, x + 8, y + lay::kDividerY + 4, w - 16, h - lay::kDividerY - 14);
+            draw_attach_picker(app, dl, s, picked_code);
+        } else {
+            const lay::Loadout g = lay::loadout();
+            // Left: the six kit cells.
+            static const char* const kCells[6] = {"PRIMARY", "SECONDARY", "MELEE", "THROW 1", "THROW 2", "THROW 3"};
+            text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_kit_y, col(p.text_dim), "YOUR KIT");
+            for (int cell = 0; cell < 6; ++cell) {
+                const std::string current = ap.loadout[size_t(cell)];
+                const int kitn = home_kit_count(s, current);
+                const std::string sub = current.empty() ? std::string("EMPTY")
+                                                        : (kitn ? eng::str::format("KIT %d / 4", kitn) : std::string("NO ATTACHMENTS"));
+                const bool sel = st.home_loadout_sel == cell;
+                const std::string id = std::string("##acct_loadout_") + std::to_string(cell);
+                const std::string label = std::string(kCells[cell]) + "   /   " + home_weapon_name(current);
+                if (chip(id.c_str(), g.cell[cell].x, g.cell[cell].y, g.cell[cell].w, g.cell[cell].h, label.c_str(), sub.c_str(), sel)) {
+                    if (st.home_loadout_sel != cell) st.home_loadout_page = 0;
+                    st.home_loadout_sel = cell;
+                }
+            }
+            text(dl, font_body(), lay::kFontSmall, x + lay::kPad, y + g.hint_y, col(p.text_mute), "Pick a slot, then an owned weapon on the right. Kits save to your account.");
+            // Middle: the selected weapon, its kit summary and the attach / customize / clear buttons.
+            const u16 wid = weapon_from_saved(picked_code);
+            preview_box(app, dl, g.preview.x, g.preview.y, g.preview.w, g.preview.h, weapon_pic(app, wid), wid && app.stage().weapon_loading(wid),
+                        picked_code.empty() ? "EMPTY SLOT" : "NO WEAPON MODEL");
+            dl->PushClipRect(stage(g.preview.x, y + g.name_y - 4), stage(g.preview.x + g.preview.w + 4, y + g.kit_sum_y + 22), true);
+            text(dl, font_heading(), 22, g.preview.x, y + g.name_y, col(p.text), home_weapon_name(picked_code).c_str());
+            if (!picked_code.empty()) {
+                const int kitn = home_kit_count(s, picked_code);
+                const auto sl = home_kit_slots(s, picked_code);
+                static const char* const kSlotShort[4] = {"OPTIC", "MUZZLE", "UNDERBARREL", "MAGAZINE"};
+                std::string occ;
+                for (int i = 0; i < 4; ++i)
+                    if (!sl[size_t(i)].empty()) {
+                        if (!occ.empty()) occ += "  /  ";
+                        occ += kSlotShort[i];
+                    }
+                text(dl, font_bold(), lay::kFontSmall, g.preview.x, y + g.kit_sum_y, col(kitn ? p.gold_bright : p.text_mute),
+                     kitn ? eng::str::format("KIT %d / 4   %s", kitn, occ.c_str()).c_str() : "NO ATTACHMENTS");
+            }
+            dl->PopClipRect();
+            const bool gun = !picked_code.empty() && picked_def && picked_def->klass != WeaponClass::Knife &&
+                             picked_def->klass != WeaponClass::Grenade;
+            if (chip("##kit_open", g.kit_btn.x, g.kit_btn.y, g.kit_btn.w, g.kit_btn.h, "ATTACH", nullptr, false, gun)) st.home_kit_open = 1;
+            if (chip("##custom_open", g.custom_btn.x, g.custom_btn.y, g.custom_btn.w, g.custom_btn.h, "CUSTOMIZE", nullptr, false, gun)) {
+                st.home_custom_open = 1;
+                st.home_custom_sel = 0;
+                st.home_custom_camo = 0;
+            }
+            if (chip("##kit_clear_all", g.clear_btn.x, g.clear_btn.y, g.clear_btn.w, g.clear_btn.h, "CLEAR KIT", nullptr, false, home_kit_count(s, picked_code) > 0)) {
+                s.save_account_attachments(picked_code, {});
+            }
+            // Right: owned weapons for the picked slot; click one to equip and save it.
+            static const char* const kCellNames[6] = {"PRIMARY", "SECONDARY", "MELEE", "THROW", "THROW", "THROW"};
+            std::vector<std::string> opts;
+            if (st.home_loadout_sel >= 3) opts.push_back("");
+            for (const std::string& code : ap.owned) {
+                const int slot = home_weapon_cell_slot(code);
+                const bool fits = st.home_loadout_sel < 3 ? slot == st.home_loadout_sel : slot == 3;
+                if (!fits) continue;
+                if (st.home_loadout_sel >= 3) {
+                    bool used = false;
+                    for (int o = 3; o < 6; ++o)
+                        if (o != st.home_loadout_sel && ap.loadout[size_t(o)] == code) used = true;
+                    if (used) continue;
+                }
+                opts.push_back(code);
+            }
+            const float ox = g.owned[0].x, ow = g.owned[0].w;
+            const int per_page = 6;
+            const int pages = std::max(1, (int(opts.size()) + per_page - 1) / per_page);
+            st.home_loadout_page = std::clamp(st.home_loadout_page, 0, pages - 1);
+            const int start = st.home_loadout_page * per_page;
+            text(dl, font_bold(), lay::kFontSmall, ox, y + g.owned_label_y, col(p.text_dim), ("OWNED " + std::string(kCellNames[st.home_loadout_sel])).c_str());
+            if (opts.empty()) text(dl, font_body(), lay::kFontSmall, ox, y + g.owned_label_y + 34, col(p.text_dim), "NO OWNED WEAPON FOR THIS SLOT");
+            for (int i = 0; i < per_page && start + i < int(opts.size()); ++i) {
+                const int idx = start + i;
+                const std::string& code = opts[size_t(idx)];
+                const bool active = ap.loadout[size_t(st.home_loadout_sel)] == code;
+                const int kitn = home_kit_count(s, code);
+                const std::string label = code.empty() ? std::string("(EMPTY)") : home_weapon_name(code);
+                const std::string note = code.empty() ? std::string("CLEAR") : (kitn ? eng::str::format("KIT %d/4", kitn) : std::string());
+                const std::string id = std::string("##kit_own_") + std::to_string(st.home_loadout_sel) + "_" + std::to_string(idx);
+                const lay::Rect card = g.owned[i];
+                if (kit_card(id.c_str(), card.x, card.y, card.w, card.h, label, "", note, active, true)) {
+                    if (ap.loadout[size_t(st.home_loadout_sel)] != code) {
+                        auto codes = ap.loadout;
+                        codes[size_t(st.home_loadout_sel)] = code;
+                        s.save_account_loadout(codes);
+                    }
+                }
+            }
+            if (pages > 1) {
+                if (chip("##kit_prev", g.owned_prev.x, g.owned_prev.y, g.owned_prev.w, g.owned_prev.h, "PREV", nullptr, false, st.home_loadout_page > 0) && st.home_loadout_page > 0) --st.home_loadout_page;
+                text(dl, font_bold(), lay::kFontSmall, ox + ow * 0.5f, y + g.owned_page_y + 12, col(p.text_dim),
+                     eng::str::format("%d / %d", st.home_loadout_page + 1, pages).c_str(), Align::Center);
+                if (chip("##kit_next", g.owned_next.x, g.owned_next.y, g.owned_next.w, g.owned_next.h, "NEXT", nullptr, false, st.home_loadout_page + 1 < pages) && st.home_loadout_page + 1 < pages) ++st.home_loadout_page;
+            }
         }
     } else {
         s.request_account_shop();
+        const lay::Shop g = lay::shop();
         static const char* const kCats[4] = {"PRIMARY", "SECONDARY", "MELEE", "THROW"};
         static const char* const kSlots[4] = {"primary", "secondary", "melee", "throw"};
         for (int c = 0; c < 4; ++c) {
             const std::string id = std::string("##acct_shop_cat_") + std::to_string(c);
-            if (chip(id.c_str(), x + 32 + float(c) * 150, y + 120, 140, 46, kCats[c], nullptr, st.home_shop_cat == c) && st.home_shop_cat != c) {
+            if (chip(id.c_str(), g.cat[c].x, g.cat[c].y, g.cat[c].w, g.cat[c].h, kCats[c], nullptr, st.home_shop_cat == c) && st.home_shop_cat != c) {
                 st.home_shop_cat = c;
                 st.home_shop_page = 0;
                 st.home_shop_sel = 0;
             }
         }
-        text(dl, font_bold(), 15, x + w - 240, y + 134, col(p.gold_bright), eng::str::format("%u COINS", unsigned(ap.coins)).c_str(), Align::Right);
-        if (!s.shop_loaded && !s.shop_loading) text(dl, font_body(), 16, x + 32, y + 200, col(p.text_dim), "Loading shop...");
-        else if (!s.shop_error.empty()) text(dl, font_body(), 16, x + 32, y + 200, col(p.bad), s.shop_error.c_str());
+        text(dl, font_bold(), lay::kFontLabel - 1, x + w - lay::kPad, y + g.coins_y, col(p.gold_bright), eng::str::format("%u COINS", unsigned(ap.coins)).c_str(), Align::Right);
+        if (!s.shop_loaded && !s.shop_loading) text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 196, col(p.text_dim), "Loading shop...");
+        else if (!s.shop_error.empty()) text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 196, col(p.bad), s.shop_error.c_str());
         else {
             std::vector<const ShopItem*> list;
             for (const ShopItem& item : s.shop_items)
                 if (item.slot == kSlots[st.home_shop_cat]) list.push_back(&item);
-            const int per_page = 8;
+            const int per_page = 6;
             const int pages = std::max(1, (int(list.size()) + per_page - 1) / per_page);
             st.home_shop_page = std::clamp(st.home_shop_page, 0, pages - 1);
             const int start = st.home_shop_page * per_page;
@@ -179,29 +666,32 @@ void draw_account(App& app, VanDrawList* dl) {
                 const ShopItem& item = *list[size_t(idx)];
                 const std::string sub = item.owned ? std::string("OWNED") : eng::str::format("%u COINS", unsigned(item.price));
                 const std::string id = std::string("##acct_shop_") + item.code;
-                if (chip(id.c_str(), x + 32, y + 180 + float(i) * 55.0f, 540, 48, item.name.c_str(), sub.c_str(), st.home_shop_sel == idx)) st.home_shop_sel = idx;
+                const lay::Rect row = g.row[i];
+                if (chip(id.c_str(), row.x, row.y, row.w, row.h, item.name.c_str(), sub.c_str(), st.home_shop_sel == idx)) st.home_shop_sel = idx;
             }
-            if (list.empty()) text(dl, font_body(), 16, x + 32, y + 200, col(p.text_dim), "No items in this category.");
+            if (list.empty()) text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 196, col(p.text_dim), "No items in this category.");
             // 3D preview of the selected item.
             const ShopItem* sel = list.empty() ? nullptr : list[size_t(std::clamp(st.home_shop_sel, 0, int(list.size()) - 1))];
-            const float px0 = x + 880, py0 = y + 120, pw = 560, ph = 372;
             const u16 wid = sel ? weapon_from_saved(sel->code) : 0;
-            preview_box(app, dl, px0, py0, pw, ph, weapon_pic(app, wid), wid && app.stage().weapon_loading(wid), "NO 3D PREVIEW");
+            preview_box(app, dl, g.preview.x, g.preview.y, g.preview.w, g.preview.h, weapon_pic(app, wid), wid && app.stage().weapon_loading(wid), "NO 3D PREVIEW");
             if (sel) {
-                text(dl, font_heading(), 24, px0, py0 + ph + 16, col(p.text), sel->name.c_str());
-                text(dl, font_bold(), 13, px0, py0 + ph + 50, col(p.text_dim), sel->owned ? "OWNED" : eng::str::format("%u COINS", unsigned(sel->price)).c_str());
-                if (!sel->owned && chip("##acct_shop_buy", px0 + pw - 200, py0 + ph + 16, 200, 54, "BUY", nullptr, false, true, 5)) s.buy_shop_item(sel->code);
+                dl->PushClipRect(stage(g.preview.x, g.preview.y + g.preview.h + 8), stage(g.buy.x - 12, g.preview.y + g.preview.h + 100), true);
+                text(dl, font_heading(), 26, g.preview.x, g.preview.y + g.preview.h + 14, col(p.text), sel->name.c_str());
+                text(dl, font_bold(), lay::kFontBody - 1, g.preview.x, g.preview.y + g.preview.h + 52, col(p.text_dim), sel->owned ? "OWNED" : eng::str::format("%u COINS", unsigned(sel->price)).c_str());
+                dl->PopClipRect();
+                if (!sel->owned && chip("##acct_shop_buy", g.buy.x, g.buy.y, g.buy.w, g.buy.h, "BUY", nullptr, false, true, 5)) s.buy_shop_item(sel->code);
             }
             if (pages > 1) {
-                if (chip("##acct_shop_prev", x + 32, y + h - 82, 150, 48, "PREV", nullptr, false, st.home_shop_page > 0) && st.home_shop_page > 0) --st.home_shop_page, st.home_shop_sel = 0;
-                text(dl, font_body(), 14, x + 198, y + h - 68, col(p.text_dim), eng::str::format("PAGE %d / %d", st.home_shop_page + 1, pages).c_str());
-                if (chip("##acct_shop_next", x + 340, y + h - 82, 150, 48, "NEXT", nullptr, false, st.home_shop_page + 1 < pages) && st.home_shop_page + 1 < pages) ++st.home_shop_page, st.home_shop_sel = 0;
+                if (chip("##acct_shop_prev", g.prev.x, g.prev.y, g.prev.w, g.prev.h, "PREV", nullptr, false, st.home_shop_page > 0) && st.home_shop_page > 0) --st.home_shop_page, st.home_shop_sel = 0;
+                text(dl, font_bold(), lay::kFontSmall, g.prev.x + (g.prev.w + (g.next.x - g.prev.x - g.prev.w) * 0.5f), y + g.page_y, col(p.text_dim),
+                     eng::str::format("PAGE %d / %d", st.home_shop_page + 1, pages).c_str(), Align::Center);
+                if (chip("##acct_shop_next", g.next.x, g.next.y, g.next.w, g.next.h, "NEXT", nullptr, false, st.home_shop_page + 1 < pages) && st.home_shop_page + 1 < pages) ++st.home_shop_page, st.home_shop_sel = 0;
             }
         }
     }
-    if (!ap.message.empty() && ap.known) text(dl, font_body(), 14, x + 32, y + h - 40, col(ap.message_ok ? p.good : p.bad), ap.message.c_str());
-    else if (!ap.error.empty() && tab != 2) text(dl, font_body(), 14, x + 32, y + h - 40, col(p.warn), ap.error.c_str());
-    if (chip("##acct_back", x + w - 244, y + h - 82, 212, 54, "BACK", nullptr, false, true, 10)) st.home_account = 0;
+    if (!ap.message.empty() && ap.known) text(dl, font_body(), 14.0f, x + lay::kPad, y + h - 40, col(ap.message_ok ? p.good : p.bad), ap.message.c_str());
+    else if (!ap.error.empty() && tab != 2) text(dl, font_body(), 14.0f, x + lay::kPad, y + h - 40, col(p.warn), ap.error.c_str());
+    if (chip("##acct_back", back.x, back.y, back.w, back.h, "BACK", nullptr, false, true, 10)) st.home_account = 0;
 }
 
 // ── Landing cards ───────────────────────────────────────────────────────────────
@@ -214,6 +704,7 @@ bool mode_card(const char* id, float x, float y, float w, float h, const char* k
     const bool held = VanGui::IsItemActive();
     const std::string key = std::string("home.mode.") + id;
     const float warm = follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f);
+    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x64u, hovered);
     VanDrawList* dl = VanGui::GetWindowDrawList();
     const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
     dl->AddRectFilled(stage(x + 5, y + 7), stage(x + w + 5, y + h + 7), VAN_COL32(0, 0, 0, 140));
@@ -227,21 +718,25 @@ bool mode_card(const char* id, float x, float y, float w, float h, const char* k
     dl->AddLine(stage(x + w - tk, y + 1), stage(x + w - 1, y + 1), col(p.gold, 0.6f), px(1.5f));
     dl->AddLine(stage(x + w - 1, y + 1), stage(x + w - 1, y + tk), col(p.gold, 0.6f), px(1.5f));
     dl->AddLine(stage(x + 1, y + h - 1), stage(x + 1 + tk, y + h - 1), col(p.gold, 0.4f), px(1.5f));
-    // Icon and copy.
-    icon(dl, ic, x + (hero ? 86.0f : 62.0f), y + (hero ? 108.0f : 76.0f), hero ? 52.0f : 30.0f, col(mix(p.text_dim, p.gold_bright, warm)), hero ? 3.0f : 2.4f);
-    text(dl, font_bold(), 13, x + 32, y + (hero ? 190.0f : 42.0f), col(mix(p.gold, p.gold_bright, warm)), kicker);
-    text(dl, font_display(), hero ? 74.0f : 44.0f, x + 30, y + (hero ? 216.0f : 68.0f), col(p.text), title);
-    text(dl, font_bold(), hero ? 15.0f : 13.0f, x + 32, y + (hero ? 312.0f : 124.0f), col(p.text_dim), tag);
-    // Action line.
-    const float fy = y + h - (hero ? 104.0f : 66.0f);
+    // Icon and copy. The small cards keep the icon on the right so it never sits on the title.
     if (hero) {
-        dl->AddRectFilled(stage(x + h * 0.0f + 32, fy), stage(x + 292, fy + 62), col(mix(p.gold, p.gold_bright, warm)));
+        icon(dl, ic, x + 86.0f, y + 108.0f, 52.0f, col(mix(p.text_dim, p.gold_bright, warm)), 3.0f);
+        text(dl, font_bold(), lay::kFontKicker, x + 32, y + 190, col(mix(p.gold, p.gold_bright, warm)), kicker);
+        text(dl, font_display(), lay::kFontHero, x + 30, y + 214, col(p.text), title);
+        text(dl, font_bold(), lay::kFontBody, x + 32, y + 314, col(p.text_dim), tag);
+        const float fy = y + h - 104.0f;
+        dl->AddRectFilled(stage(x + 32, fy), stage(x + 292, fy + 62), col(mix(p.gold, p.gold_bright, warm)));
         text(dl, font_display(), 30, x + 58, fy + 14, col(VanVec4(0.055f, 0.065f, 0.075f, 1.0f)), "PLAY");
         dl->AddLine(stage(x + 250, fy + 24), stage(x + 262, fy + 31), col(VanVec4(0.055f, 0.065f, 0.075f, 1.0f)), px(2.4f));
         dl->AddLine(stage(x + 262, fy + 31), stage(x + 250, fy + 38), col(VanVec4(0.055f, 0.065f, 0.075f, 1.0f)), px(2.4f));
-        text(dl, font_bold(), 12, x + 32, y + 380, col(p.text_mute), "5 MODES   /   FIRST & THIRD PERSON   /   BOTS FILL SEATS");
+        text(dl, font_bold(), lay::kFontSmall, x + 32, fy + 78, col(p.text_mute), "5 MODES   /   FIRST & THIRD PERSON   /   BOTS FILL SEATS");
     } else {
-        text(dl, font_bold(), 15, x + 32, fy, col(mix(p.gold, p.gold_bright, warm)), "PLAY  >");
+        icon(dl, ic, x + w - 92.0f, y + 84.0f, 38.0f, col(mix(p.text_dim, p.gold_bright, warm)), 2.6f);
+        text(dl, font_bold(), lay::kFontKicker, x + 32, y + 36, col(mix(p.gold, p.gold_bright, warm)), kicker);
+        text(dl, font_display(), lay::kFontCard, x + 30, y + 60, col(p.text), title);
+        text(dl, font_bold(), lay::kFontSmall + 1, x + 32, y + 132, col(p.text_dim), tag);
+        const float fy = y + h - 66.0f;
+        text(dl, font_bold(), lay::kFontBody, x + 32, fy, col(mix(p.gold, p.gold_bright, warm)), "PLAY  >");
     }
     if (pressed) click_sound();
     return pressed;
@@ -266,49 +761,67 @@ void draw_home(App& app) {
         s.ranked_match.reset();
         begin_ranked(app, m);
     }
+    // Quick Play: the service matched the chosen options (mode, team size, view); bots fill open seats.
+    if (!s.dev_profile() && s.tv.signed_in && s.quick_match.valid) {
+        const QuickMatch qm = s.quick_match;
+        s.quick_match = {};
+        Mode qmMode = Mode::TeamDeathmatch;
+        if (qm.mode == "sd") qmMode = Mode::TeamBattle;
+        else if (qm.mode == "ffa") qmMode = Mode::SingleBattle;
+        else if (qm.mode == "sniper") qmMode = Mode::Sniper;
+        else if (qm.mode == "br") qmMode = Mode::BattleRoyale;
+        start_quick_play(app, qmMode, u8(std::clamp(qm.max_players, 2, 16)), 1, u8(std::clamp(qm.view, 0, 1)));
+    }
 
     // Backdrop: gunmetal gradient, a faint tactical grid, orange corner cuts and the mark.
     VanDrawList* bg = VanGui::GetBackgroundDrawList();
-    bg->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, kStageH), VAN_COL32(16, 23, 33, 255), VAN_COL32(11, 16, 23, 255), VAN_COL32(5, 8, 12, 255), VAN_COL32(6, 9, 14, 255));
-    bg->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, 420), VAN_COL32(34, 48, 64, 130), VAN_COL32(20, 30, 42, 60), VAN_COL32(0, 0, 0, 0), VAN_COL32(0, 0, 0, 0));
-    for (float gx = 0; gx <= kStageW; gx += 80.0f) bg->AddLine(stage(gx, 0), stage(gx, kStageH), VAN_COL32(255, 255, 255, 7), px(1.0f));
-    for (float gy = 0; gy <= kStageH; gy += 80.0f) bg->AddLine(stage(0, gy), stage(kStageW, gy), VAN_COL32(255, 255, 255, 7), px(1.0f));
+    bg->AddRectFilledMultiColor(stage(0, 0), stage(lay::kW, lay::kH), VAN_COL32(16, 23, 33, 255), VAN_COL32(11, 16, 23, 255), VAN_COL32(5, 8, 12, 255), VAN_COL32(6, 9, 14, 255));
+    bg->AddRectFilledMultiColor(stage(0, 0), stage(lay::kW, 420), VAN_COL32(34, 48, 64, 130), VAN_COL32(20, 30, 42, 60), VAN_COL32(0, 0, 0, 0), VAN_COL32(0, 0, 0, 0));
+    for (float gx = 0; gx <= lay::kW; gx += 80.0f) bg->AddLine(stage(gx, 0), stage(gx, lay::kH), VAN_COL32(255, 255, 255, 7), px(1.0f));
+    for (float gy = 0; gy <= lay::kH; gy += 80.0f) bg->AddLine(stage(0, gy), stage(lay::kW, gy), VAN_COL32(255, 255, 255, 7), px(1.0f));
     emblem(bg, 1400, 470, 250.0f, 0.055f);
-    bg->AddRectFilled(stage(0, 0), stage(kStageW, 4), col(p.gold));
-    bg->AddRectFilledMultiColor(stage(0, 0), stage(kStageW, 100), VAN_COL32(10, 15, 21, 245), VAN_COL32(10, 15, 21, 245), VAN_COL32(10, 15, 21, 170), VAN_COL32(10, 15, 21, 170));
-    bg->AddLine(stage(0, 100), stage(kStageW, 100), col(p.bevel, 0.8f), px(1.0f));
+    bg->AddRectFilled(stage(0, 0), stage(lay::kW, 4), col(p.gold));
+    bg->AddRectFilledMultiColor(stage(0, 0), stage(lay::kW, 100), VAN_COL32(10, 15, 21, 245), VAN_COL32(10, 15, 21, 245), VAN_COL32(10, 15, 21, 170), VAN_COL32(10, 15, 21, 170));
+    bg->AddLine(stage(0, 100), stage(lay::kW, 100), col(p.bevel, 0.8f), px(1.0f));
 
-    const bool open = begin_area("##frontborne_home", 0, 0, kStageW, kStageH);
+    const bool open = begin_area("##frontborne_home", 0, 0, lay::kW, lay::kH);
     if (open) {
         VanDrawList* dl = VanGui::GetWindowDrawList();
 
         // Header: the mark and name on the left, the player card on the right.
         emblem(dl, 66, 50, 26.0f);
-        text(dl, font_display(), 40, 104, 24, col(p.text), "FRONTBORNE");
-        text(dl, font_bold(), 11, 106, 70, col(p.gold_bright), "TACTICAL FPS");
-        const float px0 = 1150, py0 = 20, pw = 386, ph = 62;
-        dl->AddRectFilled(stage(px0, py0), stage(px0 + pw, py0 + ph), VAN_COL32(13, 19, 27, 235));
-        dl->AddRect(stage(px0, py0), stage(px0 + pw, py0 + ph), col(p.bevel, 0.7f), 0.0f, 0, px(1.0f));
-        dl->AddRectFilled(stage(px0, py0), stage(px0 + 4, py0 + ph), col(p.gold));
-        dl->AddCircleFilled(stage(px0 + 38, py0 + 31), px(18.0f), col(p.steel), 24);
-        icon(dl, 3, px0 + 38, py0 + 31, 12.0f, col(p.text_dim));
-        text(dl, font_heading(), 22, px0 + 68, py0 + 10, col(p.text), (s.tv.code_name.empty() ? "Recruit" : s.tv.code_name).c_str());
+        text(dl, font_display(), lay::kFontTitle, 104, 22, col(p.text), "FRONTBORNE");
+        text(dl, font_bold(), lay::kFontSmall, 106, 74, col(p.gold_bright), "TACTICAL FPS");
+        const lay::Rect pc = lay::player_card();
+        dl->AddRectFilled(stage(pc.x, pc.y), stage(pc.x + pc.w, pc.y + pc.h), VAN_COL32(13, 19, 27, 235));
+        dl->AddRect(stage(pc.x, pc.y), stage(pc.x + pc.w, pc.y + pc.h), col(p.bevel, 0.7f), 0.0f, 0, px(1.0f));
+        dl->AddRectFilled(stage(pc.x, pc.y), stage(pc.x + 4, pc.y + pc.h), col(p.gold));
+        dl->AddCircleFilled(stage(pc.x + 38, pc.y + pc.h * 0.5f), px(18.0f), col(p.steel), 24);
+        icon(dl, 3, pc.x + 38, pc.y + pc.h * 0.5f, 12.0f, col(p.text_dim));
         std::string sub = rank_name(s.rank());
-        if (!s.dev_profile() && s.account.known && s.tv.signed_in) sub += eng::str::format("   /   %u COINS", unsigned(s.account.coins));
-        else sub += s.dev_profile() ? "   /   LOCAL" : "   /   ONLINE";
-        text(dl, font_bold(), 11, px0 + 68, py0 + 39, col(p.text_dim), eng::str::upper(sub).c_str());
+        if (!s.dev_profile() && s.tv.signed_in) {
+            if (s.ranked.known && !s.ranked.label.empty()) sub += "   /   " + s.ranked.label;
+            sub += eng::str::format("   /   %u SP   /   %u COINS", unsigned(s.tv.sp), unsigned(s.account.coins));
+        } else {
+            sub += s.dev_profile() ? "   /   LOCAL" : "   /   ONLINE";
+        }
+        dl->PushClipRect(stage(pc.x + 64, pc.y), stage(pc.x + pc.w - 12, pc.y + pc.h), true);
+        text(dl, font_heading(), 22, pc.x + 68, pc.y + 8, col(p.text), (s.tv.code_name.empty() ? "Recruit" : s.tv.code_name).c_str());
+        text(dl, font_bold(), lay::kFontTiny, pc.x + 68, pc.y + 38, col(p.text_dim), eng::str::upper(sub).c_str());
+        dl->PopClipRect();
 
         // Landing or the open panel.
+        const lay::Landing lg = lay::landing();
         if (st.home_account == 0 && !st.home_ranked && st.home_social == 0 && !st.home_br && st.home_play == 0) {
-            if (mode_card("##tile_quickplay", 64, 176, 756, 600, "QUICK PLAY", "DEPLOY", "TDM  /  TEAM BATTLE  /  SINGLE  /  SNIPER", 0, true)) {
+            if (mode_card("##tile_quickplay", lg.hero.x, lg.hero.y, lg.hero.w, lg.hero.h, "QUICK PLAY", "DEPLOY", "TDM  /  TEAM BATTLE  /  SINGLE  /  SNIPER", 0, true)) {
                 reset_home_panels(st);
                 st.home_play = 1;
             }
-            if (mode_card("##tile_br", 848, 176, 688, 292, "BATTLE ROYALE", "SOLO ZONE", "8 - 16 PLAYERS  /  LAST ONE STANDING", 1, false)) {
+            if (mode_card("##tile_br", lg.br.x, lg.br.y, lg.br.w, lg.br.h, "BATTLE ROYALE", "SOLO ZONE", "8 - 16 PLAYERS  /  LAST ONE STANDING", 1, false)) {
                 reset_home_panels(st);
                 st.home_br = true;
             }
-            if (mode_card("##tile_training", 848, 484, 688, 292, "TRAINING", "RANGE", "AIM PRACTICE  /  8 BOTS", 2, false)) {
+            if (mode_card("##tile_training", lg.training.x, lg.training.y, lg.training.w, lg.training.h, "TRAINING", "RANGE", "AIM PRACTICE  /  8 BOTS", 2, false)) {
                 reset_home_panels(st);
                 st.home_play = 2;
             }
@@ -324,25 +837,22 @@ void draw_home(App& app) {
             draw_play_panel(app, dl);
         }
 
-        // Footer navigation.
-        const float fy = 822.0f;
-        float fx = kL;
-        auto nav = [&](const char* id, const char* label, bool active, int ic) {
-            const bool hit = nav_item(id, fx, fy, 172, label, active, ic);
-            fx += 178.0f;
-            return hit;
+        // Footer navigation: eight equal buttons across the panel width.
+        auto nav = [&](int slot, const char* id, const char* label, bool active, int ic) {
+            const lay::Rect r = lay::footer_slot(slot);
+            return nav_item(id, r.x, r.y, r.w, label, active, ic);
         };
-        if (nav("##nav_profile", "PROFILE", st.home_account == 1, 3)) { reset_home_panels(st); st.home_account = 1; }
-        if (nav("##nav_loadout", "LOADOUT", st.home_account == 2, 4)) { reset_home_panels(st); st.home_account = 2; }
-        if (nav("##nav_shop", "SHOP", st.home_account == 3, 5)) { reset_home_panels(st); st.home_account = 3; s.request_account_shop(true); }
-        if (nav("##nav_ranked", "RANKED", st.home_ranked, 6)) { reset_home_panels(st); st.home_ranked = true; st.home_ranked_tab = 0; }
-        if (nav("##nav_social", "SOCIAL", st.home_social != 0, 7)) { reset_home_panels(st); st.home_social = 1; }
-        if (nav("##nav_settings", "SETTINGS", false, 8)) open_settings(app, 0, 0);
-        if (nav("##nav_servers", "SERVERS", false, 9)) {
+        if (nav(0, "##nav_profile", "PROFILE", st.home_account == 1, 3)) { reset_home_panels(st); st.home_account = 1; }
+        if (nav(1, "##nav_loadout", "LOADOUT", st.home_account == 2, 4)) { reset_home_panels(st); st.home_account = 2; }
+        if (nav(2, "##nav_shop", "SHOP", st.home_account == 3, 5)) { reset_home_panels(st); st.home_account = 3; s.request_account_shop(true); }
+        if (nav(3, "##nav_ranked", "RANKED", st.home_ranked, 6)) { reset_home_panels(st); st.home_ranked = true; st.home_ranked_tab = 0; }
+        if (nav(4, "##nav_social", "SOCIAL", st.home_social != 0, 7)) { reset_home_panels(st); st.home_social = 1; }
+        if (nav(5, "##nav_settings", "SETTINGS", false, 8)) open_settings(app, 0, 0);
+        if (nav(6, "##nav_servers", "SERVERS", false, 9)) {
             if (app.session().state() != Session::State::Offline) app.session().disconnect("left");
             app.go(Screen::Servers);
         }
-        if (nav_item("##home_exit", 1434, fy, 102, "EXIT", false, 10)) st.confirm_quit = true;
+        if (nav(7, "##home_exit", "EXIT", false, 10)) st.confirm_quit = true;
     }
     end_area();
     handle_nav(app, Nav::None);
