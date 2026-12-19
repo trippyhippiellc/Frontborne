@@ -165,28 +165,31 @@
 +            continue;
 +        }
 +        it->next_shot = now + double(kSentryInterval);
++        Player* owner = player(it->by);
++        if (!owner) {
++            ++it;
++            continue;
++        }
 +        Player* target = nullptr;
 +        float best = kSentryRange;
 +        const Vec3 from = it->at + Vec3{0, 100, 0};
-+        if (Player* owner = player(it->by)) {
-+            for (auto& [pid, o] : players_) {
-+                if (pid == owner->id || o.left || !o.alive || !enemies(*owner, o)) continue;
-+                const float d = eng::length(o.position - it->at);
-+                if (d > kSentryRange || d >= best) continue;
-+                const float h = hull_height_by_flags(move_def_, o.flags);
-+                if (map_ && map_->collision.trace_ray(from, o.position + Vec3{0, h * 0.65f, 0}).hit()) continue;
-+                best = d;
-+                target = &o;
-+            }
-+            if (target) {
-+                // The same body ray the server checks a shot with: the zone hit is the true hitbox's.
-+                const float h = hull_height_by_flags(move_def_, target->flags);
-+                const Vec3 dir = eng::normalize(target->position + Vec3{0, h * 0.6f, 0} - from);
-+                HitZone zone = HitZone::None;
-+                float dist = 0;
-+                if (hit_ray(*target, from, dir, kSentryRange + 100, zone, dist))
-+                    apply_damage(*owner, *target, kSentryDamage, zone, kNoWeapon, false, now, 0);
-+            }
++        for (auto& [pid, o] : players_) {
++            if (pid == owner->id || o.left || !o.alive || !enemies(*owner, o)) continue;
++            const float d = eng::length(o.position - it->at);
++            if (d > kSentryRange || d >= best) continue;
++            const float h = hull_height_by_flags(move_def_, o.flags);
++            if (map_ && map_->collision.trace_ray(from, o.position + Vec3{0, h * 0.65f, 0}).hit()) continue;
++            best = d;
++            target = &o;
++        }
++        if (target) {
++            // The same body ray the server checks a shot with: the zone hit is the true hitbox's.
++            const float h = hull_height_by_flags(move_def_, target->flags);
++            const Vec3 dir = eng::normalize(target->position + Vec3{0, h * 0.6f, 0} - from);
++            HitZone zone = HitZone::None;
++            float dist = 0;
++            if (hit_ray(*target, from, dir, kSentryRange + 100, zone, dist))
++                apply_damage(*owner, *target, kSentryDamage, zone, kNoWeapon, false, now, 0);
 +        }
 +        ++it;
 +    }
