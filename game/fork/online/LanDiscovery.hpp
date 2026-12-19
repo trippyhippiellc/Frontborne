@@ -5,7 +5,8 @@
 // Port: kPort (UDP 27241) on every server. A client broadcasts a query (16 bytes) to
 // 255.255.255.255:27241 and to each local subnet's broadcast address; every server on that
 // network answers the sender directly with a reply that carries its name, game port, player
-// count, slots, map and mode. The game itself still runs on its own UDP port (default 27240).
+// count, slots, map, mode, state (waiting or playing) and join code. The game itself still runs
+// on its own UDP port (default 27240).
 #pragma once
 
 #include <cstddef>
@@ -17,12 +18,14 @@
 namespace lsf::lan {
 
 inline constexpr std::uint16_t kPort = 27241;    // UDP, discovery only
-inline constexpr std::uint16_t kVersion = 1;
+inline constexpr std::uint16_t kVersion = 2;
 inline constexpr std::size_t kQuerySize = 16;
 inline constexpr std::size_t kMaxReply = 256;
 inline constexpr std::size_t kNameMax = 48;
 inline constexpr std::size_t kMapMax = 32;
 inline constexpr std::size_t kModeMax = 24;
+inline constexpr std::size_t kStateMax = 12;
+inline constexpr std::size_t kCodeMax = 8;
 
 inline constexpr std::uint8_t kQueryMagic[4] = {'F', 'B', 'L', 'Q'};
 inline constexpr std::uint8_t kReplyMagic[4] = {'F', 'B', 'L', 'R'};
@@ -42,6 +45,8 @@ struct Reply {
     std::string name;              // server name (<= 48 bytes)
     std::string map;               // busiest room's map, or empty
     std::string mode;              // busiest room's game type, or empty
+    std::string state;             // busiest room's state ("waiting" or "playing"), or empty
+    std::string join_code;         // the host's short join code (friends type it to join)
 };
 
 namespace detail {
@@ -130,7 +135,7 @@ inline bool parse_query(const std::uint8_t* data, std::size_t n, Query& out) {
 }
 
 // A server's answer: magic "FBLR", version, game port, protocol, build, players, slots, flags
-// (bit 0: locked), server id, then name, map and mode as length-prefixed strings.
+// (bit 0: locked), server id, then name, map, mode, state and join code as length-prefixed strings.
 inline std::vector<std::uint8_t> build_reply(const Reply& rep) {
     std::vector<std::uint8_t> o;
     o.reserve(64 + rep.name.size() + rep.map.size() + rep.mode.size());
@@ -146,6 +151,8 @@ inline std::vector<std::uint8_t> build_reply(const Reply& rep) {
     detail::put_str(o, rep.name, kNameMax);
     detail::put_str(o, rep.map, kMapMax);
     detail::put_str(o, rep.mode, kModeMax);
+    detail::put_str(o, rep.state, kStateMax);
+    detail::put_str(o, rep.join_code, kCodeMax);
     return o;
 }
 
@@ -166,6 +173,8 @@ inline bool parse_reply(const std::uint8_t* data, std::size_t n, Reply& out) {
     rep.name = r.str(kNameMax);
     rep.map = r.str(kMapMax);
     rep.mode = r.str(kModeMax);
+    rep.state = r.str(kStateMax);
+    rep.join_code = r.str(kCodeMax);
     if (r.at != n || rep.port == 0) return false;
     out = std::move(rep);
     return true;
