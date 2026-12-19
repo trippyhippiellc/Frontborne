@@ -7,5 +7,5 @@
 -            else (void)sounds_.play_cue_at(Sounds::Cue::ShotShotgun, at, 4.0f, 50.0f, 1.0f, 0.8f);
 +            else (void)sounds_.play_cue_at(Sounds::Cue::FragExplode, at, 4.0f, 50.0f, 1.0f, 1.0f);
              // And what it threw up: glass, earth, stone, splinters (where the table has one).
-             if (have_named("Explosion", material(material_under(at + Vec3{0, 30, 100}))))
-                 (void)sounds_.play_named("Explosion", material(material_under(at + Vec3{0, 30, 100})), &at, 0.6f);
+             if (have_named("Explosion", material(material_under(at + Vec3{0, 30, 0}))))
+                 (void)sounds_.play_named("Explosion", material(material_under(at + Vec3{0, 30, 0})), &at, 0.6f);
