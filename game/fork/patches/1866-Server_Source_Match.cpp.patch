@@ -1,0 +1,93 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -495,24 +495,58 @@
+ // Round 11: the soldier's hit body (Game/SoldierHit.hpp), shared with the game. Each look (a
+ // force with the parts worn, or an undead body) is loaded once from the server's own data: the
+ // same character model the game draws that soldier with, its clips, and its hit mesh.
+-std::string Match::look_key(const Player& p) const {
+-    std::string key;
++// The same text as before (force id then each sorted part, or "undead:" and the model), built in
++// a stack buffer: this runs for every living soldier on every pose tick and every hit check, and
++// used to heap-allocate a string, a vector and a to_string per part each time (patches 1860-1899).
++Match::LookKey Match::look_key(const Player& p) const {
++    LookKey k;
++    auto put = [&](std::string_view s) {
++        const size_t room = sizeof(k.buf) - k.len;
++        const size_t n = std::min(s.size(), room);
++        std::memcpy(k.buf + k.len, s.data(), n);
++        k.len += n;
++    };
++    auto put_uint = [&](u32 v) {
++        char tmp[12];
++        int n = 0;
++        do {
++            tmp[n++] = char('0' + int(v % 10));
++            v /= 10;
++        } while (v);
++        while (n > 0) {
++            const char c = tmp[--n];
++            put(std::string_view(&c, 1));
++        }
++    };
+     if (p.undead != Undead::None) {
+-        key = std::string("undead:") + undead_def(p.undead).model;
++        put("undead:");
++        put(undead_def(p.undead).model);
+     } else {
+-        key = std::to_string(int(p.force));
+-        std::vector<u16> parts(p.parts.begin(), p.parts.end());
+-        std::sort(parts.begin(), parts.end());
+-        for (u16 part : parts) key += "," + std::to_string(int(part));
++        put_uint(p.force);
++        u16 stack_parts[32];
++        std::vector<u16> heap_parts;
++        u16* parts = stack_parts;
++        const size_t n = p.parts.size();
++        if (n <= 32) {
++            for (size_t i = 0; i < n; ++i) stack_parts[i] = p.parts[i];
++        } else {
++            heap_parts = p.parts;
++            parts = heap_parts.data();
++        }
++        std::sort(parts, parts + n);
++        for (size_t i = 0; i < n; ++i) {
++            put(",");
++            put_uint(parts[i]);
++        }
+     }
+-    return key;
++    return k;
+ }
+ 
+ Match::HitLook* Match::soldier_look(const Player& p) {
+-    const std::string key = look_key(p);
+-    auto it = hit_looks_.find(key);
++    const LookKey key = look_key(p);
++    auto it = hit_looks_.find(key.view());
+     if (it != hit_looks_.end() && it->second.tried) return it->second.mesh.valid() ? &it->second : nullptr;
+-    HitLook& look = hit_looks_[key];
++    HitLook& look = hit_looks_[std::string(key.view())];
+     look.tried = true;
+     if (!server_.maps().available()) return nullptr;
+     const sf::Data& data = server_.maps().data();
+@@ -593,13 +627,18 @@
+                          auto m = l->motions.find(clip);
+                          return m == l->motions.end() ? nullptr : m->second.get();
+                      });
++        // Reuse the oldest frame's skin buffer when the history is full or expired: the copy into
++        // a reused vector allocates nothing in the steady state (patches 1860-1899).
+         Player::PoseFrame frame;
++        while (!p.pose_hist.empty() && (now - p.pose_hist.front().t > kPoseHistorySeconds || p.pose_hist.size() >= 24)) {
++            frame.skin = std::move(p.pose_hist.front().skin);
++            p.pose_hist.pop_front();
++        }
+         frame.t = now;
+         frame.position = p.position;
+         frame.yaw = p.yaw;
+-        frame.skin = p.pose_skin;
++        frame.skin.assign(p.pose_skin.begin(), p.pose_skin.end());
+         p.pose_hist.push_back(std::move(frame));
+-        while (!p.pose_hist.empty() && (now - p.pose_hist.front().t > kPoseHistorySeconds || p.pose_hist.size() > 24)) p.pose_hist.pop_front();
+     }
+ }
+ 

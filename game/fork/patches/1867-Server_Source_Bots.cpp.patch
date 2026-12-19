@@ -1,0 +1,45 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -358,16 +358,35 @@
+     // found usually is.
+     if (now < b.lead_until)
+         if (const int cell = g.locate(b.lead); cell >= 0) return cell;
+-    // The map's named landmarks (places) are hunt points too, half the time.
+-    std::vector<Vec3> far;
+-    if (!map_->places.empty() && (b.rng.next() % 2)) {
+-        for (const sf::LevelPlace& pl : map_->places) far.push_back(pl.position + Vec3{0, 20, 0});
++    // The map's named landmarks (places) are hunt points too, half the time. Counted and picked
++    // in place: the same rng calls and the same point as the old vector, without building one on
++    // every hunt call (patches 1860-1899).
++    const bool use_places = !map_->places.empty() && (b.rng.next() % 2);
++    size_t count = 0;
++    if (use_places) {
++        count = map_->places.size();
+     } else {
+         for (const sf::LevelSpawn& s : map_->spawns)
+-            if (!mode_.teams || (p.team == Team::Red ? s.team == sf::Team::Blue : s.team == sf::Team::Red)) far.push_back(s.position + Vec3{0, 20, 0});
++            if (!mode_.teams || (p.team == Team::Red ? s.team == sf::Team::Blue : s.team == sf::Team::Red)) ++count;
+     }
+-    if (far.empty()) return g.random_node(b.rng, here);
+-    const int cell = g.locate(far[b.rng.next() % far.size()]);
++    if (count == 0) return g.random_node(b.rng, here);
++    const size_t pick = size_t(b.rng.next() % count);
++    Vec3 far{};
++    if (use_places) {
++        far = map_->places[pick].position + Vec3{0, 20, 0};
++    } else {
++        size_t i = 0;
++        for (const sf::LevelSpawn& s : map_->spawns) {
++            if (!mode_.teams || (p.team == Team::Red ? s.team == sf::Team::Blue : s.team == sf::Team::Red)) {
++                if (i == pick) {
++                    far = s.position + Vec3{0, 20, 0};
++                    break;
++                }
++                ++i;
++            }
++        }
++    }
++    const int cell = g.locate(far);
+     return cell >= 0 && g.node(cell).component == g.node(here).component ? cell : g.random_node(b.rng, here);
+ }
+ 
