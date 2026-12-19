@@ -238,6 +238,339 @@
       "loop": true,
       "seconds": 12.0,
       "about": "Short lobby theme (loops)"
+    },
+    {
+      "id": "shot_rifle2",
+      "file": "shot_rifle2.wav",
+      "bus": "sfx",
+      "volume": 0.95,
+      "loop": false,
+      "seconds": 0.55,
+      "about": "Rifle shot, variation 2"
+    },
+    {
+      "id": "shot_rifle3",
+      "file": "shot_rifle3.wav",
+      "bus": "sfx",
+      "volume": 0.95,
+      "loop": false,
+      "seconds": 0.55,
+      "about": "Rifle shot, variation 3"
+    },
+    {
+      "id": "shot_smg2",
+      "file": "shot_smg2.wav",
+      "bus": "sfx",
+      "volume": 0.9,
+      "loop": false,
+      "seconds": 0.3,
+      "about": "Smg shot, variation 2"
+    },
+    {
+      "id": "shot_smg3",
+      "file": "shot_smg3.wav",
+      "bus": "sfx",
+      "volume": 0.9,
+      "loop": false,
+      "seconds": 0.3,
+      "about": "Smg shot, variation 3"
+    },
+    {
+      "id": "shot_sniper2",
+      "file": "shot_sniper2.wav",
+      "bus": "sfx",
+      "volume": 1.0,
+      "loop": false,
+      "seconds": 0.95,
+      "about": "Sniper shot, variation 2"
+    },
+    {
+      "id": "shot_sniper3",
+      "file": "shot_sniper3.wav",
+      "bus": "sfx",
+      "volume": 1.0,
+      "loop": false,
+      "seconds": 0.95,
+      "about": "Sniper shot, variation 3"
+    },
+    {
+      "id": "shot_shotgun2",
+      "file": "shot_shotgun2.wav",
+      "bus": "sfx",
+      "volume": 1.0,
+      "loop": false,
+      "seconds": 0.72,
+      "about": "Shotgun shot, variation 2"
+    },
+    {
+      "id": "shot_shotgun3",
+      "file": "shot_shotgun3.wav",
+      "bus": "sfx",
+      "volume": 1.0,
+      "loop": false,
+      "seconds": 0.72,
+      "about": "Shotgun shot, variation 3"
+    },
+    {
+      "id": "shot_pistol2",
+      "file": "shot_pistol2.wav",
+      "bus": "sfx",
+      "volume": 0.85,
+      "loop": false,
+      "seconds": 0.38,
+      "about": "Pistol shot, variation 2"
+    },
+    {
+      "id": "shot_pistol3",
+      "file": "shot_pistol3.wav",
+      "bus": "sfx",
+      "volume": 0.85,
+      "loop": false,
+      "seconds": 0.38,
+      "about": "Pistol shot, variation 3"
+    },
+    {
+      "id": "shot_lmg",
+      "file": "shot_lmg.wav",
+      "bus": "sfx",
+      "volume": 0.98,
+      "loop": false,
+      "seconds": 0.64,
+      "about": "Light machine gun shot"
+    },
+    {
+      "id": "shot_lmg2",
+      "file": "shot_lmg2.wav",
+      "bus": "sfx",
+      "volume": 0.98,
+      "loop": false,
+      "seconds": 0.64,
+      "about": "Light machine gun shot, variation 2"
+    },
+    {
+      "id": "shot_lmg3",
+      "file": "shot_lmg3.wav",
+      "bus": "sfx",
+      "volume": 0.98,
+      "loop": false,
+      "seconds": 0.64,
+      "about": "Light machine gun shot, variation 3"
+    },
+    {
+      "id": "step_concrete2",
+      "file": "step_concrete2.wav",
+      "bus": "sfx",
+      "volume": 0.5,
+      "loop": false,
+      "seconds": 0.17,
+      "about": "Footstep on concrete, variation 2"
+    },
+    {
+      "id": "step_concrete3",
+      "file": "step_concrete3.wav",
+      "bus": "sfx",
+      "volume": 0.5,
+      "loop": false,
+      "seconds": 0.17,
+      "about": "Footstep on concrete, variation 3"
+    },
+    {
+      "id": "step_dirt2",
+      "file": "step_dirt2.wav",
+      "bus": "sfx",
+      "volume": 0.5,
+      "loop": false,
+      "seconds": 0.22,
+      "about": "Footstep on dirt, variation 2"
+    },
+    {
+      "id": "step_dirt3",
+      "file": "step_dirt3.wav",
+      "bus": "sfx",
+      "volume": 0.5,
+      "loop": false,
+      "seconds": 0.22,
+      "about": "Footstep on dirt, variation 3"
+    },
+    {
+      "id": "step_metal2",
+      "file": "step_metal2.wav",
+      "bus": "sfx",
+      "volume": 0.55,
+      "loop": false,
+      "seconds": 0.32,
+      "about": "Footstep on metal, variation 2"
+    },
+    {
+      "id": "step_metal3",
+      "file": "step_metal3.wav",
+      "bus": "sfx",
+      "volume": 0.55,
+      "loop": false,
+      "seconds": 0.32,
+      "about": "Footstep on metal, variation 3"
+    },
+    {
+      "id": "step_grass",
+      "file": "step_grass.wav",
+      "bus": "sfx",
+      "volume": 0.46,
+      "loop": false,
+      "seconds": 0.2,
+      "about": "Footstep on grass"
+    },
+    {
+      "id": "step_grass2",
+      "file": "step_grass2.wav",
+      "bus": "sfx",
+      "volume": 0.46,
+      "loop": false,
+      "seconds": 0.2,
+      "about": "Footstep on grass, variation 2"
+    },
+    {
+      "id": "step_grass3",
+      "file": "step_grass3.wav",
+      "bus": "sfx",
+      "volume": 0.46,
+      "loop": false,
+      "seconds": 0.2,
+      "about": "Footstep on grass, variation 3"
+    },
+    {
+      "id": "storm_closing",
+      "file": "storm_closing.wav",
+      "bus": "ambience",
+      "volume": 0.82,
+      "loop": false,
+      "seconds": 1.45,
+      "about": "Battle Royale storm closing warning"
+    },
+    {
+      "id": "zone_damage",
+      "file": "zone_damage.wav",
+      "bus": "sfx",
+      "volume": 0.72,
+      "loop": false,
+      "seconds": 0.19,
+      "about": "Storm zone damage tick"
+    },
+    {
+      "id": "purchase_confirm",
+      "file": "purchase_confirm.wav",
+      "bus": "ui",
+      "volume": 0.82,
+      "loop": false,
+      "seconds": 0.52,
+      "about": "Purchase confirmed chime"
+    },
+    {
+      "id": "kill_confirm",
+      "file": "kill_confirm.wav",
+      "bus": "sfx",
+      "volume": 0.88,
+      "loop": false,
+      "seconds": 0.27,
+      "about": "Kill confirmed punch and ping"
+    },
+    {
+      "id": "level_up",
+      "file": "level_up.wav",
+      "bus": "ui",
+      "volume": 0.88,
+      "loop": false,
+      "seconds": 1.85,
+      "about": "Level up fanfare"
+    },
+    {
+      "id": "challenge_complete",
+      "file": "challenge_complete.wav",
+      "bus": "ui",
+      "volume": 0.84,
+      "loop": false,
+      "seconds": 0.98,
+      "about": "Challenge or quest complete chime"
+    },
+    {
+      "id": "streak_recon",
+      "file": "streak_recon.wav",
+      "bus": "ui",
+      "volume": 0.78,
+      "loop": false,
+      "seconds": 0.72,
+      "about": "Recon Drone call-in chirps"
+    },
+    {
+      "id": "streak_supply",
+      "file": "streak_supply.wav",
+      "bus": "ui",
+      "volume": 0.82,
+      "loop": false,
+      "seconds": 0.95,
+      "about": "Supply Drop call-in call"
+    },
+    {
+      "id": "streak_airstrike",
+      "file": "streak_airstrike.wav",
+      "bus": "ambience",
+      "volume": 0.88,
+      "loop": false,
+      "seconds": 1.5,
+      "about": "Air Strike call-in alarm"
+    },
+    {
+      "id": "streak_sentry",
+      "file": "streak_sentry.wav",
+      "bus": "sfx",
+      "volume": 0.8,
+      "loop": false,
+      "seconds": 0.86,
+      "about": "Sentry Turret deploy"
+    },
+    {
+      "id": "revive_progress",
+      "file": "revive_progress.wav",
+      "bus": "sfx",
+      "volume": 0.52,
+      "loop": false,
+      "seconds": 0.13,
+      "about": "Revive in progress tick"
+    },
+    {
+      "id": "revive_done",
+      "file": "revive_done.wav",
+      "bus": "sfx",
+      "volume": 0.82,
+      "loop": false,
+      "seconds": 0.68,
+      "about": "Revive complete chime"
+    },
+    {
+      "id": "pickup_item",
+      "file": "pickup_item.wav",
+      "bus": "sfx",
+      "volume": 0.7,
+      "loop": false,
+      "seconds": 0.23,
+      "about": "Item or weapon picked up"
+    },
+    {
+      "id": "radio_beep",
+      "file": "radio_beep.wav",
+      "bus": "sfx",
+      "volume": 0.56,
+      "loop": false,
+      "seconds": 0.13,
+      "about": "Radio line intro beep"
+    },
+    {
+      "id": "ambience_valley",
+      "file": "ambience_valley.wav",
+      "bus": "ambience",
+      "volume": 0.32,
+      "loop": true,
+      "seconds": 8.0,
+      "about": "Wind and distant industrial hum (loops)"
     }
   ]
 }
