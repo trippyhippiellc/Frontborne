@@ -398,6 +398,56 @@ def frag_explode_snd(rng):
     return normalize(fade_edges(s, 1.0, 45.0), 0.98)
 
 
+def shot_viper_snd(rng):
+    # VIPER V9: tight, dry, fast SMG crack.
+    s = gunshot(0.26, rng, sweep=(270.0, 110.0), body_tau=0.028, crack_hz=3400.0, crack_tau=0.015,
+                crack_amp=0.82, sub_hz=85.0, sub_tau=0.045, tail_tau=0.06, tail_amp=0.12, drive=1.6)
+    mix(s, click(rng, 2500.0, 0.006, 3400.0, 0.05), 0.02, 0.15)
+    return normalize(fade_edges(s, 0.5, 16.0), 0.92)
+
+
+def shot_breacher_snd(rng):
+    # BREACHER 12: heavy pump shotgun boom with a short mechanical clack.
+    s = gunshot(0.80, rng, sweep=(105.0, 36.0), body_tau=0.11, crack_hz=780.0, crack_tau=0.065,
+                crack_amp=1.0, sub_hz=34.0, sub_tau=0.18, tail_tau=0.26, tail_amp=0.34, drive=2.2)
+    mix(s, click(rng, 900.0, 0.04, 500.0, 0.07), 0.05, 0.55)
+    return normalize(fade_edges(s, 0.5, 30.0), 0.98)
+
+
+def shot_longshot_snd(rng):
+    # LONGSHOT X7: deep bolt sniper report with a long valley tail.
+    s = gunshot(1.05, rng, sweep=(135.0, 38.0), body_tau=0.10, crack_hz=1450.0, crack_tau=0.065,
+                crack_amp=1.25, sub_hz=36.0, sub_tau=0.21, tail_tau=0.40, tail_amp=0.40, drive=2.35)
+    mix(s, click(rng, 1200.0, 0.02, 800.0, 0.08), 0.05, 0.9)
+    return normalize(fade_edges(s, 0.5, 40.0), 0.97)
+
+
+def shot_bulwark_snd(rng):
+    # BULWARK MG: hard, punchy box-fed machine gun thump.
+    s = gunshot(0.68, rng, sweep=(142.0, 46.0), body_tau=0.085, crack_hz=1350.0, crack_tau=0.048,
+                crack_amp=0.88, sub_hz=42.0, sub_tau=0.16, tail_tau=0.28, tail_amp=0.34, drive=2.25)
+    mix(s, click(rng, 1100.0, 0.018, 700.0, 0.09), 0.04, 0.8)
+    return normalize(fade_edges(s, 0.5, 28.0), 0.98)
+
+
+def shot_pocket_snd(rng):
+    # POCKET-9: bright, snappy pistol crack with a light slide tick.
+    s = gunshot(0.32, rng, sweep=(240.0, 95.0), body_tau=0.032, crack_hz=3000.0, crack_tau=0.018,
+                crack_amp=0.72, sub_hz=78.0, sub_tau=0.05, tail_tau=0.08, tail_amp=0.12, drive=1.55)
+    mix(s, click(rng, 2800.0, 0.008, 3600.0, 0.04), 0.02, 0.14)
+    return normalize(fade_edges(s, 0.5, 18.0), 0.90)
+
+
+def shot_kestrel_snd(rng):
+    # KESTREL BP-5: balanced bullpup rifle, mid crack with a short stock thump.
+    s = gunshot(0.50, rng, sweep=(205.0, 70.0), body_tau=0.052, crack_hz=2250.0, crack_tau=0.03,
+                crack_amp=0.90, sub_hz=58.0, sub_tau=0.09, tail_tau=0.15, tail_amp=0.20, drive=1.85)
+    mix(s, click(rng, 1600.0, 0.014, 2300.0, 0.08), 0.04, 0.35)
+    return normalize(fade_edges(s, 0.5, 22.0), 0.95)
+
+
+
+
 def extra_cues(g):
     """Bind gen_audio.py's DSP helpers and return the sound-pass cue rows."""
     globals().update(g)
@@ -409,6 +459,13 @@ def extra_cues(g):
     for v in (0, 1, 2):
         name = "shot_lmg" + ("" if v == 0 else str(v + 1))
         out.append((name, (lambda r, k=v: shot_lmg(r, k)), "sfx", 0.98, False, "Light machine gun shot" + ("" if v == 0 else f", variation {v + 1}")))
+    for cid, base, vol, about in (("shot_viper", shot_viper_snd, 0.9, "VIPER V9 SMG shot"),
+                                  ("shot_breacher", shot_breacher_snd, 1.0, "BREACHER 12 shotgun shot"),
+                                  ("shot_longshot", shot_longshot_snd, 1.0, "LONGSHOT X7 sniper shot"),
+                                  ("shot_bulwark", shot_bulwark_snd, 0.98, "BULWARK MG machine gun shot"),
+                                  ("shot_pocket", shot_pocket_snd, 0.85, "POCKET-9 pistol shot"),
+                                  ("shot_kestrel", shot_kestrel_snd, 0.95, "KESTREL BP-5 rifle shot")):
+        out.append((cid, (lambda r, f=base: f(r)), "sfx", vol, False, about))
     for surf, base, vol in (("concrete", step_concrete_v, 0.5), ("dirt", step_dirt_v, 0.5), ("metal", step_metal_v, 0.55)):
         for v in (1, 2):
             out.append((f"step_{surf}{v + 1}", (lambda r, f=base, k=v: f(r, k)), "sfx", vol, False, f"Footstep on {surf}, variation {v + 1}"))
