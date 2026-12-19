@@ -1,0 +1,150 @@
+{
+ "name": "frontborne_soldier_v2",
+ "format": "LMA",
+ "sample_only": true,
+ "not_in_game": true,
+ "stats": {
+  "triangles": 13436,
+  "vertices": 8447,
+  "nodes": 52,
+  "bones": 51,
+  "materials": 8,
+  "submeshes": 7,
+  "file_bytes": 567228
+ },
+ "old_soldier_delta_default": {
+  "pieces": 9,
+  "triangles": 2292,
+  "vertices": 1467
+ },
+ "skeleton": {
+  "source": "sf_c_delta/sf_c_deltaforce_bone.lma",
+  "bones": 51,
+  "file": "delta_skeleton.json",
+  "names_match_delta": true
+ },
+ "materials": [
+  {
+   "name": "EMFX Default",
+   "layers": []
+  },
+  {
+   "name": "fb_v2_camo",
+   "layers": [
+    "fb_v2_camo"
+   ]
+  },
+  {
+   "name": "fb_v2_vest",
+   "layers": [
+    "fb_v2_vest"
+   ]
+  },
+  {
+   "name": "fb_v2_face",
+   "layers": [
+    "fb_v2_face"
+   ]
+  },
+  {
+   "name": "fb_v2_skin",
+   "layers": [
+    "fb_v2_skin"
+   ]
+  },
+  {
+   "name": "fb_v2_helmet",
+   "layers": [
+    "fb_v2_helmet"
+   ]
+  },
+  {
+   "name": "fb_v2_pads",
+   "layers": [
+    "fb_v2_pads"
+   ]
+  },
+  {
+   "name": "fb_v2_boots",
+   "layers": [
+    "fb_v2_boots"
+   ]
+  }
+ ],
+ "submeshes": [
+  {
+   "material": 1,
+   "triangles": 4240,
+   "vertices": 2498
+  },
+  {
+   "material": 2,
+   "triangles": 2048,
+   "vertices": 1309
+  },
+  {
+   "material": 3,
+   "triangles": 864,
+   "vertices": 475
+  },
+  {
+   "material": 4,
+   "triangles": 592,
+   "vertices": 384
+  },
+  {
+   "material": 5,
+   "triangles": 936,
+   "vertices": 540
+  },
+  {
+   "material": 6,
+   "triangles": 3108,
+   "vertices": 2131
+  },
+  {
+   "material": 7,
+   "triangles": 1648,
+   "vertices": 1110
+  }
+ ],
+ "textures": [
+  "fb_v2_boots.png",
+  "fb_v2_camo.png",
+  "fb_v2_face.png",
+  "fb_v2_helmet.png",
+  "fb_v2_pads.png",
+  "fb_v2_skin.png",
+  "fb_v2_vest.png"
+ ],
+ "previews": [
+  "preview/front.png",
+  "preview/three_quarter.png",
+  "preview/side.png",
+  "preview/back.png",
+  "preview/posed_front.png",
+  "preview/posed_three_quarter.png",
+  "preview/posed_reload_front.png",
+  "preview/posed_reload_three_quarter.png"
+ ],
+ "preview_clips": [
+  "u_04_wait (4.5 s)",
+  "u_04_reload00 (0.6 s)"
+ ],
+ "generated_files": [
+  "./*.lma",
+  "fb_v2_*.png",
+  "export/*",
+  "preview/*",
+  "frontborne_soldier_v2.json"
+ ],
+ "regenerate": [
+  "py -3 build_soldier.py",
+  "py -3 render_previews.py",
+  "py -3 render_previews.py --real-data <play-soldier-front/data>  (old vs new, needs Pillow for JPG textures; do not commit)"
+ ],
+ "not_verified": [
+  "loaded in Frontborne.exe (no Windows/MSVC here)",
+  "previews rendered with sfrender.py; Blender import not run here"
+ ]
+}
