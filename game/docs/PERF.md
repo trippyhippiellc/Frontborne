@@ -49,4 +49,52 @@ BR/skills), new `Shared/Game/VisionScan.hpp`, `fork/perf_round2_scenario.hpp`,
 | HUD scoreboard cells | `Hud.cpp`, `GameWorld.hpp/.cpp` | One `perf::IntText` per player id and column (`score_cells_`); rebuilds only on value change. |
 | HUD damage numbers | `Hud.cpp`, `GameWorld.hpp/.cpp` | `DamageHit::amount_text` and `DamageStack::total_text` (`perf::IntText`); no `std::to_string` per hit per frame. |
 | HUD chat heads | `Hud.cpp`, `GameWorld.hpp/.cpp` | `chat_head_cache_[6]` keyed on line time, scope and sender. |
-| Marker distances/labels | `Objectives.cpc!€‘É…Ý}µ…É­•ÉÍ€ð€”¸Á™µ€°Í¥Ñ”±•ÑÑ•È°‰½µˆ€Àè”ÀÉ‘€°½¹Í½±”a€ÕÍ”ÍÑ…¬‰Õ™™•ÉÌìÉ…Ñ”¥Ñ•´¹…µ”¥Ì½¹ÍÐ¡…È©€¸M…µ”Ñ•áÐ¸ð)ð	HÁ…¹•°°É…Ñ”ÁÉ½µÁÐ°Í­¥±±Ìð=‰©•Ñ¥Ù•Ì¹ÁÁ€ðMÅÕ…¡•…‘•È…¹=]8€•ÔÍ€ÍÑ…¬Í¹ÁÉ¥¹Ñ™€ìÍÅÕ…¹…µ”ÍÑÉ¥¹}Ù¥•Ý€ìÉ…Ñ”Q-€¸¸¹€ÁÉ½µÁÐ…¡•½¸ÍÑ…Ñ”°½Ý¹•È°…µµ¼°Ñ¥•È°‰¥¹°Á…‰¥¹½­¥¹°µ½‘”…¹µ…ÀìÕ¹‘•…Ñ¥Ñ±”½½½±‘½Ý¸ÍÑ…¬‰Õ™™•ÉÌìÍ­¥±°­•ä¹…µ•Ì…¡•Á•ÈÍ±½Ð½¸‰¥¹½‘”¸ð)ðÕ‘¥¼Ý…±­•È±½½­ÕÀð5…Ñ¡Õ‘¥¼¹¡ÁÁ€ðÝ…±­•ÉÍ}€¥ÌÍÑèéÕ¹½É‘•É•‘}µ…Á€°É•Í•ÉÙ•Ñ¼€ÄÈà¥¸Ñ¡”½¹ÍÑÉÕÑ½È¸M…µ”]…±­•ÈÍÑ…Ñ”½ÍÑ•À¸ð)ð™™•ÐÁ½½±Ìð™™•ÑÌ¹ÁÁ€±½…‘}•™™•Ñ}…ÉÑ€ð…Í•Í}€…¹ÁÕ™™Í}€É•Í•ÉÙ”Ñ¡•¥È…ÁÌ½¹”¸ð()±°¹•Ü±¥•¹Ð…¡•Ì…É”±•…É•¥¸…µ•]½É±èéÍÑ…ÉÑ}±½…‘¥¹€€¡µ½‘”°Á¡…Í”½Èµ…À¡…¹”¤¸((ŒŒŒM­¥ÁÁ•€¡Ý¥Ñ É•…Í½¸¤((´€¨©••‘‰…¬¹ÁÁ€Í¡½½Ñ•È±½½­ÕÁÌ€ ŒÄØ¤¨¨è½É‘•É•µ…À™¥¹°¹¼…±±½…Ñ¥½¸ì‰½Õ¹‘•‰äÑ¡”€ÌÈµÑÉ…•È€¼(€€àµ™±…Í Á½½±Ì…¹Ñ¡”…¹¡½ÈÉÕ¹Ì½¹”Á•ÈÑÉ…•È±¥™•Ñ¥µ”¸¡…¹¥¹œÁ±…å•ÉÍ}€Ý½Õ±Ñ½Õ …±°±¥•¹Ð½‘”¸(´€¨©…µ•]½É±èéµ½Ñ¥½¸ ¥€€ ŒÄà¤¨¨èÑÉ…¹ÍÁ…É•¹ÐÍÑÉ¥¹}Ù¥•Ý€™¥¹°¹¼…±±½…Ñ¥½¸ì­•ä…±É•…‘ä½¸ÍÑ…¬¸(´€¨©ÑÉ…•}Á±…å•ÉÌ ¥€€¼¡¥Ñ}µ•Í¡}™½È ¥€€ ŒÄÜ¤¨¨èÁ•È‰Õ±±•ÐÁ•±±•Ð½¸„Í¡½Ð°¹½ÐÁ•È™É…µ”¸(´€¨©™™•ÑÌ¹ÁÁ€•É…Í•}¥™€€ ŒÈÀ¤¨¨è¥¸µÁ±…”É•µ½Ù…°™É½´‰½Õ¹‘•½¹Ñ…¥¹•ÉÌ°¹¼…±±½…Ñ¥½¸ì½É‘•È­•ÁÐ¸(´€¨©±…ÍÑ}Í¡½Ñ}€™½Éµ…Ð€ ŒÈÈ¤¨¨è½¹”Á•ÈÍ¡½Ð°É•…‰äÑ•ÍÑÌì­•ÁÐ¸(´€¨©A•ÈµÙ¥•Ý•È•¹½‘•Á…­•ÐÙ•Ñ½È¨¨èM•ÉÙ•ÈèéÍ•¹‘€µ½Ù•ÌÑ¡”Ù•Ñ½È¥¹Ñ¼Ñ¡”¹•ÐÅÕ•Õ”°Í¼Ñ¡…ÐÙ•Ñ½È(€ÍÑ¥±°…±±½…Ñ•ÌÁ•ÈÙ¥•Ý•Èì½¹±äÑ¡”A±…å•ÉM¹…Á€½Áä…¹É•½É‘¥¹œ•¹½‘”…É”É•ÕÍ•¸((ŒŒŒ¡•­Ì¡•É”((´Á•É™}Í•±™Ñ•ÍÑ€è€¨¨ÈÐÐ¡•­Ì°€À™…¥±•¨¨€¡Õ¹¡…¹•ì…ÁÌ°Ñ•áÐ…¡•Ì°½Ù•É±…äÝ¥¹‘½Ü°µ•É•Í…¸¤¸(´Á•É™}É½Õ¹É}Í•±™Ñ•ÍÑ€è€¨¨ÄÈ¡•­Ì°€À™…¥±•¨¨¸M••‘•¡•…‘±•ÍÌÍ•¹…É¥¼€¡Á•É™}É½Õ¹É}Í•¹…É¥¼¹¡ÁÁ€¤è(€€ÄÀÐÍ½±‘¥•ÉÌÝ¥Ñ Á½Í¥Ñ¥½¹Ì°€ÄØÍ••‘•Ý…±±Ì°Ñ•…µÌ°½‰Í•ÉÙ•ÉÌ°‘½Ý¹•½¹½Ðµ±½…‘•°É••¹ÐÍ¡½ÑÌ°(€…ÁÑ…¥¹Ì…¹I•½¸™±…œ°µ½Ù•½Ù•È€ÌÑ¥­Ì¸=±Á…¥È±½½ÀÙÌÙ¥Í¥½¸èéÍ…¹€Í••Ìµ…ÁÌ¥‘•¹Ñ¥…°½¸…±°(€€ÌÑ¥­Ì¸A•ÈµÙ¥•Ý•ÈÍ¹…ÁÍ¡½Ð‰åÑ•Ìè½±M¹…ÁÍ¡½Ðµ¥¹”€ôÍ¹…Àí€€¬¥¹±¥¹”µ…Í¬€¬•¹½‘•€ÙÌÉ•ÕÍ•½Áä(€€¬Ù¥Í¥½¸èéµ…Í­}Õ¹Í••¹€€¬•¹½‘•}¥¹Ñ½€‰åÑ”µ¥‘•¹Ñ¥…°™½È€¨¨ÈÜäÙ¥•Ý•ÈÍ¹…ÁÍ¡½ÑÌ¨¨ì•¹½‘•}¥¹Ñ½€€ôô(€•¹½‘•€½¸…±°€ÌÍ¡…É•Ñ¥­Ìì‰åÑ•Í}•ÅÕ…°€ô€ÈàÉ€€ ÈÜä€¬€Ì¤¸±Í¼€Ð¡•­Ì™½ÈÍ½É•‰½…É½‘…µ…”Ñ•áÐ(€…¡•ÌèÍÑ•…‘ä™É…µ•ÌÉ•‰Õ¥±¹¼Ñ•áÐ¸(€œ¬¬€µÍÑõŒ¬¬ÈÌ€µ<È€µ%M¡…É•™½É¬½Á•É™}É½Õ¹É}Í•±™Ñ•ÍÐ¹ÁÀ€µ¼Á•É™}É½Õ¹É}Í•±™Ñ•ÍÑ€¸(´á¥ÍÑ¥¹œÑ•ÍÑÌ½¸Ñ¡”ÁÉ•Á…É•ÑÉ•”è¡Õ‘}ØÉ}Í•±™Ñ•ÍÑ€€¨¨ÄàØÐ¼ÄàØÐ¨¨°™••‘‰…­}Í•±™Ñ•ÍÑ€€¨¨ÄÈÜ¼ÄÈÜ¨¨°(€½µ‰…Ñ}Í•±™Ñ•ÍÑ€€¨¨ÐÜ¼ÐÜ¨¨¸(´œ¬¬€µÍÑõŒ¬¬ÈÌ€µ™Íå¹Ñ…àµ½¹±ä€µ]…±°€µ]•áÑÉ…€½¸•Ù•ÉäÑ½Õ¡•™¥±”½¸„™É•Í ÁÉ•Á…É•ÑÉ•”è±•…¸ì½¹±ä(€ÁÉ”µ•á¥ÍÑ¥¹œÝ…É¹¥¹ÌÉ•µ…¥¸€¡Õ¹ÕÍ•Ù…É¥…‰±”€Ü€¥¸5…Ñ ¹ÁÁ€Í¡½ÐÁ…Ñ °Õ¹ÕÍ•Ù…É¥…‰±”€ÍÜ€¥¸(€!Õ¹ÁÁ€°MÉ••¹Ì¹¡ÁÁ€µ¥ÍÍ¥¹œ¥¹¥Ñ¥…±¥é•È¤¸(´ÁÁ±äµ½É¬¹Áå€½¸„™É•Í ±•…¸¡•­½ÕÐ½˜µ…¥¹€€¬Á¥¹¹•ÕÁÍÑÉ•…´€¬•ÐµM½ÕÉ”½Á¥•Ìè…±°Á…Ñ¡•Ì(€¥¹±Õ‘¥¹œ€ÈÀØÀ´ÈÀÜÀ…ÁÁ±ä±•…¹±ä€ Ìäà™¥±•ÌÝÉ¥ÑÑ•¸¥¸Ñ¡”ÁÉ”µÍÁ±¥Ð¡•¬ì€ÈÀØØ¼ÈÀØä¼ÈÀÜÀ…É”Ñ¡”Í…µ”(€¡Õ¹­ÌÍÁ±¥Ð™½ÈÕÁ±½…¤¸((ŒŒŒ9½ÐÙ•É¥™¥•((´9¼5MY‰Õ¥±°¹¼]¥¹‘½ÝÌÉÕ¸°¹¼±¥Ù”™É…µ”Ñ¥µ”½ÈÁ¥¹œµ•…ÍÕÉ•µ•¹Ð¸Q¡”Í•ÉÙ•ÈÍ…¸ÍÑ¥±°‘½•ÌÑ¡”(€Í…µ”½É‘•É•Á…¥ÉÌ…¹Ñ¡”Í…µ”±¥¹•}½™}Í¥¡Ñ€É…åÌ™½ÈÁ…¥ÉÌ½ÕÑÍ¥‘”€ØÀÀ´…¹€ÌÀÀÀ´ìÑ¡”…¥¸¥Ì(€É•µ½Ù•ÍÅÕ…É”É½½ÑÌ°µ…À±½½­ÕÁÌ½…±±½…Ñ¥½¹Ì…¹Á•ÈµÙ¥•Ý•ÈÍ¹…ÁÍ¡½ÐÙ•Ñ½È…±±½…Ñ¥½¹Ì°¹½Ð™•Ý•È(€…µ•Á±…äÉ…åÌ¸(´±¥•¹Ð…¡•Ì­••ÀÑ¡”Í…µ”É•¹‘•É•Ñ•áÐ‰ä½¹ÍÑÉÕÑ¥½¸ì¹¼ÍÉ••¸Ý…ÌÙ¥•Ý•¸¡•¬Í½É•‰½…É(€¹Õµ‰•ÉÌ°‘…µ…”ÍÑ…­Ì°¡…Ð¡•…‘Ì°	HÉ…Ñ”ÁÉ½µÁÐ…¹Õ¹‘•…Í­¥±°­•åÌ¥¸„µ…Ñ ¸(´	½Ð½Õ¹Ð…ÍÍÕµ•Ì‰½Ð¥‘Ì­••ÀÑ¡”­	½Ñ%‘	…Í•€‰¥Ð€¡IÕ±•Ì¹¡ÁÁ€¤ìÑ¡”Í•ÉÙ•ÈÍ•ÑÌ¥Ð¥¸	½ÑÌ¹ÁÀèàÉ€(€…¹M•ÉÙ•È¹ÁÀèÄÔäÅ€¸(´M•ÉÙ•ÈÙ¥Í¥½¸½Í¹…ÁÍ¡½Ð½ÍÐ€¡LÌ°LÐ¤Ý…Ì…‘‘É•ÍÍ•…‰½Ù”ìÍÑ¥±°¹¼±¥Ù”µ•…ÍÕÉ•µ•¹Ð¸
+| Marker distances/labels | `Objectives.cpp` `draw_markers` | `%.0fm`, site letter, bomb `0:%02d`, `Console X` use stack buffers; crate item name is `const char*`. Same text. |
+| BR panel, crate prompt, skills | `Objectives.cpp` | Squad header and `DOWN %u s` stack `snprintf`; squad name `string_view`; crate `TAKE ...` prompt cached on state, owner, ammo, tier, bind, pad bind/kind, mode and map; undead title/cooldown stack buffers; skill key names cached per slot on bind code. |
+| Audio walker lookup | `MatchAudio.hpp` | `walkers_` is `std::unordered_map`, reserved to 128 in the constructor. Same Walker state/step. |
+| Effect pools | `Effects.cpp` `load_effect_art` | `cases_` and `puffs_` reserve their caps once. |
+
+All new client caches are cleared in `GameWorld::start_loading` (mode, phase or map change).
+
+### Skipped (with reason)
+
+- **`Feedback.cpp` shooter lookups (#16)**: ordered map find, no allocation; bounded by the 32-tracer /
+  8-flash pools and the anchor runs once per tracer lifetime. Changing `players_` would touch all client code.
+- **`GameWorld::motion()` (#18)**: transparent `string_view` find, no allocation; key already on stack.
+- **`trace_players()` / `hit_mesh_for()` (#17)**: per bullet pellet on a shot, not per frame.
+- **`Effects.cpp` `erase_if` (#20)**: in-place removal from bounded containers, no allocation; order kept.
+- **`last_shot_` format (#22)**: once per shot, read by tests; kept.
+- **Per-viewer encoded packet vector**: `Server::send` moves the vector into the net queue, so that vector
+  still allocates per viewer; only the `PlayerSnap` copy and recording encode are reused.
+
+### Checks here
+
+- `perf_selftest`: **244 checks, 0 failed** (unchanged; caps, text caches, overlay window, merged scan).
+- `perf_round2_selftest`: **12 checks, 0 failed**. Seeded headless scenario (`perf_round2_scenario.hpp`):
+  104 soldiers with positions, 16 seeded walls, teams, observers, downed/not-loaded, recent shots,
+  captains and Recon flag, moved over 3 ticks. Old pair loop vs `vision::scan` sees maps identical on all
+  3 ticks. Per-viewer snapshot bytes: old `Snapshot mine = snap;` + inline mask + `encode` vs reused copy
+  + `vision::mask_unseen` + `encode_into` byte-identical for **279 viewer snapshots**; `encode_into` ==
+  `encode` on all 3 shared ticks; `bytes_equal = 282` (279 + 3). Also 4 checks for scoreboard/damage text
+  caches: steady frames rebuild no text.
+  `g++ -std=c++23 -O2 -IShared fork/perf_round2_selftest.cpp -o perf_round2_selftest`.
+- Existing tests on the prepared tree: `hud_v2_selftest` **1864/1864**, `feedback_selftest` **127/127**,
+  `combat_selftest` **47/47**.
+- `g++ -std=c++23 -fsyntax-only -Wall -Wextra` on every touched file on a fresh prepared tree: clean; only
+  pre-existing warnings remain (`unused variable 'w'` in `Match.cpp` shot path, `unused variable 'sw'` in
+  `Hud.cpp`, `Screens.hpp` missing initializer).
+- `Apply-Fork.py` on a fresh clean checkout of `main` + pinned upstream + Get-Source copies: all patches
+  including 2060-2070 apply cleanly (398 files written in the pre-split check; 2066/2069/2070 are the same
+  hunks split for upload).
+
+### Not verified
+
+- No MSVC build, no Windows run, no live frame time or ping measurement. The server scan still does the
+  same ordered pairs and the same `line_of_sight` rays for pairs outside 600 cm and 3000 cm; the gain is
+  removed square roots, map lookups/allocations and per-viewer snapshot vector allocations, not fewer
+  gameplay rays.
+- Client caches keep the same rendered text by construction; no screen was viewed. Check scoreboard
+  numbers, damage stacks, chat heads, BR crate prompt and undead skill keys in a match.
+- Bot count assumes bot ids keep the `kBotIdBase` bit (`Rules.hpp`); the server sets it in `Bots.cpp:82`
+  and `Server.cpp:1591`.
+- Server vision/snapshot cost (S3, S4) was addressed above; still no live measurement.
