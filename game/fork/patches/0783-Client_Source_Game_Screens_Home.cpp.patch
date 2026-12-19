@@ -1,0 +1,16 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -9,11 +9,13 @@
+ #include "Game/Render/ModelStage.hpp"
+ #include "Game/Ui/Ui.hpp"
+ 
++#include "Game/Attachments.hpp"
+ #include "Engine/Core/Strings.hpp"
+ 
+ #include <vangui/vangui.h>
+ 
+ #include <algorithm>
++#include <array>
+ #include <cmath>
+ #include <string>
+ #include <vector>
