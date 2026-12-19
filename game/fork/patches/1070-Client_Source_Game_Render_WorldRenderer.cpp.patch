@@ -1,0 +1,112 @@
+--- a/Client/Source/Game/Render/WorldRenderer.cpp
++++ b/Client/Source/Game/Render/WorldRenderer.cpp
+@@ -6,8 +6,10 @@
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
+ #include "Engine/Core/Time.hpp"
++#include "Game/Cosmetics.hpp"
+ 
+ #include <algorithm>
++#include <cctype>
+ #include <cmath>
+ #include <cstring>
+ 
+@@ -353,6 +355,7 @@
+     gpu->model = &model;
+     std::vector<sf::ModelVertex> verts;
+     std::vector<u32> idx;
++    std::string gun_tex;   // the first gun part's texture key (lowercase), to name the weapon for previews
+     for (const sf::ModelMesh& mesh : model.meshes) {
+         ModelGpu::Part part;
+         part.first = u32(idx.size());
+@@ -361,14 +364,38 @@
+         const u32 base = u32(verts.size());
+         verts.insert(verts.end(), mesh.vertices.begin(), mesh.vertices.end());
+         for (u32 i : mesh.indices) idx.push_back(base + i);
++        std::string tex_key;
+         if (mesh.material < model.materials.size()) {
+             const sf::ModelMaterial& mat = model.materials[mesh.material];
+             part.tex = mat.texture.empty() ? &textures_.white() : &textures_.get(mat.pack, mat.where, mat.texture);
++            tex_key = eng::str::lower(mat.texture);
+         } else {
+             part.tex = &textures_.white();
+         }
++        part.cls = u8(soldier_part_class(eng::str::lower(mesh.name), tex_key));
++        if (part.cls == u8(PartClass::Gun) && gun_tex.empty()) gun_tex = tex_key;
++        if (part.cls != u8(PartClass::Gun) && part.cls != u8(PartClass::None)) gpu->soldier_model = true;
+         gpu->parts.push_back(std::move(part));
+     }
++    // A gun model (the armory's previews): its weapon id, read off the texture key it shares the
++    // weapon's archive folder name with (".../sf_a_ak74/..." -> ak74). The longest model name wins.
++    // A carried or first-person gun in a match gets its camo from the server's Spawn message instead.
++    if (!gun_tex.empty() && pack == sf::Pack::Weapon) {
++        size_t best = 0;
++        for (const WeaponDef& w : weapons()) {
++            if (w.model.empty() || w.model.size() <= best) continue;
++            for (size_t at = gun_tex.find(w.model); at != std::string::npos; at = gun_tex.find(w.model, at + 1)) {
++                const bool left = at == 0 || !std::isalnum(static_cast<unsigned char>(gun_tex[at - 1]));
++                const size_t end = at + w.model.size();
++                const bool right = end >= gun_tex.size() || !std::isalnum(static_cast<unsigned char>(gun_tex[end]));
++                if (left && right) {
++                    gpu->weapon_id = w.id;
++                    best = w.model.size();
++                    break;
++                }
++            }
++        }
++    }
+     for (const sf::ModelVertex& v : verts)
+         if (v.weights[0] != 255 || v.bones[0] != 0) gpu->skinned = true;
+     if (model.bones.size() > 1) gpu->skinned = true;
+@@ -638,9 +665,27 @@
+ }
+ 
+ void WorldRenderer::draw_model(const ModelGpu& model, const Mat4& world, const std::vector<Mat4>* skin, const eng::Vec4& tint, float rim,
+-                               float flash) {
++                               float flash, const ModelStyle& style) {
+     if (!model.vb) return;
+     eng::Device& d = *device_;
++    // What this draw recolours (patches 1060-1099): an explicit style from a match, or for the menu
++    // stage's default draws the customize panel's override, else the account's equipped look/camo.
++    ModelStyle st = style;
++    if (!style.active) {
++        if (override_on_) {
++            st = override_;
++            st.active = true;
++        } else if (model.soldier_model && preview_look() != 0) {
++            st.look = preview_look(), st.soldier = true, st.active = true;
++        } else if (!model.soldier_model && model.weapon_id != kNoWeapon && preview_camo_for(model.weapon_id) != 0) {
++            st.camo = preview_camo_for(model.weapon_id), st.active = true;
++        }
++    }
++    const CamoDef* camo = st.camo ? camo_def(st.camo) : nullptr;
++    const LookDef* look = st.soldier && st.look ? look_def(st.look) : nullptr;
++    auto rgb = [](float* dst, u32 c) {
++        dst[0] = float((c >> 16) & 0xFF) / 255.0f, dst[1] = float((c >> 8) & 0xFF) / 255.0f, dst[2] = float(c & 0xFF) / 255.0f, dst[3] = 0.0f;
++    };
+     if (casting_) {
+         // Into the shadow map: depth from the sun, every solid or cut-out part (a cut-out's
+         // netting casts the shadow of its netting, not of the card it is painted on).
+@@ -694,6 +739,22 @@
+             if (p.hidden || !p.tex) continue;
+             if (p.tex->translucent != blended) continue;
+             ob.flags[1] = p.tex->cutout ? 0.5f : (blended ? 0.02f : -1.0f);
++            for (float& v : ob.style) v = 0.0f;
++            for (float& v : ob.style_a) v = 0.0f;
++            for (float& v : ob.style_b) v = 0.0f;
++            if (camo && p.cls == u8(PartClass::Gun)) {
++                ob.style[0] = float(camo->id);
++                rgb(ob.style_a, camo->light);
++                rgb(ob.style_b, camo->dark);
++            } else if (look) {
++                u32 base = 0, accent = 0;
++                if (look_part_colours(*look, PartClass(p.cls), base, accent)) {
++                    ob.style[1] = float(look->id);
++                    ob.style[2] = float(p.cls);
++                    rgb(ob.style_a, base);
++                    rgb(ob.style_b, accent);
++                }
++            }
+             d.update_buffer(*object_cb_, &ob, sizeof(ob));
+             d.set_texture(0, p.tex->tex ? p.tex->tex.get() : textures_.white().tex.get());
+             d.draw_indexed(eng::Topology::Triangles, p.count, p.first);

@@ -1,0 +1,83 @@
+--- a/Client/Source/Game/Net/SessionTvas.cpp
++++ b/Client/Source/Game/Net/SessionTvas.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
++#include "Game/Cosmetics.hpp"
+ #include "Game/Tvas.hpp"
+ #include "Game/TvasJson.hpp"
+ #include "Game/TvasProto.hpp"
+@@ -433,6 +434,39 @@
+     });
+ }
+ 
++void Session::save_account_camo(const std::string& weapon_code, const std::string& camo_code) {
++    if (dev_profile_ || !tv.signed_in || weapon_code.empty()) return;
++    Json b;
++    b["camos"][weapon_code] = camo_code;
++    tv_post("/v1/loadout", b, [this, weapon_code, camo_code](const TvReply& r) {
++        account.message_ok = r.ok();
++        if (r.ok()) {
++            account.message = camo_code.empty() ? std::string("Camo removed.") : std::string("Camo equipped.");
++            if (camo_code.empty()) account.camos.erase(weapon_code);
++            else account.camos[weapon_code] = camo_code;
++            if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
++        } else {
++            account.message = r.text();
++        }
++    });
++}
++
++void Session::save_account_look(const std::string& look_code) {
++    if (dev_profile_ || !tv.signed_in || look_code.empty()) return;
++    Json b;
++    b["look"] = look_code;
++    tv_post("/v1/loadout", b, [this, look_code](const TvReply& r) {
++        account.message_ok = r.ok();
++        if (r.ok()) {
++            account.message = std::string("Operator look equipped.");
++            account.look = look_code;
++            if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
++        } else {
++            account.message = r.text();
++        }
++    });
++}
++
+ void Session::save_account_gear(int force, const std::vector<std::string>& equipped) {
+     if (dev_profile_ || !tv.signed_in) return;
+     Json slots = Json::array();
+@@ -656,6 +690,32 @@
+             account.attach_kits[wcode] = kit;
+         }
+     }
++    if (me["owned_camos"].is_array()) {
++        account.owned_camos.clear();
++        for (const Json& o : me["owned_camos"].elements())
++            if (o.is_string()) account.owned_camos.push_back(o.str());
++    }
++    if (me["owned_looks"].is_array()) {
++        account.owned_looks.clear();
++        for (const Json& o : me["owned_looks"].elements())
++            if (o.is_string()) account.owned_looks.push_back(o.str());
++    }
++    const Json& cm = me["camos"];
++    if (cm.is_object()) {
++        account.camos.clear();
++        for (const auto& [wcode, ccode] : cm.items())
++            if (ccode.is_string() && !ccode.str().empty()) account.camos[wcode] = ccode.str();
++    }
++    if (me["look"].is_string() && !me["look"].str().empty()) account.look = me["look"].str();
++    // The menu previews (Home, the Armory) draw with the equipped look and camos on their own.
++    preview_camos().clear();
++    for (const auto& [wcode, ccode] : account.camos) {
++        const u16 wid = weapon_from_saved(wcode);
++        if (wid == kNoWeapon) continue;
++        if (const CamoDef* c = camo_from_code(ccode)) preview_camos()[wid] = c->id;
++    }
++    preview_look() = 0;
++    if (const LookDef* l = look_from_code(account.look)) preview_look() = l->id;
+     if (me.has("force")) account.force = int(me["force"].as_int(account.force));
+     const Json& daily = me["daily"];
+     if (daily.is_object()) {

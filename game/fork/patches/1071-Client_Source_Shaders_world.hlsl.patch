@@ -1,0 +1,81 @@
+--- a/Client/Source/Shaders/world.hlsl
++++ b/Client/Source/Shaders/world.hlsl
+@@ -33,6 +33,11 @@
+     float4 Flags;         // x: lightmapped, y: alpha test threshold (<0 off), z: unlit, w: skinned
+     float4 Extra;         // x: rim light (the first-person weapon), y: flash (hit, muzzle),
+                           // z: how much the surface shines (0 not at all), w: how rough it is (Fidelity's lights)
++    // Frontborne cosmetics (patches 1060-1099: Game/Cosmetics.hpp): a gun's camo pattern, or a
++    // soldier's operator look on one uniform part. All zero: the texture as it is.
++    float4 Style;         // x: camo pattern id (0 none), y: operator look id (0 none), z: soldier part class
++    float4 StyleA;        // rgb: colour A (the camo's light patches, or the look's part colour)
++    float4 StyleB;        // rgb: colour B (the camo's dark ground, or the look's accent)
+ };
+ 
+ cbuffer Bones : register(b2) {
+@@ -375,6 +380,48 @@
+     return o;
+ }
+ 
++// A weapon camo: the pattern id picks a procedural two-colour pattern from the texture's own UVs,
++// and the texture's brightness (its shading and detail) multiplies it. No new art, two colours.
++float3 StyleCamo(float3 base, float2 uv, float id, float3 lightc, float3 darkc) {
++    float detail = saturate(0.42 + 0.95 * Luma(base));
++    int k = (int)(id + 0.5);
++    float m = 0.0;
++    if (k == 1) {            // Urban Slate: hard-edged slate patches
++        m = smoothstep(0.47, 0.53, fbm(uv * 6.0 + 1.7));
++    } else if (k == 2) {     // Desert Dust: soft sand with fine dust speckle
++        m = smoothstep(0.35, 0.70, fbm(uv * 5.0 + 9.1) * 0.65 + vnoise(uv * 34.0) * 0.35);
++    } else if (k == 3) {     // Arctic White: snow white with a few grey patches
++        m = 1.0 - smoothstep(0.58, 0.66, fbm(uv * 4.0 + 3.3));
++    } else if (k == 4) {     // Jungle Green: leafy blotches
++        float2 q = uv * 8.0 + float2(fbm(uv * 3.0) * 1.3, vnoise(uv * 3.0 + 4.0) * 0.9);
++        m = smoothstep(0.46, 0.54, fbm(q));
++    } else if (k == 5) {     // Signal Orange: diagonal signal bands on gunmetal
++        float s = frac((uv.x * 0.55 + uv.y) * 3.0 + 0.15);
++        m = smoothstep(0.70, 0.74, s) * (1.0 - smoothstep(0.90, 0.94, s));
++    } else {                 // Blackout: carbon weave, near black
++        m = saturate(vnoise(uv * 26.0) * 0.5 + vnoise(uv * 90.0) * 0.25);
++    }
++    float3 c = lerp(darkc, lightc, m) * detail;
++    return lerp(base, c, 0.94);
++}
++
++// An operator look: one uniform part's texture is recoloured to the look's colour for that part,
++// keeping its folds and shading; the vest's brighter straps and plates take the look's accent.
++float3 StyleLook(float3 base, float cls, float3 basec, float3 accent) {
++    float lum = Luma(base);
++    float shade = saturate(lum * 1.9);
++    float3 c = basec * (0.42 + 0.85 * shade);
++    if (cls > 2.5 && cls < 3.5)
++        c = lerp(c, accent * (0.50 + 0.70 * shade), smoothstep(0.58, 0.82, lum) * 0.85);
++    return lerp(base, c, 0.96);
++}
++
++float3 StyledBase(ModelOut i, float3 base) {
++    if (Style.x > 0.5) base = StyleCamo(base, i.uv, Style.x, StyleA.rgb, StyleB.rgb);
++    else if (Style.y > 0.5) base = StyleLook(base, i.z, StyleA.rgb, StyleB.rgb);
++    return base;
++}
++
+ float3 ModelColour(ModelOut i, float4 base) {
+     float3 n = normalize(i.nrm);
+     // Soldiers shadow each other (and themselves) at half strength, and only the sun's share: the
+@@ -387,7 +434,7 @@
+         float3 v = normalize(CameraPos.xyz - i.world);
+         light += Extra.x * (GradeFill.w > 0.5 ? GradeMisc.x : 1.0) * pow(1.0 - saturate(dot(n, v)), 3.0);
+     }
+-    return base.rgb * light * Tint.rgb + Extra.y;
++    return StyledBase(i, base.rgb) * light * Tint.rgb + Extra.y;
+ }
+ 
+ float4 ps_model(ModelOut i) : SV_Target {
+@@ -405,7 +452,7 @@
+     GOut o;
+     o.c = float4(Finish(ModelColour(i, base), i.world), base.a * Tint.a);
+     o.surf = float4(PackNormal(SurfaceNormal(i.nrm, face_n, i.world)), Extra.z, Extra.w);
+-    o.albedo = float4(base.rgb * Tint.rgb, 0.1);
++    o.albedo = float4(StyledBase(i, base.rgb) * Tint.rgb, 0.1);
+     return o;
+ }
+ 

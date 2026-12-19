@@ -1,0 +1,27 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -20,6 +20,7 @@
+ #include "Game/Render/WorldRenderer.hpp"
+ #include "Game/Rules.hpp"
+ #include "Game/Attachments.hpp"
++#include "Game/Cosmetics.hpp"
+ #include "Game/WeaponMotion.hpp"
+ #include "Game/SoldierHit.hpp"
+ #include "Game/Ui/Atlas.hpp"
+@@ -149,6 +150,8 @@
+         u8 squad = 0;                // Battle Royale squad (0 solo; squads share a colour and victory)
+         std::vector<u16> parts;      // the character parts worn
+         std::string look;            // the model he is drawn with: his force in those parts (look_of)
++        std::array<u8, kLoadoutSlots> camo{};   // his camo per loadout cell (Game/Cosmetics.hpp)
++        u8 op_look = 0;              // his operator look (Game/Cosmetics.hpp; 0 none)
+         // What the server last said of him, oldest first: he is drawn a little behind the newest,
+         // between two of them, so a late or early snapshot does not make him stutter.
+         struct Sample {
+@@ -649,6 +652,7 @@
+     Team team_ = Team::Red;
+     Loadout loadout_ = kNoLoadout;
+     std::array<u16, kAttachWire> attach_{};   // the account's attachment kits per kit cell (MatchLoad/Spawn)
++    std::array<u8, kLoadoutSlots> camo_{};    // your camo per kit cell (MatchLoad/Spawn)
+     mutable std::array<WeaponDef, kLoadoutSlots> armed_{};   // each cell's gun with its attachments (my_weapon)
+     mutable std::array<u16, kLoadoutSlots> armed_id_{kNoWeapon, kNoWeapon, kNoWeapon, kNoWeapon, kNoWeapon, kNoWeapon};   // the weapon id armed_ was built for
+     mutable std::array<std::array<u16, kAttachSlots>, kLoadoutSlots> armed_kit_{};   // and the kit it used

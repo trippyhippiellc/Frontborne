@@ -1,0 +1,12 @@
+--- a/Client/Source/Game/Render/ModelStage.hpp
++++ b/Client/Source/Game/Render/ModelStage.hpp
+@@ -48,6 +48,9 @@
+     bool weapon_failed(u16 weapon_id) const;
+     // The device could not give the stage a renderer at all (no 3D picture from any screen).
+     bool renderer_failed() const { return renderer_tried_ && !renderer_ok_; }
++    // The renderer behind the previews: Home's customize panel sets a preview style (a camo or an
++    // operator look, Game/Cosmetics.hpp) around a live()/weapon_live() call and clears it after.
++    WorldRenderer& renderer() { return renderer_; }
+ 
+ private:
+     struct Soldier {

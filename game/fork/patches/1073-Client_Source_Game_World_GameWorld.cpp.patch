@@ -1,0 +1,72 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -125,12 +125,15 @@
+         p.look = look_of(mp.force, mp.parts);
+         p.own = p.brought = mp.loadout;
+         p.spray = mp.spray;
++        p.camo = mp.camo;
++        p.op_look = mp.look;
+         players_[p.id] = std::move(p);
+         if (mp.id == me_) {
+             team_ = Team(mp.team);
+             loadout_ = mp.loadout;
+             own_loadout_ = brought_ = mp.loadout;
+             attach_ = mp.attach;
++            camo_ = mp.camo;
+         }
+     }
+     thread_ = std::thread([this, load] { loader(load); });
+@@ -718,6 +721,9 @@
+             p.team = Team(m.team);
+             p.force = m.force;
+             p.loadout = m.loadout;
++            p.camo = m.camo;
++            p.op_look = m.look;
++            if (m.player == me_) camo_ = m.camo;
+             // His body: his force's, or the undead one the game type made him (World/Objectives.cpp).
+             {
+                 const RoleNow* r = role_of(m.player);
+@@ -2480,7 +2486,11 @@
+     // The models face +X in their own frame (kBodyFacing): turned onto his aim.
+     const Mat4 world = Mat4::yaw(p.yaw - kSoldierBodyFacing) * Mat4::translation(p.position);
+     const eng::Vec4 tint = mode_info(settings_.mode).teams && p.team == Team::Blue ? eng::Vec4{0.92f, 0.95f, 1.05f, 1} : eng::Vec4{1, 1, 1, 1};
+-    renderer_.draw_model(*gpu->second, world, &p.body.skin, tint);
++    ModelStyle look_style;   // his operator look recolours his uniform parts (patches 1060-1099)
++    look_style.look = p.op_look;
++    look_style.soldier = true;
++    look_style.active = true;
++    renderer_.draw_model(*gpu->second, world, &p.body.skin, tint, 0, 0, look_style);
+     // The gun in his right hand (weapon.kst's OBJECT, placed by its point file), and its muzzle.
+     // An undead has claws, nothing in them.
+     if (!p.alive || p.look.starts_with("undead:")) return;
+@@ -2488,7 +2498,17 @@
+     const int hand = p.body.model ? p.body.model->find_bone("Bip01 R Hand") : -1;
+     if (!c || hand < 0 || size_t(hand) >= p.body.model_space.size()) return;
+     const Mat4 gun = c->model->attach * p.body.model_space[size_t(hand)] * world;
+-    renderer_.draw_model(*c->gpu, gun, nullptr, tint);
++    // His gun's camo: the camo chosen for the loadout cell that carries the gun in his hand.
++    u8 gun_camo = 0;
++    for (size_t cell = 0; cell < kLoadoutSlots; ++cell)
++        if (p.own[cell] == p.weapon) {
++            gun_camo = p.camo[cell];
++            break;
++        }
++    ModelStyle gun_style;
++    gun_style.camo = gun_camo;
++    gun_style.active = true;
++    renderer_.draw_model(*c->gpu, gun, nullptr, tint, 0, 0, gun_style);
+     if (casting) return;
+     if (c->flame >= 0) {
+         const Mat4 flame = c->flame_at * gun;
+@@ -2742,7 +2762,10 @@
+     if (view_model && !app_.settings().hide_weapon) {
+         Animated* vm = view_model_for(loadout_[size_t(slot_)]);
+         renderer_.begin_view_model(camera_, vm_fov_deg_);
+-        renderer_.draw_model(*vm->gpu, vm_world_, &vm->skin, {1, 1, 1, 1}, 0.12f, 0);
++        ModelStyle vm_style;   // your gun's camo for the cell in hand (patches 1060-1099)
++        vm_style.camo = camo_[size_t(slot_)];
++        vm_style.active = true;
++        renderer_.draw_model(*vm->gpu, vm_world_, &vm->skin, {1, 1, 1, 1}, 0.12f, 0, vm_style);
+         if (now - muzzle_flash_at_ < 0.05) {
+             const Vec3 at = vm_flame_ + vm_flame_dir_ * 3.0f;
+             // A soft warm core behind the hard star, so the flash has a glow and not just a cut-out shape.

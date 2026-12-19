@@ -1,0 +1,51 @@
+--- a/Client/Source/Game/Render/WorldRenderer.hpp
++++ b/Client/Source/Game/Render/WorldRenderer.hpp
+@@ -113,9 +113,23 @@
+         const TexInfo* tex = nullptr;
+         std::string name;
+         bool hidden = false;
++        u8 cls = 0;   // PartClass (Game/Cosmetics.hpp): what a camo or an operator look recolours
+     };
+     std::vector<Part> parts;
+     bool skinned = false;
++    eng::u16 weapon_id = kNoWeapon;   // a gun model's weapon (0xFFFF: none known), for the menu previews' camo
++    bool soldier_model = false;   // a character model: the menu previews give it the equipped look
++};
++
++// Cosmetic styling for one model draw (Game/Cosmetics.hpp): a weapon camo (1..6), an operator
++// look (1..6) on the soldier's uniform parts, or neither. `active` false is the menu stage's
++// default draw: it takes the preview override (Home's customize panel) or else the account's
++// equipped look and camo, so the Profile, Loadout and Armory previews show them on their own.
++struct ModelStyle {
++    u8 camo = 0;
++    u8 look = 0;
++    bool soldier = false;
++    bool active = false;
+ };
+ 
+ struct FrameLight {
+@@ -161,7 +175,10 @@
+     void draw_level(const LevelGpu& level, const Camera& cam);
+     // A model at `world` with skinning matrices (bone count = model bones), or none (rigid).
+     void draw_model(const ModelGpu& model, const eng::Mat4& world, const std::vector<eng::Mat4>* skin, const eng::Vec4& tint = {1, 1, 1, 1},
+-                    float rim = 0, float flash = 0);
++                    float rim = 0, float flash = 0, const ModelStyle& style = {});
++    // A preview style for the menu stage's default draws (camo or operator look), until cleared.
++    void set_style_override(const ModelStyle& style, bool on = true) { override_ = style, override_on_ = on; }
++    void clear_style_override() { override_on_ = false; }
+     // Lines (debug): pairs of points with colours, drawn at the end of the frame.
+     void line(const eng::Vec3& a, const eng::Vec3& b, eng::u32 abgr);
+     void flush_lines();
+@@ -236,7 +253,12 @@
+         float tint[4];
+         float flags[4];
+         float extra[4];
++        float style[4];    // x: camo pattern id (0 none), y: operator look id (0 none), z: part class
++        float style_a[4];  // rgb: colour A (the camo's light patches, or the look's part colour)
++        float style_b[4];  // rgb: colour B (the camo's dark ground, or the look's accent)
+     };
++    ModelStyle override_;        // the preview style while override_on_
++    bool override_on_ = false;
+     static constexpr int kMaxBones = 128;
+ 
+     eng::Device* device_ = nullptr;
