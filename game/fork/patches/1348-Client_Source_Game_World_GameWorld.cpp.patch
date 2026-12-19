@@ -1,0 +1,152 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "Game/App.hpp"
+ #include "Game/Ballistics.hpp"
++#include "Game/Combat.hpp"
+ #include "Game/Items.hpp"
+ #include "Game/Screens/Screens.hpp"
+ #include "Game/Settings.hpp"
+@@ -597,6 +598,7 @@
+     if (loadout_[size_t(slot_)] != kNoWeapon) set_slot(slot_);
+     spread_ = moving_spread_ = 0;
+     recoil_pitch_ = recoil_yaw_ = kick_pitch_ = kick_yaw_ = 0;
++    burst_shot_ = 0;
+     wmot_.reset();
+     vm_reload_total_ = vm_bolt_left_ = vm_bolt_total_ = 0;
+     vm_look_yaw_ = vm_look_pitch_ = vm_land_speed_ = 0;
+@@ -617,6 +619,7 @@
+         // ready to fire as soon as its draw time is done.
+         spread_ = moving_spread_ = 0.0f;
+         recoil_pitch_ = recoil_yaw_ = kick_pitch_ = kick_yaw_ = 0.0f;
++        burst_shot_ = 0;
+         fire_cooldown_ = 0.0f;
+         fire_overshoot_ = 0.0f;
+         burst_left_ = 0;
+@@ -1277,9 +1280,10 @@
+     // Zoom key (the scope key's right mouse). A reload puts it away; a sniper rifle keeps its scope.
+     const WeaponDef* aim_weapon = my_weapon(slot_);
+     const bool ads_want = control && alive_ && aim_weapon && has_iron_sights(*aim_weapon) && reload_left_ <= 0 && binding_down(Action::Zoom);
+-    const float ads_time = 0.10f / std::clamp(aim_weapon ? aim_weapon->ads_speed : 1.0f, 0.25f, 3.0f);
+-    ads_blend_ += ((ads_want ? 1.0f : 0.0f) - ads_blend_) * (1.0f - std::exp(-dt / ads_time));
+-    if (!ads_want && ads_blend_ < 0.002f) ads_blend_ = 0.0f;
++    // Round 16: a fixed 0.20 s in or out (Game/Combat.hpp ads_step), scaled by the gun's ads_speed
++    // (attachments included). It lands exactly on the sight, so the weapon pose, the FOV, the
++    // movement slow and the cone all agree with the timer.
++    ads_blend_ = combat::ads_step(ads_blend_, ads_want, dt, aim_weapon ? aim_weapon->ads_speed : 1.0f);
+     // While the death camera plays (kill cam, spectate, orbit) the look goes to it, not to the
+     // soldier: your own aim is not touched after death.
+     const bool death_cam_live = !alive_ && death_flow_.phase != dc::Phase::Alive;
+@@ -1440,7 +1444,7 @@
+             if (r->flags & kRoleJump) def.jump_speed *= 1.45f;
+         }
+         // Aiming down a sight slows the walk a little (a full aim: 72 % of the pace).
+-        speed *= 1.0f - 0.28f * ads_blend_;
++        speed *= combat::move_speed_scale(ads_blend_);
+         // Fixed steps so a slow frame moves the same as a fast one; the camera is drawn between
+         // the last two, so at any frame rate it glides instead of stepping 64 times a second.
+         move_acc_ += dt;
+@@ -1649,6 +1653,7 @@
+     move_.velocity = {};
+     move_prev_ = move_;
+     recoil_pitch_ = recoil_yaw_ = kick_pitch_ = kick_yaw_ = 0;
++    burst_shot_ = 0;
+ }
+ 
+ void GameWorld::test_shadow_view() {
+@@ -1742,15 +1747,17 @@
+ float GameWorld::current_cone(float shots_share) const {
+     const WeaponDef* w = my_weapon(slot_);
+     if (!w) return 1.0f;
+-    float cone = (move_.ducked ? w->spread_crouch : w->spread_stand) + spread_ * shots_share + moving_spread_;
+-    // recoil.kst's ADD_VALUE_*: in the air the cone doubles for nearly every gun; running it grows
+-    // by half; walking leaves it be.
+-    const float h = flat_speed(move_.velocity);
+-    if (!move_.on_ground) cone *= w->air_spread;
+-    else if (h > 30.0f) cone *= walking_ ? w->walk_spread : w->run_spread;
+-    if (w->scoped && !scoped_) cone += 4.0f;
+-    // The reticle tightens while aiming down a sight (a full aim: 55 % of the cone).
+-    return cone * (1.0f - 0.45f * ads_blend_);
++    combat::ConeInput in;
++    in.crouched = move_.ducked;
++    in.on_ground = move_.on_ground;
++    in.walking = walking_;
++    in.scoped = scoped_;
++    in.ads = ads_blend_;
++    in.speed = flat_speed(move_.velocity);
++    in.bloom = spread_ * shots_share;
++    in.move_bloom = moving_spread_;
++    in.burst_shot = burst_shot_;
++    return combat::cone_degrees(*w, in);
+ }
+ 
+ void GameWorld::update_weapon(float dt) {
+@@ -1772,28 +1779,18 @@
+         }
+     }
+     if (w) {
+-        // The cone closes all the while, at recoil.kst's IMPACT_DOME_DEC a tenth of a second, a shot
+-        // or not: held down, a gun's cone opens only as far as its shots outrun that (an M4A1's
+-        // reaches about 3 degrees after a whole magazine, not its 4.5 cap after eleven shots), and
+-        // fired a shot or a few at a time it stays at rest. The kick stays while the burst goes on
+-        // (a shot's gap and a little after), or it would never climb, and comes back once the
+-        // trigger rests. The view follows the kick in a few hundredths of a second, not at once.
+-        const float steady = 1.0f + 1.25f * ads_blend_;
+-        spread_ = std::max(0.0f, spread_ - w->spread_recover * steady * dt);
+-        const bool settling = app_.now() - muzzle_flash_at_ > std::max(0.15, 1.5 * 60.0 / std::max(1.0f, w->rpm));
++        // Short bloom: each shot opens the cone and the crosshair, and it closes quickly once
++        // the trigger rests or the feet stop (Game/Combat.hpp bloom_step). The view's kick returns
++        // at the weapon's recoil_recover when the burst pauses, and the pattern restarts.
++        combat::bloom_step(*w, spread_, moving_spread_, flat_speed(move_.velocity) > combat::kStillSpeed, ads_blend_, dt);
++        const bool settling = app_.now() - muzzle_flash_at_ > std::max(0.12, 1.0 * 60.0 / std::max(1.0f, w->rpm));
+         if (settling) {
+-            recoil_pitch_ = std::max(0.0f, recoil_pitch_ - w->recoil_recover * steady * dt);
+-            recoil_yaw_ -= recoil_yaw_ * std::min(1.0f, w->recoil_recover * 0.3f * steady * dt);
++            combat::recoil_recover_step(recoil_pitch_, recoil_yaw_, *w, dt, ads_blend_);
++            burst_shot_ = 0;
+         }
+         const float ease = 1.0f - std::exp(-dt / 0.035f);
+         kick_pitch_ += (recoil_pitch_ - kick_pitch_) * ease;
+         kick_yaw_ += (recoil_yaw_ - kick_yaw_) * ease;
+-        // Moving opens the cone up to the gun's MOVING_MAX_ANGLE, as fast as its MOVING_VALUE_INC;
+-        // standing still it closes twice as fast.
+-        const bool moving = flat_speed(move_.velocity) > 30.0f;
+-        const float move_cap = w->spread_move * (1.0f - 0.35f * ads_blend_);
+-        moving_spread_ = moving ? std::min(move_cap, moving_spread_ + w->spread_move_rate * (1.0f - 0.35f * ads_blend_) * dt)
+-                                : std::max(0.0f, moving_spread_ - w->spread_move_rate * 2.0f * (1.0f + 0.5f * ads_blend_) * dt);
+     }
+     if (reload_left_ > 0) {
+         reload_left_ -= dt;
+@@ -2157,12 +2154,18 @@
+             else if (vm_posed_) mouth = vm_muzzle_;
+             muzzle_smoke(mouth, fwd);
+         }
+-        const float steady = 1.0f - 0.45f * ads_blend_;
+-        spread_ = std::min(w->spread_max, spread_ + w->spread_per_shot * steady);
+-        recoil_pitch_ = std::min(w->recoil_up_max, recoil_pitch_ + w->recoil_up * steady);
+-        recoil_yaw_ = std::clamp(recoil_yaw_ + float(kick_side_) * w->recoil_side * steady * frand(g_rng, 0.5f, 1.0f), -w->recoil_side_max, w->recoil_side_max);
++        // Round 16: the same deterministic recoil pattern the bots and the tests use. First
++        // shot goes straight up (no side), then a fixed climb and side drift by burst shot;
++        // each shot adds a small short bloom to the cone and the crosshair.
++        if (fresh_burst) burst_shot_ = 0;
++        const combat::RecoilKick kick = combat::recoil_kick(*w, burst_shot_, ads_blend_);
++        spread_ = combat::bloom_after_shot(*w, spread_, ads_blend_);
++        recoil_pitch_ = std::min(w->recoil_up_max, recoil_pitch_ + kick.up);
++        recoil_yaw_ = std::clamp(recoil_yaw_ + kick.side, -w->recoil_side_max, w->recoil_side_max);
++        ++burst_shot_;
++        kick_side_ = kick.side < -0.001f ? -1 : 1;
+         // The same shot as a view-model kick: scales with the gun's recoil stat (attachments included).
+-        wmot_.kick(w->recoil_up, w->recoil_side, kick_side_, ads_blend_, std::string_view(w->firing_sound) == "heavy");
++        wmot_.kick(kick.up, std::fabs(kick.side), kick_side_, ads_blend_, std::string_view(w->firing_sound) == "heavy");
+     }
+     if (!offline_) app_.session().send(s);
+ }
+@@ -2648,6 +2651,7 @@
+         for (int p = -40; p <= 20; p += 2)
+             if (const float k = eng::dot(eng::angles_to_forward(float(y), float(p)), to); k > facing) facing = k, yaw_ = float(y), pitch_ = float(p);
+     recoil_pitch_ = recoil_yaw_ = kick_pitch_ = kick_yaw_ = 0;
++    burst_shot_ = 0;
+     return true;
+ }
+ 

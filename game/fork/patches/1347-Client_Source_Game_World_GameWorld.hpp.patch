@@ -1,0 +1,24 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -452,10 +452,9 @@
+     // times running, the air or walking (recoil.kst's ADD_VALUE_*). `shots_share` of what firing
+     // added: the crosshair opens to the cone with kCrosshairShots of it.
+     float current_cone(float shots_share = 1.0f) const;
+-    // A burst opened the crosshair as wide as the cone and looked like it was flying apart (players,
+-    // 2026-10-04: "toned down just a bit"): it shows six tenths of what the shots add. The rest, the
+-    // moving, the air and a run show whole.
+-    static constexpr float kCrosshairShots = 0.6f;
++    // Round 16: the crosshair shows the whole cone, exactly (Game/Combat.hpp cone_degrees), so
++    // the ticks bound where a bullet can go this instant. The first still shot has no cone.
++    static constexpr float kCrosshairShots = 1.0f;
+     bool binding_down(Action a) const;
+     bool binding_pressed(Action a) const;
+     // The first-person weapon posed for this frame, its world matrix, and its muzzle in the world's
+@@ -687,6 +686,7 @@
+     float spread_ = 0, moving_spread_ = 0, recoil_pitch_ = 0, recoil_yaw_ = 0;
+     float kick_pitch_ = 0, kick_yaw_ = 0;   // the kick as the view shows it, easing toward recoil_* in a few hundredths of a second
+     int kick_side_ = 1;                      // the way this burst's sideways kick drifts (-1 left, 1 right)
++    int burst_shot_ = 0;                     // shots since the trigger rested: the recoil pattern's index
+     bool trigger_released_ = true;
+     int burst_left_ = 0;           // shots still to leave from a burst trigger pull (a burst gun)
+     double bolt_at_ = -1;          // when the bolt action sounds, after a bolt rifle's shot
