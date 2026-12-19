@@ -178,3 +178,37 @@ def handle_joincode_close(h, acc, body):
             s.db["reconnects"].pop(key, None)
     s.save()
     h.send_json(200, {"ok": True})
+
+
+def install_joincode_routes():
+    """Add the join code routes and handler methods to the service Handler (Round 14)."""
+    import frontborne_service as svc
+    handler = svc.Handler
+    if getattr(handler, "_joincode_routes", False):
+        return
+    handler._joincode_routes = True
+    handler.handle_joincode_create = handle_joincode_create
+    handler.handle_joincode_redeem = handle_joincode_redeem
+    handler.handle_joincode_reconnect = handle_joincode_reconnect
+    handler.handle_joincode_close = handle_joincode_close
+    original_route = handler.route
+
+    def route(self, method, path, body):
+        if path in ("/v1/joincode", "/v1/joincode/create", "/v1/joincode/redeem", "/v1/joincode/reconnect", "/v1/joincode/close") and method == "POST":
+            acc = self.require_account()
+            if acc is None:
+                return
+            if not self.rate_guard("joincode", acc["id"]):
+                return
+            if path in ("/v1/joincode", "/v1/joincode/create"):
+                self.handle_joincode_create(acc, body)
+            elif path == "/v1/joincode/redeem":
+                self.handle_joincode_redeem(acc, body)
+            elif path == "/v1/joincode/reconnect":
+                self.handle_joincode_reconnect(acc, body)
+            else:
+                self.handle_joincode_close(acc, body)
+            return
+        original_route(self, method, path, body)
+
+    handler.route = route
