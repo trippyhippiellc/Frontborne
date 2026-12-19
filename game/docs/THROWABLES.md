@@ -71,7 +71,7 @@ the server side is in `Server/Source/Match.cpp` (`on_smoke_action`, `on_flash_ac
 
 ## Protocol (37)
 
-`kProtocolVersion` is **38** now (was **37** when this round landed; Free-for-All raised it to 38). Changed together on client and server:
+`kProtocolVersion` is **39** now (was **37** when this round landed; Free-for-All raised it to 38, Gunsmith to 39). Changed together on client and server:
 
 - `Msg::FragAction` gains `kind` (`u8`: 0 frag, 1 smoke, 2 flash). `op` keeps its meaning for the
   frag (0 start cook, 1 release); smoke and flash use `op 1` only.
