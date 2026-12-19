@@ -1,5 +1,5 @@
 // Frontborne perf round 2 self-test (patches 2060-2099): headless, no engine, no GPU.
-//   g++ -stdc=c++23 -O2 -IShared fork/perf_round2_selftest.cpp -o perf_round2_selftest && ./perf_round2_selftest
+//   g++ -std=c++23 -O2 -IShared fork/perf_round2_selftest.cpp -o perf_round2_selftest && ./perf_round2_selftest
 // 104 seeded soldiers (positions, walls, teams, observers, downed/not loaded, recent shots,
 // captains, Recon flag), 3 ticks: old pair loop vs vision::scan sees maps match; per-viewer
 // snapshot bytes (old copy + inline mask vs reused copy + vision::mask_unseen + encode_into)
