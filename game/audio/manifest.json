@@ -627,6 +627,42 @@
       "about": "Frag grenade explosion"
     },
     {
+      "id": "smoke_pop",
+      "file": "smoke_pop.wav",
+      "bus": "sfx",
+      "volume": 0.9,
+      "loop": false,
+      "seconds": 0.55,
+      "about": "Smoke grenade canister pop"
+    },
+    {
+      "id": "smoke_hiss",
+      "file": "smoke_hiss.wav",
+      "bus": "sfx",
+      "volume": 0.62,
+      "loop": false,
+      "seconds": 2.5,
+      "about": "Smoke cloud hiss"
+    },
+    {
+      "id": "flash_bang",
+      "file": "flash_bang.wav",
+      "bus": "sfx",
+      "volume": 0.95,
+      "loop": false,
+      "seconds": 0.8,
+      "about": "Flashbang detonation"
+    },
+    {
+      "id": "flash_ring",
+      "file": "flash_ring.wav",
+      "bus": "sfx",
+      "volume": 0.55,
+      "loop": false,
+      "seconds": 1.6,
+      "about": "Flashbang blinding ring"
+    },
+    {
       "id": "ambience_valley",
       "file": "ambience_valley.wav",
       "bus": "ambience",
