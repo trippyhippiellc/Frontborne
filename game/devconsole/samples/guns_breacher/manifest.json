@@ -1,0 +1,116 @@
+{
+ "generated_at": "2026-12-19T04:52:43",
+ "gun": "BREACHER 12",
+ "id": "breacher",
+ "klass": "Shotgun",
+ "role": "Pump shotgun, wood furniture, 12-gauge",
+ "original": true,
+ "format": "LMA (Shared/SF/Lma.cpp), gun mesh only, template rig/hands/clips borrowed on import",
+ "generator": "game/tools/gunmodel/gen_pack.py",
+ "template": {
+  "id": "m870",
+  "replace_code": "A022",
+  "slot": "Secondary",
+  "klass": "Shotgun"
+ },
+ "nodes": [
+  "SF_B_root",
+  "flame",
+  "cartridge"
+ ],
+ "muzzle_node_mm": [
+  608.0,
+  0.0,
+  0.0
+ ],
+ "eject_node_mm": [
+  30.0,
+  12.0,
+  24.5
+ ],
+ "native_units_per_mm": 0.429185,
+ "triangles": 3620,
+ "vertices": 5847,
+ "lma": {
+  "kind": "LMA",
+  "nodes": 3,
+  "meshes": 1,
+  "materials": 1,
+  "submeshes": 1,
+  "vertices": 5847,
+  "triangles": 3620,
+  "skinned": false,
+  "animations": 0
+ },
+ "size_mm": [
+  1001.8,
+  168.1,
+  65.5
+ ],
+ "size_cm_in_game": [
+  100.2,
+  16.8,
+  6.6
+ ],
+ "bounds_mm": {
+  "min": [
+   -393.8,
+   -98.3,
+   -36.1
+  ],
+  "max": [
+   608.0,
+   69.8,
+   29.4
+  ]
+ },
+ "texture": {
+  "atlas_px": 512,
+  "style": "wood",
+  "bands": {
+   "POLY": [
+    0,
+    0,
+    512,
+    144
+   ],
+   "STEEL": [
+    0,
+    144,
+    512,
+    272
+   ],
+   "DARK": [
+    0,
+    272,
+    512,
+    368
+   ],
+   "RUBBER": [
+    0,
+    368,
+    512,
+    416
+   ],
+   "ACCENT": [
+    0,
+    416,
+    512,
+    448
+   ],
+   "DECAL": [
+    0,
+    448,
+    512,
+    512
+   ]
+  }
+ },
+ "files": {
+  "sf_a_g_breacher.lma": 254632,
+  "sf_a_g_breacher.png": 109701,
+  "sf_a_g_breacher.obj": 647181,
+  "sf_a_g_breacher.mtl": 176,
+  "sf_a_g_breacher.glb": 210432
+ }
+}
