@@ -15,6 +15,7 @@ import challenges
 import ed25519
 import fairplay
 from progression import *  # noqa: F401,F403
+from catalog_cosmetics import CAMO_BY_ID, LOOK_BY_ID, camo_by_key, look_by_key
 from progression import (
     _account_me,
     _clamp_count,
@@ -79,11 +80,33 @@ def shop_payload(store, acc):
             "kind": "attachment", "force": 0xFF, "tab": at["slot"],
             "classes": list(at["classes"]), "mods": dict(at["mods"]), "color": at["color"],
         })
+    owned_camo_set = set(acc.get("owned_camos", []))
+    for c in CAMOS:
+        items.append({
+            "id": c["id"], "code": c["code"], "name": c["name"], "model": "",
+            "slot": "camo", "klass": "Camo", "price": c["price"],
+            "starter": False, "owned": c["code"] in owned_camo_set,
+            "kind": "camo", "force": 0xFF, "tab": "",
+            "light": c["light"], "dark": c["dark"], "unlock": unlock_payload(acc, c),
+        })
+    owned_look_set = set(acc.get("owned_looks", []))
+    for lo in LOOKS:
+        items.append({
+            "id": lo["id"], "code": lo["code"], "name": lo["name"], "model": "",
+            "slot": "look", "klass": "Look", "price": lo["price"],
+            "starter": bool(lo.get("starter")), "owned": lo["code"] in owned_look_set,
+            "kind": "look", "force": 0xFF, "tab": "",
+            "colors": dict(lo["colors"]), "unlock": unlock_payload(acc, lo),
+        })
     return {
         "ok": True, "coins": acc.get("coins", 0), "owned": list(acc["owned"]),
         "owned_forces": list(acc.get("owned_forces", [])),
         "owned_items": list(acc.get("owned_items", [])),
         "owned_attachments": list(acc.get("owned_attachments", [])),
+        "owned_camos": list(acc.get("owned_camos", [])),
+        "camos": dict(acc.get("camos", {})),
+        "owned_looks": list(acc.get("owned_looks", [])),
+        "look": str(acc.get("look", STARTER_LOOK) or STARTER_LOOK),
         "force": int(acc.get("force", 0)), "equipped_items": list(acc.get("equipped_items", [])),
         "attachments": {code: dict(slots) for code, slots in acc.get("attachments", {}).items()},
         "loadout": list(acc["loadout"]), "items": items, "me": _account_me(store, acc),
@@ -107,6 +130,10 @@ def _resolve_item(item_key):
             return "item", ITEM_BY_ID[n]
         if n in ATTACHMENT_BY_ID:
             return "attachment", ATTACHMENT_BY_ID[n]
+        if n in CAMO_BY_ID:
+            return "camo", CAMO_BY_ID[n]
+        if n in LOOK_BY_ID:
+            return "look", LOOK_BY_ID[n]
     w = WEAPON_BY_CODE.get(text.upper()) or WEAPON_BY_CODE.get(text)
     if w:
         return "weapon", w
@@ -116,6 +143,12 @@ def _resolve_item(item_key):
     at = ATTACHMENT_BY_CODE.get(text.upper()) or ATTACHMENT_BY_CODE.get(text)
     if at:
         return "attachment", at
+    cm = camo_by_key(text)
+    if cm:
+        return "camo", cm
+    lk = look_by_key(text)
+    if lk:
+        return "look", lk
     return None, None
 
 
@@ -137,6 +170,12 @@ def buy(store, acc, item_key):
         if kind == "attachment":
             if code in acc["owned_attachments"]:
                 return 409, "You already own " + item["name"] + "."
+        elif kind == "camo":
+            if code in acc.get("owned_camos", []):
+                return 409, "You already own " + item["name"] + "."
+        elif kind == "look":
+            if code in acc.get("owned_looks", []):
+                return 409, "You already own " + item["name"] + "."
         elif code in acc["owned_items"]:
             return 409, "You already own " + item["name"] + "."
     price = int(item["price"])
@@ -150,6 +189,10 @@ def buy(store, acc, item_key):
         acc["owned_forces"].append(int(item["id"]))
     elif kind == "attachment":
         acc["owned_attachments"].append(code)
+    elif kind == "camo":
+        acc["owned_camos"].append(code)
+    elif kind == "look":
+        acc["owned_looks"].append(code)
     else:
         acc["owned_items"].append(code)
     acc["rev"] = int(acc.get("rev", 1)) + 1
@@ -158,7 +201,7 @@ def buy(store, acc, item_key):
     return 200, "Bought " + item["name"] + " for %d coins." % price
 
 
-def save_loadout(store, acc, weapons, force=None, equipped=None, attachments=None):
+def save_loadout(store, acc, weapons, force=None, equipped=None, attachments=None, camos=None, look=None):
     ensure_account(acc)
     if weapons is not None:
         if not isinstance(weapons, list):
@@ -260,6 +303,36 @@ def save_loadout(store, acc, weapons, force=None, equipped=None, attachments=Non
             else:
                 chosen_kits.pop(weapon["code"], None)
         acc["attachments"] = chosen_kits
+    if camos is not None:
+        if not isinstance(camos, dict):
+            return False, "Camos must be an object keyed by weapon code."
+        owned = set(acc["owned"])
+        owned_camos = set(acc.get("owned_camos", []))
+        chosen_camos = dict(acc.get("camos", {}))
+        for wcode, raw_code in camos.items():
+            weapon = WEAPON_BY_CODE.get(str(wcode).upper()) or WEAPON_BY_CODE.get(str(wcode))
+            if weapon is None:
+                return False, "That weapon is not in the Frontborne roster."
+            if weapon["code"] not in owned:
+                return False, "You do not own " + weapon["name"] + "."
+            ccode = str(raw_code or "").strip()
+            if not ccode or ccode.upper() in ("NONE", "CAM00"):
+                chosen_camos.pop(weapon["code"], None)
+                continue
+            item = camo_by_key(ccode)
+            if item is None:
+                return False, "That camo is not in the Frontborne catalog."
+            if item["code"] not in owned_camos:
+                return False, "You do not own " + item["name"] + "."
+            chosen_camos[weapon["code"]] = item["code"]
+        acc["camos"] = chosen_camos
+    if look is not None:
+        item = look_by_key(look)
+        if item is None:
+            return False, "That operator look is not in the Frontborne catalog."
+        if item["code"] not in acc.get("owned_looks", []):
+            return False, "You do not own " + item["name"] + "."
+        acc["look"] = item["code"]
     acc["rev"] = int(acc.get("rev", 1)) + 1
     _sync_record(acc)
     store.save()
