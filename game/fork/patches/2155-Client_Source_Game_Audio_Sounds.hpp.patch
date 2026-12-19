@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Audio/Sounds.hpp
++++ b/Client/Source/Game/Audio/Sounds.hpp
+@@ -71,6 +71,7 @@
+         MenuTheme,
+         FragExplode,
+         ShotViper, ShotBreacher, ShotLongshot, ShotBulwark, ShotPocket, ShotKestrel,
++        SmokePop, SmokeHiss, FlashBang, FlashRing,
+         Count
+     };
+ 

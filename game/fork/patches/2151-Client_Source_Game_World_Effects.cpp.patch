@@ -1,0 +1,36 @@
+--- a/Client/Source/Game/World/Effects.cpp
++++ b/Client/Source/Game/World/Effects.cpp
+@@ -433,6 +433,33 @@
+                 renderer_.sprite(*fx_.smoke, at, 300.0f * (0.5f + 0.5f * grow), abgr(205, 205, 200, int(255 * alpha)), a + age * 0.05f, nullptr, true);
+             }
+         }
++    // Server smoke grenades (throwables round 2): a thick cloud of code-drawn sprites inside the
++    // sphere, growing in 1.5 s and fading over the last 1.5 s. Fixed 12 a cloud, no heap, no RNG.
++    if (fx_.smoke)
++        for (const SmokeView& s : smoke_clouds_) {
++            if (!s.active) continue;
++            const float age = float(now - s.from), left = float(s.until - now);
++            const float grow = std::clamp(age / ::lsf::thrown::kSmokeGrow, 0.0f, 1.0f);
++            const float fade = std::clamp(left / ::lsf::thrown::kSmokeFade, 0.0f, 1.0f);
++            const float radius = ::lsf::thrown::kSmokeRadius * grow;
++            const float alpha = fade * grow;
++            if (radius < 20.0f || alpha <= 0.01f) continue;
++            u32 h = s.id * 2654435761u + 1013904223u;
++            auto rnd = [&h]() {
++                h ^= h << 13;
++                h ^= h >> 17;
++                h ^= h << 5;
++                return float(h & 0xFFFFu) / 65535.0f;
++            };
++            for (int i = 0; i < 12; ++i) {
++                const float a = rnd() * 6.2831853f;
++                const float rr = std::sqrt(rnd()) * radius * 0.62f;
++                const float hh = (rnd() * 2.0f - 1.0f) * radius * 0.5f;
++                const Vec3 at = s.pos + Vec3{std::cos(a) * rr, hh, std::sin(a) * rr};
++                const float size = radius * (0.95f + 0.35f * rnd());
++                renderer_.sprite(*fx_.smoke, at, size, abgr(210, 210, 205, int(255.0f * alpha * 0.9f)), a + age * 0.08f, nullptr, true);
++            }
++        }
+ }
+ 
+ bool GameWorld::test_throw() {

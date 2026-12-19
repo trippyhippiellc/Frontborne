@@ -1,0 +1,64 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -745,8 +745,9 @@
+     }
+ }
+ 
+-// Frag grenade: the count beside the ammo plate, a fuse bar while cooking and a short FRAG OUT
+-// cue, all on the shared HUD boxes (HudFeedback.hpp).
++// Throwables: the frag, smoke and flash counts beside the ammo plate (the selected one lit, with
++// its key, and the cycle key under them), a fuse bar while the frag is cooking and a short
++// FRAG OUT / SMOKE OUT / FLASH OUT cue, all on the shared HUD boxes (HudFeedback.hpp).
+ void GameWorld::draw_frag_hud(double now) {
+     const ui::Palette& pal = ui::pal();
+     const float W = ui::stage_w(), H = ui::stage_h();
+@@ -755,9 +756,20 @@
+     VanDrawList* fg = VanGui::GetForegroundDrawList();
+     const float x1 = L.ammo.x1, y0 = L.ammo.y0;
+     const std::string key = prompt_label(Action::ThrowFrag);
+-    const std::string label = eng::str::format("FRAG x%d%s%s", int(frags_left_), key.empty() ? "" : "  ", key.c_str());
+-    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x1 - 18, y0 + 58, ui::col(frags_left_ > 0 ? pal.text : pal.text_dim, frags_left_ > 0 ? 0.95f : 0.55f),
+-             label.c_str(), ui::Align::Right);
++    const std::string cycle = prompt_label(Action::ThrowCycle);
++    static constexpr const char* kName[::lsf::thrown::kKinds] = {"FRAG", "SMOKE", "FLASH"};
++    for (int k = 0; k < ::lsf::thrown::kKinds; ++k) {
++        const bool sel = k == int(throw_sel_);
++        const int n = int(throw_left_[size_t(k)]);
++        std::string line = eng::str::format("%s x%d", kName[k], n);
++        if (sel && !key.empty()) line += "  " + key;
++        const VanU32 ink = sel ? ui::col(n > 0 ? pal.gold_bright : pal.text_dim, n > 0 ? 0.98f : 0.6f)
++                               : ui::col(n > 0 ? pal.text : pal.text_dim, n > 0 ? 0.85f : 0.5f);
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x1 - 18, y0 + 44 + 15.0f * k, ink, line.c_str(), ui::Align::Right);
++    }
++    if (!cycle.empty())
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x1 - 18, y0 + 44 + 15.0f * ::lsf::thrown::kKinds, ui::col(pal.text_mute, 0.75f),
++                 eng::str::format("%s: next", cycle.c_str()).c_str(), ui::Align::Right);
+     if (frag_cooking_) {
+         const float rem = std::max(0.0f, frag::kFuse - float(now - frag_cook_from_));
+         const float f = std::clamp(rem / frag::kFuse, 0.0f, 1.0f);
+@@ -773,7 +785,8 @@
+         const hudv2::Rect& lb = L.low_ammo;
+         fg->AddRectFilled(ui::stage(lb.x0, lb.y0), ui::stage(lb.x1, lb.y1), VAN_COL32(9, 14, 20, 205), ui::px(4));
+         fg->AddRect(ui::stage(lb.x0, lb.y0), ui::stage(lb.x1, lb.y1), ui::col(pal.gold, a), ui::px(4), 0, ui::px(1.2f));
+-        ui::text(fg, ui::font_bold(), hudv2::kFontBody, lb.cx(), lb.y0 + 3, ui::col(pal.gold_bright, a), "FRAG OUT", ui::Align::Center, false);
++        const char* out_name = kName[std::clamp(int(throw_out_kind_), 0, ::lsf::thrown::kKinds - 1)];
++        ui::text(fg, ui::font_bold(), hudv2::kFontBody, lb.cx(), lb.y0 + 3, ui::col(pal.gold_bright, a), eng::str::format("%s OUT", out_name).c_str(), ui::Align::Center, false);
+     }
+ }
+ 
+@@ -1059,9 +1072,14 @@
+         VanGui::GetForegroundDrawList()->AddRectFilled(pic0, pic1, VAN_COL32(255, 255, 255, int(std::min(1.0, flashed_until_ - now) * 255)));
+     // In a cloud of smoke the screen greys over; not through a Blind Cleanse (Horror Mode's item).
+     const RoleNow* my_role = role_of(me_);
+-    if (!(my_role && (my_role->flags & kRoleCleansed)))
++    if (!(my_role && (my_role->flags & kRoleCleansed))) {
+         for (const Smoke& s : smokes_)
+             if (eng::length(s.pos - camera_.eye) < 400) dl->AddRectFilled(pic0, pic1, VAN_COL32(170, 170, 165, 150));
++        // Server smoke clouds (throwables round 2): the screen greys over while your eye is in one.
++        for (const SmokeView& s : smoke_clouds_)
++            if (s.active && eng::length(s.pos - camera_.eye) < ::lsf::thrown::kSmokeRadius * 0.9f)
++                dl->AddRectFilled(pic0, pic1, VAN_COL32(170, 170, 165, 150));
++    }
+ 
+     if (scoped_) draw_scope();
+ 

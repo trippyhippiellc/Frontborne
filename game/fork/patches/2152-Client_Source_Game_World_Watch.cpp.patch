@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/World/Watch.cpp
++++ b/Client/Source/Game/World/Watch.cpp
+@@ -63,6 +63,7 @@
+     feedback_.clear();
+     grenades_.clear();
+     smokes_.clear();
++    for (SmokeView& s : smoke_clouds_) s.active = false;
+     cases_.clear();
+     marks_.clear();
+     puffs_.clear();

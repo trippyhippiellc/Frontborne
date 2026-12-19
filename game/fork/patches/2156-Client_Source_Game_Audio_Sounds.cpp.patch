@@ -1,0 +1,13 @@
+--- a/Client/Source/Game/Audio/Sounds.cpp
++++ b/Client/Source/Game/Audio/Sounds.cpp
+@@ -129,6 +129,10 @@
+     {"shot_bulwark", "shot_bulwark.wav", eng::audio::Bus::Sfx, 0.98f, false, 0.03},
+     {"shot_pocket", "shot_pocket.wav", eng::audio::Bus::Sfx, 0.85f, false, 0.02},
+     {"shot_kestrel", "shot_kestrel.wav", eng::audio::Bus::Sfx, 0.95f, false, 0.025},
++    {"smoke_pop", "smoke_pop.wav", eng::audio::Bus::Sfx, 0.9f, false, 0.05},
++    {"smoke_hiss", "smoke_hiss.wav", eng::audio::Bus::Sfx, 0.62f, false, 0.15},
++    {"flash_bang", "flash_bang.wav", eng::audio::Bus::Sfx, 0.95f, false, 0.05},
++    {"flash_ring", "flash_ring.wav", eng::audio::Bus::Sfx, 0.55f, false, 0.05},
+ };
+ static_assert(std::size(kCues) == size_t(Sounds::Cue::Count));
+ 

@@ -1,0 +1,140 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -598,7 +598,7 @@
+     pitch_ = 0;
+     alive_ = true;
+     sprayed_ = false;   // a spray a life
+-    frags_left_ = 1;    // one built-in frag each life
++    throw_left_ = {1, 1, 1};    // one frag, one smoke and one flash each life
+     frag_cooking_ = false;
+     frag_out_at_ = -10;
+     health_ = s.health;
+@@ -741,8 +741,9 @@
+             banner_at_ = now;
+             if (m.round > 1) audio_->round_start(false);   // a later round's start sting
+             for (FragView& f : frag_fly_) f.active = false;
++            for (SmokeView& s : smoke_clouds_) s.active = false;
+             frag_cooking_ = false;
+-            frags_left_ = 0;   // a fresh Spawn gives the life its one
++            throw_left_ = {0, 0, 0};   // a fresh Spawn gives the life its one of each
+             break;
+         }
+         case Msg::Spawn: {
+@@ -1095,10 +1096,13 @@
+         case Msg::FragFx: {
+             FragFx m;
+             if (!decode(data, m)) break;
+-            if (m.owner == me_) {
+-                frags_left_ = m.frags_left;
+-                frag_cooking_ = false;
+-                if (m.op == 0) frag_out_at_ = now;
++            const bool mine = m.owner == me_;
++            if (mine) {
++                throw_left_[0] = m.frags_left;
++                throw_left_[1] = m.smokes_left;
++                throw_left_[2] = m.flashes_left;
++                if (m.kind == ::lsf::thrown::kKindFrag) frag_cooking_ = false;
++                if (m.op == 0) frag_out_at_ = now, throw_out_kind_ = m.kind;
+             }
+             if (m.op == 0) {
+                 FragView* slot = nullptr;
+@@ -1127,15 +1131,45 @@
+                         f.active = false;
+                         break;
+                     }
+-                detonate(m.origin, m.weapon);
++                if (m.kind == ::lsf::thrown::kKindSmoke) {
++                    // A smoke cloud the server popped: fixed array, drawn for its whole life.
++                    SmokeView* slot = nullptr;
++                    for (SmokeView& s : smoke_clouds_) {
++                        if (s.active && s.id == m.id) {
++                            slot = &s;
++                            break;
++                        }
++                        if (!s.active && !slot) slot = &s;
++                    }
++                    if (slot) {
++                        slot->active = true;
++                        slot->id = m.id;
++                        slot->pos = m.origin;
++                        slot->from = now;
++                        slot->until = now + double(::lsf::thrown::kSmokeLife);
++                    }
++                } else {
++                    detonate(m.origin, m.weapon);
++                }
+                 audio_->explosion(m.weapon, m.origin);
+             }
+             break;
+         }
++        case Msg::FlashBlind: {
++            FlashBlind m;
++            if (!decode(data, m)) break;
++            // The server decides who is blinded and for how long; you only show your own white-out.
++            if (m.player == me_ && m.seconds > 0.0f) {
++                flashed_until_ = std::max(flashed_until_, now + double(m.seconds));
++                audio_->flash_blind(m.seconds);
++            }
++            break;
++        }
+         case Msg::RoundEnd: {
+             RoundEnd m;
+             if (!decode(data, m)) break;
+             for (FragView& f : frag_fly_) f.active = false;
++            for (SmokeView& s : smoke_clouds_) s.active = false;
+             frag_cooking_ = false;
+             red_score_ = m.red_wins;
+             blue_score_ = m.blue_wins;
+@@ -1258,6 +1292,7 @@
+     if (round_time_ > 0) round_time_ = std::max(0.0f, round_time_ - dt);
+     if (round_before > 10.0f && round_time_ <= 10.0f && round_time_ > 0.0f) audio_->countdown_10();
+     std::erase_if(smokes_, [&](const Smoke& s) { return now > s.until; });
++    for (SmokeView& s : smoke_clouds_) if (s.active && now >= s.until) s.active = false;
+     for (auto& g : grenades_) {
+         // Thrown grenades fly with gravity and bounce off the map.
+         g.fuse -= dt;
+@@ -2040,17 +2075,26 @@
+         if (binding_pressed(Action::DropWeapon)) drop_weapon();
+     }
+     if (binding_pressed(Action::PickUpWeapon)) pick_up_weapon();
+-    // The built-in frag: hold G to cook (the fuse clock runs on the server), release to throw.
++    // Throwables: J cycles frag, smoke, flash (G throws the selected one; the frag is cooked by
++    // holding G, the smoke and flash leave on the press). The server owns every count and fuse.
++    if (control && alive_ && !downed_ && !frag_cooking_ && binding_pressed(Action::ThrowCycle))
++        throw_sel_ = u8((int(throw_sel_) + 1) % ::lsf::thrown::kKinds);
+     {
+         const bool held = binding_down(Action::ThrowFrag);
+-        if (control && alive_ && !downed_ && binding_pressed(Action::ThrowFrag) && !frag_cooking_ && frags_left_ > 0) {
+-            frag_cooking_ = true;
+-            frag_cook_from_ = app_.now();
+-            send_frag_action(0);
++        if (binding_pressed(Action::ThrowFrag) && !frag_cooking_) {
++            if (throw_sel_ == ::lsf::thrown::kKindFrag) {
++                if (control && alive_ && !downed_ && throw_left_[0] > 0) {
++                    frag_cooking_ = true;
++                    frag_cook_from_ = app_.now();
++                    send_frag_action(0, 0);
++                }
++            } else if (control && alive_ && !downed_ && throw_left_[size_t(throw_sel_)] > 0) {
++                send_frag_action(1, throw_sel_);
++            }
+         }
+         if (frag_cooking_ && (!held || !alive_ || downed_)) {
+             frag_cooking_ = false;
+-            if (control && alive_ && !downed_) send_frag_action(1);
++            if (control && alive_ && !downed_) send_frag_action(1, 0);
+         }
+     }
+     w = my_weapon(slot_);
+@@ -2383,9 +2427,10 @@
+     audio_->radio(group, line, f && std::string_view(art_model(*f)) == "mulan");
+ }
+ 
+-void GameWorld::send_frag_action(u8 op) {
++void GameWorld::send_frag_action(u8 op, u8 kind) {
+     FragAction a;
+     a.op = op;
++    a.kind = kind;
+     if (!offline_ && !watching_) app_.session().send(a);
+ }
+ 

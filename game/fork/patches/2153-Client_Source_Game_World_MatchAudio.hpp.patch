@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/MatchAudio.hpp
++++ b/Client/Source/Game/World/MatchAudio.hpp
+@@ -58,6 +58,8 @@
+     void body_hit(const eng::Vec3& at, proto::HitZone zone, bool you, bool woman, bool blade);
+     void grenade_bounce(const eng::Vec3& at, const eng::Vec3& dir);
+     void explosion(u16 weapon, const eng::Vec3& at);
++    // The flashbang blinded you: the short ringing in your own head for `seconds`.
++    void flash_blind(float seconds);
+     void kill_call(u16 kill_flags);
+     void special_point();   // the medal's: an objective of yours done
+     // A radio line in the speaker's voice (a radio: heard alike wherever they are), in the

@@ -1,0 +1,37 @@
+--- a/Client/Source/Game/World/MatchAudio.cpp
++++ b/Client/Source/Game/World/MatchAudio.cpp
+@@ -243,9 +243,19 @@
+     const WeaponDef* w = lsf::weapon(weapon);
+     if (!w) return;
+     switch (w->grenade) {
+-        case GrenadeKind::Flash: (void)sounds_.play_named("FlashBang", "Default", &at); break;
++        case GrenadeKind::Flash:
++            if (have_named("FlashBang", "Default")) (void)sounds_.play_named("FlashBang", "Default", &at);
++            else (void)sounds_.play_cue_at(Sounds::Cue::FlashBang, at, 4.0f, 45.0f, 1.0f, 1.0f);
++            break;
+         case GrenadeKind::Smoke:
+-        case GrenadeKind::Gas: (void)sounds_.play_named("SmokeGrenadeImpact", "Default", &at); break;
++        case GrenadeKind::Gas:
++            if (have_named("SmokeGrenadeImpact", "Default")) (void)sounds_.play_named("SmokeGrenadeImpact", "Default", &at);
++            else {
++                // Generated fallback cues (throwables round 2): the pop and then the billowing hiss.
++                (void)sounds_.play_cue_at(Sounds::Cue::SmokePop, at, 3.0f, 40.0f, 0.9f, 1.0f);
++                (void)sounds_.play_cue_at(Sounds::Cue::SmokeHiss, at, 3.0f, 30.0f, 0.7f, 1.0f);
++            }
++            break;
+         default: {
+             const char* key = w->model == "rgd5" ? "RGD5" : "M69";
+             if (have_named("Explosion", key)) (void)sounds_.play_named("Explosion", key, &at);
+@@ -258,6 +268,12 @@
+     }
+ }
+ 
++void MatchAudio::flash_blind(float seconds) {
++    // The white-out's ringing, louder and longer with the blind the server gave you.
++    const float vol = std::clamp(0.35f + 0.26f * seconds, 0.3f, 1.0f);
++    (void)sounds_.play_cue(Sounds::Cue::FlashRing, vol, 1.0f);
++}
++
+ // The announcer's call for a kill (SFSound.xml's Kill: the kill table's KILL_SOUND numbers by
+ // name). A streak outranks how it was made; a captain brought down is "Excellent!"; a plain kill
+ // has none.
