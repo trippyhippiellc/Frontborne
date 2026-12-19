@@ -1,0 +1,67 @@
+{
+ "name": "frontborne_soldier_v3",
+ "description": "Modern soldier sample v3 and three operator looks on the same 51-bone Delta biped. Samples only; nothing is wired into the game.",
+ "sample_only": true,
+ "not_in_game": true,
+ "looks": {
+  "standard": {
+   "title": "Standard infantry (soldier v3)",
+   "model": "frontborne_soldier_v3",
+   "triangles": 21032,
+   "vertices": 13758,
+   "file_bytes": 905710,
+   "manifest": "standard/manifest.json",
+   "previews": [
+    "preview/standard_front.png",
+    "preview/standard_three_quarter.png",
+    "preview/standard_head.png"
+   ]
+  },
+  "recon": {
+   "title": "Light recon operator",
+   "model": "frontborne_recon_v3",
+   "triangles": 18888,
+   "vertices": 12346,
+   "file_bytes": 816890,
+   "manifest": "operators/recon/manifest.json",
+   "previews": [
+    "preview/recon_front.png",
+    "preview/recon_three_quarter.png"
+   ]
+  },
+  "heavy": {
+   "title": "Heavy assault operator",
+   "model": "frontborne_heavy_v3",
+   "triangles": 24108,
+   "vertices": 15665,
+   "file_bytes": 1031233,
+   "manifest": "operators/heavy/manifest.json",
+   "previews": [
+    "preview/heavy_front.png",
+    "preview/heavy_three_quarter.png"
+   ]
+  },
+  "urban": {
+   "title": "Urban SWAT operator",
+   "model": "frontborne_urban_v3",
+   "triangles": 21976,
+   "vertices": 14374,
+   "file_bytes": 943298,
+   "manifest": "operators/urban/manifest.json",
+   "previews": [
+    "preview/urban_front.png",
+    "preview/urban_three_quarter.png"
+   ]
+  }
+ },
+ "shared_textures": [
+  "shared_tex/fb_v3_face.png",
+  "shared_tex/fb_v3_skin.png",
+  "shared_tex/fb_v3_pads.png",
+  "shared_tex/fb_v3_boots.png"
+ ],
+ "regenerate": [
+  "py -3 game/devconsole/sample_soldier_v3/build_v3.py",
+  "py -3 game/devconsole/sample_soldier_v3/render_previews_v3.py"
+ ]
+}
