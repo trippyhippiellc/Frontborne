@@ -1,0 +1,23 @@
+--- a/Client/Source/Game/World/Radar.cpp
++++ b/Client/Source/Game/World/Radar.cpp
+@@ -15,6 +15,7 @@
+ #include "Game/World/GameWorld.hpp"
+ 
+ #include "Game/App.hpp"
++#include "Game/HudFeedback.hpp"
+ #include "Game/Ui/Ui.hpp"
+ 
+ #include "Engine/Core/Log.hpp"
+@@ -144,8 +145,10 @@
+     if (!radar_pic_.valid() || radar_w_ <= 0) return;
+     const ui::Palette& pal = ui::pal();
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+-    const float R = 88;   // stage units
+-    const VanVec2 c = ui::stage(18 + R, 18 + R);
++    // HUD v2: the radar sits in its own safe-margin box (HudFeedback.hpp).
++    const hudv2::Frame L = hudv2::frame(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
++    const float R = L.radar.w() * 0.5f;   // stage units
++    const VanVec2 c = ui::stage(L.radar.cx(), L.radar.cy());
+     const float r = ui::px(R);
+     const Vec3 eye = move_.origin;
+     const float th = yaw_ * eng::kDegToRad;
