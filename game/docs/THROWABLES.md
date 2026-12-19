@@ -36,8 +36,8 @@ the server side is in `Server/Source/Match.cpp` (`on_smoke_action`, `on_flash_ac
   1-4 weapons, 5-7 horror items, F1-F12). On a controller the frag/selected throwable stays on
   **Start**; there is no free pad button for cycling, so a pad player uses the frag only.
 - Both are rows in `Client/Source/Game/Settings.cpp` (`kActions`), so they are saved/loaded and
-  rebindable like the other actions; no Options screen rows were added.
-- HUD: beside the ammo plate, three lines `FRAG xN`, `SMOKE xN`, `FLASH xN`; the selected one is
+  rebindable like the other actions; both appear on Options > Controls > Keybinds.
+- HUD: above the ammo plate, three lines `FRAG xN`, `SMOKE xN`, `FLASH xN`; the selected one is
   lit in gold with its throw key, and the cycle key (`J: next`) is under them. The frag fuse bar,
   the `FRAG OUT` / `SMOKE OUT` / `FLASH OUT` cue stay on the shared HUD boxes.
 
@@ -71,7 +71,7 @@ the server side is in `Server/Source/Match.cpp` (`on_smoke_action`, `on_flash_ac
 
 ## Protocol (37)
 
-`kProtocolVersion` is **37** (was 36). Changed together on client and server:
+`kProtocolVersion` is **38** now (was **37** when this round landed; Free-for-All raised it to 38). Changed together on client and server:
 
 - `Msg::FragAction` gains `kind` (`u8`: 0 frag, 1 smoke, 2 flash). `op` keeps its meaning for the
   frag (0 start cook, 1 release); smoke and flash use `op 1` only.

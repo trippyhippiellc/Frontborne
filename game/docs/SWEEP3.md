@@ -109,3 +109,9 @@ No feature patch, renderer, rendering mode or protocol code was changed.
   warnings and `std::format`/C++23 library differences.
 - `Client/PC/main.cpp` and the Windows engine sources were not syntax-checked on Linux.
 - No game launch, menu, HUD, aim-assist, loading-screen or play test was done.
+
+> **Later state (QA review 2260-2299, 2026-12-19):** this report records the tree at Sweep 3.
+> Since then `kProtocolVersion` is **38**, `fork/patches/` has 453 diffs, `fork/devcontent/` has 22
+> files (all copied by `Get-Source.ps1`), and more self-tests exist (`minimap`, `perf`,
+> `perf_round2`, `gunpack`, `keybinds`, `grenade`, `throwables`, `ffa`, `map_nav_test`). Current results
+> are in `game/docs/QA_REVIEW.md` and `game/fork/README.md`.
