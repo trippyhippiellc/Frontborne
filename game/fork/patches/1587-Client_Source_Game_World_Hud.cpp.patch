@@ -1,0 +1,19 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -560,6 +560,16 @@
+         dl->AddRectFilled(ui::stage(bx0, ay0), ui::stage(bx0 + (bx1 - bx0) * af, ay1), VAN_COL32(120, 178, 232, 240));
+         dl->AddRect(ui::stage(bx0, ay0), ui::stage(bx1, ay1), ui::col(pal.bevel, 0.7f), 0, 0, ui::px(1.0f));
+         ui::text(dl, ui::font_bold(), hudv2::kFontSmall, bx0, y0 + 46, ui::col(pal.text_dim), eng::str::format("ARMOR %u", unsigned(mode_state_.br_armor)).c_str());
++    } else if (move_.tac_left > 0.0f || move_.tac_recharge > 0.0f) {
++        // Round 17: tactical sprint meter: time left while it runs, or the recharge before the next
++        // double-tap. Only shown while active or recharging; the plate says VITALS otherwise.
++        const float tf = move_.tac_left > 0.0f ? std::clamp(move_.tac_left / kTacSprintSeconds, 0.0f, 1.0f)
++                                               : 1.0f - std::clamp(move_.tac_recharge / kTacSprintRechargeSeconds, 0.0f, 1.0f);
++        const float ay0 = y0 + 62, ay1 = ay0 + 7;
++        dl->AddRectFilled(ui::stage(bx0, ay0), ui::stage(bx1, ay1), VAN_COL32(7, 10, 14, 230));
++        dl->AddRectFilled(ui::stage(bx0, ay0), ui::stage(bx0 + (bx1 - bx0) * tf, ay1), ui::col(move_.tac_left > 0.0f ? pal.gold : pal.text_dim));
++        dl->AddRect(ui::stage(bx0, ay0), ui::stage(bx1, ay1), ui::col(pal.bevel, 0.7f), 0, 0, ui::px(1.0f));
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, bx0, y0 + 46, ui::col(pal.text_dim), move_.tac_left > 0.0f ? "TACTICAL SPRINT" : "TAC SPRINT RECHARGE");
+     } else {
+         ui::text(dl, ui::font_bold(), hudv2::kFontSmall, bx1, y0 + 64, ui::col(pal.text_dim), "VITALS", ui::Align::Right);
+     }

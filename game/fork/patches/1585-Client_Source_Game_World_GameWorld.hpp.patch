@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -645,6 +645,8 @@
+     // and drawn between the last two, as the feet are: taken off all at once while the drawn feet
+     // rise through the tick, the eye would dip a step and come back.
+     float step_offset_ = 0, step_offset_prev_ = 0;
++    // Round 17: light camera landing dip, a visual spring in cm (never touches hitboxes or crouch).
++    float land_dip_ = 0, land_dip_v_ = 0;
+     float yaw_ = 0, pitch_ = 0;
+     bool alive_ = false;
+     int health_ = 0;

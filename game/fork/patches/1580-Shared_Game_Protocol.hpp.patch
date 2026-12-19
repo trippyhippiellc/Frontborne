@@ -1,0 +1,26 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -955,6 +955,10 @@
+     kButtonWalk = 1 << 4,
+     kButtonReload = 1 << 5,
+     kButtonUse = 1 << 6,
++    // Round 17 movement layer: the raw Shift/run key (for the double-tap and the slide's one-per-
++    // sprint rule), and the trigger/aim keys so the shared movement code drops a tactical sprint
++    // when the player fires or aims. All fit in the existing u16 Input::buttons: no wire change.
++    kButtonSprint = 1 << 7,
+ };
+ 
+ enum PlayerFlags : u16 {
+@@ -974,6 +978,12 @@
+     // Sent with kFlagHidden: a Recon Drone shows this enemy on your radar only (position only,
+     // still not drawn, not hit, not heard).
+     kFlagRadar = 1 << 11,
++    // Round 17 movement layer (patches 1580-1619). Slide is the crouch hull and pose; tac sprint
++    // and mantle are movement states. The server validates slide and mantle claims (Movement.cpp
++    // check_special_move) before it accepts them. Still inside the existing u16 flags: no wire change.
++    kFlagSliding = 1 << 12,
++    kFlagTacSprint = 1 << 13,
++    kFlagMantling = 1 << 14,
+ };
+ 
+ // The client's own movement, sent every tick. The rewrite trusts a client with its own position

@@ -1,0 +1,10 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -153,6 +153,7 @@
+         // A bot (Server/Bots.cpp): no peer; its brain, and its soldier moved here on the server.
+         std::shared_ptr<BotBrain> bot;
+         MoveState move;
++        SpecialMoveState special;   // Round 17: server-side slide/mantle claim check (Movement.hpp)
+         // Sight (update_vision): whom this soldier is told of, until when; and their last shot.
+         std::map<u32, double> sees;
+         double fired_at = -10;
