@@ -25,7 +25,7 @@
 +        }
 +    });
 +}
-+ 
++
  void Session::save_account_gear(int force, const std::vector<std::string>& equipped) {
-    if (dev_profile_ || !tv.signed_in) return;
-    Json slots = Json::array();
+     if (dev_profile_ || !tv.signed_in) return;
+     Json slots = Json::array();
