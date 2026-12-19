@@ -8,7 +8,7 @@
 +            char squad_hdr[64];
 +            std::snprintf(squad_hdr, sizeof squad_hdr, "SQUAD  /  %s", br_squad_mode_name(mode_state_.br_squad));
 +            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, r.x0 + 10, r.y0 + 4, ui::col(pal.text_dim), squad_hdr);
-             const float row = R.h() / float(std::max(1, n));
+             const float row = r.h() / float(std::max(1, n));
              float sy = r.y0 + 23.0f * s;
              for (int i = 0; i < n; ++i) {
                  const BrMateNow& mate = mode_state_.br_mates[size_t(i)];
