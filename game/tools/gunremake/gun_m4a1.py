@@ -103,7 +103,7 @@ def build_m4a1():
     add_box(mb, (-322, 33, 0), (126, 18, 36), bevel=6, band="POLY")               # cheek riser
     add_box(mb, (-394, -4, 0), (10, 86, 44), bevel=4, band="DARK")                # butt pad
     for i in range(5):
-        add_box(mb, (-399.0 - i * 1.0, -38 + i * 17, 0), (1.8, 6, 38), bevel=0.6, band="DARK")
+        add_box(mb, (-400.0, -38 + i * 17, 0), (1.8, 6, 38), bevel=0.6, band="DARK")
     add_box(mb, (-270, -40, 0), (42, 10, 14), bevel=2.5, band="STEEL", rot=(0, 0, -12))  # adjust lever
     add_cyl(mb, (-268, 8, 20.0), (-268, 8, 26.5), 7.0, seg=14, band="STEEL", bevel=1.2)  # QD socket
     add_cyl(mb, (-332, -16, 20.0), (-332, -16, 26.0), 5.2, seg=12, band="STEEL", bevel=1.0)
@@ -112,3 +112,62 @@ def build_m4a1():
         add_recess(mb, (-262, -22, sz * 21.2), (20, 5, 1.6))
     sling_loop(mb, -382, -68, -23.0, h=20.0, w=14.0, band="DARK")
     decal(mb, -356, -288, 8, 28, 21.12, DECAL_TAG, facing=1)
+
+    # ── grip: polymer pistol grip with rubber panels ──────────────────────────
+    mb.use("grip")
+    add_box(mb, (-104, -100, 0), (44, 116, 34), bevel=8, band="POLY", rot=(0, 0, -18))
+    add_box(mb, (-82, -44, 0), (32, 14, 28), bevel=4, band="POLY", rot=(0, 0, -8))   # beavertail
+    for sz in (1, -1):
+        add_box(mb, (-108, -104, sz * 15.4), (28, 78, 3), bevel=2, band="DARK", rot=(0, 0, -18))
+        for gy in (-76, -100, -124):
+            add_box(mb, (-97 - (gy + 104) * 0.325, gy, sz * 17.0), (22, 6, 1.8), bevel=0.7, band="DARK", rot=(0, 0, -18))
+    add_box(mb, (-120, -158, 0), (44, 8, 34), bevel=2, band="DARK", rot=(0, 0, -18))
+    add_cyl(mb, (-120, -164, 0), (-120, -156, 0), 5.0, seg=12, band="STEEL", bevel=1.0)  # grip screw
+
+    # ── trigger: guard and trigger ────────────────────────────────────────────
+    mb.use("trigger")
+    add_box(mb, (-12, -76, 0), (84, 5, 20), bevel=2, band="STEEL")
+    add_box(mb, (28, -58, 0), (5, 36, 20), bevel=2, band="STEEL")
+    add_box(mb, (2, -58, 0), (7, 30, 7), bevel=2, band="STEEL", rot=(0, 0, 8))
+    add_recess(mb, (-12, -73.2, 0), (40, 1.2, 8))
+
+    # ── magazine: 30-round curved STANAG box ──────────────────────────────────
+    mb.use("magazine")
+    curved_mag(mb, 64.0, -92.0, 290.0, 166.0, 31.0, 12.5, n=13, band="POLY", bevel=4.5,
+               floor_size=(66, 10, 29), ribs=(3, 6, 9, 11), spine=True)
+    add_box(mb, (64, -97, 0), (64, 10, 27), bevel=2, band="STEEL")                # top collar
+    add_box(mb, (64, -104, 0), (50, 5, 22), bevel=1.4, band="DARK")               # mag catch lug
+
+    # ── bolt: charging handle, bolt carrier, dust cover ───────────────────────
+    mb.use("bolt")
+    add_cyl(mb, (-112, 36, 0), (-150, 36, 0), 4.6, seg=12, band="STEEL")
+    add_box(mb, (-157, 36, 0), (10, 10, 58), bevel=2.5, band="STEEL")             # T-handle
+    add_box(mb, (-161, 36, -30), (12, 8, 12), bevel=2, band="DARK")               # latch
+    add_box(mb, (20, 18, 22.2), (54, 14, 3.6), bevel=0.9, band="STEEL")           # bolt carrier
+    add_recess(mb, (20, 18, 24.2), (36, 4, 0.8))
+    add_box(mb, (44, 20, 24.0), (10, 6, 1.2), bevel=0.5, band="DARK")
+    add_cyl(mb, (20, 4, 21.0), (20, 4, 23.4), 3.6, seg=12, band="STEEL")          # dust cover hinge
+    add_box(mb, (20, -13, 24.8), (62, 26, 2.2), bevel=1.0, band="STEEL", rot=(0, 0, -8))  # open dust cover
+
+    # ── sights: flip-up rear aperture on the rail, A-frame front post ─────────
+    mb.use("sights")
+    add_box(mb, (-86, 51, 0), (34, 10, 26), bevel=2.5, band="STEEL")              # rear clamp
+    add_box(mb, (-86, 60, 0), (16, 14, 22), bevel=2.0, band="STEEL")              # rear tower
+    add_cyl(mb, (-86, 52, 14.0), (-86, 52, 20.0), 5.0, seg=12, band="STEEL", bevel=1.0)   # windage knob
+    add_cyl(mb, (-99, SIGHT_Y, 0), (-93, SIGHT_Y, 0), 9.6, seg=18, band="STEEL", bevel=1.2)  # aperture disc
+    add_cyl(mb, (-100.5, SIGHT_Y, 0), (-91.5, SIGHT_Y, 0), 4.0, seg=12, band="DARK")          # aperture hole
+    for sz in (1, -1):
+        add_box(mb, (-87, SIGHT_Y, sz * 11.0), (12, 24, 4), bevel=1.2, band="STEEL")          # protective ears
+    add_box(mb, (382, 28, 0), (28, 14, 30), bevel=3, band="STEEL")                # front sight base
+    add_box(mb, (382, 38, 0), (22, 6, 28), bevel=2.0, band="STEEL")
+    for sz in (1, -1):
+        add_box(mb, (382, SIGHT_Y - 4.0, sz * 9.0), (12, 44, 6), bevel=1.5, band="STEEL")    # A-frame ears
+    add_box(mb, (382, SIGHT_Y + 20.0, 0), (12, 4, 23), bevel=1.2, band="STEEL")   # ear bridge
+    add_box(mb, (382, SIGHT_Y, 0), (4, 38, 3.2), bevel=0.8, band="DARK")          # front post
+    add_cyl(mb, (382, 2, -17.0), (382, 2, 17.0), 3.8, seg=12, band="STEEL", bevel=1.0)   # gas block cross bolt
+
+    # markings: main plate on the upper receiver right side, calibre + tag on the left
+    decal(mb, -112, -34, 4, 27, 21.12, DECAL_MAIN, facing=1)
+    decal(mb, 40, 90, -80, -68, 21.12, DECAL_CAL, facing=1)
+    decal(mb, -105, -25, -20, 18, -21.12, DECAL_TAG, facing=-1)
+    return mb, (440.0, 0.0, 0.0), (20.0, 18.0, 24.4), SIGHT_Y
