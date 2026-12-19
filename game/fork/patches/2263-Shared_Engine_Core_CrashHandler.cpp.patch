@@ -1,0 +1,7 @@
+--- a/Shared/Engine/Core/CrashHandler.cpp
++++ b/Shared/Engine/Core/CrashHandler.cpp
+@@ -1,3 +1,4 @@
++#include <cstdint>
+ #include "Engine/Core/CrashHandler.hpp"
+ 
+ #include "Engine/Core/Log.hpp"

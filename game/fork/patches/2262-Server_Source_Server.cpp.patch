@@ -1,0 +1,17 @@
+--- a/Server/Source/Server.cpp
++++ b/Server/Source/Server.cpp
+@@ -390,8 +390,13 @@
+         if (name.size() < 2) return disconnect(p.id, "This offline dev server needs a local profile name.");
+         if (!options_.password.empty() && m.password != options_.password)
+             return disconnect(p.id, m.password.empty() ? "This server is private: it needs its password." : "That is not this server's password.");
++        // Each local dev profile is its own account: all dev profiles sharing id 1 made a second
++        // player kick the first ("signed in elsewhere") on an offline server.
++        u64 dev_id = 0x8000000000000000ull;
++        for (unsigned char ch : eng::str::lower(name)) dev_id = (dev_id ^ ch) * 0x100000001b3ull;
++        if (!dev_id) dev_id = 1;
+         Value me = Value::object();
+-        me["id"] = 1;
++        me["id"] = dev_id;
+         me["code_name"] = name;
+         me["rev"] = 0;
+         me["global_role"] = 0;

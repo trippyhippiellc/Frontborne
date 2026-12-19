@@ -68,3 +68,10 @@ target_link_libraries(FrontborneServer PRIVATE lsf_server_core)
 if(LSF_BUILD_CLIENT AND DEFINED LSF_CLIENT_SOURCES)
     include(cmake/Client.cmake)
 endif()
+
+# --- Phase 1 baseline check: two protocol clients against a real server (tools/baseline) -----
+option(FRONTBORNE_BASELINE_HARNESS "Build the two-client baseline protocol harness" OFF)
+if(FRONTBORNE_BASELINE_HARNESS)
+    add_executable(FrontborneBaselineHarness tools/baseline/protocol_harness.cpp)
+    target_link_libraries(FrontborneBaselineHarness PRIVATE lsf_server_core)
+endif()
