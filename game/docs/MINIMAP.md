@@ -50,7 +50,7 @@ What data the client already had:
   when the player is outside the storm). The frame box is still inside the HUD v2 safe margin;
   the team list moves down with it and the HUD layout self-test still passes.
 - **Zoom**: rim at **36 m** (3600 cm) in TDM, S&D and the other arena modes; **80 m** (8000 cm)
-  in Battle Royale. Constants live in `Shared/Game/HudFeedback.hpp` (`namespace lsf::minimap`).
+  in Battle Royale. Constants live in `Shared/Game/Minimap.hpp`.
 - **Map shape**: the top-view raster is built once per map load by
   `minimap::build_topview` from the same collision triangles. It is a single cached buffer: at
   most **512 x 512** cells, RGBA (1 MiB maximum), uploaded once as the existing `radar` texture.
@@ -73,17 +73,16 @@ What data the client already had:
 
 ## Files
 
-- `fork/devcontent/HudFeedback.hpp`: the pure minimap logic is appended as namespace
-  `lsf::minimap` (range, mapping, clamping, marker rule and separation, storm clipping,
-  top-view raster builder). It lives in this already-copied header so `Get-Source.ps1` needs
-  no new entry.
+- `fork/devcontent/Minimap.hpp` -> `Shared/Game/Minimap.hpp` (new pure header, copied by
+  `Get-Source.ps1`): range, mapping, clamping, marker rule and separation, storm clipping,
+  top-view raster builder.
 - `fork/minimap_selftest.cpp` (new headless self-test, 70 checks).
-- Patch 1980: `Shared/Game/HudFeedback.hpp` (kRadar 224, kRadarStrip 22; the materialized copy
-  already carries the appended minimap code from `fork/devcontent`).
+- `Get-Source.ps1`: one entry added to the `fork/devcontent` copy list (`'Minimap.hpp'`).
+- Patch 1980: `Shared/Game/HudFeedback.hpp` (kRadar 224, kRadarStrip 22).
 - Patch 1981: `Client/Source/Game/World/GameWorld.hpp` (overlay method, title, toggle flag).
 - Patch 1982: `Client/Source/Game/World/GameWorld.cpp` (M toggles the BR overlay).
-- Patch 1983: `Client/Source/Game/World/Radar.cpp` (north-up dial, range, strip, marker
-  separation, BR overlay).
+- Patches 1983-1986: `Client/Source/Game/World/Radar.cpp` (1983: minimap include and cached
+  top-view bake; 1984-1985: north-up dial, range, strip, markers, storm clip; 1986: BR overlay).
 
 ## Checks
 
