@@ -1,0 +1,171 @@
+--- a/Client/Source/Game/World/Radar.cpp
++++ b/Client/Source/Game/World/Radar.cpp
+@@ -236,5 +236,168 @@
+     }
+ 
+     if (br_map_open_ && br) draw_br_map_overlay(now);
++}
++
++// Battle Royale's whole-island map (M): the cached floorplan, the storm circle and next circle, supply
++// drops, POI names, squad / team markers and your own arrow. Opaque over the centre HUD.
++void GameWorld::draw_br_map_overlay(double now) {
++    (void)now;
++    if (!radar_pic_.valid() || radar_w_ <= 0 || radar_h_ <= 0) return;
++    const ui::Palette& pal = ui::pal();
++    const Vec3 eye = move_.origin;
++    VanDrawList* dl = VanGui::GetForegroundDrawList();
++    const float W = ui::stage_w(), H = ui::stage_h();
++    const float s = std::min(W / 1600.0f, H / 900.0f);
++    const float S = 600.0f * s;
++    const float x0 = (W - S) * 0.5f, y0 = (H - S) * 0.5f;
++    const float head = 30.0f * s, pad = 12.0f * s;
++    dl->AddRectFilled(ui::stage(x0, y0), ui::stage(x0 + S, y0 + S), VAN_COL32(8, 12, 18, 246), ui::px(8.0f * s));
++    dl->AddRect(ui::stage(x0, y0), ui::stage(x0 + S, y0 + S), ui::col(pal.gold, 0.85f), ui::px(8.0f * s), 0, ui::px(1.6f * s));
++
++    VanFont* f = ui::font_bold();
++    const float fs = ui::px(12.0f * s);
++    {
++        const VanVec2 hp = ui::stage(x0 + 14.0f * s, y0 + 8.0f * s);
++        dl->AddText(f, fs, hp, ui::col(pal.gold_bright), radar_title_.c_str());
++        const VanVec2 hs = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, "M  CLOSE");
++        const VanVec2 cp = ui::stage(x0 + S - 14.0f * s, y0 + 8.0f * s);
++        dl->AddText(f, fs, VanVec2(cp.x - hs.x, cp.y), ui::col(pal.text_dim, 0.9f), "M  CLOSE");
++    }
++
++    // Fit the whole map into the panel under the header, north up (the cached raster's last row is
++    // the map's highest z, so the image is drawn with its v axis flipped).
++    const float avail = S - head - 2.0f * pad;
++    const float ppc = avail / std::max(radar_w_, radar_h_);
++    const float mw = radar_w_ * ppc, mh = radar_h_ * ppc;
++    const float mx0 = x0 + (S - mw) * 0.5f, my0 = y0 + head + (avail - mh) * 0.5f;
++    dl->AddImage(VanTextureRef(VanTextureID(radar_pic_.tex)), ui::stage(mx0, my0), ui::stage(mx0 + mw, my0 + mh), VanVec2(0, 1), VanVec2(1, 0), VAN_COL32(255, 255, 255, 255));
++    const VanVec2 map_p0 = ui::stage(mx0, my0), map_p1 = ui::stage(mx0 + mw, my0 + mh);
++    auto map_stage = [&](float wx, float wz) {
++        return VanVec2(mx0 + (wx - radar_origin_.x) * ppc, my0 + (radar_origin_.z + radar_h_ - wz) * ppc);
++    };   // stage units
++    const float mcx = mx0 + mw * 0.5f, mcy = my0 + mh * 0.5f;
++
++    // Storm circles, clipped to the map rectangle.
++    if (mode_state_.br_radius > 0) {
++        dl->PushClipRect(map_p0, map_p1, true);
++        const float offx = (mode_state_.br_center.x - (radar_origin_.x + radar_w_ * 0.5f)) * ppc;
++        const float offy = -(mode_state_.br_center.z - (radar_origin_.z + radar_h_ * 0.5f)) * ppc;
++        const minimap::CircleView cv = minimap::circle_in_view({offx, offy}, mode_state_.br_radius * ppc, mw * 0.5f, mh * 0.5f);
++        if (cv.intersects) {
++            const VanVec2 cpos = ui::stage(mcx + offx, mcy + offy);
++            dl->AddCircle(cpos, ui::px(mode_state_.br_radius * ppc), VAN_COL32(255, 96, 40, 235), 64, 2.2f);
++            if (mode_state_.br_next_radius > 0 && mode_state_.br_next_radius < mode_state_.br_radius - 20.0f) {
++                const float nx = (mode_state_.br_next_center.x - (radar_origin_.x + radar_w_ * 0.5f)) * ppc;
++                const float ny = -(mode_state_.br_next_center.z - (radar_origin_.z + radar_h_ * 0.5f)) * ppc;
++                const minimap::CircleView nv = minimap::circle_in_view({nx, ny}, mode_state_.br_next_radius * ppc, mw * 0.5f, mh * 0.5f);
++                if (nv.intersects)
++                    dl->AddCircle(ui::stage(mcx + nx, mcy + ny), ui::px(mode_state_.br_next_radius * ppc), VAN_COL32(255, 236, 160, 190), 64, 1.4f);
++            }
++        }
++        dl->PopClipRect();
++    }
++
++    // Named points of interest (loaded once), then supply drops.
++    if (!br_pois_loaded_) {
++        br_pois_ = br_load_config(settings_.map).pois;
++        br_pois_loaded_ = true;
++    }
++    {
++        const float pfs = ui::px(10.0f * s);
++        for (const BrPoi& poi : br_pois_) {
++            const VanVec2 st = map_stage(poi.at.x, poi.at.z);
++            if (st.x < mx0 || st.x > mx0 + mw || st.y < my0 || st.y > my0 + mh) continue;
++            const VanVec2 px = ui::stage(st.x, st.y);
++            const VanVec2 ts = f->CalcTextSizeA(pfs, FLT_MAX, 0.0f, poi.name.c_str());
++            dl->AddText(f, pfs, VanVec2(px.x - ts.x * 0.5f + ui::px(1.0f), px.y - ts.y * 0.5f + ui::px(1.0f)), VAN_COL32(0, 0, 0, 180), poi.name.c_str());
++            dl->AddText(f, pfs, VanVec2(px.x - ts.x * 0.5f, px.y - ts.y * 0.5f), VAN_COL32(255, 236, 160, 220), poi.name.c_str());
++        }
++    }
++    for (const proto::ObjectiveNow& o : mode_state_.objectives) {
++        if (Objective(o.kind) != Objective::SupplyDrop) continue;
++        const VanVec2 st = map_stage(o.at.x, o.at.z);
++        if (st.x < mx0 || st.x > mx0 + mw || st.y < my0 || st.y > my0 + mh) continue;
++        const VanVec2 at = ui::stage(st.x, st.y);
++        dl->AddCircleFilled(at, ui::px(4.5f * s), o.state == 0 ? VAN_COL32(255, 236, 160, 240) : VAN_COL32(230, 230, 230, 220), 10);
++        dl->AddCircle(at, ui::px(6.5f * s), VAN_COL32(255, 96, 40, 230), 10, 1.4f);
++    }
++
++    // Markers: teammates / squad, spotted or recent enemies, all inside the map rectangle.
++    minimap::V2 taken[minimap::kMaxMarkers];
++    int ntaken = 0;
++    const float dot_px = ui::px(4.0f * s), min_gap = ui::px(10.0f * s);
++    const minimap::V2 map_center_px = {ui::px(mcx), ui::px(mcy)};
++    const float half_w_px = ui::px(mw * 0.5f), half_h_px = ui::px(mh * 0.5f);
++    for (const auto& [id, p] : players_) {
++        const bool mate = (mode_info(settings_.mode).teams && p.team == team_) || same_squad(id, me_);
++        minimap::MarkerIn mi;
++        mi.self = id == me_, mi.alive = p.alive, mi.hidden = p.hidden, mi.radar = p.radar, mi.mate = mate;
++        mi.since_fired = float(now - p.pose.fired_at);
++        const minimap::MarkerKind kind = minimap::marker_kind(mi);
++        if (kind == minimap::MarkerKind::None) continue;
++        const VanVec2 st = map_stage(p.position.x, p.position.z);
++        const VanVec2 px = ui::stage(st.x, st.y);
++        const minimap::Placed pr = minimap::clamp_rect({px.x - map_center_px.x, px.y - map_center_px.y}, half_w_px, half_h_px, ui::px(7.0f * s));
++        VanVec2 dot(map_center_px.x + pr.at.x, map_center_px.y + pr.at.y);
++        // Same separation rule as the dial, inside the rectangle.
++        for (int ring = 0; ring < 12; ++ring) {
++            bool clash = false;
++            for (int i = 0; i < ntaken; ++i) {
++                const float dx = dot.x - taken[i].x, dy = dot.y - taken[i].y;
++                if (dx * dx + dy * dy < min_gap * min_gap) { clash = true; break; }
++            }
++            if (!clash) break;
++            const float a = float(ring) * (minimap::kPi * 0.25f);
++            const float step = min_gap * float(1 + ring / 8);
++            const minimap::Placed q = minimap::clamp_rect({pr.at.x + std::cos(a) * step, pr.at.y + std::sin(a) * step}, half_w_px, half_h_px, ui::px(7.0f * s));
++            dot = VanVec2(map_center_px.x + q.at.x, map_center_px.y + q.at.y);
++        }
++        if (ntaken < minimap::kMaxMarkers) taken[ntaken++] = {dot.x, dot.y};
++        const VanU32 col = kind == minimap::MarkerKind::Mate ? ui::col(ui::team_colour(u8(p.team)))
++                            : kind == minimap::MarkerKind::EnemyRadar ? VAN_COL32(255, 128, 40, 235)
++                                                                      : VAN_COL32(255, 60, 40, int(255 * minimap::recent_enemy_alpha(mi.since_fired)));
++        if (kind == minimap::MarkerKind::Mate) {
++            const minimap::V2 d = minimap::facing_offset(p.yaw, yaw_, false, ui::px(8.0f * s));
++            dl->AddLine(dot, VanVec2(dot.x + d.x, dot.y + d.y), VAN_COL32(255, 255, 255, 110), 1.5f);
++        }
++        if (std::fabs(p.position.y - eye.y) > 180.0f) {
++            dl->AddCircleFilled(dot, dot_px * 1.1f, VAN_COL32(8, 10, 6, 220), 10);
++            dl->AddCircle(dot, dot_px * 1.1f, col, 10, 1.8f);
++        } else {
++            dl->AddCircleFilled(dot, dot_px, col, 10);
++            dl->AddCircle(dot, dot_px, VAN_COL32(8, 10, 6, 200), 10, 1.0f);
++        }
++    }
++
++    // Your own arrow, north-up, inside the map rectangle.
++    {
++        const VanVec2 st = map_stage(eye.x, eye.z);
++        const VanVec2 px = ui::stage(st.x, st.y);
++        const minimap::Placed pr = minimap::clamp_rect({px.x - map_center_px.x, px.y - map_center_px.y}, half_w_px, half_h_px, ui::px(8.0f * s));
++        const VanVec2 c(map_center_px.x + pr.at.x, map_center_px.y + pr.at.y);
++        const minimap::V2 dir = minimap::facing_offset(yaw_, yaw_, false, 1.0f);
++        const VanVec2 perp(-dir.y, dir.x);
++        const float tip = ui::px(8.0f * s), back = ui::px(5.0f * s), half = ui::px(4.5f * s);
++        const VanVec2 p_tip(c.x + dir.x * tip, c.y + dir.y * tip);
++        const VanVec2 p_bl(c.x - dir.x * back - perp.x * half, c.y - dir.y * back - perp.y * half);
++        const VanVec2 p_br(c.x - dir.x * back + perp.x * half, c.y - dir.y * back - perp.y * half);
++        dl->AddTriangleFilled(p_tip, p_bl, p_br, alive_ ? VAN_COL32(255, 255, 255, 255) : ui::col(pal.text_dim, 0.8f));
++        dl->AddTriangle(p_tip, p_bl, p_br, VAN_COL32(8, 10, 6, 230), 1.0f);
++    }
++
++    // Outside-the-storm distance in the header, if it fits beside the title.
++    if (mode_state_.br_radius > 0) {
++        const float ddx = eye.x - mode_state_.br_center.x, ddz = eye.z - mode_state_.br_center.z;
++        const float outside = std::sqrt(ddx * ddx + ddz * ddz) - mode_state_.br_radius;
++        if (outside > 0.0f) {
++            char buf[32];
++            std::snprintf(buf, sizeof buf, "ZONE %.0fm", double(outside / 100.0f));
++            const VanVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, buf);
++            const VanVec2 hs = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, "M  CLOSE");
++            const VanVec2 zp = ui::stage(x0 + S - 28.0f * s, y0 + 8.0f * s);
++            dl->AddText(f, fs, VanVec2(zp.x - hs.x - ts.x - ui::px(2.0f), zp.y), VAN_COL32(255, 150, 80, 240), buf);
++        }
++    }
++}
+ 
+ }  // namespace lsf

@@ -1,0 +1,132 @@
+--- a/Client/Source/Game/World/Radar.cpp
++++ b/Client/Source/Game/World/Radar.cpp
+@@ -156,56 +156,85 @@
+     }
+ 
+     // The game type's: sites, the bomb, the item, zones, consoles, strongholds; captains and searched humans.
+-        dl->PushClipRect(VanVec2(c.x - r, c.y - r), VanVec2(c.x + r, c.y + r), true);
++    draw_radar_objectives(dl, c, r, to_dial);
++    // Battle Royale: the zone circles (what is left, and where it shrinks to next), clipped to the dial.
++    if (br && mode_state_.br_radius > 0) {
+         const VanVec2 zc = to_dial(mode_state_.br_center);
+-        dl->AddCircle(VanVec2(c.x + zc.x, c.y + zc.y), mode_state_.br_radius * ppc, VAN_COL32(255, 96, 40, 235), 64, 2.2f);
+-        if (mode_state_.br_next_radius > 0 && mode_state_.br_next_radius < mode_state_.br_radius - 20.0f) {
+-            const VanVec2 zn = to_dial(mode_state_.br_next_center);
+-            dl->AddCircle(VanVec2(c.x + zn.x, c.y + zn.y), mode_state_.br_next_radius * ppc, VAN_COL32(255, 236, 160, 190), 64, 1.4f);
++        const minimap::CircleView cv = minimap::circle_in_view({zc.x, zc.y}, mode_state_.br_radius * ppc, r, r);
++        if (cv.intersects) {
++            dl->PushClipRect(VanVec2(c.x - r, c.y - r), VanVec2(c.x + r, c.y + r), true);
++            dl->AddCircle(VanVec2(c.x + zc.x, c.y + zc.y), mode_state_.br_radius * ppc, VAN_COL32(255, 96, 40, 235), 64, 2.2f);
++            if (mode_state_.br_next_radius > 0 && mode_state_.br_next_radius < mode_state_.br_radius - 20.0f) {
++                const VanVec2 zn = to_dial(mode_state_.br_next_center);
++                const minimap::CircleView nv = minimap::circle_in_view({zn.x, zn.y}, mode_state_.br_next_radius * ppc, r, r);
++                if (nv.intersects)
++                    dl->AddCircle(VanVec2(c.x + zn.x, c.y + zn.y), mode_state_.br_next_radius * ppc, VAN_COL32(255, 236, 160, 190), 64, 1.4f);
++            }
++            // Supply drops: a gold diamond while falling and a smoke mark once landed.
++            for (const proto::ObjectiveNow& o : mode_state_.objectives) {
++                if (Objective(o.kind) != Objective::SupplyDrop) continue;
++                const VanVec2 p = to_dial(o.at);
++                const float d = std::sqrt(p.x * p.x + p.y * p.y);
++                if (d > r - ui::px(4)) continue;
++                const VanVec2 at(c.x + p.x, c.y + p.y);
++                dl->AddCircleFilled(at, ui::px(5.0f), o.state == 0 ? VAN_COL32(255, 236, 160, 240) : VAN_COL32(230, 230, 230, 220), 12);
++                dl->AddCircle(at, ui::px(7.0f), VAN_COL32(255, 96, 40, 230), 12, 1.4f);
++            }
++            dl->PopClipRect();
+         }
+-        // Named points of interest: their names on the dial where they fall inside it.
+-        if (!br_pois_loaded_) {
+-            br_pois_ = br_load_config(settings_.map).pois;
+-            br_pois_loaded_ = true;
+-        }
+-        for (const BrPoi& poi : br_pois_) {
+-            const VanVec2 o = to_dial(poi.at);
+-            const float d = std::sqrt(o.x * o.x + o.y * o.y);
+-            if (d > r - ui::px(8)) continue;
+-            VanFont* f = ui::font_bold();
+-            const VanVec2 ts = f->CalcTextSizeA(ui::px(10), FLT_MAX, 0.0f, poi.name.c_str());
+-            dl->AddText(f, ui::px(10), VanVec2(c.x + o.x - ts.x * 0.5f, c.y + o.y - ts.y * 0.5f), VAN_COL32(255, 236, 160, 220), poi.name.c_str());
+-        }
+-        // Supply drops: a gold diamond while falling and a smoke mark once landed.
+-        for (const proto::ObjectiveNow& o : mode_state_.objectives) {
+-            if (Objective(o.kind) != Objective::SupplyDrop) continue;
+-            const VanVec2 p = to_dial(o.at);
+-            const float d = std::sqrt(p.x * p.x + p.y * p.y);
+-            if (d > r - ui::px(4)) continue;
+-            const VanVec2 at(c.x + p.x, c.y + p.y);
+-            dl->AddCircleFilled(at, ui::px(5.0f), o.state == 0 ? VAN_COL32(255, 236, 160, 240) : VAN_COL32(230, 230, 230, 220), 12);
+-            dl->AddCircle(at, ui::px(7.0f), VAN_COL32(255, 96, 40, 230), 12, 1.4f);
+-        }
+-        dl->PopClipRect();
+     }
+ 
+-    // You, pointing up, with what you can see.
+-    const float fov = std::clamp(app_.settings().fov, 40.0f, 110.0f) * 0.5f * eng::kDegToRad;
+-    const float reach = ui::px(28);
+-    dl->AddTriangleFilled(c, VanVec2(c.x - std::sin(fov) * reach, c.y - std::cos(fov) * reach), VanVec2(c.x + std::sin(fov) * reach, c.y - std::cos(fov) * reach),
+-                          VAN_COL32(255, 255, 255, 34));
+-    dl->AddTriangleFilled(VanVec2(c.x, c.y - ui::px(6)), VanVec2(c.x - ui::px(4), c.y + ui::px(4)), VanVec2(c.x + ui::px(4), c.y + ui::px(4)),
+-                          alive_ ? VAN_COL32(255, 255, 255, 255) : ui::col(pal.text_dim, 0.8f));
++    // You, at the centre, turning with your yaw; what you can see opens in front of you.
++    const float fov = std::clamp(app_.settings().fov, 40.0f, 110.0f) * 0.5f;
++    const float reach = ui::px(30.0f * L.s);
++    const minimap::V2 cone_l = minimap::facing_offset(yaw_ - fov, yaw_, false, reach);
++    const minimap::V2 cone_r = minimap::facing_offset(yaw_ + fov, yaw_, false, reach);
++    dl->AddTriangleFilled(c, VanVec2(c.x + cone_l.x, c.y + cone_l.y), VanVec2(c.x + cone_r.x, c.y + cone_r.y), VAN_COL32(255, 255, 255, 34));
++    const minimap::V2 dir = minimap::facing_offset(yaw_, yaw_, false, 1.0f);
++    const VanVec2 perp(-dir.y, dir.x);
++    const float tip = ui::px(7.0f * L.s), back = ui::px(4.0f * L.s), half = ui::px(4.0f * L.s);
++    const VanVec2 p_tip(c.x + dir.x * tip, c.y + dir.y * tip);
++    const VanVec2 p_bl(c.x - dir.x * back - perp.x * half, c.y - dir.y * back - perp.y * half);
++    const VanVec2 p_br(c.x - dir.x * back + perp.x * half, c.y - dir.y * back + perp.y * half);
++    dl->AddTriangleFilled(p_tip, p_bl, p_br, alive_ ? VAN_COL32(255, 255, 255, 255) : ui::col(pal.text_dim, 0.8f));
++    dl->AddTriangle(p_tip, p_bl, p_br, VAN_COL32(8, 10, 6, 220), 1.0f);
+     dl->AddCircle(c, r, ui::col(pal.gold, 0.85f), 64, 1.6f);
+-    // North, turning with you.
+-    const VanVec2 n = to_dial(eye + Vec3{0, 0, kRangeCm});
+-    const float nl = std::sqrt(n.x * n.x + n.y * n.y);
+-    if (nl > 1.0f) {
+-        const VanVec2 at(c.x + n.x / nl * (r - ui::px(9)), c.y + n.y / nl * (r - ui::px(9)));
++
++    // North: fixed at the top rim (north-up map), a clear letter with a dark disc behind it.
++    {
++        const float nfs = ui::px(11.0f * L.s);
+         VanFont* f = ui::font_bold();
+-        const VanVec2 ts = f->CalcTextSizeA(ui::px(11), FLT_MAX, 0.0f, "N");
+-        dl->AddText(f, ui::px(11), VanVec2(at.x - ts.x * 0.5f, at.y - ts.y * 0.5f), ui::col(pal.gold_bright), "N");
++        const VanVec2 ts = f->CalcTextSizeA(nfs, FLT_MAX, 0.0f, "N");
++        const VanVec2 nc(c.x, c.y - r + ui::px(12.0f * L.s));
++        dl->AddCircleFilled(nc, ui::px(8.0f * L.s), VAN_COL32(8, 12, 18, 220), 16);
++        dl->AddText(f, nfs, VanVec2(nc.x - ts.x * 0.5f, nc.y - ts.y * 0.5f), ui::col(pal.gold_bright), "N");
+     }
+-}
++
++    // Heading strip under the dial: map name, and in Battle Royale the distance to the storm wall.
++    {
++        const VanVec2 s0 = ui::stage(L.radar.x0, L.radar.y0 + R * 2.0f);
++        const VanVec2 s1 = ui::stage(L.radar.x1, L.radar.y1);
++        dl->AddRectFilled(s0, s1, VAN_COL32(8, 12, 18, 228), ui::px(3.0f * L.s));
++        dl->AddRectFilled(s0, VanVec2(s1.x, s0.y + ui::px(1.5f * L.s)), ui::col(pal.gold, 0.55f));
++        VanFont* f = ui::font_bold();
++        const float fs = ui::px(11.0f * L.s);
++        const float padx = ui::px(6.0f * L.s);
++        const VanVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, radar_title_.c_str());
++        const float ty = s0.y + (s1.y - s0.y - ts.y) * 0.5f;
++        dl->AddText(f, fs, VanVec2(s0.x + padx, ty), ui::col(pal.gold_bright), radar_title_.c_str());
++        if (br && mode_state_.br_radius > 0) {
++            const float ddx = eye.x - mode_state_.br_center.x, ddz = eye.z - mode_state_.br_center.z;
++            const float outside = std::sqrt(ddx * ddx + ddz * ddz) - mode_state_.br_radius;
++            if (outside > 0.0f) {
++                char buf[32];
++                std::snprintf(buf, sizeof buf, "ZONE %.0fm", double(outside / 100.0f));
++                const VanVec2 zs = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, buf);
++                if (s0.x + padx + ts.x + ui::px(6.0f * L.s) + zs.x < s1.x - padx)
++                    dl->AddText(f, fs, VanVec2(s1.x - padx - zs.x, ty), VAN_COL32(255, 150, 80, 240), buf);
++            }
++        }
++    }
++
++    if (br_map_open_ && br) draw_br_map_overlay(now);
+ 
+ }  // namespace lsf
