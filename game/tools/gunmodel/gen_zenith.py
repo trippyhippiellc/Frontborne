@@ -9,6 +9,7 @@ Outputs (default DIR = game/devconsole/samples/gun_zenith):
   sf_a_g_zenith.png   512x512 generated texture atlas (polymer, steel wear, markings, opaque)
   sf_a_g_zenith.tga   same atlas as uncompressed TGA (only with --tga; the game reads .png too)
   sf_a_g_zenith.obj/.mtl/.glb   open exports (metres, Y up in glTF, MTL/glTF point at the PNG)
+  sf_a_g_zenith.png   also shows the generated atlas (opaque)
   preview_side.png, preview_firstperson.png   software-rendered old vs new (indexed PNG)
   manifest.json       tri/vertex counts, bounds and file list
 
@@ -230,7 +231,7 @@ SIDE_CAM = dict(pos=(84.0, -30.0, 1560.0), target=(78.0, -54.0, 0.0), fov=22.0)
 FP_CAM = dict(pos=(-420.0, 152.0, 215.0), target=(150.0, -52.0, 0.0), fov=46.0)
 
 
-def render_pair(new_mb, new_atlas, old_mb, old_atlas, side, W=1100, H=360):
+def render_pair(new_mb, new_atlas, old_mb, old_atlas, side, W=860, H=280):
     c = SIDE_CAM if side else FP_CAM
     cam = rr.camera(c["pos"], c["target"], c["fov"], W, H)
     p_old = rr.render(old_mb, old_atlas, cam, W, H, ss=2)
@@ -299,10 +300,10 @@ def main(argv):
         manifest["files"][p.name] = p.stat().st_size
 
     if not no_images:
-        W, H = 1000, 320
-        for fn, side in (("preview_side.png", True), ("preview_firstperson.png", False)):
-            img, Ht = render_pair(new_mb, new_atlas, old_mb, old_atlas, side, W, H)
-            gl.save_png_pal(out / fn, img, W, Ht, colors=64)
+        # small indexed PNGs (24 colours) so the previews fit the GitHub upload limit used here
+        for fn, side, w, h in (("preview_side.png", True, 860, 280), ("preview_firstperson.png", False, 720, 234)):
+            img, Ht = render_pair(new_mb, new_atlas, old_mb, old_atlas, side, w, h)
+            gl.save_png_pal(out / fn, img, w, Ht, colors=24)
             manifest["files"][fn] = (out / fn).stat().st_size
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
 
