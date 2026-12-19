@@ -32,7 +32,7 @@ function Test-SourceReady {
         'vendor\VanGUI\cmake',
         'audio\manifest.json',
         'audio\menu_theme.wav',
-        'audio\music_manifest.json",
+        'audio\music_manifest.json',
         'audio\music\music_menu.wav',
         'fork\.ready'
     )
