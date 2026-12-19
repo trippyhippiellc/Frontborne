@@ -1,0 +1,295 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -17,6 +17,7 @@
+ 
+ #include "Game/App.hpp"
+ #include "Game/HudLayout.hpp"
++#include "Game/HudFeedback.hpp"
+ #include "Game/Settings.hpp"
+ #include "Game/Ui/Ui.hpp"
+ 
+@@ -689,81 +690,95 @@
+ void GameWorld::draw_objectives(double now) {
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
+-    const float cx = ui::stage_w() * 0.5f;
+-    const hud::Layout L = hud::layout(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
+-    float y = L.objectives_top;
+-    const std::string line = mode_line();
++    const float W = ui::stage_w(), H = ui::stage_h();
++    // HUD v2 (Game/HudFeedback.hpp): the objective line and bars live in L.objectives (104..180),
++    // alerts in L.alert, mode notes in L.notes, the BR status panel in L.br_status and the squad
++    // list in the left roster box.
++    const hudv2::Frame L = hudv2::frame(W, H, mode_info(settings_.mode).teams, 0);
++    const float cx = W * 0.5f;
++    const float s = L.s;
++    float y = L.objective_y;
++    const std::string line = settings_.mode == Mode::BattleRoyale ? std::string() : mode_line();
+     if (!line.empty()) {
+-        ui::text(dl, ui::font_bold(), 15, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), line, ui::Align::Center);
+-        ui::text(dl, ui::font_bold(), 15, cx, y, ui::col(pal.lime), line, ui::Align::Center);
+-        y += 22;
++        ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), line, ui::Align::Center);
++        ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx, y, ui::col(pal.lime), line, ui::Align::Center);
++        y += L.objective_line_h;
+     }
+-    // A bar: a plant, a defuse, a capture, the treasure, the girl -- whoever is at it.
++    // A modern progress bar in the objective box: dark rounded panel, the caption above a
++    // coloured fill. Used for plants, defuses, captures, revives and heals (S&D, CTF, Occupy ...).
+     auto bar = [&](const std::string& label, float progress, VanU32 ink) {
+-        const float w = 260;
+-        dl->AddRectFilled(ui::stage(cx - w * 0.5f, y), ui::stage(cx + w * 0.5f, y + 14), VAN_COL32(0, 0, 0, 170));
+-        dl->AddRectFilled(ui::stage(cx - w * 0.5f + 2, y + 2), ui::stage(cx - w * 0.5f + 2 + (w - 4) * std::clamp(progress, 0.0f, 1.0f), y + 12), ink);
+-        ui::text(dl, ui::font_bold(), 12, cx, y + 15, ui::col(pal.text), label, ui::Align::Center);
+-        y += 34;
++        const float tw = ui::text_size(ui::font_bold(), hudv2::kFontSmall, label).x / ui::scale();
++        const float w = std::min(hudv2::capture_bar_w(tw + 24.0f) * s, L.objectives.w());
++        const float cap = L.capture_caption_h, bh = L.capture_h;
++        const float bx0 = cx - w * 0.5f, by0 = y, ph = cap + bh + 8.0f * s;
++        dl->AddRectFilled(ui::stage(bx0, by0), ui::stage(bx0 + w, by0 + ph), VAN_COL32(9, 14, 20, 210), ui::px(4));
++        dl->AddRect(ui::stage(bx0, by0), ui::stage(bx0 + w, by0 + ph), ui::col(pal.bevel, 0.85f), ui::px(4), 0, ui::px(1.2f));
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, bx0 + 10.0f * s, by0 + 3.0f * s, ui::col(pal.text), label, ui::Align::Left, false);
++        const float tx0 = bx0 + 8.0f * s, tx1 = bx0 + w - 8.0f * s, ty0 = by0 + cap + 2.0f * s, ty1 = ty0 + bh;
++        dl->AddRectFilled(ui::stage(tx0, ty0), ui::stage(tx1, ty1), VAN_COL32(20, 27, 36, 235), ui::px(3));
++        dl->AddRectFilled(ui::stage(tx0, ty0), ui::stage(tx0 + (tx1 - tx0) * hudv2::capture_fraction(progress), ty1), ink, ui::px(3));
++        dl->AddRect(ui::stage(tx0, ty0), ui::stage(tx1, ty1), ui::col(pal.bevel, 0.7f), ui::px(3), 0, ui::px(1.0f));
++        y += ph + 4.0f * s;
+     };
+     auto who = [&](u32 id) {
+         auto it = players_.find(id);
+         return id == me_ ? std::string("You") : it == players_.end() ? std::string() : it->second.name;
+     };
+     if (settings_.mode == Mode::BattleRoyale) {
+-        const int phase = mode_state_.phase;
+-        const int total = mode_state_.br_phases > 0 ? int(mode_state_.br_phases) : kBrPhaseCount;
+-        const int stage = std::clamp(phase / 2, 0, total - 1);
+-        std::string zone;
+-        if (mode_state_.br_drop_left > 0) {
+-            zone = eng::str::format("DROP PHASE   NO COMBAT   %u s", unsigned(mode_state_.br_drop_left));
+-        } else {
+-            if (phase >= total * 2) zone = "FINAL ZONE";
+-            else if ((phase & 1) == 0) zone = eng::str::format("STORM %d/%d   SHRINKS IN %u s", stage + 1, total, unsigned(std::ceil(std::max(0.0f, mode_state_.phase_left))));
+-            else zone = eng::str::format("STORM %d/%d   SHRINKING %u s", stage + 1, total, unsigned(std::ceil(std::max(0.0f, mode_state_.phase_left))));
+-            if (mode_state_.br_damage) zone += eng::str::format("   OUTSIDE %u/s", unsigned(mode_state_.br_damage));
+-        }
+-        ui::text(dl, ui::font_bold(), 14, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), zone, ui::Align::Center);
+-        ui::text(dl, ui::font_bold(), 14, cx, y, ui::col(pal.gold_bright), zone, ui::Align::Center);
+-        y += 22;
++        // BR status panel, top right under the kill feed and above the hit zone diagram: alive and
++        // teams left, the storm timer, the next phase and your kit. All text from HudFeedback.hpp
++        // (br_text) into stack buffers: no allocation in this path.
++        const hudv2::Rect& br = L.br_status;
++        hudv2::BrInfo info;
++        info.drop = mode_state_.br_drop_left > 0;
++        info.squad_mode = mode_state_.br_squad > 0;
++        info.phase = mode_state_.phase;
++        info.phases = mode_state_.br_phases > 0 ? int(mode_state_.br_phases) : kBrPhaseCount;
++        info.phase_left = mode_state_.phase_left;
++        info.drop_left = float(mode_state_.br_drop_left);
++        info.alive = mode_state_.br_alive;
++        info.kills = mode_state_.br_kills;
++        info.teams = mode_state_.br_teams;
++        info.damage = mode_state_.br_damage;
++        info.next_radius_m = mode_state_.br_next_radius > 0.0f ? mode_state_.br_next_radius / 100.0f : 0.0f;
++        hudv2::BrText bt;
++        hudv2::br_text(info, bt);
++        dl->AddRectFilledMultiColor(ui::stage(br.x0, br.y0), ui::stage(br.x1, br.y1), VAN_COL32(24, 33, 45, 228), VAN_COL32(24, 33, 45, 228), VAN_COL32(9, 14, 20, 212),
++                                    VAN_COL32(9, 14, 20, 212));
++        dl->AddRect(ui::stage(br.x0, br.y0), ui::stage(br.x1, br.y1), bt.outside ? ui::col(pal.bad, 0.95f) : ui::col(pal.bevel, 0.8f), 0, 0, ui::px(bt.outside ? 1.8f : 1.2f));
++        dl->AddRectFilled(ui::stage(br.x0, br.y0), ui::stage(br.x0 + 4.0f * s, br.y1), bt.outside ? ui::col(pal.bad) : ui::col(pal.gold));
++        ui::text(dl, ui::font_heading(), hudv2::kFontTitle * s, br.x0 + 14.0f * s, br.y0 + 6.0f * s, ui::col(bt.outside ? pal.warn : pal.text), bt.headline);
++        ui::text(dl, ui::font_bold(), hudv2::kFontBody * s, br.x0 + 14.0f * s, br.y0 + 36.0f * s, ui::col(pal.gold_bright), bt.timer);
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall * s, br.x0 + 14.0f * s, br.y0 + 58.0f * s, bt.outside ? ui::col(pal.bad) : ui::col(pal.text_dim), bt.next);
++        if (alive_) {
++            char kit[96];
++            if (mode_state_.br_armor > 0)
++                std::snprintf(kit, sizeof kit, "ARMOR %u %s   BANDAGES %u   MEDKITS %u", unsigned(mode_state_.br_armor), br_tier_name(mode_state_.br_armor_tier),
++                              unsigned(mode_state_.br_bandages), unsigned(mode_state_.br_medkits_large));
++            else
++                std::snprintf(kit, sizeof kit, "BANDAGES %u   MEDKITS %u", unsigned(mode_state_.br_bandages), unsigned(mode_state_.br_medkits_large));
++            ui::text(dl, ui::font_bold(), hudv2::kFontSmall * s, br.x0 + 14.0f * s, br.y0 + 82.0f * s, ui::col(pal.text_dim), kit);
++        }
+         if (alive_ && mode_state_.br_radius > 0 && mode_state_.br_drop_left == 0) {
+             const float dx = move_.origin.x - mode_state_.br_center.x, dz = move_.origin.z - mode_state_.br_center.z;
+-            if (std::sqrt(dx * dx + dz * dz) > mode_state_.br_radius) {
+-                ui::text(dl, ui::font_heading(), 22, cx, y, ui::col(pal.red), "OUTSIDE THE ZONE - MOVE IN", ui::Align::Center);
+-                y += 28;
+-            }
++            if (dx * dx + dz * dz > mode_state_.br_radius * mode_state_.br_radius)
++                ui::text(dl, ui::font_heading(), hudv2::kFontHead * s, cx, L.alert.y0, ui::col(pal.red), "OUTSIDE THE ZONE - MOVE IN", ui::Align::Center);
+         }
+         if (alive_ && mode_state_.br_downed) {
+             // Downed: crawl, bleed timer, and how far a teammate's revive has got.
+-            const std::string dn = eng::str::format("DOWNED   BLEEDING OUT IN %u s   CRAWL TO COVER", unsigned(std::ceil(std::max(0.0f, mode_state_.br_bleed_left))));
+-            ui::text(dl, ui::font_heading(), 22, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), dn, ui::Align::Center);
+-            ui::text(dl, ui::font_heading(), 22, cx, y, ui::col(pal.warn), dn, ui::Align::Center);
+-            y += 30;
+-            // Still revivable: a squadmate is standing and the bleed timer has not run out.
++            char dn[96];
++            std::snprintf(dn, sizeof dn, "DOWNED   BLEEDING OUT IN %u s   CRAWL TO COVER", unsigned(std::ceil(std::max(0.0f, mode_state_.br_bleed_left))));
++            ui::text(dl, ui::font_heading(), hudv2::kFontHead * s, cx, L.alert.y0, ui::col(pal.warn), dn, ui::Align::Center);
+             bool squad_up = false;
+             for (const BrMateNow& mate : mode_state_.br_mates)
+                 if ((mate.flags & 1) && !(mate.flags & 2)) {
+                     squad_up = true;
+                     break;
+                 }
+-            if (squad_up && br_squad_mode() && mode_state_.br_bleed_left > 0.0f) {
+-                const char* alive_line = "SQUAD STILL ALIVE";
+-                ui::text(dl, ui::font_bold(), 15, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), alive_line, ui::Align::Center);
+-                ui::text(dl, ui::font_bold(), 15, cx, y, ui::col(pal.lime), alive_line, ui::Align::Center);
+-                y += 22;
+-            }
++            if (squad_up && br_squad_mode() && mode_state_.br_bleed_left > 0.0f)
++                ui::text(dl, ui::font_bold(), hudv2::kFontBody * s, cx, L.alert.y0 + 24.0f * s, ui::col(pal.lime), "SQUAD STILL ALIVE", ui::Align::Center);
+             if (mode_state_.br_revive_left > 0.0f) bar("Teammate is reviving you - hold on", mode_state_.br_revive_left, ui::col(pal.good));
+         }
+-        if (alive_) {
+-            std::string kit = eng::str::format("Armor %u%s   Bandages %u   Medkits %u", unsigned(mode_state_.br_armor),
+-                                               mode_state_.br_armor > 0 ? (std::string(" (") + br_tier_name(mode_state_.br_armor_tier) + ")").c_str() : "",
+-                                               unsigned(mode_state_.br_bandages), unsigned(mode_state_.br_medkits_large));
+-            if (mode_state_.br_armor > 0 || mode_state_.br_bandages > 0 || mode_state_.br_medkits_large > 0) {
+-                ui::text(dl, ui::font_bold(), 14, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), kit, ui::Align::Center);
+-                ui::text(dl, ui::font_bold(), 14, cx, y, ui::col(pal.text), kit, ui::Align::Center);
+-                y += 20;
+-            }
+-        }
+         if (alive_ && mode_state_.br_medkit_left > 0.0f) {
+             const float total = mode_state_.br_heal_total > 0.0f ? mode_state_.br_heal_total : kBrMedkitSeconds;
+             bar(mode_state_.br_heal_kind >= 2 ? "Using large medkit - do not get hit" : "Using bandage - do not get hit",
+@@ -782,30 +797,38 @@
+                 break;
+             }
+         }
+-        // Your squad's list: colour, name, health or downed bleed timer.
++        // Your squad's list, in the left roster box under the radar: colour, name, health or the
++        // downed bleed timer. Text is 12 or larger.
+         if (alive_ && mode_state_.br_squad > 0 && !mode_state_.br_mates.empty()) {
+-            float sy = 208;
+-            const VanU32 title = ui::col(pal.gold_bright);
+-            ui::text(dl, ui::font_bold(), 12, 22, sy, title, eng::str::format("SQUAD  /  %s", br_squad_mode_name(mode_state_.br_squad)));
+-            sy += 18;
+-            for (const BrMateNow& mate : mode_state_.br_mates) {
++            const int n = int(std::min<size_t>(mode_state_.br_mates.size(), size_t(hudv2::kTeamMaxRows)));
++            const hudv2::Rect r = hudv2::frame(W, H, true, n).team_list;
++            dl->AddRectFilledMultiColor(ui::stage(r.x0, r.y0), ui::stage(r.x1, r.y1), VAN_COL32(24, 33, 45, 205), VAN_COL32(24, 33, 45, 185), VAN_COL32(9, 14, 20, 180),
++                                        VAN_COL32(9, 14, 20, 200));
++            dl->AddRect(ui::stage(r.x0, r.y0), ui::stage(r.x1, r.y1), ui::col(pal.bevel, 0.75f), 0, 0, ui::px(1.0f));
++            dl->AddRectFilled(ui::stage(r.x0, r.y0), ui::stage(r.x0 + 3, r.y0 + 20), ui::col(pal.gold_bright));
++            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, r.x0 + 10, r.y0 + 4, ui::col(pal.text_dim), eng::str::format("SQUAD  /  %s", br_squad_mode_name(mode_state_.br_squad)));
++            const float row = r.h() / float(std::max(1, n));
++            float sy = r.y0 + 23.0f * s;
++            for (int i = 0; i < n; ++i) {
++                const BrMateNow& mate = mode_state_.br_mates[size_t(i)];
+                 auto it = players_.find(mate.player);
+                 const std::string nm = it == players_.end() ? std::string("Soldier") : it->second.name;
+                 const VanU32 ink = ui::col(ui::team_colour(br_squad_colour(mate.squad)));
+-                dl->AddRectFilled(ui::stage(18, sy - 2), ui::stage(214, sy + 22), VAN_COL32(10, 15, 22, 180));
+-                dl->AddRectFilled(ui::stage(18, sy - 2), ui::stage(21, sy + 22), ink);
+-                ui::text(dl, ui::font_bold(), 12, 26, sy, mate.flags & 1 ? ui::col(pal.text) : ui::col(pal.text_dim), nm);
++                dl->AddRectFilled(ui::stage(r.x0 + 26.0f * s, sy - 2.0f * s), ui::stage(r.x1, sy + row - 4.0f * s), VAN_COL32(10, 15, 22, 150));
++                dl->AddRectFilled(ui::stage(r.x0 + 26.0f * s, sy - 2.0f * s), ui::stage(r.x0 + 29.0f * s, sy + row - 4.0f * s), ink);
++                ui::text(dl, ui::font_bold(), hudv2::kFontSmall, r.x0 + 34.0f * s, sy, mate.flags & 1 ? ui::col(pal.text) : ui::col(pal.text_dim), nm);
+                 if (mate.flags & 2) {
+-                    ui::text(dl, ui::font_bold(), 11, 210, sy + 2, ui::col(pal.warn), eng::str::format("DOWN %u s", unsigned(std::ceil(std::max(0.0f, mate.bleed_left)))), ui::Align::Right);
+-                    if (mate.revive > 0.0f) dl->AddRectFilled(ui::stage(22, sy + 20), ui::stage(22 + 188 * std::clamp(mate.revive, 0.0f, 1.0f), sy + 23), ui::col(pal.good));
++                    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, r.x1 - 8.0f * s, sy, ui::col(pal.warn), eng::str::format("DOWN %u s", unsigned(std::ceil(std::max(0.0f, mate.bleed_left)))), ui::Align::Right);
++                    if (mate.revive > 0.0f) dl->AddRectFilled(ui::stage(r.x0 + 34.0f * s, sy + 15.0f * s), ui::stage(r.x0 + 34.0f * s + (r.w() - 48.0f * s) * std::clamp(mate.revive, 0.0f, 1.0f), sy + 18.0f * s), ui::col(pal.good));
+                 } else if (mate.flags & 1) {
+                     const float hp = std::clamp(float(mate.health) / float(kMaxHealth), 0.0f, 1.0f);
+-                    dl->AddRectFilled(ui::stage(22, sy + 20), ui::stage(210, sy + 23), VAN_COL32(0, 0, 0, 140));
+-                    dl->AddRectFilled(ui::stage(22, sy + 20), ui::stage(22 + 188 * hp, sy + 23), hp > 0.5f ? ui::col(pal.good) : hp > 0.25f ? ui::col(pal.warn) : ui::col(pal.bad));
++                    dl->AddRectFilled(ui::stage(r.x0 + 34.0f * s, sy + 15.0f * s), ui::stage(r.x1 - 10.0f * s, sy + 18.0f * s), VAN_COL32(0, 0, 0, 150));
++                    dl->AddRectFilled(ui::stage(r.x0 + 34.0f * s, sy + 15.0f * s), ui::stage(r.x0 + 34.0f * s + (r.w() - 48.0f * s) * hp, sy + 18.0f * s),
++                                      hp > 0.5f ? ui::col(pal.good) : hp > 0.25f ? ui::col(pal.warn) : ui::col(pal.bad));
+                 } else {
+-                    ui::text(dl, ui::font_bold(), 11, 210, sy + 2, ui::col(pal.text_dim), "OUT", ui::Align::Right);
++                    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, r.x1 - 8.0f * s, sy, ui::col(pal.text_dim), "OUT", ui::Align::Right);
+                 }
+-                sy += 26;
++                sy += row;
+             }
+         }
+         if (alive_ && !mode_state_.br_downed) {
+@@ -817,18 +840,21 @@
+             if (nearby) {
+                 const BrItem item = BrItem(nearby->state);
+                 std::string what = br_item_name(item);
+-                if (item == BrItem::Weapon || item == BrItem::Throwable)
++                if (item == BrItem::Weapon || item == BrItem::Throwable) {
+                     if (const WeaponDef* w = weapon(u16(nearby->who))) what = w->name;
+-                else if (item == BrItem::Ammo) what = std::string(br_ammo_name(nearby->aux)) + " Ammo";
++                } else if (item == BrItem::Ammo) what = std::string(br_ammo_name(nearby->aux)) + " Ammo";
+                 else if (item == BrItem::Medkit) what = "Bandage";
+                 else if (item == BrItem::MedkitLarge) what = "Large Medkit";
+                 else if (item == BrItem::Armor) what = std::string(br_tier_name(nearby->tier)) + " Armor";
+                 if (item == BrItem::Weapon) what = std::string(br_tier_name(nearby->tier)) + " " + what;
+                 const std::string key = prompt_label(Action::Use);
+                 const std::string take = (key.empty() ? std::string() : key + "   ") + "TAKE " + eng::str::upper(what);
+-                ui::text(dl, ui::font_bold(), 16, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), take, ui::Align::Center);
+-                ui::text(dl, ui::font_bold(), 16, cx, y, ui::col(pal.gold_bright), take, ui::Align::Center);
+-                y += 22;
++                // In the bottom interaction prompt box (clear of the objective box and the crosshair).
++                const float py = L.prompt.y0;
++                const float tw = std::min(ui::text_size(ui::font_bold(), hudv2::kFontBody, take).x / ui::scale() + 44.0f, L.prompt.w());
++                dl->AddRectFilled(ui::stage(cx - tw * 0.5f, py - 4), ui::stage(cx + tw * 0.5f, py + 26), VAN_COL32(9, 14, 20, 215), ui::px(4));
++                dl->AddRect(ui::stage(cx - tw * 0.5f, py - 4), ui::stage(cx + tw * 0.5f, py + 26), ui::col(pal.gold, 0.75f), ui::px(4), 0, ui::px(1.2f));
++                ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx, py, ui::col(pal.gold_bright), take, ui::Align::Center, false);
+             }
+         }
+     }
+@@ -838,11 +864,11 @@
+                 if (o.state == 1) bar(who(o.who) + eng::str::format(" setting the bomb at site %c", 'A' + o.index), o.progress, ui::col(pal.red));
+                 if (o.state == 2 || o.state == 3) {
+                     // The fuse, big, until it goes off or is made safe.
+-                    const int s = int(std::ceil(o.timer));
+-                    const bool flash = s <= 10 && std::fmod(now, 0.5) < 0.25;
+-                    art_at(dl, "inf/bomb.bmp", cx - 70, y + 14, 30);
+-                    ui::text(dl, ui::font_heading(), 28, cx + 10, y, ui::col(flash ? pal.warn : pal.red), eng::str::format("0:%02d", s), ui::Align::Center);
+-                    y += 36;
++                    const int fs = int(std::ceil(o.timer));
++                    const bool flash = fs <= 10 && std::fmod(now, 0.5) < 0.25;
++                    art_at(dl, "inf/bomb.bmp", cx - 70, y + 10, 30);
++                    ui::text(dl, ui::font_heading(), 28, cx + 10, y, ui::col(flash ? pal.warn : pal.red), eng::str::format("0:%02d", fs), ui::Align::Center);
++                    y += 34;
+                     if (o.state == 3) bar(who(o.who) + " making it safe", o.progress, ui::col(pal.blue));
+                 }
+                 break;
+@@ -876,22 +902,27 @@
+         }
+         y += 30;
+     }
+-    // What just happened, newest at the bottom, each for six seconds.
+-    for (const ModeNote& n : mode_notes_) {
+-        const float age = float(now - n.at);
+-        if (age > 6.0f) continue;
+-        const float a = std::clamp(6.0f - age, 0.0f, 1.0f);
+-        ui::text(dl, ui::font_bold(), 14, cx + 1, y + 1, VAN_COL32(0, 0, 0, int(200 * a)), n.text, ui::Align::Center);
+-        ui::text(dl, ui::font_bold(), 14, cx, y, (n.colour & 0x00FFFFFFu) | (u32(255 * a) << 24), n.text, ui::Align::Center);
+-        y += 19;
++    // What just happened, newest at the bottom of the notes box (bottom left, above the health
++    // plate and clear of the weapon bar and the chat), each for six seconds.
++    {
++        float ny = L.notes.y1 - 18.0f * s;
++        for (auto it = mode_notes_.rbegin(); it != mode_notes_.rend() && ny >= L.notes.y0; ++it) {
++            const ModeNote& n = *it;
++            const float age = float(now - n.at);
++            if (age > 6.0f) continue;
++            const float a = std::clamp(6.0f - age, 0.0f, 1.0f);
++            ui::text(dl, ui::font_bold(), 14, L.notes.x0 + 1, ny + 1, VAN_COL32(0, 0, 0, int(190 * a)), n.text);
++            ui::text(dl, ui::font_bold(), 14, L.notes.x0, ny, (n.colour & 0x00FFFFFFu) | (u32(255 * a) << 24), n.text);
++            ny -= 18.0f * s;
++        }
+     }
+     // Team Slayer: the rage gauge over the health (inf/mode/teamdeathmatch2's rage bar, in its colours).
+     if (settings_.mode == Mode::TeamSlayer && alive_) {
+         const RoleNow* mine = role_of(me_);
+         const bool raging = mine && (mine->flags & kRoleRage);
+         const float fill = raging ? 1.0f : float(mode_state_.rage) / float(kRageDeaths);
+-        const float x0 = 24, y0 = ui::stage_h() - 158;
+-        ui::text(dl, ui::font_heading(), 15, x0, y0 - 18, raging ? ui::col(pal.red) : ui::col(pal.text_dim), raging ? "RAGE" : "Rage", ui::Align::Left);
++        const float x0 = L.health.x0, y0 = L.health.y0 - 24.0f * s;
++        ui::text(dl, ui::font_heading(), hudv2::kFontSmall, x0, y0 - 18.0f * s, raging ? ui::col(pal.red) : ui::col(pal.text_dim), raging ? "RAGE" : "Rage", ui::Align::Left);
+         dl->AddRectFilled(ui::stage(x0, y0), ui::stage(x0 + 190, y0 + 10), VAN_COL32(40, 40, 40, 200));
+         dl->AddRectFilled(ui::stage(x0, y0), ui::stage(x0 + 190 * std::clamp(fill, 0.0f, 1.0f), y0 + 10), raging ? VAN_COL32(230, 60, 30, 255) : VAN_COL32(150, 40, 25, 230));
+     }
