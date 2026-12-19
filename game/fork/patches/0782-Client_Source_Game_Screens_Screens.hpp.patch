@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Screens/Screens.hpp
++++ b/Client/Source/Game/Screens/Screens.hpp
+@@ -48,6 +48,8 @@
+     int home_shop_page = 0;
+     int home_shop_sel = 0;         // Shop panel: item index whose 3D preview is shown
+     int home_loadout_sel = 0;      // Loadout panel: slot whose 3D preview is shown
++    int home_loadout_page = 0;     // Loadout panel: page of owned weapons for the picked slot
++    int home_kit_open = 0;         // Loadout panel: 1 = attachment picker for the picked weapon
+     int home_ranked_tab = 0;       // 0 queue/profile, 1 leaderboard
+     int home_ranked_mode = 0;      // ranked queue mode: 0 TDM, 1 S&D
+     bool home_ranked_dev = false;  // dev-only bot fill opt-in (shown when the service allows it)
