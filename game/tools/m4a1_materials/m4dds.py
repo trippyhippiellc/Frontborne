@@ -8,10 +8,10 @@ engine's loader passes the bytes straight through to the GPU (see m4lib.py).
 from __future__ import annotations
 
 import struct
+import zlib
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
 
 # ── BC1 (DXT1) encoder and DDS writer with full mip chain ───────────────────────
@@ -124,9 +124,8 @@ def encode_dds_bc1(rgb, mips=True):
             last = _mip_half(last)
             levels.append(_encode_bc1_blocks(last))
         else:
-            # downsample with edge clamp to 1x1; encode as a padded 4x4 block
-            img = Image.fromarray(last, "RGB").resize((nw, nh), Image.Resampling.BOX)
-            last = np.asarray(img, dtype=np.uint8)
+            # box downsample the last 4x4 -> 2x2 -> 1x1 levels with numpy only
+            last = _mip_half(last)
             pad = np.pad(last, ((0, 4 - nh), (0, 4 - nw), (0, 0)), mode="edge")
             levels.append(_encode_bc1_blocks(pad))
     nlev = len(levels)
@@ -147,8 +146,23 @@ def encode_dds_bc1(rgb, mips=True):
 
 
 def save_png(path, rgb):
-    img = Image.fromarray(rgb, "RGB")
-    img.save(path, optimize=True)
+    """Write an 8-bit RGB PNG with the standard library only (no Pillow needed)."""
+    a = np.ascontiguousarray(rgb, dtype=np.uint8)
+    if a.ndim != 3 or a.shape[2] != 3:
+        raise ValueError("save_png expects a uint8 RGB array")
+    h, w, _ = a.shape
+    rows = bytearray()
+    for y in range(h):
+        rows.append(0)
+        rows.extend(a[y].tobytes())
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    blob = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b""))
+    Path(path).write_bytes(blob)
 
 
 def dds_memory_bytes(levels_len):

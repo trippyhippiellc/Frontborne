@@ -1,9 +1,11 @@
 # M4A1 texture handoff (geometry chat / owner)
 
-Status at 22:40 UTC, 19 Dec 2026: the M4A1 pipeline scripts are on `main`
-(`m4_build.py`, `m4_finish.py`), and the texture set has now been baked and rendered on the
-real model built by those scripts. The binary asset files (`m4a1.blend`, `export/*.lma`,
-`export/*.png`, PBR PNGs) are still not on `main`.
+Status at 23:10 UTC, 19 Dec 2026: the owner chose the model-bake atlas as the single
+shipping diffuse texture. `Build M4A1.cmd` now runs `m4_build.py`, `m4_finish.py`, then
+`game/tools/m4a1_materials/build_final_dds.py` (Blender only, no Pillow), which writes
+`export/sf_a_g_m4a1_hi.dds` and replaces `export/sf_a_g_m4a1_hi.png` with the matching
+model-bake PNG. The installer packs the DDS when present and `--require-dds` (used by the
+build) refuses a missing DDS. Binary asset files are still not committed to `main`.
 
 ## Engine fact
 
@@ -17,10 +19,11 @@ belong in the `.blend` only and must not be added as runtime layers or extra dra
 
 ## Files
 
-* Model-bake atlas on the real final UV layout (the preferred runtime set):
-  `game/assets/m4a1/textures/sf_a_g_m4a1_hi.dds` and `.png`
-  (DDS SHA-256 `f3e7db7e3658521f09e7e5ca5486452155555d3d974053f2b2a5302542952305`,
-  PNG SHA-256 `98f4f43055547e06442b2d24cd9e87b49c5e04e253bb8a8b012c3e11d67931ba`).
+* Model-bake atlas on the real final UV layout (the single shipping diffuse set):
+  `game/assets/m4a1/export/sf_a_g_m4a1_hi.dds` and `.png`
+  (DDS SHA-256 `5bfc0411109228adf21ad41560d03b67cd62424f3651f04b4e933f196f1b8a7f`,
+  PNG SHA-256 `5db0e631250e37a8ccbc12da2841c33a09545bfa873549969d522359be888986`).
+  Workspace copies: `game/assets/m4a1/textures/sf_a_g_m4a1_hi.dds` and `.png`.
   Its manifest is `game/assets/m4a1/textures/m4a1_materials_model_bake.json`.
 * Generic band atlas (fallback when a mesh has no usable UVs):
   `sf_a_g_m4a1_hq.dds` / `.png` (regenerated bit-exactly by `m4lib.py`, see below).
@@ -42,8 +45,8 @@ py -3 game/tools/m4a1_materials/check_m4a1_textures.py --textures game/assets/m4
 
 Expected band-atlas DDS SHA-256 (independent of file name):
 `6092b360126f23a330ea1a274c5eb31502999114853c1def41769507e95261b5`.
-Expected band-atlas PNG SHA-256:
-`fcd717dd7b158e9c42afbe0ba423860e66dd434ff96d4741d9ba8d3d2484b2f3`.
+Expected band-atlas PNG SHA-256 (stdlib PNG writer; DDS hash above is unchanged):
+`2f7136cb1bc67569d0bf55a2b8689295929472eb257279322dc713c797120f42`.
 
 ## Baked and verified on the real model (22:32-22:37 UTC)
 
@@ -76,10 +79,10 @@ the real UV layout; the mesh does not use the band atlas's marking boxes.
    stem `sf_a_g_m4a1_hi`. Put the baked `sf_a_g_m4a1_hi.dds` beside
    `game/assets/m4a1/export/sf_a_g_m4a1_hi.png` (or replace the PNG with the matching baked
    PNG). The engine resolves `.dds` before `.png`, so the DDS is what the game loads.
-2. **Installer change needed.** `game/tools/m4a1/install_m4a1.py` currently packs only
-   `export/sf_a_g_m4a1_hi.png` into `weapon_902.sff`; it will not pick up a `.dds` until it
-   adds `sf_a_g_m4a1_hi.dds` to the archive rows. Otherwise the game loads the 4.3 MB PNG
-   (22.4 MB uncompressed RGBA8 at runtime) instead of the 2.8 MB DXT1 atlas.
+2. **Installer now packs the DDS.** `game/tools/m4a1/install_m4a1.py` packs
+   `sf_a_g_m4a1_hi.dds` when it exists and checks that the archive resolves to the DDS.
+   `--require-dds` (passed by `Build M4A1.cmd`) makes a missing DDS a hard error; without
+   the flag the installer warns and falls back to PNG so manual installs still work.
 3. **Single source of the diffuse atlas.** `m4_finish.py` bakes its own procedural base
    colour plus `m4a1_normal/roughness/metallic.png`. Pick one diffuse atlas for the
    benchmark: our model bake above, or `m4_finish.py`'s. Do not ship both.
@@ -92,8 +95,9 @@ the real UV layout; the mesh does not use the band atlas's marking boxes.
 
 ## Still required
 
-* Owner: run `Build M4A1.cmd` (or the three manual steps) on Windows with the final files;
-  add the DDS to the installer; confirm the layer name `sf_a_g_m4a1_hi`.
+* Owner: run `Build M4A1.cmd` on Windows (Blender 5.1.1 and `py -3`); confirm the layer
+  name `sf_a_g_m4a1_hi` and the new build step work with Blender 5.1.1. The step was
+  verified here with Blender 4.5.18.
 * In-engine verification on Windows (D3D11 `sfrender` or built client) is still required;
   only the texture header/decoder path and Blender Cycles previews were verified here.
 * FP/ADS preview framing in `model_bake_fp.jpg`/`model_bake_ads.jpg` comes from this

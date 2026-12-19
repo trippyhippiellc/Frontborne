@@ -1,5 +1,8 @@
 {
- "atlas_px": [2048, 2048],
+ "atlas_px": [
+  2048,
+  2048
+ ],
  "runtime_format": "DDS DXT1/BC1, opaque, full mip chain",
  "engine_texture_support": {
   "diffuse_albedo": true,
@@ -9,31 +12,147 @@
   "note": "ps_model samples one Texture2D at t0 (base colour) with vertex normals; no extra map slots."
  },
  "bands": {
-  "anodized": {"y0": 0, "y1": 384, "tile_mm": 240.0, "purpose": "upper/lower receiver, buffer tube, castle nut, rail, sight bases"},
-  "parkerized": {"y0": 384, "y1": 768, "tile_mm": 220.0, "purpose": "barrel, gas block, flash hider, trigger group, pins"},
-  "polymer": {"y0": 768, "y1": 1152, "tile_mm": 200.0, "purpose": "stock, grip, handguard panels, rail covers"},
-  "magazine": {"y0": 1152, "y1": 1408, "tile_mm": 150.0, "purpose": "aluminium magazine body"},
-  "rubber": {"y0": 1408, "y1": 1536, "tile_mm": 90.0, "purpose": "butt pad and rubber grip inserts"},
-  "bare_steel": {"y0": 1536, "y1": 1792, "tile_mm": 130.0, "purpose": "charging handle, bolt carrier, sling hardware, small bright parts"},
-  "markings": {"y0": 1792, "y1": 2048, "tile_mm": 0.0, "purpose": "rollmarks, selector text, magazine and barrel stamps"}
+  "anodized": {
+   "y0": 0,
+   "y1": 384,
+   "tile_mm": 240.0
+  },
+  "parkerized": {
+   "y0": 384,
+   "y1": 768,
+   "tile_mm": 220.0
+  },
+  "polymer": {
+   "y0": 768,
+   "y1": 1152,
+   "tile_mm": 200.0
+  },
+  "magazine": {
+   "y0": 1152,
+   "y1": 1408,
+   "tile_mm": 150.0
+  },
+  "rubber": {
+   "y0": 1408,
+   "y1": 1536,
+   "tile_mm": 90.0
+  },
+  "bare_steel": {
+   "y0": 1536,
+   "y1": 1792,
+   "tile_mm": 130.0
+  },
+  "markings": {
+   "y0": 1792,
+   "y1": 2048,
+   "tile_mm": 0.0
+  }
  },
  "markings": {
-  "rollmark": [36, 1812, 640, 1896],
-  "property": [664, 1812, 1330, 1880],
-  "selector": [1360, 1808, 1988, 1900],
-  "magazine": [36, 1920, 290, 2012],
-  "caliber": [330, 1920, 610, 1982],
-  "maker": [650, 1920, 1040, 1982],
-  "serial": [1080, 1920, 1420, 1964],
-  "selector_red": [1440, 1920, 1750, 1998]
+  "rollmark": {
+   "x0": 36,
+   "y0": 1812,
+   "x1": 640,
+   "y1": 1896
+  },
+  "property": {
+   "x0": 664,
+   "y0": 1812,
+   "x1": 1330,
+   "y1": 1880
+  },
+  "selector": {
+   "x0": 1360,
+   "y0": 1808,
+   "x1": 1988,
+   "y1": 1900
+  },
+  "magazine": {
+   "x0": 36,
+   "y0": 1920,
+   "x1": 290,
+   "y1": 2012
+  },
+  "caliber": {
+   "x0": 330,
+   "y0": 1920,
+   "x1": 610,
+   "y1": 1982
+  },
+  "maker": {
+   "x0": 650,
+   "y0": 1920,
+   "x1": 1040,
+   "y1": 1982
+  },
+  "serial": {
+   "x0": 1080,
+   "y0": 1920,
+   "x1": 1420,
+   "y1": 1964
+  },
+  "selector_red": {
+   "x0": 1440,
+   "y0": 1920,
+   "x1": 1750,
+   "y1": 1998
+  }
  },
  "materials": {
-  "anodized": {"base_srgb": [44, 47, 52], "kind": "aluminium", "roughness_painted_only": 0.42},
-  "parkerized": {"base_srgb": [56, 57, 57], "kind": "steel", "roughness_painted_only": 0.72},
-  "polymer": {"base_srgb": [37, 38, 40], "kind": "polymer", "roughness_painted_only": 0.86},
-  "magazine": {"base_srgb": [72, 75, 79], "kind": "aluminium", "roughness_painted_only": 0.50},
-  "rubber": {"base_srgb": [23, 23, 24], "kind": "rubber", "roughness_painted_only": 0.95},
-  "bare_steel": {"base_srgb": [120, 124, 129], "kind": "steel", "roughness_painted_only": 0.34}
+  "anodized": {
+   "base_srgb": [
+    44,
+    47,
+    52
+   ],
+   "kind": "aluminium",
+   "roughness_painted_only": 0.42
+  },
+  "parkerized": {
+   "base_srgb": [
+    56,
+    57,
+    57
+   ],
+   "kind": "steel",
+   "roughness_painted_only": 0.72
+  },
+  "polymer": {
+   "base_srgb": [
+    37,
+    38,
+    40
+   ],
+   "kind": "polymer",
+   "roughness_painted_only": 0.86
+  },
+  "magazine": {
+   "base_srgb": [
+    72,
+    75,
+    79
+   ],
+   "kind": "aluminium",
+   "roughness_painted_only": 0.5
+  },
+  "rubber": {
+   "base_srgb": [
+    23,
+    23,
+    24
+   ],
+   "kind": "rubber",
+   "roughness_painted_only": 0.95
+  },
+  "bare_steel": {
+   "base_srgb": [
+    120,
+    124,
+    129
+   ],
+   "kind": "steel",
+   "roughness_painted_only": 0.34
+  }
  },
  "atlas_file": "sf_a_g_m4a1_hq.dds",
  "source_png": "sf_a_g_m4a1_hq.png",
@@ -41,6 +160,13 @@
  "gpu_bytes": 2796216,
  "file_bytes": 2796344,
  "atlas_sha256": "6092b360126f23a330ea1a274c5eb31502999114853c1def41769507e95261b5",
- "source_png_sha256": "fcd717dd7b158e9c42afbe0ba423860e66dd434ff96d4741d9ba8d3d2484b2f3",
- "band_seam_error": {"anodized": 0.07, "parkerized": 0.37, "polymer": 0.16, "magazine": 0.0, "rubber": 0.16, "bare_steel": 0.01}
+ "source_png_sha256": "2f7136cb1bc67569d0bf55a2b8689295929472eb257279322dc713c797120f42",
+ "band_seam_error": {
+  "anodized": 0.07,
+  "parkerized": 0.37,
+  "polymer": 0.16,
+  "magazine": 0.0,
+  "rubber": 0.16,
+  "bare_steel": 0.01
+ }
 }

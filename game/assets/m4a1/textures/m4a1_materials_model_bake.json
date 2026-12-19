@@ -1,6 +1,6 @@
 {
- "generator": "game/tools/m4a1_materials/bake_model_atlas.py",
- "source_model": "m4a1.blend via committed m4_build.py + m4_finish.py, role-named OBJ export (64 parts, 26,760 tris)",
+ "generator": "game/tools/m4a1_materials/build_final_dds.py (bake_model_atlas.py + m4dds.py)",
+ "source_model": "game/assets/m4a1/m4a1.blend from m4_build.py + m4_finish.py; role-named OBJ export (64 parts, 26,760 tris)",
  "atlas_px": [
   2048,
   2048
@@ -11,7 +11,9 @@
  "mip_levels": 12,
  "gpu_bytes": 2796216,
  "file_bytes": 2796344,
- "png_bytes": 1893865,
+ "png_bytes": 2402004,
+ "dds_sha256": "5bfc0411109228adf21ad41560d03b67cd62424f3651f04b4e933f196f1b8a7f",
+ "png_sha256": "5db0e631250e37a8ccbc12da2841c33a09545bfa873549969d522359be888986",
  "materials": [
   "anodized",
   "bare_steel",
