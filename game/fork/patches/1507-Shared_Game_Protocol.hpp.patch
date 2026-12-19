@@ -1,0 +1,20 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -1334,7 +1334,7 @@
+     // your armour and medkits, how long your medkit has left, alive count and your kills.
+     Vec3 br_center;
+     float br_radius = 0, br_next_radius = 0;
+-    u16 br_damage = 0, br_armor = 0, br_alive = 0, br_kills = 0;
++    u16 br_damage = 0, br_armor = 0, br_alive = 0, br_kills = 0, br_teams = 0;   // br_teams: squads still standing (solo: same as alive)
+     u8 br_medkits = 0;
+     float br_medkit_left = 0;
+     Vec3 br_next_center;         // where the next circle is (phase 29)
+@@ -1365,7 +1365,7 @@
+         s.u8(rage), s.u8(vs_mine), s.u8(vs_theirs);
+         s.vec3(br_center);
+         s.f32(br_radius), s.f32(br_next_radius);
+-        s.u16(br_damage), s.u16(br_armor), s.u16(br_alive), s.u16(br_kills);
++        s.u16(br_damage), s.u16(br_armor), s.u16(br_alive), s.u16(br_kills), s.u16(br_teams);
+         s.u8(br_medkits), s.f32(br_medkit_left);
+         s.vec3(br_next_center);
+         s.u16(br_drop_left), s.u8(br_phases);
