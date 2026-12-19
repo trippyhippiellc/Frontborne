@@ -29,7 +29,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -352,6 +351,7 @@ def paint_material_3d(name, q, seed=4401):
 # ── decal projection ───────────────────────────────────────────────────────────
 def make_decal_image(box, dark_bg=False):
     """Draw one stencil box from m4lib.MARKINGS onto a transparent RGBA image."""
+    from PIL import Image, ImageDraw  # decals are optional and dev-only; the plain bake needs no Pillow
     x0, y0, x1, y1 = box
     w, h = x1 - x0, y1 - y0
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
