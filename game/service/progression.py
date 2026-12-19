@@ -17,6 +17,8 @@ import ed25519
 import fairplay
 from catalog import SLOT_CELLS, STARTER_CODES, WEAPON_BY_CODE, WEAPON_BY_ID, WEAPONS
 from catalog_attachments import ATTACH_SLOTS, ATTACHMENT_BY_CODE, ATTACHMENT_BY_ID, ATTACHMENTS, compatible
+from catalog_cosmetics import (CAMO_BY_CODE, CAMO_BY_ID, CAMOS, LOOK_BY_CODE, LOOK_BY_ID, LOOKS, STARTER_LOOK,
+                               camo_by_key, look_by_key, unlock_met, unlock_payload)
 from catalog_gear import FORCE_BY_CODE, FORCE_BY_ID, FORCES, ITEM_BY_CODE, ITEM_BY_ID, ITEMS, STARTER_FORCES
 from store import b64u, compact, default_stats, now
 
@@ -182,6 +184,8 @@ def _sync_record(acc):
     record["equipped"] = equipped
     record["owned_attachments"] = list(acc.get("owned_attachments", []))
     record["attachments"] = {code: dict(slots) for code, slots in acc.get("attachments", {}).items() if slots}
+    record["camos"] = {code: camo for code, camo in acc.get("camos", {}).items() if camo}
+    record["look"] = str(acc.get("look", STARTER_LOOK) or STARTER_LOOK)
 
 
 def ensure_account(acc):
@@ -314,6 +318,43 @@ def ensure_account(acc):
             chosen[weapon["code"]] = clean
     acc["attachments"] = chosen
 
+    # Weapon camos and operator looks (patches 1060-1099): earned by playing, or bought for coins.
+    owned_camos = []
+    for code in (acc.get("owned_camos") if isinstance(acc.get("owned_camos"), list) else []):
+        code = str(code)
+        item = camo_by_key(code)
+        if item and item["code"] not in owned_camos:
+            owned_camos.append(item["code"])
+    for item in CAMOS:
+        if item["code"] not in owned_camos and unlock_met(acc, item):
+            owned_camos.append(item["code"])
+    acc["owned_camos"] = owned_camos
+    owned_looks = []
+    for code in (acc.get("owned_looks") if isinstance(acc.get("owned_looks"), list) else []):
+        code = str(code)
+        item = look_by_key(code)
+        if item and item["code"] not in owned_looks:
+            owned_looks.append(item["code"])
+    for item in LOOKS:
+        if item["code"] not in owned_looks and (item.get("starter") or unlock_met(acc, item)):
+            owned_looks.append(item["code"])
+    acc["owned_looks"] = owned_looks
+    chosen_camos = {}
+    raw_camos = acc.get("camos") if isinstance(acc.get("camos"), dict) else {}
+    for wcode, ccode in raw_camos.items():
+        weapon = WEAPON_BY_CODE.get(str(wcode).upper()) or WEAPON_BY_CODE.get(str(wcode))
+        item = camo_by_key(ccode)
+        if not weapon or not item or weapon["code"] not in owned:
+            continue
+        if item["code"] not in owned_camos:
+            continue
+        chosen_camos[weapon["code"]] = item["code"]
+    acc["camos"] = chosen_camos
+    chosen_look = look_by_key(acc.get("look", STARTER_LOOK))
+    if not chosen_look or chosen_look["code"] not in owned_looks:
+        chosen_look = LOOK_BY_CODE[STARTER_LOOK]
+    acc["look"] = chosen_look["code"]
+
     raw_loadout = record.get("loadout")
     if not isinstance(raw_loadout, list) or not raw_loadout:
         raw_loadout = ["A006", "A002", "K001", "A010", "", ""]
@@ -345,6 +386,10 @@ def _account_me(store, acc):
     value["equipped_items"] = list(acc.get("equipped_items", []))
     value["owned_attachments"] = list(acc.get("owned_attachments", []))
     value["attachments"] = {code: dict(slots) for code, slots in acc.get("attachments", {}).items()}
+    value["owned_camos"] = list(acc.get("owned_camos", []))
+    value["camos"] = dict(acc.get("camos", {}))
+    value["owned_looks"] = list(acc.get("owned_looks", []))
+    value["look"] = str(acc.get("look", STARTER_LOOK) or STARTER_LOOK)
     value["daily"] = daily_payload(acc)
     level = xp_level(acc.get("xp", 0))
     value["level"] = level
@@ -434,9 +479,9 @@ def buy(store, acc, item_key):
     return progression_extra.buy(store, acc, item_key)
 
 
-def save_loadout(store, acc, weapons, force=None, equipped=None, attachments=None):
+def save_loadout(store, acc, weapons, force=None, equipped=None, attachments=None, camos=None, look=None):
     import progression_extra
-    return progression_extra.save_loadout(store, acc, weapons, force, equipped, attachments)
+    return progression_extra.save_loadout(store, acc, weapons, force, equipped, attachments, camos, look)
 
 
 def apply_report(store, body, ranked_mode=None, server_id=None, digest=None):
