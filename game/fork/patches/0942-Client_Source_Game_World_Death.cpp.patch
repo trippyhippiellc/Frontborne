@@ -1,0 +1,370 @@
+--- a/Client/Source/Game/World/Death.cpp
++++ b/Client/Source/Game/World/Death.cpp
+@@ -1,11 +1,16 @@
+ // Down, and between rounds (TacticalFPS's Death.cpp, Gameplan 2.5-2.7 and 2.9):
+ //
+-//   - the death screen: who killed you, with what, from how far, and how much they had left -- the
+-//     question everybody asks -- with what each of you did to the other this life, and how long
+-//     until you are back (a respawn) or that you wait for the next round;
+-//   - spectating, in a round with no respawn: after a moment on your own body, a living teammate's
+-//     view (anyone's in a game without sides): click for the next, right click the one before,
+-//     Space their eyes or behind them;
++//   - the kill cam (Round 18): when you are killed, about three seconds on the killer's view of
++//     the moment, replayed from the small ring of his poses each soldier keeps (Game/DeathCam.hpp),
++//     with a calm slate: who, with what, from how far. Space, click or a pad button skips it;
++//   - spectating, after the kill cam: a living teammate (the killer, or anyone in a game without
++//     sides), free-look round them with the mouse or the right stick, arrow keys / shoulder
++//     buttons / clicks for the next and previous soldier, Space for their eyes or an over-the-
++//     shoulder camera. Battle Royale: a living squadmate, or a slow orbit round where you fell
++//     until the match ends when no squadmate is left;
++//   - the death card: who killed you, with what, from how far, and how much they had left, with
++//     what each of you did to the other this life, and how long until you are back (a respawn) or
++//     that you wait for the next round;
+ //   - the round's summary under the original's win / lose / draw art: why it ended, the score, and
+ //     who did the most;
+ //   - the netgraph (the options' "Show the net graph"): the ping and the frame rate over the last three
+@@ -15,6 +20,7 @@
+ #include "Game/App.hpp"
+ #include "Game/Screens/Screens.hpp"
+ #include "Game/Settings.hpp"
++#include "Game/ThirdPersonCamera.hpp"
+ #include "Game/Ui/Ui.hpp"
+ 
+ #include "Engine/Core/Strings.hpp"
+@@ -28,6 +34,7 @@
+ namespace lsf {
+ 
+ using namespace proto;
++using eng::Vec3;
+ 
+ namespace {
+ 
+@@ -36,66 +43,266 @@
+ 
+ }  // namespace
+ 
+-void GameWorld::spectate_next(int dir) {
++// Who you may watch now (World/Death.cpp): Battle Royale only your living squadmates; the
++// other team games your living teammates (and the killer when none of them is left); a game
++// without sides anyone living.
++void GameWorld::collect_watchable(std::vector<u32>& ids) const {
++    ids.clear();
++    const bool br = settings_.mode == Mode::BattleRoyale;
+     const bool teams = mode_info(settings_.mode).teams;
++    for (const auto& [id, p] : players_) {
++        if (id == me_ || !p.alive || !p.body.model) continue;
++        if (br) {
++            if (!br_squad_mode() || !same_squad(id, me_)) continue;
++        } else if (teams && p.team != team_) {
++            continue;
++        }
++        ids.push_back(id);
++    }
++    if (ids.empty() && !br && death_ && death_->killer != 0) {
++        const auto it = players_.find(death_->killer);
++        if (it != players_.end() && it->second.alive) ids.push_back(death_->killer);
++    }
++}
++
++void GameWorld::spectate_next(int dir) {
++    std::vector<u32> ids;
++    collect_watchable(ids);
++    const u32 next = dc::next_target(ids, spectating_, dir);
++    if (next == 0) return;
++    spectating_ = next;
++    death_flow_.target = next;
++    spec_off_yaw_ = spec_off_pitch_ = 0;
++}
++
++// The kill cam is over (or was skipped): watch a living squadmate / teammate, or the killer, or
++// orbit where you fell in Battle Royale when nobody is left on your squad.
++void GameWorld::begin_post_death(double now) {
+     std::vector<u32> ids;
+-    for (const auto& [id, p] : players_)
+-        if (id != me_ && p.alive && p.body.model && (!teams || p.team == team_)) ids.push_back(id);
++    collect_watchable(ids);
++    spectating_ = 0;
+     if (ids.empty()) {
+-        spectating_ = 0;
++        if (settings_.mode == Mode::BattleRoyale) {
++            death_flow_.orbit(now, yaw_);
++        } else {
++            death_flow_.spectate(0);   // nobody to watch: stay on your own body
++        }
+         return;
+     }
+-    auto it = std::find(ids.begin(), ids.end(), spectating_);
+-    const int at = it == ids.end() ? (dir > 0 ? -1 : 0) : int(it - ids.begin());
+-    spectating_ = ids[size_t((at + dir + int(ids.size())) % int(ids.size()))];
++    u32 pick = ids.front();
++    if (death_ && death_->killer != 0 && dc::has_target(ids, death_->killer) && settings_.mode != Mode::BattleRoyale) {
++        // A teammate is the usual view; the killer only when he is the one left to see in a
++        // game without sides.
++        if (!mode_info(settings_.mode).teams) pick = death_->killer;
++    }
++    death_flow_.spectate(pick);
++    spectating_ = pick;
++    spec_off_yaw_ = spec_off_pitch_ = 0;
++    spec_view_ = third_person_ ? WatchView::Chase : WatchView::Eyes;
+ }
+ 
+-void GameWorld::spectate_update() {
++// Dead: the kill cam, then spectate or the Battle Royale death orbit. Respawn resets everything
++// (spawn_local -> death_flow_.alive()) so this returns on the very next frame.
++void GameWorld::update_death_camera(float dt, double now) {
++    if (watching_) return;
++    if (alive_) {
++        if (death_flow_.phase != dc::Phase::Alive) {
++            death_flow_.alive();
++            killcam_play_.stop();
++            killcam_hide_ = 0;
++            spectating_ = 0;
++            spec_off_yaw_ = spec_off_pitch_ = 0;
++        }
++        return;
++    }
++    if (match_over_) return;
++    if (death_flow_.phase == dc::Phase::Alive) return;   // a staged test death: plain body view
++
+     eng::Input& in = app_.window().input();
+     const bool free = !dialog_up() && !menu_open_ && !chat_open_;
+-    // The one watched went down (or left): the next living one.
+-    if (spectating_) {
+-        auto it = players_.find(spectating_);
+-        if (it == players_.end() || !it->second.alive) spectating_ = 0;
++    const eng::Gamepad* pad = app_.pad_in_hand();
++
++    if (death_flow_.kill_cam_phase()) {
++        // Skippable with Space, a click, a pad button or a tap.
++        if (free) {
++            bool skip = in.key_pressed(VK_SPACE) || in.mouse_pressed(0) || in.mouse_pressed(1);
++            if (pad && (pad->pressed(eng::kPadA) || pad->pressed(eng::kPadB) || pad->pressed(eng::kPadStart))) skip = true;
++            if (touch_.pressed(Action::Shoot) || touch_.pressed(Action::Jump)) skip = true;
++            if (skip) death_flow_.skip(now);
++        }
++        if (death_flow_.advance(now)) {
++            killcam_play_.stop();
++            killcam_hide_ = 0;
++            begin_post_death(now);
++        } else if (death_flow_.kill_cam(now)) {
++            // The killer's view of the moment: his eye, his aim, the room's FOV setting.
++            const dc::Sample s = killcam_play_.sample(now);
++            if (s.valid) {
++                camera_.eye = s.position + Vec3{0, move_def_.stand_eye, 0};
++                camera_.yaw = s.yaw;
++                camera_.pitch = std::clamp(s.pitch, -88.0f, 88.0f);
++                camera_.fov_x = app_.settings().fov;
++                return;
++            }
++        } else if (!death_flow_.real_cam) {
++            return;   // no replay: the view sinks on your own body for a moment
++        }
+     }
+-    if (!spectating_) spectate_next(1);
++
++    std::vector<u32> ids;
++    collect_watchable(ids);
++
++    const auto orbit_this_frame = [&] {
++        const dc::OrbitPose op = dc::orbit_pose(move_.origin, death_flow_.orbit_angle(now));
++        const Vec3 dir = eng::normalize(op.look_at - op.eye);
++        camera_.eye = op.eye;
++        camera_.yaw = eng::forward_to_yaw(dir);
++        camera_.pitch = eng::forward_to_pitch(dir);
++        camera_.fov_x = app_.settings().fov;
++    };
++
++    if (death_flow_.orbiting()) {
++        orbit_this_frame();
++        return;
++    }
++    if (!death_flow_.spectating()) return;
++    if (spectating_ != 0 && !dc::has_target(ids, spectating_)) {
++        spectating_ = 0;
++        death_flow_.target = 0;
++    }
++    if (spectating_ == 0) {
++        if (ids.empty()) {
++            if (settings_.mode == Mode::BattleRoyale) {
++                death_flow_.orbit(now, yaw_);
++                orbit_this_frame();
++                return;
++            }
++            return;   // nobody left to watch: stay on your own body
++        }
++        spectating_ = dc::next_target(ids, 0, 1);
++        death_flow_.spectate(spectating_);
++        spec_off_yaw_ = spec_off_pitch_ = 0;
++        spec_view_ = third_person_ ? WatchView::Chase : WatchView::Eyes;
++    }
++
+     if (free) {
++        bool toggle_view = false;
++        // Next / previous soldier: arrow keys, shoulder buttons, mouse clicks, the use/shoot
++        // fingers on a touch screen.
++        if (in.key_pressed(VK_RIGHT)) spectate_next(1);
++        if (in.key_pressed(VK_LEFT)) spectate_next(-1);
+         if (in.mouse_pressed(0)) spectate_next(1);
+         if (in.mouse_pressed(1)) spectate_next(-1);
+-        if (in.key_pressed(VK_SPACE)) spec_view_ = spec_view_ == WatchView::Eyes ? WatchView::Chase : WatchView::Eyes;
+-        // On the touch screen: Fire steps through the team, Jump changes the view.
+         if (touch_.pressed(Action::Shoot)) spectate_next(1);
+-        if (touch_.pressed(Action::Jump)) spec_view_ = spec_view_ == WatchView::Eyes ? WatchView::Chase : WatchView::Eyes;
+-        // On a controller: the shoulder buttons step through the team, A (Cross) changes the view.
+-        if (const eng::Gamepad* pad = app_.pad_in_hand()) {
++        if (pad) {
+             if (pad->pressed(eng::kPadRB)) spectate_next(1);
+             if (pad->pressed(eng::kPadLB)) spectate_next(-1);
+-            if (pad->pressed(eng::kPadA)) spec_view_ = spec_view_ == WatchView::Eyes ? WatchView::Chase : WatchView::Eyes;
++            if (pad->pressed(eng::kPadA)) toggle_view = true;
++        }
++        if (touch_.pressed(Action::Jump)) toggle_view = true;
++        if (in.key_pressed(VK_SPACE) || binding_pressed(Action::ShoulderSwap)) toggle_view = true;
++        if (toggle_view) spec_view_ = spec_view_ == WatchView::Eyes ? WatchView::Chase : WatchView::Eyes;
++        // Free-look round the soldier: mouse, the right stick, a finger swipe.
++        if (in.mouse_dx() != 0 || in.mouse_dy() != 0) {
++            const float sens = 0.022f * 3.0f * app_.settings().sensitivity * 0.6f;
++            spec_off_yaw_ = eng::wrap_degrees(spec_off_yaw_ + in.mouse_dx() * sens);
++            spec_off_pitch_ = std::clamp(spec_off_pitch_ - in.mouse_dy() * sens * (app_.settings().invert_mouse ? -1.0f : 1.0f), -70.0f, 70.0f);
+         }
++        if (pad) {
++            const PadSettings& ps = app_.settings().pad;
++            float lx = ps.swap_sticks ? pad->rx() : pad->lx(), ly = ps.swap_sticks ? pad->ry() : pad->ly();
++            tp::shape_stick(lx, ly, ps.dead_look, ps.smooth);
++            const float rate = 150.0f * ps.look * dt;
++            spec_off_yaw_ = eng::wrap_degrees(spec_off_yaw_ + lx * rate);
++            spec_off_pitch_ = std::clamp(spec_off_pitch_ + ly * rate * ps.look_vertical * (ps.invert_y ? -1.0f : 1.0f), -70.0f, 70.0f);
++        }
++        if (touch_.look_x() != 0 || touch_.look_y() != 0) {
++            spec_off_yaw_ = eng::wrap_degrees(spec_off_yaw_ + touch_.look_x() * 0.5f);
++            spec_off_pitch_ = std::clamp(spec_off_pitch_ - touch_.look_y() * 0.5f, -70.0f, 70.0f);
++        }
++    }
++
++    const auto it = players_.find(spectating_);
++    if (it == players_.end()) return;
++    const PlayerView& p = it->second;
++    const Vec3 p_eye = p.position + Vec3{0, eye_height_by_flags(move_def_, p.flags), 0};
++    if (spec_view_ == WatchView::Eyes) {
++        camera_.eye = p_eye;
++        camera_.yaw = eng::wrap_degrees(p.yaw + spec_off_yaw_);
++        camera_.pitch = std::clamp(p.pitch + spec_off_pitch_, -88.0f, 88.0f);
++    } else {
++        // Over the shoulder (3P feel): behind the soldier at 220 cm, shoulder side follows the
++        // player's right/left choice, pulled in short of a wall, turned by the free-look.
++        tp::Tuning tune;
++        const float yaw = eng::wrap_degrees(p.yaw + spec_off_yaw_);
++        const float pitch = std::clamp(-12.0f + spec_off_pitch_ + std::clamp(p.pitch, -35.0f, 35.0f) * 0.3f, -80.0f, 50.0f);
++        const Vec3 fwd = eng::angles_to_forward(yaw, pitch);
++        const Vec3 right = eng::yaw_to_right(yaw);
++        const float side = (tp_right_ ? 1.0f : -1.0f) * tune.shoulder;
++        Vec3 want = p_eye + Vec3{0, 40.0f, 0} + right * side - fwd * 220.0f;
++        if (collision_) {
++            const Vec3 from = p_eye + Vec3{0, 20.0f, 0};
++            if (const eng::TraceResult tr = collision_->trace_ray(from, want); tr.hit())
++                want = tp::clamp_to_wall(from, want, tr.fraction, tune.wall_margin);
++        }
++        camera_.eye = want;
++        camera_.yaw = yaw;
++        camera_.pitch = pitch;
+     }
+-    if (spectating_) camera_on(spectating_, spec_view_);
++    camera_.fov_x = app_.settings().fov;
+ }
+ 
+ void GameWorld::draw_death(double now) {
+     VanDrawList* dl = VanGui::GetForegroundDrawList();
+     const ui::Palette& pal = ui::pal();
+     const float W = ui::stage_w(), H = ui::stage_h();
+-    const ModeInfo& mode = mode_info(settings_.mode);
+-    const double since = now - died_at_;
+-    const bool spectating = spectating_ && !mode.respawn && since > 2.5;
++    const float bar = H * 0.07f;
++
++    // The kill cam: letterbox bars and a calm slate (killer, weapon, distance); Space or click skips.
++    if (death_flow_.kill_cam(now)) {
++        dl->AddRectFilled(ui::stage(0, 0), ui::stage(W, bar), VAN_COL32(0, 0, 0, 235));
++        dl->AddRectFilled(ui::stage(0, H - bar), ui::stage(W, H), VAN_COL32(0, 0, 0, 235));
++        const DeathInfo d = death_.value_or(DeathInfo{});
++        const float pw = 640, ph = 84, px = W * 0.5f - pw * 0.5f, py = H - bar - ph - 18;
++        ui::panel(dl, px, py, pw, ph, nullptr);
++        ui::text(dl, ui::font_bold(), 12, px + 18, py + 10, ui::col(pal.text_dim), "KILL CAM");
++        ui::text(dl, ui::font_display(), 26, px + 18, py + 24, ui::col(pal.text), d.name.empty() ? std::string("?") : d.name);
++        std::string right;
++        if (const WeaponDef* wd = weapon(d.weapon)) right = wd->name;
++        if (d.distance > 0) right += eng::str::format("%s%.0f m", right.empty() ? "" : "   -   ", double(d.distance));
++        if (!right.empty()) ui::text(dl, ui::font_bold(), 15, px + pw - 18, py + 34, ui::col(pal.text_dim), right, ui::Align::Right);
++        ui::text(dl, ui::font_body(), 12, px + pw - 18, py + 60, ui::col(pal.text_dim), touch_.shown() ? "Tap: skip" : "Space or click: skip",
++                 ui::Align::Right);
++        return;
++    }
++
++    const bool spectating = death_flow_.spectating() && spectating_ != 0;
++    const bool orbiting = death_flow_.orbiting();
+     if (spectating) {
+         const auto it = players_.find(spectating_);
+         const std::string who = it != players_.end() ? it->second.name : std::string("?");
+-        ui::panel(dl, W * 0.5f - 230, 96, 460, 52, nullptr);
++        const bool squad_alive = is_battle_royale() && br_squad_mode();
++        const float ph = squad_alive ? 76.0f : 52.0f;
++        ui::panel(dl, W * 0.5f - 250, 96, 500, ph, nullptr);
+         ui::text(dl, ui::font_bold(), 17, W * 0.5f, 102, ui::col(pal.gold_bright), "SPECTATING  " + who, ui::Align::Center);
+-        const char* view = spec_view_ == WatchView::Eyes ? "behind them" : "their eyes";
+-        ui::text(dl, ui::font_body(), 12, W * 0.5f, 126, ui::col(pal.text_dim),
+-                 touch_.shown() ? std::string("FIRE: next   JUMP: ") + view : std::string("Click: next   Right click: previous   Space: ") + view,
+-                 ui::Align::Center);
++        float ly = 126;
++        if (squad_alive) {
++            ui::text(dl, ui::font_bold(), 13, W * 0.5f, ly, ui::col(pal.lime), "SQUAD STILL ALIVE", ui::Align::Center);
++            ly += 20;
++        }
++        const char* view = spec_view_ == WatchView::Eyes ? "their eyes" : "behind them";
++        const std::string hint = touch_.shown() ? std::string("FIRE: next   JUMP: ") + view
++                                                : std::string("Arrows / click: next   Space: ") + view;
++        ui::text(dl, ui::font_body(), 12, W * 0.5f, ly, ui::col(pal.text_dim), hint, ui::Align::Center);
++    } else if (orbiting) {
++        ui::panel(dl, W * 0.5f - 250, 96, 500, 52, nullptr);
++        ui::text(dl, ui::font_bold(), 17, W * 0.5f, 102, ui::col(pal.gold_bright), "DEATH CAM   ORBITING", ui::Align::Center);
++        ui::text(dl, ui::font_body(), 12, W * 0.5f, 126, ui::col(pal.text_dim), "Circling where you fell until the match ends", ui::Align::Center);
+     }
+     // The panel: full while the death is fresh, a strip along the bottom while spectating.
+-    const float w = 560, h = spectating ? 58.0f : 132.0f;
+-    const float x = W * 0.5f - w * 0.5f, y = spectating ? H - 190.0f : H * 0.58f;
++    const bool strip = spectating || orbiting;
++    const float w = 560, h = strip ? 58.0f : 132.0f;
++    const float x = W * 0.5f - w * 0.5f, y = strip ? H - 190.0f : H * 0.58f;
+     ui::panel(dl, x, y, w, h, nullptr);
+     const DeathInfo d = death_.value_or(DeathInfo{});
+     const VanU32 team_ink = ui::col(d.team == Team::Blue ? pal.blue : d.team == Team::Red ? pal.red : pal.gold_bright);
+@@ -107,13 +314,13 @@
+         ui::text(dl, ui::font_display(), 28, x + 16, y + 26, team_ink, d.name);
+         if (const WeaponDef* wd = weapon(d.weapon)) {
+             const ui::Picture pic = weapon_art(*wd, 'h');
+-            if (pic.valid() && !spectating) {
++            if (pic.valid() && !strip) {
+                 const float ph = 44, pw = std::min(190.0f, ph * pic.w / std::max(1.0f, pic.h));
+                 ui::picture(dl, pic, x + w - 16 - pw, y + 12, pw, ph, 0xFFFFFFFFu, false);
+             }
+-            ui::text(dl, ui::font_body(), 13, x + w - 16, spectating ? y + 12 : y + 58, ui::col(pal.text_dim), wd->name, ui::Align::Right);
++            ui::text(dl, ui::font_body(), 13, x + w - 16, strip ? y + 12 : y + 58, ui::col(pal.text_dim), wd->name, ui::Align::Right);
+         }
+-        if (!spectating) {
++        if (!strip) {
+             std::string line = d.killer_hp >= 0 ? eng::str::format("They had %d HP left", d.killer_hp) : std::string();
+             if (d.distance > 0) line += eng::str::format("%s%.0f m away", line.empty() ? "" : "   -   ", double(d.distance));
+             if (d.flags & kKillWall) line += line.empty() ? "THROUGH A WALL" : "   -   THROUGH A WALL";
+@@ -129,11 +336,11 @@
+     std::string back;
+     const RoleNow* role = role_of(me_);
+     const bool undead_back = settings_.mode == Mode::Horror2 && me_undead();
+-    const bool rising = settings_.mode == Mode::Horror && me_undead() && since < 3.0;
++    const bool rising = settings_.mode == Mode::Horror && me_undead() && now - died_at_ < 3.0;
+     const bool out = role && (MatchRole(role->role) == MatchRole::Captain || MatchRole(role->role) == MatchRole::Escaped);
+     if (rising) back = "Rising...";
+-    else if (undead_back) back = eng::str::format("Back in %.1f s", std::max(0.0, double(kUndeadRespawn) - since));
+-    else if (mode.respawn && !out) back = eng::str::format("Back in %.1f s", std::max(0.0, kRespawnSeconds - since));
++    else if (undead_back) back = eng::str::format("Back in %.1f s", std::max(0.0, double(kUndeadRespawn) - (now - died_at_)));
++    else if (mode_info(settings_.mode).respawn && !out) back = eng::str::format("Back in %.1f s", std::max(0.0, kRespawnSeconds - (now - died_at_)));
+     else back = "Waiting for the next round";
+     ui::text(dl, ui::font_bold(), 14, x + w - 16, y + h - 22, ui::col(pal.lime), back, ui::Align::Right);
+ }
