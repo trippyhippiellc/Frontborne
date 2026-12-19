@@ -1,0 +1,15 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -817,6 +817,12 @@
+     ScreenState& st = app.state();
+     Session& s = app.session();
+     const Palette& p = pal();
++    if (VanGui::IsKeyPressed(VanGuiKey_Escape)) {
++        if (st.home_kit_open) st.home_kit_open = 0;
++        else st.home_account = 0;
++        back_sound();
++        return;
++    }
+     const float x = kL, y = 136.0f, w = kR - kL, h = 650.0f;
+     const u32 tab = st.home_account == 1 ? 0 : st.home_account == 2 ? 1 : 2;
+     panel(dl, x, y, w, h, nullptr);
