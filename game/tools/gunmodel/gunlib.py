@@ -554,6 +554,74 @@ def save_png_q(path, rgba, width, height, bits=6):
     return blob
 
 
+def save_png_pal(path, rgba, width, height, colors=64):
+    """Indexed-colour PNG for previews: median-cut palette + zlib, so previews stay tiny in git."""
+    # sample pixels for the palette
+    samples = []
+    step = max(1, (width * height) // 20000)
+    for i in range(0, width * height, step):
+        o = i * 4
+        samples.append((rgba[o], rgba[o + 1], rgba[o + 2]))
+
+    def box_stats(box):
+        rs = [p[0] for p in box]
+        gs = [p[1] for p in box]
+        bs = [p[2] for p in box]
+        return (max(rs) - min(rs), max(gs) - min(gs), max(bs) - min(bs))
+
+    boxes = [samples]
+    while len(boxes) < colors:
+        best, best_rng, best_ax = -1, -1, 0
+        for bi, box in enumerate(boxes):
+            if len(box) < 2:
+                continue
+            r = box_stats(box)
+            ax = 0 if r[0] >= r[1] and r[0] >= r[2] else (1 if r[1] >= r[2] else 2)
+            if r[ax] > best_rng:
+                best, best_rng, best_ax = bi, r[ax], ax
+        if best < 0 or best_rng <= 0:
+            break
+        box = boxes[best]
+        box = sorted(box, key=lambda p: p[best_ax])
+        mid = len(box) // 2
+        boxes[best:best + 1] = [box[:mid], box[mid:]]
+    palette = []
+    for box in boxes:
+        n = float(len(box))
+        palette.append((int(sum(p[0] for p in box) / n), int(sum(p[1] for p in box) / n), int(sum(p[2] for p in box) / n)))
+    while len(palette) < 2:
+        palette.append((0, 0, 0))
+    cache = {}
+    idx = bytearray(width * height)
+    for i in range(width * height):
+        o = i * 4
+        key = (rgba[o] >> 3, rgba[o + 1] >> 3, rgba[o + 2] >> 3)
+        ci = cache.get(key)
+        if ci is None:
+            r, g, b = rgba[o], rgba[o + 1], rgba[o + 2]
+            bd, ci = 1 << 30, 0
+            for pi, (pr, pg, pb) in enumerate(palette):
+                d = (r - pr) * (r - pr) + (g - pg) * (g - pg) + (b - pb) * (b - pb)
+                if d < bd:
+                    bd, ci = d, pi
+            cache[key] = ci
+        idx[i] = ci
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        raw += idx[y * width:(y + 1) * width]
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    plte = b"".join(bytes(c) for c in palette)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0)
+    blob = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"PLTE", plte) +
+            chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
+    Path(path).write_bytes(blob)
+    return blob
+
+
 def save_tga(path, rgba, width, height):
     """Uncompressed 24-bit TGA, bottom-up (the layout the game's TGA loader reads)."""
     out = bytearray(struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, width, height, 24, 0x20))
