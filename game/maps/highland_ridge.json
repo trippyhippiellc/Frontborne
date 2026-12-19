@@ -157,7 +157,7 @@
   {"x":-2,"z":86,"w":3.0,"d":1.0,"h":1.15,"yaw":0,"tex":"wall_wood"},
   {"x":2,"z":-86,"w":3.0,"d":1.0,"h":1.15,"yaw":180.0,"tex":"wall_wood"},
   {"x":-16,"z":86,"w":2.4,"d":2.4,"h":1.85,"yaw":0.0,"tex":"cover_wood"},
-  {"x":16,"z":-86,"w":2.4,"d":2.4,"h":1.85,"yaw":180.0,"tex":"cover_wood"},
+  {"x":16,"z":-86,"w":2.4,"d":1.85,"h":1.85,"yaw":180.0,"tex":"cover_wood"},
   {"x":-108,"z":6,"w":3.0,"d":0.9,"h":1.2,"yaw":0,"tex":"wall_concrete2"},
   {"x":108,"z":-6,"w":3.0,"d":0.9,"h":1.2,"yaw":180.0,"tex":"wall_concrete2"},
   {"x":-90,"z":-2,"w":3.6,"d":0.9,"h":1.15,"yaw":0,"tex":"wall_concrete"},
@@ -171,7 +171,7 @@
   {"x":-104,"z":-46,"w":10,"d":8,"h":1.8,"yaw":0.0,"tex":"floor_metal","side":"wall_metal2","ramp_tex":"floor_metal","ramps":[{"side":"east","width":3.5,"len":5.0,"at":0}],"rails":true,"rail_h":0.95,"rail":"cover_metal"},
   {"x":104,"z":46,"w":10,"d":8,"h":1.8,"yaw":180.0,"tex":"floor_metal","side":"wall_metal2","ramp_tex":"floor_metal","ramps":[{"side":"west","width":3.5,"len":5.0,"at":0}],"rails":true,"rail_h":0.95,"rail":"cover_metal"},
   {"x":2,"z":99,"w":12,"d":7,"h":2.0,"yaw":0.0,"tex":"floor_wood","side":"cover_metal","ramp_tex":"cover_wood","ramps":[{"side":"south","width":3.5,"len":5.0,"at":0}],"rails":true,"rail_h":0.95,"rail":"cover_metal"},
-  {"x":-2,"z":-99,"w":12,"d":7,"h":2.0,"yaw":180.0,"tex":"floor_wood","side":"cover_metal","ramp_tex":"cover_wood","ramps":[{"side":"south","width":3.5,"len":5.0,"at":0}],"rails":true,"rail_h":0.95,"rail":"cover_metal"}
+  {"x":-2,"z":-99,"w":12,"d":7,"h":2.0,"yaw":180.0,"tex":"floor_wood","side":"cover_metal","ramp_tex":"cover_wood","ramps":[{"side":"north","width":3.5,"len":5.0,"at":0}],"rails":true,"rail_h":0.95,"rail":"cover_metal"}
  ],
  "props": [
   {"name":"streetlight_01","x":68,"z":0,"yaw":0},
