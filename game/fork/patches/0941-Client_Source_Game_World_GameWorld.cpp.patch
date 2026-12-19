@@ -1,0 +1,131 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -574,6 +574,10 @@
+     dealt_to_.clear();
+     death_.reset();
+     spectating_ = 0;
++    death_flow_.alive();
++    killcam_play_.stop();
++    killcam_hide_ = 0;
++    spec_off_yaw_ = spec_off_pitch_ = 0;
+     team_ = Team(s.team);
+     loadout_ = s.loadout;
+     own_loadout_ = brought_;
+@@ -731,6 +735,8 @@
+             p.position = at;
+             p.samples.clear();
+             p.pose.death_clip.clear();
++            p.cam_ring.clear();
++            p.cam_ring.push(dc::Pose{at, m.here ? m.yaw : 0.0f, 0.0f, now, -10.0});
+             if (m.player == me_ && ready_) spawn_local(m);
+             break;
+         }
+@@ -770,8 +776,17 @@
+                     }
+                 }
+                 // Back from the dead somewhere else: start his trail afresh.
+-                if ((s.flags & kFlagAlive) && !p.alive) p.samples.clear();
++                if ((s.flags & kFlagAlive) && !p.alive) p.samples.clear(), p.cam_ring.clear();
+                 p.samples.push_back({now, s.position, s.velocity, s.yaw, s.pitch, s.flags});
++                // His pose for the kill cam's ring (fixed, no heap): the last few seconds only.
++                if (s.flags & kFlagAlive) {
++                    dc::Pose kp;
++                    kp.position = s.position, kp.yaw = s.yaw, kp.pitch = s.pitch, kp.at = now;
++                    kp.fired_at = p.cam_ring.empty() ? -10.0 : p.cam_ring.back().fired_at;
++                    p.cam_ring.push(kp);
++                } else {
++                    p.cam_ring.clear();
++                }
+                 while (p.samples.size() > 32) p.samples.pop_front();
+                 if (p.snap_time <= 0) p.position = s.position, p.yaw = s.yaw;
+                 p.alive = s.flags & kFlagAlive;
+@@ -870,6 +885,22 @@
+                 if (auto it = dealt_to_.find(m.killer); it != dealt_to_.end()) d.dealt = it->second.first, d.hits_dealt = it->second.second;
+                 death_ = d;
+                 spectating_ = 0;
++                scoped_ = false;
++                spec_off_yaw_ = spec_off_pitch_ = 0;
++                // The kill cam: the killer's recent poses, copied once for this kill only.
++                bool cam = false;
++                if (d.killer != 0) {
++                    const auto kit = players_.find(d.killer);
++                    if (kit != players_.end() && !kit->second.hidden && kit->second.cam_ring.size() >= 2 &&
++                        now - kit->second.cam_ring.back().at <= 1.0) {
++                        killcam_play_.start(kit->second.cam_ring, dc::kRingCap, now);
++                        cam = killcam_play_.active;
++                    }
++                }
++                if (!cam) killcam_play_.stop();
++                killcam_hide_ = cam ? d.killer : 0;
++                death_flow_.killed(cam, now);
++                spec_view_ = third_person_ ? WatchView::Chase : WatchView::Eyes;
+             } else {
+                 if (m.killer == me_) audio_->hit_confirm((m.flags & kKillHeadshot) != 0, true);   // the kill's confirm
+                 if (auto it = players_.find(m.victim); it != players_.end()) audio_->death_at(it->second.position, false);
+@@ -960,6 +991,7 @@
+                 PlayerView& p = it->second;
+                 if (now - p.pose.fired_at > 0.35) p.pose.burst_from = now;
+                 p.pose.fired_at = now;
++                if (!p.cam_ring.empty()) p.cam_ring.back().fired_at = now;   // shows in the kill cam
+                 if (m.shooter != me_) ++p.pose.swings;   // one's own are counted where they are made
+                 // His spent case, from his gun's port as last drawn.
+                 if (p.has_eject && now - p.muzzle_at < 0.25) {
+@@ -1242,7 +1274,10 @@
+     const float ads_time = 0.10f / std::clamp(aim_weapon ? aim_weapon->ads_speed : 1.0f, 0.25f, 3.0f);
+     ads_blend_ += ((ads_want ? 1.0f : 0.0f) - ads_blend_) * (1.0f - std::exp(-dt / ads_time));
+     if (!ads_want && ads_blend_ < 0.002f) ads_blend_ = 0.0f;
+-    if (control) {
++    // While the death camera plays (kill cam, spectate, orbit) the look goes to it, not to the
++    // soldier: your own aim is not touched after death.
++    const bool death_cam_live = !alive_ && death_flow_.phase != dc::Phase::Alive;
++    if (control && !death_cam_live) {
+         // The mouse turns you on the ground and in the air alike.
+         // Through a scope the aim slows by its magnification, times the table's SCOPE_MOVEFACTOR
+         // (and the player's own scope speed, the options'). Aiming down a sight scales it by the
+@@ -1340,8 +1375,7 @@
+                     app_.session().chat(ChatScope::All, app_.settings().macros[size_t(i)]);
+         }
+     } else {
+-        radio_menu_ = -1;
+-        digits_taken_ = false;
++        if (!death_cam_live) radio_menu_ = -1, digits_taken_ = false;
+     }
+     if (auto_turn_ != 0) yaw_ = eng::wrap_degrees(yaw_ + auto_turn_ * dt);
+     MoveCmd cmd;
+@@ -1511,10 +1545,11 @@
+         if (w.orbit) aim_point_ = pose.look_at;
+     }
+     camera_.eye = eye;
++    // Dead: the kill cam, then a teammate's view or the Battle Royale death orbit (Death.cpp).
++    // Respawn calls death_flow_.alive() and this does nothing again.
++    update_death_camera(dt, app_.now());
+     camera_.update(app_.picture_aspect());
+     app_.sounds().set_listener(camera_.eye, camera_.yaw);
+-    // Down in a round with no respawn: a teammate's view, after a moment on your own (Death.cpp).
+-    if (!alive_ && !mode_info(settings_.mode).respawn && !match_over_ && app_.now() - died_at_ > 2.5) spectate_update();
+ 
+     const u16 flags = u16((alive_ ? kFlagAlive : 0) | (move_.ducked ? kFlagCrouched : 0) | (move_.on_ground ? kFlagOnGround : 0) |
+                           (move_.on_ladder ? kFlagOnLadder : 0) |
+@@ -1559,7 +1594,8 @@
+ }
+ 
+ void GameWorld::key_look(float dt) {
+-    // Not while Horror Mode 2's select window has the arrows.
++    // Not while Horror Mode 2's select window has the arrows, or the death camera.
++    if (!alive_ && death_flow_.phase != dc::Phase::Alive) return;
+     const RoleNow* role = role_of(me_);
+     if (role && (role->flags & kRolePicking) && !pick_sent_) return;
+     constexpr float kTurnRate = 140.0f, kLookRate = 90.0f;   // degrees a second
+@@ -2672,6 +2708,12 @@
+         if (!w || w->klass == WeaponClass::Knife || w->klass == WeaponClass::Grenade) continue;
+         renderer_.sprite(*flare_.point, p.muzzle + p.muzzle_dir * 6.0f, 34.0f, 0xFFFFFFFFu, frand(g_rng, 0, 6.28f));
+     }
++    // The kill cam's replay: a shot of the killer's going off at the muzzle (cheap: the one
++    // flare sprite at the eye, from the shot times kept with his poses).
++    if (!alive_ && death_flow_.kill_cam(now) && flare_.point && killcam_play_.flash_at(now)) {
++        const Vec3 at = camera_.eye + camera_.forward() * 58.0f + Vec3{0, -7.0f, 0};
++        renderer_.sprite(*flare_.point, at, 40.0f, 0xFFFFFFFFu, frand(g_rng, 0, 6.28f));
++    }
+     // Grenades in the air, spent cases, marks, blood, dust and blasts (World/Effects.cpp).
+     draw_grenades(now);
+     draw_effects(now);
