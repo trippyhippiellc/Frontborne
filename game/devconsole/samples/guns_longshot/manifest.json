@@ -1,0 +1,116 @@
+{
+ "generated_at": "2026-12-19T04:52:45",
+ "gun": "LONGSHOT X7",
+ "id": "longshot",
+ "klass": "Sniper",
+ "role": "Bolt-action sniper rifle, scope, muzzle brake",
+ "original": true,
+ "format": "LMA (Shared/SF/Lma.cpp), gun mesh only, template rig/hands/clips borrowed on import",
+ "generator": "game/tools/gunmodel/gen_pack.py",
+ "template": {
+  "id": "awp",
+  "replace_code": "B301",
+  "slot": "Primary",
+  "klass": "Sniper"
+ },
+ "nodes": [
+  "SF_B_root",
+  "flame",
+  "cartridge"
+ ],
+ "muzzle_node_mm": [
+  802.0,
+  0.0,
+  0.0
+ ],
+ "eject_node_mm": [
+  40.0,
+  0.0,
+  20.0
+ ],
+ "native_units_per_mm": 0.429185,
+ "triangles": 4580,
+ "vertices": 7496,
+ "lma": {
+  "kind": "LMA",
+  "nodes": 3,
+  "meshes": 1,
+  "materials": 1,
+  "submeshes": 1,
+  "vertices": 7496,
+  "triangles": 4580,
+  "skinned": false,
+  "animations": 0
+ },
+ "size_mm": [
+  1239.2,
+  275.1,
+  87.1
+ ],
+ "size_cm_in_game": [
+  123.9,
+  27.5,
+  8.7
+ ],
+ "bounds_mm": {
+  "min": [
+   -437.2,
+   -149.1,
+   -31.0
+  ],
+  "max": [
+   802.0,
+   126.0,
+   56.1
+  ]
+ },
+ "texture": {
+  "atlas_px": 512,
+  "style": "polymer",
+  "bands": {
+   "POLY": [
+    0,
+    0,
+    512,
+    144
+   ],
+   "STEEL": [
+    0,
+    144,
+    512,
+    272
+   ],
+   "DARK": [
+    0,
+    272,
+    512,
+    368
+   ],
+   "RUBBER": [
+    0,
+    368,
+    512,
+    416
+   ],
+   "ACCENT": [
+    0,
+    416,
+    512,
+    448
+   ],
+   "DECAL": [
+    0,
+    448,
+    512,
+    512
+   ]
+  }
+ },
+ "files": {
+  "sf_a_g_longshot.lma": 325516,
+  "sf_a_g_longshot.png": 95234,
+  "sf_a_g_longshot.obj": 825008,
+  "sf_a_g_longshot.mtl": 176,
+  "sf_a_g_longshot.glb": 268916
+ }
+}
