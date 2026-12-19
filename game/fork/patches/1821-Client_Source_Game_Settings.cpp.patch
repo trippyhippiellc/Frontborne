@@ -1,0 +1,27 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -405,7 +405,14 @@
+     pad.look = opt::clamp(r.get_float("pad_look", pad.look), opt::kPadLook);
+     pad.look_vertical = opt::clamp(r.get_float("pad_look_vertical", pad.look_vertical), opt::kPadLookVertical);
+     pad.invert_y = r.get_bool("pad_invert", pad.invert_y);
+-    if (const std::string curve = eng::str::lower(r.get_string("pad_curve")); !curve.empty()) pad.smooth = curve != "linear";
++    const std::string aim_curve = eng::str::lower(r.get_string("pad_aim_curve"));
++    if (aim_curve == "linear") pad.curve = PadCurve::Linear;
++    else if (aim_curve == "exponential") pad.curve = PadCurve::Exponential;
++    else if (aim_curve == "dynamic") pad.curve = PadCurve::Dynamic;
++    else if (const std::string curve = eng::str::lower(r.get_string("pad_curve")); !curve.empty())
++        pad.curve = curve == "linear" ? PadCurve::Linear : PadCurve::Exponential;   // old files had only smooth/linear
++    pad.smooth = pad.curve != PadCurve::Linear;
++    pad.aim_assist = opt::clamp(r.get_float("pad_aim_assist", pad.aim_assist), opt::kPadAimAssist);
+     pad.dead_move = opt::clamp(r.get_float("pad_dead_move", pad.dead_move), opt::kPadDeadZone);
+     pad.dead_look = opt::clamp(r.get_float("pad_dead_look", pad.dead_look), opt::kPadDeadZone);
+     pad.swap_sticks = r.get_bool("pad_swap_sticks", pad.swap_sticks);
+@@ -566,6 +573,8 @@
+     r.set("pad_look_vertical", eng::str::format("%.2f", double(pad.look_vertical)));
+     flag("pad_invert", pad.invert_y);
+     r.set("pad_curve", pad.smooth ? "smooth" : "linear");
++    r.set("pad_aim_curve", pad.curve == PadCurve::Linear ? "linear" : pad.curve == PadCurve::Dynamic ? "dynamic" : "exponential");
++    r.set("pad_aim_assist", eng::str::format("%.0f", double(pad.aim_assist)));
+     r.set("pad_dead_move", eng::str::format("%.2f", double(pad.dead_move)));
+     r.set("pad_dead_look", eng::str::format("%.2f", double(pad.dead_look)));
+     flag("pad_swap_sticks", pad.swap_sticks);

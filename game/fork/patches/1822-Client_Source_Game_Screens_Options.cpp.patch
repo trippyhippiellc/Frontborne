@@ -1,0 +1,30 @@
+--- a/Client/Source/Game/Screens/Options.cpp
++++ b/Client/Source/Game/Screens/Options.cpp
+@@ -750,17 +750,23 @@
+     ly += kRow;
+     (void)range_slider(9325, L0, ly, L1, "Dead zone, look", p.dead_look, opt::kPadDeadZone, "%.2f", p.enabled);
+     ly += kRow;
+-    (void)ui::check(9326, L0, ly, "Invert up and down", p.invert_y, p.enabled);
+-    (void)ui::check(9327, L0 + 170, ly, "Smooth stick", p.smooth, p.enabled, "Fine near the centre, full at the edge");
++    int curve = int(p.curve);
++    if (choice_row(9327, L0, ly, L1, "Aim response", curve, {"Linear", "Exponential", "Dynamic"}, p.enabled)) {
++        p.curve = PadCurve(std::clamp(curve, 0, 2));
++        p.smooth = p.curve != PadCurve::Linear;
++    }
++    ly += kRow;
++    (void)range_slider(9329, L0, ly, L1, "Aim assist", p.aim_assist, opt::kPadAimAssist, "%.0f%%", p.enabled);
+     ly += kRow;
+-    (void)ui::check(9328, L0, ly, "Swap the sticks", p.swap_sticks, p.enabled, "The right stick moves, the left one looks");
++    (void)ui::check(9326, L0, ly, "Invert up and down", p.invert_y, p.enabled);
++    (void)ui::check(9328, L0 + 170, ly, "Swap sticks", p.swap_sticks, p.enabled, "The right stick moves, the left one looks");
+     ly += kRow + 2;
+     const std::string a = eng::Gamepad::button_label(eng::kPadA, kind), b = eng::Gamepad::button_label(eng::kPadB, kind);
+     const std::string x = eng::Gamepad::button_label(eng::kPadX, kind), start = eng::Gamepad::button_label(eng::kPadStart, kind);
+     note(L0, ly, L1, p.swap_sticks ? "The right stick moves, the left stick looks." : "The left stick moves, the right stick looks.");
+     note(L0, ly + 15, L1, eng::str::format("%s opens the menu. In menus the left stick is the", start.c_str()));
+     note(L0, ly + 30, L1, eng::str::format("pointer: %s clicks, %s goes back, %s is the right", a.c_str(), b.c_str(), x.c_str()));
+-    note(L0, ly + 45, L1, "button, the right stick scrolls. No aim assist.");
++    note(L0, ly + 45, L1, "button, the right stick scrolls. Aim assist applies to the pad only.");
+     note(L0, ly + 60, L1, "Xbox, DualShock 4 and DualSense pads, by cable or Bluetooth.");
+     pad_tester(pad, L0, ly + 82, L1);
+ 

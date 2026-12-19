@@ -1,0 +1,95 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "Game/App.hpp"
+ #include "Game/Ballistics.hpp"
++#include "Game/AimAssist.hpp"
+ #include "Game/Combat.hpp"
+ #include "Game/Items.hpp"
+ #include "Game/OptionsModel.hpp"
+@@ -1310,16 +1311,78 @@
+         yaw_ = eng::wrap_degrees(yaw_ + in.mouse_dx() * sens);
+         pitch_ = std::clamp(pitch_ - in.mouse_dy() * sens * (app_.settings().invert_mouse ? -1.0f : 1.0f), -88.0f, 88.0f);
+         // A controller in hand: its looking stick turns you at a rate (a mouse turns by distance),
+-        // slowed through a scope the same. No aim assist: the stick is all there is.
++        // slowed through a scope the same. The stick passes its dead zone, then the response
++        // curve (Linear / Exponential / Dynamic), then the gamepad-only aim assist: slowdown near
++        // an enemy in a small cone, plus a capped pull toward him only while the stick is held.
+         const eng::Gamepad* pad = app_.pad_in_hand();
+         const PadSettings& ps = app_.settings().pad;
+         if (pad) {
+             float lx = ps.swap_sticks ? pad->lx() : pad->rx(), ly = ps.swap_sticks ? pad->ly() : pad->ry();
+-            tp::shape_stick(lx, ly, ps.dead_look, ps.smooth);
+-            const float rate = kPadTurnRate * ps.look * look_slow * dt;
+-            yaw_ = eng::wrap_degrees(yaw_ + tp::look_delta_deg(lx, kPadTurnRate * ps.look * look_slow, dt));
+-            pitch_ = std::clamp(pitch_ + tp::look_delta_deg(ly, kPadTurnRate * ps.look * look_slow, dt, ps.look_vertical * (ps.invert_y ? -1.0f : 1.0f)), -88.0f, 88.0f);
+-            (void)rate;
++            tp::shape_stick(lx, ly, ps.dead_look, false);
++            aa::shape_curve(lx, ly, aa::Curve(int(ps.curve)));
++            const float stick_mag = std::sqrt(lx * lx + ly * ly);
++            // Up to 8 nearest live enemies, no heap. Walls and smoke decide line of sight.
++            const double now = app_.now();
++            Vec3 aim_eye = camera_.eye;
++            if (tp_blend_ > 0.0005f)
++                if (auto it = players_.find(me_); it != players_.end())
++                    aim_eye = it->second.position + Vec3{0, eye_height_by_flags(move_def_, it->second.flags), 0};
++            aa::Target cand[aa::kMaxTargets];
++            float cand_d2[aa::kMaxTargets];
++            int ncand = 0;
++            const bool team_mode = mode_info(settings_.mode).teams;
++            for (const auto& [id, p] : players_) {
++                if (id == me_ || !p.alive || p.hidden || (p.flags & kFlagDowned) != 0) continue;
++                if (team_mode && p.team == team_) continue;
++                if (same_squad(id, me_)) continue;
++                const Vec3 center = p.position + Vec3{0, eye_height_by_flags(move_def_, p.flags) * 0.66f, 0};
++                const float d2 = eng::length_sq(center - aim_eye);
++                if (d2 > aa::kMaxRangeCm * aa::kMaxRangeCm) continue;
++                int at = ncand;
++                if (ncand == aa::kMaxTargets) {
++                    int far = 0;
++                    for (int i = 1; i < ncand; ++i)
++                        if (cand_d2[i] > cand_d2[far]) far = i;
++                    if (d2 >= cand_d2[far]) continue;
++                    at = far;
++                } else {
++                    ++ncand;
++                }
++                cand[at] = aa::Target{center, true, (p.flags & kFlagDowned) != 0, false, true};
++                cand_d2[at] = d2;
++            }
++            for (int i = 0; i < ncand; ++i) {
++                bool visible = true;
++                if (collision_) {
++                    const eng::TraceResult tr = collision_->trace_ray(aim_eye, cand[i].center);
++                    if (tr.hit() && tr.fraction < 0.999f) visible = false;
++                }
++                if (visible)
++                    for (const Smoke& s : smokes_)
++                        if (now >= s.from && now <= s.until &&
++                            aa::blocked_by_smoke(aim_eye, cand[i].center, s.pos + Vec3{0, 120.0f, 0})) {
++                            visible = false;
++                            break;
++                        }
++                cand[i].visible = visible;
++            }
++            aa::Input ain;
++            ain.eye = aim_eye;
++            ain.yaw = yaw_ + kick_yaw_;
++            ain.pitch = pitch_ + kick_pitch_;
++            ain.strength = ps.aim_assist / 100.0f;
++            ain.ads = ads_blend_;
++            const WeaponDef* pad_w = my_weapon(slot_);
++            ain.scoped = scoped_ && pad_w && pad_w->scoped;
++            ain.gamepad = true;
++            ain.stick_active = stick_mag > aa::kIdleStick;
++            ain.stick_mag = stick_mag;
++            ain.dt = dt;
++            const aa::Result assist = aa::evaluate(ain, cand, ncand);
++            const float pad_rate = kPadTurnRate * ps.look * look_slow * assist.look_scale;
++            yaw_ = eng::wrap_degrees(yaw_ + tp::look_delta_deg(lx, pad_rate, dt) + assist.yaw_delta_deg);
++            pitch_ = std::clamp(pitch_ + tp::look_delta_deg(ly, pad_rate, dt, ps.look_vertical * (ps.invert_y ? -1.0f : 1.0f)) + assist.pitch_delta_deg,
++                                -88.0f, 88.0f);
+         }
+         // A finger swiped: turned as far as it went (as a mouse turns by distance), slowed through
+         // a scope the same, up and down as the mouse's.

@@ -31,6 +31,7 @@ inline constexpr Range kVolume{0.0f, 1.0f, 0.05f};                 // every volu
 inline constexpr Range kPadLook{0.2f, 3.0f, 0.05f};
 inline constexpr Range kPadLookVertical{0.3f, 1.5f, 0.05f};
 inline constexpr Range kPadDeadZone{0.0f, 0.4f, 0.02f};
+inline constexpr Range kPadAimAssist{0.0f, 100.0f, 5.0f};          // percent: 0 = Off, 35 = default
 inline constexpr Range kThirdPersonDistance{120.0f, 260.0f, 5.0f}; // cm behind the eye at the hip
 
 // What the game first has. Settings' own member defaults are the same numbers; the self-test
@@ -53,6 +54,8 @@ inline constexpr float kAnnouncerVolume = 0.8f;
 inline constexpr bool kThirdPerson = true;
 inline constexpr bool kThirdPersonRight = true;
 inline constexpr float kThirdPersonDistance = 170.0f;
+inline constexpr float kPadAimAssist = 35.0f;   // percent of the assist scale; 0 turns it off
+inline constexpr int kPadAimCurve = 1;          // 0 Linear, 1 Exponential (old Smooth stick), 2 Dynamic
 }  // namespace defaults
 
 inline float clamp(float v, Range r) { return std::clamp(v, r.lo, r.hi); }

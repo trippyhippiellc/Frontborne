@@ -1,0 +1,38 @@
+--- a/Client/Source/Game/Settings.hpp
++++ b/Client/Source/Game/Settings.hpp
+@@ -45,6 +45,7 @@
+ //   pad = true               # a controller (Xbox, DualShock 4, DualSense) plays the match
+ //   pad_knee = B             # its buttons, as Engine/Platform/Gamepad names them (NONE: unbound)
+ //   pad_look = 1.0, pad_look_vertical = 0.75, pad_invert = false, pad_curve = smooth | linear
++//   pad_aim_curve = linear | exponential | dynamic, pad_aim_assist = 35 (0..100 %)
+ //   pad_dead_move = 0.0, pad_dead_look = 0.0, pad_swap_sticks = false, pad_vibration = true
+ //   touch_controls = true, touch_size = 1.0, touch_look = 1.0, touch_opacity = 0.55, touch_left_fire = true
+ //   touch_layout = fire:0.9081:0.7222:1.20, stick:0.11:0.77:1.00   # the controls moved or sized (part:x:y:scale)
+@@ -105,16 +106,24 @@
+ Binds default_binds();
+ Binds default_pad_binds();
+ 
++// The controller's look response curve (Shared/Game/AimAssist.hpp): small pushes aim slowly, full
++// pushes turn fast. Exponential (the default) is the old Smooth stick square; Linear is the old
++// Smooth stick off; Dynamic is finer at the centre and faster toward the edge.
++enum class PadCurve : int { Linear = 0, Exponential = 1, Dynamic = 2 };
++
+ // A controller in the match. The left stick moves and the right one looks (the other way round
+-// for a left-handed hold); everything else is a button, bound like a key. There is no aim assist:
+-// a pad plays the same match as a mouse, on the same terms.
++// for a left-handed hold); everything else is a button, bound like a key. Gamepad-only aim assist
++// (slowdown + rotational magnetism) lives in Shared/Game/AimAssist.hpp and only changes the local
++// player's look; the server, damage and hitboxes are untouched.
+ struct PadSettings {
+     bool enabled = true;
+     Binds binds = default_pad_binds();
+     float look = 1.0f;            // the looking stick's turn rate, times kPadTurnRate
+     float look_vertical = 0.75f;  // up and down against across
+     bool invert_y = false;
+-    bool smooth = true;           // the stick's travel squared: fine near the centre, full at the edge
++    PadCurve curve = PadCurve::Exponential;   // looking stick response curve
++    bool smooth = true;           // kept for old settings files: true unless curve is Linear
++    float aim_assist = 35.0f;     // aim assist strength, 0..100 % (0 = Off)
+     float dead_move = 0.0f;       // more dead zone than the pad's own, 0..0.4 of the travel
+     float dead_look = 0.0f;
+     bool swap_sticks = false;
