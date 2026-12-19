@@ -1,0 +1,48 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -20,6 +20,7 @@
+ #include "Game/Protocol.hpp"
+ #include "Game/Render/WorldRenderer.hpp"
+ #include "Game/Rules.hpp"
++#include "Game/Frag.hpp"
+ #include "Game/Attachments.hpp"
+ #include "Game/Cosmetics.hpp"
+ #include "Game/WeaponMotion.hpp"
+@@ -397,6 +398,7 @@
+     void update_remote(float dt);
+     void fire();
+     void throw_grenade();
++    void send_frag_action(u8 op);
+     void say_radio(u8 group, u8 line);
+     void spawn_local(const proto::Spawn& s);
+     eng::Vec3 spawn_point(Team team, u8 index) const;
+@@ -516,6 +518,7 @@
+     void draw_health();
+     void draw_team_list();
+     void draw_weapon_box();
++    void draw_frag_hud(double now);
+     // A prompt's key, as the input in hand names it: the pad's button in its own family when a
+     // controller is in hand, else the key's name.
+     std::string prompt_label(Action a) const;
+@@ -797,6 +800,21 @@
+         float tumble = 0;            // radians it has turned in the air
+     };
+     std::vector<Grenade> grenades_;
++    // The built-in frag grenade (patches 1700-1739): the server's projectiles, drawn with the
++    // shared flight step; no heap (fixed cap), the count and cook state for the HUD.
++    struct FragView {
++        bool active = false;
++        u32 id = 0;
++        u32 owner = 0;
++        u16 weapon = kNoWeapon;
++        frag::State state{};
++        float tumble = 0;
++    };
++    std::array<FragView, frag::kMaxLive> frag_fly_{};
++    u8 frags_left_ = 0;
++    bool frag_cooking_ = false;
++    double frag_cook_from_ = 0;
++    double frag_out_at_ = -10;
+     struct Smoke {
+         eng::Vec3 pos;
+         double until;

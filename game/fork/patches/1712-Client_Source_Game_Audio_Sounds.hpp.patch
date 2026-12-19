@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Audio/Sounds.hpp
++++ b/Client/Source/Game/Audio/Sounds.hpp
+@@ -69,6 +69,7 @@
+         AnnounceVictory, AnnounceDefeat,
+         MusicMenu, MusicTension, MusicCountdown, MusicVictory, MusicDefeat,
+         MenuTheme,
++        FragExplode,
+         Count
+     };
+ 

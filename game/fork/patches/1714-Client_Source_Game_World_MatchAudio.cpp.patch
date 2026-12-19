@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/MatchAudio.cpp
++++ b/Client/Source/Game/World/MatchAudio.cpp
+@@ -241,7 +241,7 @@
+         default: {
+             const char* key = w->model == "rgd5" ? "RGD5" : "M69";
+             if (have_named("Explosion", key)) (void)sounds_.play_named("Explosion", key, &at);
+-            else (void)sounds_.play_cue_at(Sounds::Cue::ShotShotgun, at, 4.0f, 50.0f, 1.0f, 0.8f);
++            else (void)sounds_.play_cue_at(Sounds::Cue::FragExplode, at, 4.0f, 50.0f, 1.0f, 1.0f);
+             // And what it threw up: glass, earth, stone, splinters (where the table has one).
+             if (have_named("Explosion", material(material_under(at + Vec3{0, 30, 100}))))
+                 (void)sounds_.play_named("Explosion", material(material_under(at + Vec3{0, 30, 100})), &at, 0.6f);

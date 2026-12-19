@@ -1,0 +1,20 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -755,6 +755,17 @@
+         }
+     }
+ 
++    // A live frag nearby: run straight away from it rather than into the blast.
++    for (const LiveFrag& f : frags_) if (f.active) {
++        const Vec3 away = p.position - f.state.pos;
++        const float d = eng::length(away);
++        if (d < ::lsf::frag::kRadius * 0.85f && d > 1.0f) {
++            const Vec3 dir = away * (1.0f / d);
++            cmd.forward = eng::dot(dir, eng::angles_to_forward(b.yaw, 0.0f));
++            cmd.side = eng::dot(dir, eng::yaw_to_right(b.yaw));
++        }
++    }
++
+     // ── Move, with the code a client moves with ──
+     float speed = (w ? w->move_speed : 0.95f) * (force(p.force) ? force(p.force)->speed : 1.0f) * combat::move_speed_scale(b.ads);
+     if (undead(p)) speed = undead_def(p.undead).speed * (now < p.speed_until ? 1.5f : 1.0f);

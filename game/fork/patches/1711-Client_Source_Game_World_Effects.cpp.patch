@@ -1,0 +1,18 @@
+--- a/Client/Source/Game/World/Effects.cpp
++++ b/Client/Source/Game/World/Effects.cpp
+@@ -343,6 +343,15 @@
+                            Mat4::scale(Vec3{c->scale, c->scale, c->scale}) * Mat4::translation(g.pos);
+         renderer_.draw_model(*c->gpu, world, nullptr);
+     }
++    // The server-owned frag grenades in flight (fixed cap, the same simple mesh).
++    for (const FragView& f : frag_fly_) {
++        if (!f.active) continue;
++        Carried* c = carried_for(f.weapon);
++        if (!c) continue;
++        const Mat4 world = Mat4::translation(-c->centre) * Mat4::rotation_x(f.tumble) * Mat4::rotation_y(f.tumble * 0.6f) *
++                           Mat4::scale(Vec3{c->scale, c->scale, c->scale}) * Mat4::translation(f.state.pos);
++        renderer_.draw_model(*c->gpu, world, nullptr);
++    }
+ }
+ 
+ void GameWorld::draw_feet_shadows(double now, bool cast) {

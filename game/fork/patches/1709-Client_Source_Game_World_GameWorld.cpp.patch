@@ -1,0 +1,128 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -589,6 +589,9 @@
+     pitch_ = 0;
+     alive_ = true;
+     sprayed_ = false;   // a spray a life
++    frags_left_ = 1;    // one built-in frag each life
++    frag_cooking_ = false;
++    frag_out_at_ = -10;
+     health_ = s.health;
+     taken_from_.clear();
+     dealt_to_.clear();
+@@ -728,6 +731,9 @@
+             if (now - sides_changed_at_ < 3.0) banner_ = "SIDES CHANGED  -  " + banner_;
+             banner_at_ = now;
+             if (m.round > 1) audio_->round_start(false);   // a later round's start sting
++            for (FragView& f : frag_fly_) f.active = false;
++            frag_cooking_ = false;
++            frags_left_ = 0;   // a fresh Spawn gives the life its one
+             break;
+         }
+         case Msg::Spawn: {
+@@ -1077,9 +1083,51 @@
+             }
+             break;
+         }
++        case Msg::FragFx: {
++            FragFx m;
++            if (!decode(data, m)) break;
++            if (m.owner == me_) {
++                frags_left_ = m.frags_left;
++                frag_cooking_ = false;
++                if (m.op == 0) frag_out_at_ = now;
++            }
++            if (m.op == 0) {
++                FragView* slot = nullptr;
++                for (FragView& f : frag_fly_) {
++                    if (f.active && f.id == m.id) {
++                        slot = &f;
++                        break;
++                    }
++                    if (!f.active && !slot) slot = &f;
++                }
++                if (!slot) break;
++                slot->active = true;
++                slot->id = m.id;
++                slot->owner = m.owner;
++                slot->weapon = m.weapon;
++                slot->state = {};
++                slot->state.pos = m.origin;
++                slot->state.vel = m.velocity;
++                slot->state.fuse = m.fuse;
++                slot->tumble = 0;
++                audio_->fire(m.owner, m.weapon, &m.origin);
++                if (auto it = players_.find(m.owner); it != players_.end()) it->second.pose.fired_at = it->second.pose.burst_from = now;
++            } else {
++                for (FragView& f : frag_fly_)
++                    if (f.active && f.id == m.id) {
++                        f.active = false;
++                        break;
++                    }
++                detonate(m.origin, m.weapon);
++                audio_->explosion(m.weapon, m.origin);
++            }
++            break;
++        }
+         case Msg::RoundEnd: {
+             RoundEnd m;
+             if (!decode(data, m)) break;
++            for (FragView& f : frag_fly_) f.active = false;
++            frag_cooking_ = false;
+             red_score_ = m.red_wins;
+             blue_score_ = m.blue_wins;
+             round_reason_ = m.reason;
+@@ -1253,6 +1301,20 @@
+     for (const Grenade& g : grenades_)
+         if (g.fuse <= 0) audio_->explosion(g.weapon, g.pos);
+     std::erase_if(grenades_, [](const Grenade& g) { return g.fuse <= 0; });
++    // Server-owned frag projectiles: the visual flight only; the server sends the blast.
++    for (FragView& f : frag_fly_) {
++        if (!f.active) continue;
++        f.state.fuse -= dt;
++        f.tumble += dt * std::min(14.0f, eng::length(f.state.vel) * 0.012f);
++        frag::step(f.state, std::max(0.0f, std::min(dt, 0.05f)), [&](const Vec3& a, const Vec3& b, Vec3& h, Vec3& n) {
++            if (!collision_) return false;
++            const eng::TraceResult tr = collision_->trace_ray(a, b);
++            if (!tr.hit()) return false;
++            h = tr.end;
++            n = tr.start_solid ? Vec3{0, 1, 0} : tr.normal;
++            return true;
++        });
++    }
+     update_effects(dt, now);
+ 
+     if (watching_) {
+@@ -1964,6 +2026,19 @@
+         if (binding_pressed(Action::DropWeapon)) drop_weapon();
+     }
+     if (binding_pressed(Action::PickUpWeapon)) pick_up_weapon();
++    // The built-in frag: hold G to cook (the fuse clock runs on the server), release to throw.
++    {
++        const bool held = binding_down(Action::ThrowFrag);
++        if (control && alive_ && !downed_ && binding_pressed(Action::ThrowFrag) && !frag_cooking_ && frags_left_ > 0) {
++            frag_cooking_ = true;
++            frag_cook_from_ = app_.now();
++            send_frag_action(0);
++        }
++        if (frag_cooking_ && (!held || !alive_ || downed_)) {
++            frag_cooking_ = false;
++            if (control && alive_ && !downed_) send_frag_action(1);
++        }
++    }
+     w = my_weapon(slot_);
+     if (!w) return;
+     auto start_reload = [&] {
+@@ -2294,6 +2369,12 @@
+     audio_->radio(group, line, f && std::string_view(art_model(*f)) == "mulan");
+ }
+ 
++void GameWorld::send_frag_action(u8 op) {
++    FragAction a;
++    a.op = op;
++    if (!offline_ && !watching_) app_.session().send(a);
++}
++
+ void GameWorld::throw_grenade() {
+     const WeaponDef* w = my_weapon(slot_);
+     if (!w) return;

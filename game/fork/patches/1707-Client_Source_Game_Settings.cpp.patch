@@ -1,0 +1,12 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -52,7 +52,8 @@
+     {"use", "USE", "Use (plant, defuse, open)", 'E', eng::kPadX},
+     {"spray", "SPRAY", "Spray", 'T', 0},
+     {"drop_weapon", "WEAPON_DROP", "Drop the weapon (hold)", 'F', 0},
+-    {"pick_up", "ACQUIRE_WEAPON", "Pick up a weapon", 'G', 0},
++    {"pick_up", "ACQUIRE_WEAPON", "Pick up a weapon", 'K', 0},
++    {"throw_frag", "THROW_FRAG", "Throw frag (hold to cook)", 'G', eng::kPadStart},
+     {"objective", "OBJECTIVE", "The mission (hold)", 'O', 0},
+     {"hide_hud", "HIDE_HUD", "Hide the HUD", 'H', 0},
+     {"blood", "BLOOD", "Blood on / off", 'B', 0},

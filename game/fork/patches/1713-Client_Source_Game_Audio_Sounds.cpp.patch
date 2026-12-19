@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Audio/Sounds.cpp
++++ b/Client/Source/Game/Audio/Sounds.cpp
+@@ -122,6 +122,7 @@
+     {"music_victory", "music/music_victory.wav", eng::audio::Bus::Music, 0.78f, false, 1.0},
+     {"music_defeat", "music/music_defeat.wav", eng::audio::Bus::Music, 0.72f, false, 1.0},
+     {"menu_theme", "menu_theme.wav", eng::audio::Bus::Music, 0.8f, true, 0.0},
++    {"frag_explode", "frag_explode.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
+ };
+ static_assert(std::size(kCues) == size_t(Sounds::Cue::Count));
+ 

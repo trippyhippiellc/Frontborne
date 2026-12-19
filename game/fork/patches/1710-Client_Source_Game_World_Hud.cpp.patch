@@ -1,0 +1,50 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -691,6 +691,38 @@
+     }
+ }
+ 
++// Frag grenade: the count beside the ammo plate, a fuse bar while cooking and a short FRAG OUT
++// cue, all on the shared HUD boxes (HudFeedback.hpp).
++void GameWorld::draw_frag_hud(double now) {
++    const ui::Palette& pal = ui::pal();
++    const float W = ui::stage_w(), H = ui::stage_h();
++    const hudv2::Frame L = hudv2::frame(W, H, mode_info(settings_.mode).teams, 0);
++    VanDrawList* dl = VanGui::GetBackgroundDrawList();
++    VanDrawList* fg = VanGui::GetForegroundDrawList();
++    const float x1 = L.ammo.x1, y0 = L.ammo.y0;
++    const std::string key = prompt_label(Action::ThrowFrag);
++    const std::string label = eng::str::format("FRAG x%d%s%s", int(frags_left_), key.empty() ? "" : "  ", key.c_str());
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x1 - 18, y0 + 58, ui::col(frags_left_ > 0 ? pal.text : pal.text_dim, frags_left_ > 0 ? 0.95f : 0.55f),
++             label.c_str(), ui::Align::Right);
++    if (frag_cooking_) {
++        const float rem = std::max(0.0f, frag::kFuse - float(now - frag_cook_from_));
++        const float f = std::clamp(rem / frag::kFuse, 0.0f, 1.0f);
++        const hudv2::Rect& rb = L.reload;
++        const VanU32 ink = rem < 0.8f ? ui::col(pal.bad, ui::pulse(6.0f, 0.7f)) : ui::col(pal.gold_bright);
++        fg->AddRectFilled(ui::stage(rb.x0, rb.y0), ui::stage(rb.x1, rb.y1), VAN_COL32(9, 14, 20, 215), ui::px(4));
++        fg->AddRect(ui::stage(rb.x0, rb.y0), ui::stage(rb.x1, rb.y1), ui::col(pal.bevel, 0.9f), ui::px(4), 0, ui::px(1.2f));
++        fg->AddRectFilled(ui::stage(rb.x0 + 3, rb.y1 - 7), ui::stage(rb.x0 + 3 + (rb.w() - 6) * f, rb.y1 - 3), ink);
++        ui::text(fg, ui::font_bold(), hudv2::kFontSmall, rb.cx(), rb.y0 + 3, ink, eng::str::format("FUSE %.1f", rem).c_str(), ui::Align::Center, false);
++    } else if (now - frag_out_at_ >= 0.0 && now - frag_out_at_ < 1.2) {
++        const float t = float(now - frag_out_at_);
++        const float a = std::min(1.0f, std::min(t * 8.0f, (1.2f - t) * 3.0f));
++        const hudv2::Rect& lb = L.low_ammo;
++        fg->AddRectFilled(ui::stage(lb.x0, lb.y0), ui::stage(lb.x1, lb.y1), VAN_COL32(9, 14, 20, 205), ui::px(4));
++        fg->AddRect(ui::stage(lb.x0, lb.y0), ui::stage(lb.x1, lb.y1), ui::col(pal.gold, a), ui::px(4), 0, ui::px(1.2f));
++        ui::text(fg, ui::font_bold(), hudv2::kFontBody, lb.cx(), lb.y0 + 3, ui::col(pal.gold_bright, a), "FRAG OUT", ui::Align::Center, false);
++    }
++}
++
+ // ── Top: the switch bar ────────────────────────────────────────────────────────
+ 
+ void GameWorld::draw_weapon_bar(double now) {
+@@ -1016,7 +1048,7 @@
+     if (alive_) {
+         draw_health();
+         // An undead's skill bar stands where the gun's box is; the claws have none.
+-        if (!me_undead()) draw_weapon_box(), draw_weapon_bar(now);
++        if (!me_undead()) draw_weapon_box(), draw_weapon_bar(now), draw_frag_hud(now);
+     }
+     draw_markers(now);
+     draw_pick_up_prompt();
