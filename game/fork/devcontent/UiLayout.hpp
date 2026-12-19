@@ -246,9 +246,9 @@ inline Attach attach() {
 
 // ── Customize picker (operator looks + weapon camo) ─────────────────────────────
 struct Customize {
-    Rect tab[3], done, look[6], soldier, weapon, camo[7], back, head;
-    float kicker_y = kSubKickY, title_y = kSubTitleY, label_look_y = 178.0f, label_camo_y = 418.0f;
-    float look_info_y = 522.0f, look_help_y = 548.0f, look_help2_y = 568.0f, soldier_caption_y = 518.0f;
+    Rect tab[3], done, look[10], soldier, weapon, camo[7], back, head;
+    float kicker_y = kSubKickY, title_y = kSubTitleY, label_look_y = 172.0f, label_camo_y = 418.0f;
+    float look_info_y = 526.0f, look_desc_y = 546.0f, look_help_y = 570.0f, look_help2_y = 586.0f, soldier_caption_y = 524.0f;
     float weapon_info_x = 1256.0f;
 };
 inline Customize customize() {
@@ -256,9 +256,10 @@ inline Customize customize() {
     g.head = heading();
     for (int i = 0; i < 3; ++i) g.tab[i] = account_tab(i);
     g.done = in_panel(kPanelW - kPad - kBackW, 112.0f, kBackW, kBtnH);
-    for (int i = 0; i < 6; ++i) {
+    // Ten operator looks (patches 2180-2219): two columns, five compact rows, ending above the info text.
+    for (int i = 0; i < 10; ++i) {
         const int col = i % 2, row = i / 2;
-        g.look[i] = in_panel(32.0f + float(col) * 288.0f, 200.0f + float(row) * 106.0f, 276.0f, 96.0f);
+        g.look[i] = in_panel(32.0f + float(col) * 288.0f, 190.0f + float(row) * 66.0f, 276.0f, 62.0f);
     }
     g.soldier = in_panel(612.0f, 178.0f, 296.0f, 330.0f);
     g.weapon = in_panel(924.0f, 178.0f, 320.0f, 232.0f);
