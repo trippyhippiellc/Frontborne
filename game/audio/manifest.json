@@ -564,6 +564,15 @@
       "about": "Radio line intro beep"
     },
     {
+      "id": "frag_explode",
+      "file": "frag_explode.wav",
+      "bus": "sfx",
+      "volume": 1.0,
+      "loop": false,
+      "seconds": 0.95,
+      "about": "Frag grenade explosion"
+    },
+    {
       "id": "ambience_valley",
       "file": "ambience_valley.wav",
       "bus": "ambience",
