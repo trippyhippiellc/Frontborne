@@ -115,7 +115,15 @@ left-right after rasterising; the caption is drawn afterwards.
 * `lma_check` was built from the pinned upstream source with
   `g++ -std=c++23 -I Shared -I Shared/Engine -I vendor -I vendor/SFSDK/include
   game/devconsole/tests/lma_check.cpp Shared/SF/Lma.cpp Shared/Engine/Core/Strings.cpp`.
-* Fresh apply: see the commit report / section below.
+* Fresh apply: a fresh `git clone --depth 1` of `main` was set up the way `Get-Source.ps1` does
+  (upstream `9c3c278` files copied in, `fork/home`, `fork/online` and `fork/devcontent`
+  assembled the same way) and `python3 fork/Apply-Fork.py <game>` exited 0 with
+  "Fork applied (452 files written)".  In that fresh tree `gen_remakes.py` rebuilt all six guns
+  with the same numbers as the table above, and `check_remakes.py --lma-check /tmp/lma_check`
+  passed **200 checks, 0 failures**.  Those 55 fewer checks are the preview checks, which skip
+  because the 19 preview PNGs are not in the git tree (they are 444 KiB of binary files kept
+  in the build workspace); run `render_remakes.py` in the fresh tree to create them, then the
+  full check gives 255 checks.
 
 ## Not verified / risks
 
