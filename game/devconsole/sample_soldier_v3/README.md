@@ -52,7 +52,9 @@ previews; `--no-tex` / `--no-export` skip steps; `--force-tex` rebuilds textures
 |---|---|
 | `build_v3.py` | committed: builds the looks, textures, manifests and OBJ/glTF exports |
 | `v3_body.py` | committed: one body builder + the four gear sets (`LOOKS`) |
-| `v3_textures.py` | committed: texture painters, atlas layout, look palettes |
+| `v3_textures.py` | committed: camo and vest painters, atlas layout, look palettes |
+| `v3_face_textures.py` | committed: face and skin painters |
+| `v3_gear_textures.py` | committed: shared gear painters (gloves, pads, lens, plastic, boots, face shield) |
 | `v3_lib.py` | committed: mesh builder (`Body`: tubes, ellipsoids, bands, boxes, surfaces), noise fields, PNG quantizer |
 | `render_previews_v3.py` | committed: studio preview renderer (uses `../sfrender.py`) |
 | `delta_skeleton.json` | committed: the 51 bones copied from real `sf_c_deltaforce_bone.lma` (same file as v2's) |
