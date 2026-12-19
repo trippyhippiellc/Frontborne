@@ -1,0 +1,22 @@
+diff --git a/Server/Source/Match.hpp b/Server/Source/Match.hpp
+index 8839e8d..302a4eb 100644
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -41,6 +41,9 @@ public:
+     void tick(double now);
+     void on_message(u32 peer, std::span<const u8> data, double now);
+     void join(u32 peer);    // mid-game (free join)
++    // Round 14: a soldier whose connection dropped comes back to the same soldier, side and
++    // squad; his kills, deaths and score stay. A fresh load message starts his client again.
++    void reconnect(u32 old_peer, u32 new_peer);
+     // Tests (Server::test_bots_before): every bot stands still `distance` in front of this soldier, never firing.
+     void test_bots_before(u32 peer, float distance);
+     // ... and side to side where they stand: 1 crouched, 2 running, 0 still again.
+@@ -48,6 +51,7 @@ public:
+     // Out of the match. `deserted`: he went of his own accord (left, dropped) before the end: a
+     // forfeit on his record and his guns' wear for it; put out by a vote or the host, not.
+     void leave(u32 peer, bool deserted = true);
++    bool has_player(u32 id);   // Round 14: is this peer still a soldier in the match?
+     bool done() const { return phase_ == Phase::Done; }
+ 
+ private:

@@ -1,0 +1,34 @@
+diff --git a/Server/Source/Match.cpp b/Server/Source/Match.cpp
+index 786acae..ef185ff 100644
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -277,6 +277,21 @@ void Match::join(u32 peer_id) {
+     server_.send(peer_id, encode(load_message(peer_id)));
+ }
+ 
++void Match::reconnect(u32 old_peer, u32 new_peer) {
++    auto it = players_.find(old_peer);
++    if (it == players_.end() || it->second.left) return;
++    Player p = std::move(it->second);
++    players_.erase(it);
++    p.id = new_peer;
++    players_[new_peer] = std::move(p);
++    if (Peer* peer = server_.peer(new_peer)) peer->last_match = id_;
++    // The returning soldier loads the map again; LoadDone gives him the round, the others and
++    // his score. What he did before the drop stays on the server.
++    server_.send(new_peer, encode(load_message(new_peer)));
++}
++
++bool Match::has_player(u32 id) { return player(id) != nullptr; }
++
+ void Match::leave(u32 peer_id, bool deserted) {
+     auto it = players_.find(peer_id);
+     if (it == players_.end() || it->second.left) return;
+@@ -1017,6 +1032,7 @@ void Match::send_report(double now, int minutes) {
+     rep["teams"] = mode_.teams;
+     rep["winner"] = unsigned(winner_);
+     if (settings_.ranked_match) rep["ranked_match"] = unsigned(settings_.ranked_match);
++    if (settings_.ranked) rep["ranked"] = true;
+     int bots = 0;
+     for (auto& [id, p] : players_) bots += p.bot ? 1 : 0;
+     rep["bots"] = bots;

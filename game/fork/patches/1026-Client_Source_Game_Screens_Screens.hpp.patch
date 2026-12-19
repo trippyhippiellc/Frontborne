@@ -1,0 +1,29 @@
+diff --git a/Client/Source/Game/Screens/Screens.hpp b/Client/Source/Game/Screens/Screens.hpp
+index f977b51..f2a0151 100644
+--- a/Client/Source/Game/Screens/Screens.hpp
++++ b/Client/Source/Game/Screens/Screens.hpp
+@@ -89,6 +89,16 @@ struct ScreenState {
+     bool join_ip_open = false;
+     std::string join_ip_host, join_ip_port = "27240", join_ip_name;
+     std::string host_error;
++    // Round 14: friends join codes, the host's room settings and auto entry to the room.
++    bool join_code_open = false;
++    std::string join_code_text, join_code_error;
++    bool auto_join_room = false;      // a join code was used: enter the match's room when the lobby lists it
++    int host_team_size = 4;           // players a side for team game types (2..8)
++    u8 host_goal = 0;                 // target score / rounds (0: the mode's default)
++    u8 host_minutes = 0;              // round or match minutes (0: the mode's default)
++    u8 host_bots = 0;                 // bot fill seats
++    bool host_ranked = false;         // ranked rules on
++    bool host_public = true;          // listed on the service list; false: friends-only (join code)
+     int server_list_tab = 0;          // the Servers screen's filter: 0 all, 1 LAN, 2 saved
+     float server_scroll = 0.0f;
+     // A staff reset's temporary password must be changed (ID-12).
+@@ -427,6 +437,7 @@ void vote_banner(App& app);
+ void draw_boot(App& app);
+ void draw_home(App& app);
+ void draw_servers(App& app);
++void draw_reconnect(App& app);
+ void draw_code_name(App& app);
+ void draw_channels(App& app);
+ void draw_lobby(App& app);

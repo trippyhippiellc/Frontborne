@@ -1,0 +1,49 @@
+diff --git a/Client/Source/Game/Net/SessionTvas.cpp b/Client/Source/Game/Net/SessionTvas.cpp
+index d6b108b..67dcbb7 100644
+--- a/Client/Source/Game/Net/SessionTvas.cpp
++++ b/Client/Source/Game/Net/SessionTvas.cpp
+@@ -54,6 +54,8 @@ ListedServer listed(const eng::json::Value& s) {
+     o.build = u32_of(s["build"]);
+     o.map = eng::str::sanitize_line(s["map"].str(), 32);
+     o.mode = eng::str::sanitize_line(s["mode"].str(), 24);
++    o.state = eng::str::sanitize_line(s["state"].str(), 12);
++    o.join_code = eng::str::sanitize_line(s["join_code"].str(), 8);
+     return o;
+ }
+ 
+@@ -969,6 +971,35 @@ void Session::ask_ticket() {
+     });
+ }
+ 
++// ── Join codes (Round 14) ──────────────────────────────────────────────────────
++
++void Session::redeem_join_code(const std::string& code) {
++    if (join_code_busy) return;
++    if (dev_profile_) {
++        join_code_error = "Join codes need an online sign-in: the offline profile cannot use them.";
++        return;
++    }
++    join_code_busy = true;
++    join_code_error.clear();
++    Json b;
++    b["code"] = code;
++    tv_post("/v1/joincode/redeem", b, [this](const TvReply& r) {
++        join_code_busy = false;
++        if (!r.ok()) {
++            join_code_error = r.text();
++            return;
++        }
++        ListedServer o = listed(r.body["server"]);
++        if (!o.id || o.address.empty()) {
++            join_code_error = "The service did not send the match's address.";
++            return;
++        }
++        o.direct = true;
++        o.answered = false;
++        join_code_result = std::move(o);
++    });
++}
++
+ // ── News (TV-8) ────────────────────────────────────────────────────────────────
+ 
+ void Session::tv_poll(double now) {

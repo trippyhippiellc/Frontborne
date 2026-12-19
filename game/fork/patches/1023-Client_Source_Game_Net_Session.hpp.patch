@@ -1,0 +1,27 @@
+diff --git a/Client/Source/Game/Net/Session.hpp b/Client/Source/Game/Net/Session.hpp
+index e66dae5..1562f7e 100644
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -50,6 +50,8 @@ struct ListedServer {
+     bool answered = false;
+     std::string map;           // its busiest room's
+     std::string mode;          // its busiest room's game type (Round 12, from the service or LAN)
++    std::string state;         // its busiest room's state: "waiting" or "playing" (Round 14)
++    std::string join_code;     // the host's short join code (Round 14, from the service or LAN)
+     std::string endpoint() const { return address + ":" + std::to_string(unsigned(port)); }
+ };
+ 
+@@ -268,6 +270,13 @@ public:
+     // for its players and ping (§8.3).
+     void request_servers(double now);
+     void ping_servers(double now);
++    // Round 14: a friend's short join code. The service turns it into the match's address, port,
++    // map, mode and state; join_code_result is the row to connect to (App clears it), and
++    // join_code_error says why it could not.
++    void redeem_join_code(const std::string& code);
++    bool join_code_busy = false;
++    std::string join_code_error;
++    std::optional<ListedServer> join_code_result;
+     std::vector<ListedServer> servers;
+     bool servers_loading = false;
+     std::string servers_error;

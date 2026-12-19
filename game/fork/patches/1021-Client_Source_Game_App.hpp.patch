@@ -1,0 +1,49 @@
+diff --git a/Client/Source/Game/App.hpp b/Client/Source/Game/App.hpp
+index e5e348e..bc8ce49 100644
+--- a/Client/Source/Game/App.hpp
++++ b/Client/Source/Game/App.hpp
+@@ -42,7 +42,7 @@ class GameWorld;
+ class ModelStage;
+ struct ScreenState;
+ 
+-enum class Screen { Boot, Home, Servers, CodeName, Channels, Lobby, Room, Shop, Loading, Match, Result, Replay, Recordings };
++enum class Screen { Boot, Home, Servers, Reconnect, CodeName, Channels, Lobby, Room, Shop, Loading, Match, Result, Replay, Recordings };
+ const char* screen_name(Screen s);
+ 
+ // Frontborne dev bypass: compiled in by CMake's FRONTBORNE_DEV_BYPASS option (ON by default).
+@@ -219,6 +219,24 @@ public:
+     // Signs in to Team Vanilla (ID-11) from the sign-in window.
+     void sign_in(bool create);
+ 
++    // Round 14: a connection lost mid-match. The client tries the same server again for a short
++    // window (the server keeps the seat, side, squad and stats); Reconnect draws the state, and
++    // the server puts the soldier back into his room or match once the join is done.
++    struct Reconnect {
++        bool active = false;
++        ServerRow row;
++        std::string password;
++        double deadline = 0;
++        double next_try = 0;
++        double welcomed_at = -1;
++        int attempts = 0;
++        bool connecting = false;
++        std::string note;            // why the last try did not work
++    };
++    Reconnect* reconnect_state() { return reconnect_ ? &*reconnect_ : nullptr; }
++    void reconnect_now();
++    void cancel_reconnect();
++
+     // ── The match ───────────────────────────────────────────────────────────────
+     void begin_match_load();       // from Session::match_load
+     void leave_match();
+@@ -337,6 +355,10 @@ private:
+     std::optional<Watching> watching_;
+     void replay_tick();
+     ServerRow server_row_;
++    std::optional<Reconnect> reconnect_;
++    void reconnect_tick();
++    void end_reconnect_ok();
++    void finish_reconnect(const std::string& note, bool good = false);
+     std::string pending_shot_;
+     int autotest_stage_ = 0;
+     double autotest_at_ = 0;

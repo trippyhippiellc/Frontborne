@@ -1,0 +1,33 @@
+diff --git a/Shared/Game/Rules.cpp b/Shared/Game/Rules.cpp
+index 9bc4b57..7d2254d 100644
+--- a/Shared/Game/Rules.cpp
++++ b/Shared/Game/Rules.cpp
+@@ -132,6 +132,7 @@ bool sanitize(RoomSettings& r) {
+     if (r.map.empty()) return false;
+     // Ranked: standard Team Deathmatch rules, First Person view, two seats, at most one bot.
+     if (r.ranked_match) {
++        r.ranked = true;
+         r.mode = Mode::TeamDeathmatch;
+         r.clan_battle = false;
+         r.red_clan.clear(), r.blue_clan.clear();
+@@ -157,6 +158,20 @@ bool sanitize(RoomSettings& r) {
+     } else {
+         r.red_clan.clear(), r.blue_clan.clear();
+     }
++    // Round 14: a host's ranked room plays ranked's rules: Team Deathmatch, First Person, soldiers
++    // only, no late join or observers; the team size and target score stay the host's.
++    if (r.ranked && !r.ranked_match) {
++        r.mode = Mode::TeamDeathmatch;
++        r.clan_battle = false;
++        r.red_clan.clear(), r.blue_clan.clear();
++        r.view_mode = ViewMode::FirstPerson;
++        r.observers = false;
++        r.free_join = false;
++        r.team_balance = false;
++        r.no_snipers = false;
++        r.bots = 0;
++        r.time_of_day = TimeOfDay::Day;
++    }
+     const ModeInfo& m = mode_info(r.mode);
+     r.max_players = u8(std::clamp<int>(r.max_players, 2, kMaxRoomPlayers));
+     if (m.teams && (r.max_players & 1)) ++r.max_players;

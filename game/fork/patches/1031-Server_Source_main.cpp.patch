@@ -1,0 +1,26 @@
+diff --git a/Server/Source/main.cpp b/Server/Source/main.cpp
+index f5eab07..e610ce7 100644
+--- a/Server/Source/main.cpp
++++ b/Server/Source/main.cpp
+@@ -154,6 +154,8 @@ const char* kDefaultConfig =
+     "# A private server: a password, and/or listed = no to keep it off the list.\n"
+     "password =\n"
+     "listed = yes\n"
++    "# The host's short join code (friends type it on the Servers screen).\n"
++    "join_code =\n"
+     "\n"
+     "# The Soldier Front game data (empty: data/ beside the server).\n"
+     "client_data =\n"
+@@ -294,6 +296,12 @@ bool read_config(const fs::path& file, lsfs::ServerOptions& o, int& log_days, st
+             bool b = true;
+             if (!to_bool(v, b)) return bad("yes or no");
+             o.listed = b;
++        } else if (k == "join_code") {
++            std::string code;
++            for (char c : v)
++                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) code += char(std::toupper((unsigned char)c));
++            if (code.size() > 8) return bad("at most 8 letters or digits");
++            o.join_code = code;
+         } else if (k == "client_data") {
+             if (!v.empty()) o.data = fs::path(eng::str::widen(v)).is_absolute() ? fs::path(eng::str::widen(v)) : g_dir / eng::str::widen(v);
+         } else if (k == "upload_kbps") {
