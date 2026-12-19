@@ -161,7 +161,7 @@ std::string quote_cfg(const std::string& s) { return "\"" + s + "\""; }
 struct Hosting::Impl {
     u64 server_id = 0;
     tvas::ServerKey key{};
-    std::string service, token;
+    std::string service, token, join_code;
     std::filesystem::path host_dir;
     std::filesystem::path exe_dir;
 #ifdef _WIN32
@@ -251,6 +251,19 @@ bool Hosting::start(const Request& r, std::string* why) {
     impl_->service = service;
     impl_->token = r.token;
 
+    // Round 14: the service makes a short join code for the match. Friends type it on the
+    // Servers screen; the service turns it into this match's address, port, map, mode, state and a
+    // join ticket. A friends-only match is not listed, but its code still works.
+    eng::json::Value code_body = eng::json::Value::object();
+    code_body["server"] = sid;
+    auto code_res = ask("POST", tvas::url(service, "/v1/joincode"), r.token, &code_body, 8.0);
+    eng::json::Value code_reply;
+    if (!eng::json::parse(code_res.body, code_reply) || !code_res.ok())
+        return fail("The service refused to make a join code: " + answer_text(code_res) + ".");
+    std::string join_code = code_reply["code"].str();
+    if (join_code.empty()) return fail("The service did not give the match a join code.");
+    impl_->join_code = join_code;
+
     // The server's own folder beside the game: server.cfg, server.key and its working files.
     std::error_code ec;
     const std::filesystem::path host_dir = r.exe_dir / "hosted";
@@ -275,7 +288,8 @@ bool Hosting::start(const Request& r, std::string* why) {
         "max_rank = 74\n"
         "min_kd = 0\n"
         "password = \n"
-        "listed = yes\n"
+        "listed = " + std::string(r.listed ? "yes" : "no") + "\n"
+        "join_code = " + join_code + "\n"
         "client_data = " + quote_cfg(eng::str::narrow(r.data_dir.wstring())) + "\n"
         "upload_kbps = 4000\n"
         "max_downloaders = 4\n"
@@ -333,14 +347,22 @@ bool Hosting::start(const Request& r, std::string* why) {
     info_.ip = ip;
     info_.port = port;
     info_.slots = r.slots;
+    info_.join_code = join_code;
+    info_.listed = r.listed;
     info_.service = service + "/";
     info_.local_service = local_service;
-    LOG_INFO("Hosting: \"%s\" on %s:%u (server id %llu, service %s%s)", name.c_str(), ip.c_str(), unsigned(port), (unsigned long long)sid, info_.service.c_str(),
-             local_service ? ", service started by the game" : "");
+    LOG_INFO("Hosting: \"%s\" on %s:%u (server id %llu, join code %s, service %s%s)", name.c_str(), ip.c_str(), unsigned(port), (unsigned long long)sid, join_code.c_str(),
+             info_.service.c_str(), local_service ? ", service started by the game" : "");
     return true;
 }
 
 void Hosting::stop() {
+    if (impl_ && impl_->server_id && !impl_->service.empty() && impl_->token.size()) {
+        // Retire the join code at once so it cannot reach a match that has stopped.
+        eng::json::Value close_body = eng::json::Value::object();
+        close_body["server"] = impl_->server_id;
+        ask("POST", tvas::url(impl_->service, "/v1/joincode/close"), impl_->token, &close_body, 2.0);
+    }
     if (impl_ && impl_->server_id && !impl_->service.empty() && impl_->key.valid) {
         // Unlist at once with the server's own signed heartbeat (the 90 s timeout is the fallback),
         // so the match leaves every player's list as soon as the host stops or closes the game.
@@ -366,7 +388,7 @@ void Hosting::stop() {
         impl_->job = nullptr;
     }
 #endif
-    if (impl_) impl_->server_id = 0, impl_->key = tvas::ServerKey{}, impl_->service.clear(), impl_->token.clear();
+    if (impl_) impl_->server_id = 0, impl_->key = tvas::ServerKey{}, impl_->service.clear(), impl_->token.clear(), impl_->join_code.clear();
     info_.active = false;
 }
 
