@@ -580,3 +580,7 @@ WEAPON_BY_CODE = {w["code"]: w for w in WEAPONS}
 WEAPON_BY_ID = {w["id"]: w for w in WEAPONS}
 STARTER_CODES = ["A006", "A002", "K001", "A010"]
 SLOT_CELLS = {"primary": [0], "secondary": [1], "melee": [2], "throw": [3, 4, 5]}
+
+# Cosmetic items (weapon camos CAM01..CAM06 and operator looks LOOK01..LOOK10) live in
+# catalog_cosmetics.py and are re-exported here so the shop catalog is one import.
+from catalog_cosmetics import CAMOS, LOOKS, CAMO_BY_CODE, CAMO_BY_ID, LOOK_BY_CODE, LOOK_BY_ID  # noqa: E402,F401
