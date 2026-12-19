@@ -6,7 +6,7 @@
      float y = ui::stage_h() * 0.55f;
 -    int shown = 0;
 +    int shown = 0, slot = 0;
-     for (auto it = lines.rbegin(); it != lines.rend() && shown < 7; ++it, ++shown) {
+     for (auto it = lines.rbegin(); it != lines.rend() && shown < 6; ++it, ++shown) {
          const float age = float(now - it->time);
          const float a = chat_open_ ? 1.0f : std::clamp(10.0f - age, 0.0f, 1.0f);
          if (a <= 0) continue;
