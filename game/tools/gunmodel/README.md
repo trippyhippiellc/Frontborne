@@ -39,7 +39,8 @@ Checked in OpenSF commit `9c3c278`: `Shared/SF/Lma.hpp`, `Shared/SF/Model.cpp`
 | `<texture stem>.(png\|tga\|jpg\|dds\|bmp)` | textures, resolved as `folder/<layer>`, then `bhw/sf_a_texture/<layer>`, then `<layer>` in the weapon pack |
 
 `load_weapon` collects the node names of rig + hands + gun into one rig, scales by
-`derive_view_scale` = **0.233 cm per native unit** (the AK-74 is 94.3 cm long), then adds the\geometry of each piece. A mesh with no skin binds its whole submesh to the bone of its mesh node.
+`derive_view_scale` = **0.233 cm per native unit** (the AK-74 is 94.3 cm long), then adds the
+geometry of each piece. A mesh with no skin binds its whole submesh to the bone of its mesh node.
 Node names `collision*` and `*_point` are not drawn. Sockets: **`flame`** = muzzle,
 **`cartridge`** = ejection port, `Camera01` = view; the root node of the gun is also the `grip`
 attachment. The gun in `samples/gun_zenith` uses the same three nodes as the shipped guns:
