@@ -57,10 +57,11 @@ streak slots get narrower so that nothing overlaps.
 
 | Box | Where (design units, 16:9) | Content |
 |---|---|---|
-| radar | x 18..194, y 18..194 | round radar, radius 88 |
-| team_list | x 18..206, y 206..206+22*rows (max 12) | team roster / BR squad list |
+| radar | x 18..242, y 18..242 | round radar (224 box; circle radius 101) with a 22-unit map/zone strip under it (minimap pass) |
+| team_list | x 18..206, y 254..254+22*rows (max 12) | team roster / BR squad list |
 | health | x 18..312, y H-112..H-18 | class, name, big health number, health bar |
 | ammo | x W-310..W-18, y H-112..H-18 | weapon name, big ammo numbers, reserve, reload foot bar |
+| throwable rows | right edge of ammo, y ammo.y0-68..ammo.y0-11 (4 rows, 15 pitch) | FRAG / SMOKE / FLASH counts and the cycle hint above the ammo plate (`kThrowRowCount`, `kThrowRowLift`, `kThrowRowPitch`) |
 | clock | cx +/- 190 (teams) or cx +/- 132 (solo), y 18..74 | timer, score / kills, bomb icon |
 | rank | cx +/- 112, y 78..100 | rank pill |
 | objectives | cx +/- 290 (narrow cx +/- 210), y 104..180 | mode line, bomb fuse, capture / plant / defuse / revive / heal bar |
@@ -140,7 +141,8 @@ health hero 48. Nothing on the HUD is drawn below 12.
 
 ## Tests
 
-- `hud_v2_selftest.cpp`: 1864 checks, 0 failed (Layout, Scoreboard, Feedback).
+- `hud_v2_selftest.cpp`: 1864 checks, 0 failed (Layout, Scoreboard, Feedback) at the HUD v2 round;
+  1912 checks, 0 failed after QA review 2260 added the throwable-row checks.
 - Old `hud_selftest.cpp`: 54 checks, 0 failed (unchanged old layout).
 - `ui_layout_selftest.cpp`: 4086 checks, 0 failures.
 - `rules_selftest.cpp`: 44 checks, 0 failures.
