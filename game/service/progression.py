@@ -15,6 +15,7 @@ import time
 import challenges
 import ed25519
 from catalog import SLOT_CELLS, STARTER_CODES, WEAPON_BY_CODE, WEAPON_BY_ID, WEAPONS
+from catalog_attachments import ATTACH_SLOTS, ATTACHMENT_BY_CODE, ATTACHMENT_BY_ID, ATTACHMENTS, compatible
 from catalog_gear import FORCE_BY_CODE, FORCE_BY_ID, FORCES, ITEM_BY_CODE, ITEM_BY_ID, ITEMS, STARTER_FORCES
 from store import b64u, compact, default_stats, now
 
@@ -178,6 +179,8 @@ def _sync_record(acc):
             equipped.append(int(it["id"]))
     record["items"] = items
     record["equipped"] = equipped
+    record["owned_attachments"] = list(acc.get("owned_attachments", []))
+    record["attachments"] = {code: dict(slots) for code, slots in acc.get("attachments", {}).items() if slots}
 
 
 def ensure_account(acc):
@@ -284,6 +287,32 @@ def ensure_account(acc):
                 equipped.append(it["code"])
     acc["equipped_items"] = equipped
 
+    owned_attach = []
+    for code in (acc.get("owned_attachments") if isinstance(acc.get("owned_attachments"), list) else []):
+        code = str(code)
+        if code in ATTACHMENT_BY_CODE and code not in owned_attach:
+            owned_attach.append(code)
+    acc["owned_attachments"] = owned_attach
+    chosen = {}
+    raw_attach = acc.get("attachments") if isinstance(acc.get("attachments"), dict) else {}
+    for wcode, slots in raw_attach.items():
+        weapon = WEAPON_BY_CODE.get(str(wcode))
+        if not weapon or not isinstance(slots, dict):
+            continue
+        clean = {}
+        for slot, acode in slots.items():
+            if slot not in ATTACH_SLOTS:
+                continue
+            item = ATTACHMENT_BY_CODE.get(str(acode))
+            if not item or item["code"] not in owned_attach:
+                continue
+            if item["slot"] != slot or not compatible(item, weapon):
+                continue
+            clean[slot] = item["code"]
+        if clean:
+            chosen[weapon["code"]] = clean
+    acc["attachments"] = chosen
+
     raw_loadout = record.get("loadout")
     if not isinstance(raw_loadout, list) or not raw_loadout:
         raw_loadout = ["A006", "A002", "K001", "A010", "", ""]
@@ -313,6 +342,8 @@ def _account_me(store, acc):
     value["owned_items"] = list(acc.get("owned_items", []))
     value["force"] = int(acc.get("force", 0))
     value["equipped_items"] = list(acc.get("equipped_items", []))
+    value["owned_attachments"] = list(acc.get("owned_attachments", []))
+    value["attachments"] = {code: dict(slots) for code, slots in acc.get("attachments", {}).items()}
     value["daily"] = daily_payload(acc)
     level = xp_level(acc.get("xp", 0))
     value["level"] = level
@@ -419,11 +450,22 @@ def shop_payload(store, acc):
             "starter": False, "owned": it["code"] in owned_items,
             "kind": "item", "force": it["force"], "tab": it["tab"],
         })
+    owned_attach = set(acc.get("owned_attachments", []))
+    for at in ATTACHMENTS:
+        items.append({
+            "id": at["id"], "code": at["code"], "name": at["name"], "model": "",
+            "slot": at["slot"], "klass": ", ".join(at["classes"]), "price": at["price"],
+            "starter": False, "owned": at["code"] in owned_attach,
+            "kind": "attachment", "force": 0xFF, "tab": at["slot"],
+            "classes": list(at["classes"]), "mods": dict(at["mods"]), "color": at["color"],
+        })
     return {
         "ok": True, "coins": acc.get("coins", 0), "owned": list(acc["owned"]),
         "owned_forces": list(acc.get("owned_forces", [])),
         "owned_items": list(acc.get("owned_items", [])),
+        "owned_attachments": list(acc.get("owned_attachments", [])),
         "force": int(acc.get("force", 0)), "equipped_items": list(acc.get("equipped_items", [])),
+        "attachments": {code: dict(slots) for code, slots in acc.get("attachments", {}).items()},
         "loadout": list(acc["loadout"]), "items": items, "me": _account_me(store, acc),
     }
 
@@ -443,12 +485,17 @@ def _resolve_item(item_key):
             return "weapon", WEAPON_BY_ID[n]
         if n in ITEM_BY_ID:
             return "item", ITEM_BY_ID[n]
+        if n in ATTACHMENT_BY_ID:
+            return "attachment", ATTACHMENT_BY_ID[n]
     w = WEAPON_BY_CODE.get(text.upper()) or WEAPON_BY_CODE.get(text)
     if w:
         return "weapon", w
     it = ITEM_BY_CODE.get(text.upper()) or ITEM_BY_CODE.get(text)
     if it:
         return "item", it
+    at = ATTACHMENT_BY_CODE.get(text.upper()) or ATTACHMENT_BY_CODE.get(text)
+    if at:
+        return "attachment", at
     return None, None
 
 
@@ -467,7 +514,10 @@ def buy(store, acc, item_key):
             return 409, "You already own " + item["name"] + "."
     else:
         code = item["code"]
-        if code in acc["owned_items"]:
+        if kind == "attachment":
+            if code in acc["owned_attachments"]:
+                return 409, "You already own " + item["name"] + "."
+        elif code in acc["owned_items"]:
             return 409, "You already own " + item["name"] + "."
     price = int(item["price"])
     coins = _clamp_count(acc.get("coins", 0))
@@ -478,6 +528,8 @@ def buy(store, acc, item_key):
         acc["owned"].append(code)
     elif kind == "force":
         acc["owned_forces"].append(int(item["id"]))
+    elif kind == "attachment":
+        acc["owned_attachments"].append(code)
     else:
         acc["owned_items"].append(code)
     acc["rev"] = int(acc.get("rev", 1)) + 1
@@ -486,7 +538,7 @@ def buy(store, acc, item_key):
     return 200, "Bought " + item["name"] + " for %d coins." % price
 
 
-def save_loadout(store, acc, weapons, force=None, equipped=None):
+def save_loadout(store, acc, weapons, force=None, equipped=None, attachments=None):
     ensure_account(acc)
     if weapons is not None:
         if not isinstance(weapons, list):
@@ -551,6 +603,43 @@ def save_loadout(store, acc, weapons, force=None, equipped=None):
             slots.add(it["slot"])
             chosen.append(it["code"])
         acc["equipped_items"] = chosen
+    if attachments is not None:
+        if not isinstance(attachments, dict):
+            return False, "Attachments must be an object keyed by weapon code."
+        owned = set(acc["owned"])
+        owned_attach = set(acc.get("owned_attachments", []))
+        chosen_kits = {code: dict(slots) for code, slots in acc.get("attachments", {}).items()}
+        for wcode, slots in attachments.items():
+            weapon = WEAPON_BY_CODE.get(str(wcode).upper()) or WEAPON_BY_CODE.get(str(wcode))
+            if weapon is None:
+                return False, "That weapon is not in the Frontborne roster."
+            if weapon["code"] not in owned:
+                return False, "You do not own " + weapon["name"] + "."
+            if not isinstance(slots, dict):
+                return False, "A weapon's attachments must be an object keyed by slot."
+            kit = dict(chosen_kits.get(weapon["code"], {}))
+            for slot, raw_code in slots.items():
+                if slot not in ATTACH_SLOTS:
+                    return False, "There is no " + str(slot) + " attachment slot."
+                acode = str(raw_code or "").strip()
+                if not acode:
+                    kit.pop(slot, None)
+                    continue
+                item = ATTACHMENT_BY_CODE.get(acode.upper()) or ATTACHMENT_BY_CODE.get(acode)
+                if item is None:
+                    return False, "That attachment is not in the Frontborne catalog."
+                if item["code"] not in owned_attach:
+                    return False, "You do not own " + item["name"] + "."
+                if item["slot"] != slot:
+                    return False, item["name"] + " is not a " + slot + " attachment."
+                if not compatible(item, weapon):
+                    return False, item["name"] + " does not fit the " + weapon["name"] + "."
+                kit[slot] = item["code"]
+            if kit:
+                chosen_kits[weapon["code"]] = kit
+            else:
+                chosen_kits.pop(weapon["code"], None)
+        acc["attachments"] = chosen_kits
     acc["rev"] = int(acc.get("rev", 1)) + 1
     _sync_record(acc)
     store.save()
