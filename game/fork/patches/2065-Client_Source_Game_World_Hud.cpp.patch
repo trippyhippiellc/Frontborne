@@ -1,0 +1,94 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -1139,15 +1139,23 @@
+     const auto& lines = app_.session().room_chat;
+     const double now = app_.now();
+     float y = ui::stage_h() * 0.55f;
+-    int shown = 0;
++    int shown = 0, slot = 0;
+     for (auto it = lines.rbegin(); it != lines.rend() && shown < 7; ++it, ++shown) {
+         const float age = float(now - it->time);
+         const float a = chat_open_ ? 1.0f : std::clamp(10.0f - age, 0.0f, 1.0f);
+         if (a <= 0) continue;
+         const ChatScope scope = ChatScope(it->line.scope);
+         if (scope == ChatScope::All || scope == ChatScope::Team || scope == ChatScope::Room || scope == ChatScope::Lobby) {
+-            // The match's own: the name in the speaker's side's colour.
+-            const std::string head = (scope == ChatScope::Team ? "(Team) " : "") + (it->line.from.empty() ? std::string() : it->line.from + ": ");
++            // The match's own: the name in the speaker's side's colour. Head cached per visible
++            // slot, keyed on the line's time, scope and sender (patches 2060-2099).
++            ChatHeadCache& c = chat_head_cache_[size_t(slot++ % 6)];
++            if (c.time != it->time || c.scope != it->line.scope || c.from != it->line.from) {
++                c.time = it->time;
++                c.scope = it->line.scope;
++                c.from = it->line.from;
++                c.text = (scope == ChatScope::Team ? "(Team) " : "") + (it->line.from.empty() ? std::string() : it->line.from + ": ");
++            }
++            const std::string& head = c.text;
+             ui::text(dl, ui::font_bold(), 14, 18, y, ui::col(ui::team_colour(it->line.team), a), head);
+             ui::text(dl, ui::font_body(), 14, 18 + ui::text_size(ui::font_bold(), 14, head).x / ui::scale(), y, ui::col(pal.text, a), it->line.text);
+         } else {
+@@ -1295,22 +1303,26 @@
+     });
+     VanFont* bold = ui::font_bold();
+     const float text_size = 14.5f * s;
+-    auto value_of = [&](const PlayerView& p, TabCol c) -> std::string {
++    static const std::string kNoTabText;
++    // Each cell's text is cached per player id and column, rebuilt only when the value changes
++    // (patches 2060-2099).
++    auto value_of = [&](const PlayerView& p, std::array<perf::IntText, 9>& cells, TabCol c) -> const std::string& {
+         switch (c) {
+-            case TabCol::Kill: return std::to_string(p.kills);
+-            case TabCol::Death: return std::to_string(p.deaths);
+-            case TabCol::Assist: return std::to_string(p.assists);
+-            case TabCol::Score: return std::to_string(p.score);
+-            case TabCol::Extra0: return std::to_string(p.extra[0]);
+-            case TabCol::Extra1: return std::to_string(p.extra[1]);
+-            case TabCol::Extra2: return std::to_string(p.extra[2]);
+-            case TabCol::Headshot: return std::to_string(p.headshots);
+-            case TabCol::Ping: return std::to_string(p.ping);
++            case TabCol::Kill: return cells[0].get(p.kills);
++            case TabCol::Death: return cells[1].get(p.deaths);
++            case TabCol::Assist: return cells[2].get(p.assists);
++            case TabCol::Score: return cells[3].get(p.score);
++            case TabCol::Extra0: return cells[4].get(p.extra[0]);
++            case TabCol::Extra1: return cells[5].get(p.extra[1]);
++            case TabCol::Extra2: return cells[6].get(p.extra[2]);
++            case TabCol::Headshot: return cells[7].get(p.headshots);
++            case TabCol::Ping: return cells[8].get(p.ping);
+         }
+-        return {};
++        return kNoTabText;
+     };
+     auto draw_row = [&](const PlayerView& p, float by) {
+         const float ry = Y(by), rh = kRowH * s;
++        std::array<perf::IntText, 9>& cells = score_cells_[p.id];
+         if (p.id == me_) dl->AddRectFilled(ui::stage(X(4), ry + 1), ui::stage(X(kBoardW - 4), ry + rh - 1), ui::col(pal.select, 0.75f));
+         // His rank before his name, and what the game made of him (a captain, an undead) after it.
+         if (ui::Atlas* a = ui::atlas()) ui::picture(dl, a->rank_badge(rank_for_xp(p.xp)), X(b.name_x) - 24 * s, ry + 4 * s, 20 * s, 20 * s, 0xFFFFFFFF, false);
+@@ -1350,7 +1362,7 @@
+                 const char* light = p.ping < 80 ? "inf/ui_ping_green.tga" : p.ping < 160 ? "inf/ui_ping_orange.tga" : "inf/ui_ping_red.tga";
+                 ui::picture(dl, menu_art(light), X(c.x) - 30 * s, ry + 4 * s, 20 * s, 20 * s, 0xFFFFFFFF, false);
+             }
+-            ui::text(dl, bold, text_size, X(c.x), ry + 6 * s, ink, value_of(p, c.what), ui::Align::Center);
++            ui::text(dl, bold, text_size, X(c.x), ry + 6 * s, ink, value_of(p, cells, c.what), ui::Align::Center);
+         }
+     };
+     if (halves) {
+@@ -1544,7 +1556,7 @@
+         // The total at the foot, the hits stacked up from it.
+         const float total_size = 28.0f, hit_size = 20.0f;
+         float y = at.y - total_size;
+-        const std::string total = std::to_string(s.total);
++        const std::string& total = s.total_text.get(s.total);
+         ui::text(dl, font, total_size, at.x + 1.5f, y + 1.5f, shade, total, ui::Align::Center, false);
+         ui::text(dl, font, total_size, at.x, y, ink(255, 222, 96), total, ui::Align::Center, false);
+         // A rule between the hits and their sum, once there are two to add up.
+@@ -1557,7 +1569,7 @@
+                 const float pop = float(std::max(0.0, 1.0 - (now - h->at) / 0.18));
+                 const float size = hit_size * (1.0f + 0.35f * pop);
+                 const VanU32 c = h->kind == 1 ? ink(255, 196, 60) : ink(240, 240, 236);
+-                const std::string n = std::to_string(h->amount);
++                const std::string& n = h->amount_text.get(h->amount);
+                 ui::text(dl, font, size, at.x + 1.2f, y + 1.2f, shade, n, ui::Align::Center, false);
+                 ui::text(dl, font, size, at.x, y, c, n, ui::Align::Center, false);
+             }
