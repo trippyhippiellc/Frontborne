@@ -672,6 +672,12 @@ CUES = [
     ("menu_theme", menu_theme_snd, "music", 0.8, True, "Short lobby theme (loops)"),
 ]
 
+# Sound pass cues (weapon and step variations, the LMG, grass, event cues, the ambience bed) live
+# in tools/audio_extra.py so the 26 cues above stay byte-for-byte the same. It borrows the DSP
+# helpers above through extra_cues(globals()).
+import audio_extra  # noqa: E402
+CUES += audio_extra.extra_cues(globals())
+
 
 def write_wav(path, samples):
     pcm = array.array("h")
