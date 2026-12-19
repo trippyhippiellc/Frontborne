@@ -1,0 +1,24 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -21,6 +21,7 @@
+ 
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
++#include "Game/BotModes.hpp"
+ #include "Game/Combat.hpp"
+ #include "Game/Smoothness.hpp"
+ 
+@@ -226,7 +227,12 @@
+     const int steps = bot_step_.take(now, 2);
+     for (int s = 0; s < steps; ++s)
+         for (auto& [id, p] : players_)
+-            if (p.bot && !p.left && p.alive && !p.downed && phase_ == Phase::Live) bot_think(p, float(kBotStep), now);
++            if (!p.bot || p.left || !p.alive || phase_ != Phase::Live) continue;
++            else if (p.downed) {
++                if (battle_royale()) bot_crawl(p, float(kBotStep), now);   // squads: drag itself to a mate or the zone
++            } else {
++                bot_think(p, float(kBotStep), now);
++            }
+ }
+ 
+ int Match::bot_goal(Player& p, double now) {
