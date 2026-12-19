@@ -40,6 +40,7 @@ from pathlib import Path
 VERSION = "10.0"
 
 from sfcore import *  # noqa: F401,F403
+from sfmodel import *  # noqa: F401,F403
 from sfgeo import *  # noqa: F401,F403
 from sfdata import *  # noqa: F401,F403
 from sfregistry import *  # noqa: F401,F403
@@ -132,8 +133,12 @@ def export_model_asset(index: DataIndex, key: str, out_dir, scale: float | None 
                     "note": "In Blender: Scene Properties > Units > Unit Scale 1.0 (metres), Y up, -Z forward; keep the scale from this sidecar."},
         "stats": stats,
         "bones": model_bones(model),
+        # Bind-pose rig for tools that rebuild the skeleton (blender/fb_import.py builds an
+        # armature from it): model-space head position of every node, in native file units.
+        "rig": {"units": "native file units", "bones": bone_rest(model)},
         "textures": [{"name": t["name"], "file": t["file"], "source_key": t["source_key"], "decoded": t["decoded"]} for t in tex_side],
         "materials": [{"name": mat["name"], "layers": mat.get("layers", [])} for mat in model["materials"]],
+        "skin": skin_sidecar(model),
         "exported_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
     (out / f"{name}.json").write_text(json.dumps(sidecar, indent=1), encoding="utf-8")
