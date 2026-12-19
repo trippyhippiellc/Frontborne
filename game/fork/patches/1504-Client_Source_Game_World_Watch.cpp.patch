@@ -1,0 +1,46 @@
+--- a/Client/Source/Game/World/Watch.cpp
++++ b/Client/Source/Game/World/Watch.cpp
+@@ -11,6 +11,7 @@
+ #include "Game/World/GameWorld.hpp"
+ 
+ #include "Game/App.hpp"
++#include "Game/HudFeedback.hpp"
+ #include "Game/Screens/Screens.hpp"
+ #include "Game/Settings.hpp"
+ #include "Game/Ui/Ui.hpp"
+@@ -177,25 +178,29 @@
+ void GameWorld::draw_watch_hud(double now) {
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
+-    const float W = ui::stage_w();
++    const float W = ui::stage_w(), H = ui::stage_h();
++    const hudv2::Frame L = hudv2::frame(W, H, mode_info(settings_.mode).teams, 0);
+     draw_clock();
+     draw_kill_feed(now);
+-    // Whose view, and how they stand.
++    // Whose view, and how they stand: bottom left above the replay bar (HudFeedback.hpp watch).
+     if (const auto it = players_.find(follow_); it != players_.end()) {
+         const PlayerView& p = it->second;
+-        const float x = 24, y = ui::stage_h() - 200, w = 360, h = 66;   // above the replay bar
++        const float x = L.watch.x0, y = L.watch.y0, w = L.watch.w(), h = L.watch.h();
+         ui::panel(dl, x, y, w, h, nullptr);
++        dl->AddRectFilled(ui::stage(x, y), ui::stage(x + 3, y + h), ui::col(p.team == Team::Blue ? pal.blue : p.team == Team::Red ? pal.red : pal.gold_bright));
+         static const char* views[] = {"EYES", "CHASE", "FREE"};
+         ui::text(dl, ui::font_bold(), 18, x + 14, y + 8, ui::col(p.team == Team::Blue ? pal.blue : p.team == Team::Red ? pal.red : pal.gold_bright),
+                  p.name.empty() ? std::string("?") : p.name);
+-        ui::text(dl, ui::font_body(), 13, x + w - 14, y + 11, ui::col(pal.text_dim), views[int(watch_view_)], ui::Align::Right);
++        ui::text(dl, ui::font_body(), hudv2::kFontSmall, x + w - 14, y + 12, ui::col(pal.text_dim), views[int(watch_view_)], ui::Align::Right);
+         const WeaponDef* wd = weapon(p.weapon);
+         ui::text(dl, ui::font_body(), 14, x + 14, y + 38, ui::col(p.alive ? pal.text : pal.text_mute),
+                  p.alive ? eng::str::format("%d HP   %s   %u kills, %u deaths", p.health, wd ? wd->name.c_str() : "", unsigned(p.kills), unsigned(p.deaths))
+                          : std::string("Down"));
+     }
+-    ui::text(dl, ui::font_body(), 13, W * 0.5f, 54, ui::col(pal.text_dim),
+-             "Left / Right or click: next soldier    V: eyes, chase, free    Tab: scores", ui::Align::Center);
++    // The controls line sits in the objective slot, clear of the clock panel (it was at y 54,
++    // inside the clock's own box).
++    ui::text(dl, ui::font_bold(), hudv2::kFontBody, W * 0.5f, L.objective_y,
++             ui::col(pal.text_dim), "Left / Right or click: next soldier    V: eyes, chase, free    Tab: scores", ui::Align::Center);
+     if (scoreboard_) draw_scoreboard();
+ }
+ 
