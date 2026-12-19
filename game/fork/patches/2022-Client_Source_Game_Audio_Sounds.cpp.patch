@@ -1,0 +1,15 @@
+--- a/Client/Source/Game/Audio/Sounds.cpp
++++ b/Client/Source/Game/Audio/Sounds.cpp
+@@ -123,6 +123,12 @@
+     {"music_defeat", "music/music_defeat.wav", eng::audio::Bus::Music, 0.72f, false, 1.0},
+     {"menu_theme", "menu_theme.wav", eng::audio::Bus::Music, 0.8f, true, 0.0},
+     {"frag_explode", "frag_explode.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
++    {"shot_viper", "shot_viper.wav", eng::audio::Bus::Sfx, 0.9f, false, 0.02},
++    {"shot_breacher", "shot_breacher.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
++    {"shot_longshot", "shot_longshot.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
++    {"shot_bulwark", "shot_bulwark.wav", eng::audio::Bus::Sfx, 0.98f, false, 0.03},
++    {"shot_pocket", "shot_pocket.wav", eng::audio::Bus::Sfx, 0.85f, false, 0.02},
++    {"shot_kestrel", "shot_kestrel.wav", eng::audio::Bus::Sfx, 0.95f, false, 0.025},
+ };
+ static_assert(std::size(kCues) == size_t(Sounds::Cue::Count));
+ 

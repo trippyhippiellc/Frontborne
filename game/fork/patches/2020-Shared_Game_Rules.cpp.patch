@@ -1,0 +1,99 @@
+--- a/Shared/Game/Rules.cpp
++++ b/Shared/Game/Rules.cpp
+@@ -743,6 +743,13 @@
+     {79, "S015", "gold_scar_h", "Gold SCAR-H", WeaponClass::Rifle, 0, true, nullptr},
+     {80, "S016", "gold_uzi", "Gold UZI", WeaponClass::Smg, 0, true, nullptr},
+     {81, "S017", "limited_beretta", "Ltd. Beretta M92F", WeaponClass::Pistol, 0, true, nullptr},
++    // Frontborne pack guns (patches 2020-2059): new ids, codes and models; no Soldier Front row.
++    {82, "A601", "viper", "VIPER V9", WeaponClass::Smg, 120000, false, nullptr},
++    {83, "A602", "breacher", "BREACHER 12", WeaponClass::Shotgun, 180000, false, nullptr},
++    {84, "A603", "longshot", "LONGSHOT X7", WeaponClass::Sniper, 320000, false, nullptr},
++    {85, "A604", "bulwark", "BULWARK MG", WeaponClass::MachineGun, 300000, false, nullptr},
++    {86, "A605", "pocket", "POCKET-9", WeaponClass::Pistol, 80000, false, nullptr},
++    {87, "A606", "kestrel", "KESTREL BP-5", WeaponClass::Rifle, 220000, false, nullptr},
+ };
+ 
+ // Soldier Front's own numbers for its weapons (weapon.kst, recoil.kst), in Tools/sf_weapons.py's order.
+@@ -854,6 +861,82 @@
+             if (m == "m134") w.rpm = 900, w.damage = 20, w.magazine = 200, w.reserve = 200, w.reload_time = 6, w.draw_time = 1.4f;
+             if (m == "colt45") w.magazine = 7, w.reserve = 35, w.damage = 30;
+             if (m == "luger") w.magazine = 8, w.reserve = 40, w.damage = 28;
++            // Frontborne pack guns (patches 2020-2059). No weapon.kst row: the class base comes
++            // from Combat.hpp base_for and each gun's role is set here. The horizontal kick uses
++            // the class's fixed recoil pattern (combat::recoil_pattern_x).
++            if (m == "viper") {
++                // Fast SMG: highest RPM, soft kick, short range.
++                w.damage = 20, w.head_multiplier = 2.6f, w.leg_multiplier = 0.8f;
++                w.range = 4500, w.falloff_start = 1200, w.falloff_min = 0.55f;
++                w.rpm = 980, w.automatic = true, w.magazine = 32, w.reserve = 128;
++                w.reload_time = 2.0f, w.draw_time = 0.35f;
++                w.spread_stand = 0.34f, w.spread_crouch = 0.20f, w.spread_move = 1.2f, w.spread_move_rate = 3.0f;
++                w.spread_per_shot = 0.12f, w.spread_max = 2.4f, w.spread_recover = 11;
++                w.run_spread = 1.6f, w.air_spread = 2.0f, w.walk_spread = 1.05f;
++                w.recoil_up = 0.18f, w.recoil_up_max = 2.8f, w.recoil_side = 0.10f, w.recoil_recover = 20, w.recoil_side_max = 1.0f;
++                w.move_speed = 1.02f, w.ads_speed = 1.10f, w.ads_zoom = 1.15f;
++            }
++            if (m == "breacher") {
++                // Pump shotgun: 8 pellets, heavy close hit, slow cycle.
++                w.damage = 24, w.head_multiplier = 2.0f, w.leg_multiplier = 0.85f, w.pellets = 8;
++                w.range = 2800, w.falloff_start = 600, w.falloff_min = 0.22f;
++                w.rpm = 70, w.automatic = false, w.magazine = 6, w.reserve = 30;
++                w.reload_time = 3.8f, w.draw_time = 0.75f;
++                w.spread_stand = 2.4f, w.spread_crouch = 1.9f, w.spread_move = 3.8f, w.spread_move_rate = 3.5f;
++                w.spread_per_shot = 0.6f, w.spread_max = 4.8f, w.spread_recover = 5;
++                w.run_spread = 1.5f, w.air_spread = 2.0f, w.walk_spread = 1.0f;
++                w.recoil_up = 1.15f, w.recoil_up_max = 4.5f, w.recoil_side = 0.22f, w.recoil_recover = 9, w.recoil_side_max = 1.2f;
++                w.move_speed = 0.88f, w.ads_speed = 0.95f, w.ads_zoom = 1.05f;
++            }
++            if (m == "longshot") {
++                // Bolt sniper: one body shot through armour, 12x scope, slow bolt.
++                w.damage = 200, w.head_multiplier = 2.5f, w.leg_multiplier = 0.35f;
++                w.range = 15000, w.falloff_start = 9000, w.falloff_min = 0.9f;
++                w.rpm = 40, w.automatic = false, w.bolt_time = 1.15f, w.magazine = 5, w.reserve = 25;
++                w.reload_time = 3.4f, w.draw_time = 1.0f;
++                w.spread_stand = 2.0f, w.spread_crouch = 1.4f, w.spread_move = 5.5f, w.spread_move_rate = 2.5f;
++                w.spread_per_shot = 1.2f, w.spread_max = 8.0f, w.spread_recover = 3;
++                w.run_spread = 1.6f, w.air_spread = 2.0f, w.walk_spread = 1.2f;
++                w.recoil_up = 1.6f, w.recoil_up_max = 7.0f, w.recoil_side = 0.24f, w.recoil_recover = 9, w.recoil_side_max = 1.1f;
++                w.move_speed = 0.82f, w.ads_speed = 0.90f;
++                w.scoped = true, w.zoom = 12, w.double_zoom = false, w.scope_image = "scope2.bmp", w.scope_move = 1.5f;
++            }
++            if (m == "bulwark") {
++                // LMG: 150-round box, heavy suppression, slow movement and ADS.
++                w.damage = 28, w.head_multiplier = 2.4f, w.leg_multiplier = 0.8f;
++                w.range = 9500, w.falloff_start = 3200, w.falloff_min = 0.72f;
++                w.rpm = 700, w.automatic = true, w.magazine = 150, w.reserve = 300;
++                w.reload_time = 5.5f, w.draw_time = 1.15f;
++                w.spread_stand = 0.40f, w.spread_crouch = 0.20f, w.spread_move = 3.0f, w.spread_move_rate = 2.2f;
++                w.spread_per_shot = 0.16f, w.spread_max = 4.0f, w.spread_recover = 6;
++                w.run_spread = 2.0f, w.air_spread = 2.3f, w.walk_spread = 1.25f;
++                w.recoil_up = 0.26f, w.recoil_up_max = 6.0f, w.recoil_side = 0.14f, w.recoil_recover = 11, w.recoil_side_max = 2.0f;
++                w.move_speed = 0.74f, w.ads_speed = 0.82f, w.ads_zoom = 1.0f;
++            }
++            if (m == "pocket") {
++                // Semi-auto pistol: medium hit, quickest draw, light carry.
++                w.damage = 31, w.head_multiplier = 2.6f, w.leg_multiplier = 0.8f;
++                w.range = 4800, w.falloff_start = 1600, w.falloff_min = 0.6f;
++                w.rpm = 430, w.automatic = false, w.magazine = 15, w.reserve = 60;
++                w.reload_time = 1.6f, w.draw_time = 0.25f;
++                w.spread_stand = 0.30f, w.spread_crouch = 0.18f, w.spread_move = 1.1f, w.spread_move_rate = 2.8f;
++                w.spread_per_shot = 0.25f, w.spread_max = 2.2f, w.spread_recover = 11;
++                w.run_spread = 1.6f, w.air_spread = 2.0f, w.walk_spread = 1.1f;
++                w.recoil_up = 0.38f, w.recoil_up_max = 3.2f, w.recoil_side = 0.15f, w.recoil_recover = 18, w.recoil_side_max = 1.1f;
++                w.move_speed = 1.08f, w.ads_speed = 1.25f, w.ads_zoom = 1.05f;
++            }
++            if (m == "kestrel") {
++                // Bullpup rifle: balanced rifle, tight ADS cone and fast ADS.
++                w.damage = 27, w.head_multiplier = 2.5f, w.leg_multiplier = 0.75f;
++                w.range = 9500, w.falloff_start = 3500, w.falloff_min = 0.74f;
++                w.rpm = 660, w.automatic = true, w.magazine = 30, w.reserve = 90;
++                w.reload_time = 2.3f, w.draw_time = 0.50f;
++                w.spread_stand = 0.08f, w.spread_crouch = 0.045f, w.spread_move = 1.8f, w.spread_move_rate = 3.4f;
++                w.spread_per_shot = 0.17f, w.spread_max = 2.0f, w.spread_recover = 10;
++                w.run_spread = 1.9f, w.air_spread = 2.2f, w.walk_spread = 1.2f;
++                w.recoil_up = 0.30f, w.recoil_up_max = 3.8f, w.recoil_side = 0.14f, w.recoil_recover = 17, w.recoil_side_max = 1.4f;
++                w.move_speed = 0.94f, w.ads_speed = 1.15f, w.ads_zoom = 1.20f;
++            }
+             // The client's own tables: move speed, the cone and how it is carried.
+             if (const SfRow* sf = sf_row(m)) apply_sf_row(w, *sf);
+             if (w.klass == WeaponClass::Knife || w.klass == WeaponClass::Grenade) w.move_speed = std::max(w.move_speed, kLightCarry);

@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Audio/Sounds.hpp
++++ b/Client/Source/Game/Audio/Sounds.hpp
+@@ -70,6 +70,7 @@
+         MusicMenu, MusicTension, MusicCountdown, MusicVictory, MusicDefeat,
+         MenuTheme,
+         FragExplode,
++        ShotViper, ShotBreacher, ShotLongshot, ShotBulwark, ShotPocket, ShotKestrel,
+         Count
+     };
+ 

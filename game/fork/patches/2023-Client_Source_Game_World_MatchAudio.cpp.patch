@@ -1,0 +1,19 @@
+--- a/Client/Source/Game/World/MatchAudio.cpp
++++ b/Client/Source/Game/World/MatchAudio.cpp
+@@ -105,7 +105,15 @@
+     const sf::WeaponSounds* ws = sounds_.weapon_sounds(weapon);
+     const sf::WeaponSound* f = ws && ws->fire.valid() ? &ws->fire : nullptr;
+     eng::audio::VoiceId v = 0;
+-    const CueFamily fam = fire_family(w->klass);
++    CueFamily fam = fire_family(w->klass);
++    // Frontborne pack guns (patches 2020-2059): each has its own shot cue, shaped by the same
++    // attachment sound variants, pitch and distance falloff as its class's family.
++    if (w->model == "viper") fam = {Sounds::Cue::ShotViper, 1};
++    else if (w->model == "breacher") fam = {Sounds::Cue::ShotBreacher, 1};
++    else if (w->model == "longshot") fam = {Sounds::Cue::ShotLongshot, 1};
++    else if (w->model == "bulwark") fam = {Sounds::Cue::ShotBulwark, 1};
++    else if (w->model == "pocket") fam = {Sounds::Cue::ShotPocket, 1};
++    else if (w->model == "kestrel") fam = {Sounds::Cue::ShotKestrel, 1};
+     if (sound != 0) {
+         // A muzzle attachment's sound variant (patches 0620-0659): the class's original cue,
+         // shaped by pitch and volume: 1 sharp, 2 suppressed, 3 heavy, 4 muted.
