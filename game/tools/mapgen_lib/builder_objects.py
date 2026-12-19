@@ -5,9 +5,9 @@ import math
 import random
 
 from .catalog import PROPS
-from .builder_structures import MapBuilderStructures
+from .builder_extras import MapBuilderExtras
 
-class MapBuilder(MapBuilderStructures):
+class MapBuilder(MapBuilderExtras):
     def build_props(self):
         for p in self.src.get("props", []):
             self.place_prop(p["name"], p["x"], p["z"], p.get("yaw", 0.0), p.get("scale", 1.0), p.get("dy"))
