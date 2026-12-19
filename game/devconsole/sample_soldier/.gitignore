@@ -1,0 +1,8 @@
+# Generated files: run "py -3 build_soldier.py" and "py -3 render_previews.py" to create them.
+# (Not stored in git so the repo stays small; the build is deterministic and stdlib-only.)
+frontborne_soldier_v2.lma
+frontborne_soldier_v2.json
+fb_v2_*.png
+export/
+preview/
+__pycache__/
