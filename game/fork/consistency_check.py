@@ -57,7 +57,7 @@ def main() -> int:
     for rel in ("README.md", "docs/BOTS.md", "docs/MOVEMENT.md", "docs/HUD.md", "docs/MINIMAP.md",
                 "docs/KEYBINDS.md", "docs/WEAPONS.md", "docs/PERF.md", "docs/COMBAT.md",
                 "docs/FEEDBACK.md", "docs/TRANSITIONS.md", "docs/CONTROLLER.md", "fork/FRAG.md",
-                "docs/SOLDIERS.md", "docs/FREE_FOR_ALL.md"):
+                "docs/SOLDIERS.md", "docs/FREE_FOR_ALL.md", "docs/GUNSMITH.md"):
         text = read(rel)
         for hit in re.finditer(r"kProtocolVersion\s*=\s*(\d+)", text):
             check(int(hit.group(1)) == protocol, f"{rel}: kProtocolVersion = {hit.group(1)} matches the code")
@@ -71,7 +71,7 @@ def main() -> int:
         if rel.suffix not in (".cpp", ".hpp"):
             continue
         for line in rel.read_text(encoding="utf-8", errors="ignore").splitlines():
-            if re.search(r"\b(?:version|protocol)\s*=\s*(?:2[5-9]|3[0-7]|4[0-9])\b", line) and "kProtocolVersion" not in line:
+            if re.search(r"\b(?:version|protocol)\s*=\s*(?:2[5-9]|3[0-9]|4[0-9])\b", line) and "kProtocolVersion" not in line:
                 # Options fields such as binds_version = 2 are not protocol numbers; only flag
                 # obvious wire version assignments.
                 if re.search(r"(?i)protocol", line) or re.search(r"\bgame_version\s*=", line):
@@ -225,6 +225,44 @@ def main() -> int:
         check(token in botnav, f"BotNav.hpp has the {what}")
     bots_cpp = read("Server/Source/Bots.cpp")
     check("map_->bot_nav" in bots_cpp and "b.follow" in bots_cpp, "bot_think falls back when the nav plan fails")
+
+    # ── 10. Gunsmith: data JSON, generator --check and generated header in sync ───
+    import subprocess
+    gs_json = json.loads(read("data/gunsmith_parts.json") or "{}")
+    gs_json["parts"] = list(gs_json.get("parts", []))
+    for extra in sorted((G / "data").glob("gunsmith_parts_*.json")):
+        gs_json["parts"].extend(json.loads(extra.read_text(encoding="utf-8")).get("parts", []))
+    gs_slots = [s["id"] for s in gs_json.get("slots", [])]
+    expected_slots = ["receiver", "barrel", "muzzle", "handguard", "underbarrel", "rear_grip", "stock",
+                      "magazine", "ammo", "optic", "reticle", "laser", "skin", "charm"]
+    check(gs_slots == expected_slots, "data/gunsmith_parts.json defines the 14 slots in fixed order")
+    gs_parts = gs_json.get("parts", [])
+    gs_ids = [p["id"] for p in gs_parts]
+    gs_codes = [p["code"] for p in gs_parts]
+    check(len(gs_ids) == len(set(gs_ids)) and len(gs_codes) == len(set(gs_codes)), "gunsmith parts have unique ids and codes")
+    gs_platforms = {p["id"] for p in gs_json.get("platforms", [])}
+    gs_cosmetic = {s["id"] for s in gs_json.get("slots", []) if s.get("cosmetic")}
+    gs_bad = []
+    for p in gs_parts:
+        ch = p.get("changes", {})
+        if not p.get("asset") or p["slot"] not in gs_slots or not set(p.get("platforms", [])) <= gs_platforms:
+            gs_bad.append(p.get("code", "?"))
+        if p["slot"] in gs_cosmetic and any(abs(float(v)) > 1e-9 for v in ch.values()):
+            gs_bad.append(p.get("code", "?") + " (cosmetic with stats)")
+    check(not gs_bad, f"every gunsmith part has asset, valid slot and platforms; cosmetic parts change no stats ({gs_bad[:3]})")
+    gs_hpp = read("fork/devcontent/GunsmithParts.hpp")
+    check(f"kSlotCount = {len(gs_slots)}" in gs_hpp and f"kPartCount = {len(gs_parts)}" in gs_hpp,
+          "GunsmithParts.hpp slot and part counts match the JSON")
+    check(Path("tools/gunsmith/gen_gunsmith.py").is_file() and Path("data/gunsmith_parts.json").is_file(),
+          "Gunsmith source files exist in the prepared tree (tools/gunsmith, data)")
+    if Path("tools/gunsmith/gen_gunsmith.py").is_file():
+        gen = subprocess.run([sys.executable, "tools/gunsmith/gen_gunsmith.py", "--check"], cwd=str(G),
+                             capture_output=True, text=True)
+        check(gen.returncode == 0, f"tools/gunsmith/gen_gunsmith.py --check passes ({gen.stdout.strip() or gen.stderr.strip()})")
+    att = G / "fork" / "devcontent" / "Attachments.hpp"
+    att_text = att.read_text(encoding="utf-8", errors="ignore") if att.is_file() else ""
+    for token in ("compute_gun_stats", "attach_weapon", "sanitize_kit", "roll_br_kit", "attach_effect_text"):
+        check(token in att_text, f"Attachments.hpp defines {token}")
 
     print(f"consistency_check: {checks} checks, {failures} failed")
     return 1 if failures else 0
