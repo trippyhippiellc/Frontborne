@@ -1,0 +1,166 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -590,6 +590,9 @@
+     if (loadout_[size_t(slot_)] != kNoWeapon) set_slot(slot_);
+     spread_ = moving_spread_ = 0;
+     recoil_pitch_ = recoil_yaw_ = kick_pitch_ = kick_yaw_ = 0;
++    wmot_.reset();
++    vm_reload_total_ = vm_bolt_left_ = vm_bolt_total_ = 0;
++    vm_look_yaw_ = vm_look_pitch_ = vm_land_speed_ = 0;
+ }
+ 
+ void GameWorld::set_slot(int slot) {
+@@ -611,12 +614,14 @@
+         fire_overshoot_ = 0.0f;
+         burst_left_ = 0;
+         bolt_at_ = -1;
++        vm_bolt_left_ = vm_bolt_total_ = 0;
+     }
+     slot_ = slot;
+     const WeaponDef* w = my_weapon(slot);
+     draw_left_ = w ? w->draw_time : 0.4f;
+     // Quick Weapon Switch (the Item Shop's): drawn in half the time.
+     if (app_.session().has_boost(Boost::QuickSwitch, app_.now())) draw_left_ *= 0.5f;
++    vm_draw_total_ = draw_left_;   // the raise pose follows this draw timer
+     reload_left_ = 0;
+     audio_->reload(me_, kNoWeapon, 0, nullptr);   // a reload cut short stops its sounds
+     if (w) audio_->draw(me_, w->id, nullptr);
+@@ -1171,6 +1176,7 @@
+ 
+ void GameWorld::update_local(float dt) {
+     eng::Input& in = app_.window().input();
++    const float look_yaw_start = yaw_, look_pitch_start = pitch_;
+     const bool typing = chat_open_ || VanGui::GetIO().WantTextInput;
+     // The touch screen (a phone): its fingers read before anything asks for an action. Its Menu is
+     // Esc's, its Chat is Enter's; a controller or a key used puts it away (Back, Esc, does not).
+@@ -1353,6 +1359,7 @@
+     walking_ = cmd.buttons & kButtonWalk;
+     buttons_ = cmd.buttons;
+     constexpr float kStep = 1.0f / 64.0f;
++    vm_land_speed_ = 0;
+     if (alive_ && collision_) {
+         const WeaponDef* w = my_weapon(slot_);
+         const ForceDef* f = force(players_.contains(me_) ? players_[me_].force : 0);
+@@ -1377,6 +1384,9 @@
+             move_prev_ = move_;
+             step_offset_prev_ = step_offset_;
+             simulate_move(move_, cmd, kStep, def, *collision_, speed);
++            // A landing this step: the gun dips with the knees (WeaponMotion.hpp).
++            if (move_.on_ground && !move_prev_.on_ground && move_prev_.velocity.y < 0)
++                vm_land_speed_ = std::max(vm_land_speed_, -move_prev_.velocity.y);
+             // A stair stepped up or down (Movement.hpp stair_rise), taken by the eye over a moment
+             // instead: it catches the feet up in about a tenth of a second, never more than
+             // kStairEyeTrail steps behind on a long flight run up fast.
+@@ -1514,6 +1524,8 @@
+         // without walking is the first thing anyone notices.
+         if (third_person_ || tp_blend_ > 0.02f || app_.settings().shadows == Settings::Shadows::Sun) pose_body(p, dt);
+     }
++    vm_look_yaw_ = eng::wrap_degrees(yaw_ - look_yaw_start);
++    vm_look_pitch_ = pitch_ - look_pitch_start;
+ }
+ 
+ void GameWorld::hud_tip(std::string text) {
+@@ -1680,6 +1692,7 @@
+     const WeaponDef* w = my_weapon(slot_);
+     vm_time_ += dt * vm_rate_;
+     draw_left_ = std::max(0.0f, draw_left_ - dt);
++    vm_bolt_left_ = std::max(0.0f, vm_bolt_left_ - dt);
+     // Exact fire rate: remember how far into the frame the cooldown ran out and take that off
+     // the next shot's cooldown, so the average rounds per minute matches the weapon's stat at
+     // any frame rate instead of rounding down one frame each shot (Round 13).
+@@ -1724,6 +1737,8 @@
+             reserve_[size_t(slot_)] -= take;
+         }
+     }
++    // The procedural handling motion (WeaponMotion.hpp): follows these same timers and input.
++    update_view_motion(dt);
+     if (!control) {
+         trigger_released_ = true;
+         burst_left_ = 0;
+@@ -1776,6 +1791,7 @@
+     if (!w) return;
+     auto start_reload = [&] {
+         reload_left_ = w->reload_time;
++        vm_reload_total_ = w->reload_time;   // the reload pose follows the server's reload time
+         audio_->reload(me_, w->id, w->reload_time, nullptr);
+         scoped_ = false;
+         vm_clip_ = "reload";
+@@ -1945,6 +1961,9 @@
+         zoom_step_ = 0;
+         bolt_at_ = now + std::max(std::max(60.0 / std::max(1.0f, w->rpm), double(w->bolt_time)) - 0.25, 0.05);
+     }
++    // The drawn bolt / pump cycle runs over the same shot-to-shot time the gun actually takes.
++    if (w->bolt_time > 0 || w->klass == WeaponClass::Shotgun || w->grip == 7)
++        vm_bolt_total_ = vm_bolt_left_ = std::max(fire_cooldown_, 0.12f);
+     app_.rumble(melee ? 0.2f : 0.3f, 0.07f);
+     vm_clip_ = "shoot";
+     // A blade's attack clips take turns: the M9's slash and its stab (shoot, shoot_01), a sword's
+@@ -2075,6 +2094,8 @@
+         spread_ = std::min(w->spread_max, spread_ + w->spread_per_shot * steady);
+         recoil_pitch_ = std::min(w->recoil_up_max, recoil_pitch_ + w->recoil_up * steady);
+         recoil_yaw_ = std::clamp(recoil_yaw_ + float(kick_side_) * w->recoil_side * steady * frand(g_rng, 0.5f, 1.0f), -w->recoil_side_max, w->recoil_side_max);
++        // The same shot as a view-model kick: scales with the gun's recoil stat (attachments included).
++        wmot_.kick(w->recoil_up, w->recoil_side, kick_side_, ads_blend_, std::string_view(w->firing_sound) == "heavy");
+     }
+     if (!offline_) app_.session().send(s);
+ }
+@@ -2228,6 +2249,40 @@
+ 
+ // ── Drawing ────────────────────────────────────────────────────────────────────
+ 
++// The procedural first-person handling motion (Game/WeaponMotion.hpp), built from the game's own
++// state each frame: look change, speed and ground, and the weapon timers (draw, reload, bolt).
++// Visual only; no heap work, no threads.
++void GameWorld::update_view_motion(float dt) {
++    const WeaponDef* w = my_weapon(slot_);
++    wmot::Input in;
++    in.dt = dt;
++    in.ads = w && has_iron_sights(*w) && !third_person_ ? ads_blend_ : 0.0f;
++    in.scoped = scoped_;
++    in.alive = alive_;
++    in.look_yaw = vm_look_yaw_;
++    in.look_pitch = vm_look_pitch_;
++    const Vec3 v = move_.velocity;
++    const Vec3 f = eng::angles_to_forward(yaw_, 0.0f);
++    const Vec3 r = eng::yaw_to_right(yaw_);
++    in.speed = flat_speed(v);
++    in.forward_speed = v.x * f.x + v.z * f.z;
++    in.strafe_speed = v.x * r.x + v.z * r.z;
++    in.on_ground = move_.on_ground;
++    in.walking = walking_;
++    in.ducked = move_.ducked;
++    in.landing_speed = vm_land_speed_;
++    in.reload_left = reload_left_;
++    in.reload_total = vm_reload_total_;
++    in.draw_left = draw_left_;
++    in.draw_total = vm_draw_total_;
++    in.bolt_left = vm_bolt_left_;
++    in.bolt_total = vm_bolt_total_;
++    in.bolt_gun = w && w->bolt_time > 0;
++    in.pump_gun = w && !in.bolt_gun && (w->klass == WeaponClass::Shotgun || w->grip == 7);
++    in.heavy = w && std::string_view(w->firing_sound) == "heavy";
++    wmot_.update(in);
++}
++
+ // The first-person weapon for this frame: which clip (the draw, a shot, the reload, or at rest
+ // and on the move with move_start / move_end between, as the original's .sfm lists them), posed,
+ // placed from the eye as its .sfc says, and its muzzle found in both lenses.
+@@ -2320,6 +2375,18 @@
+         const Vec3 local = right * (-cs0.x * ads_blend_) + up * (-cs0.y * ads_blend_) + fwd * (8.0f * ads_blend_);
+         vm_world_ = Mat4::translation(cam_world.transform_vector(local)) * vm_world_;
+     }
++    // Procedural handling motion (Game/WeaponMotion.hpp): a small offset and a few degrees of
++    // rotation in camera axes, laid over the drawn gun. Visual only: the eye, aim point, cone,
++    // kick and crosshair are untouched, and the muzzle is read after this so flashes follow.
++    {
++        const wmot::Pose mp = wmot_.pose();
++        if (mp.offset.x != 0.0f || mp.offset.y != 0.0f || mp.offset.z != 0.0f || mp.pitch != 0.0f || mp.yaw != 0.0f || mp.roll != 0.0f) {
++            const Vec3 pivot{0.0f, -6.0f, 38.0f};   // near the grip, so turns swing the gun naturally
++            const Mat4 L = Mat4::translation(mp.offset) * Mat4::translation(-pivot) * Mat4::rotation_x(mp.pitch * eng::kDegToRad) *
++                           Mat4::rotation_y(mp.yaw * eng::kDegToRad) * Mat4::rotation_z(mp.roll * eng::kDegToRad) * Mat4::translation(pivot);
++            vm_world_ = vm_world_ * camera_.view * L * cam_world;
++        }
++    }
+     // The muzzle as drawn, and the same point in the world's lens: the view model is drawn with a
+     // narrower lens, so on screen its muzzle sits where the world's lens puts this other point.
+     if (const sf::ModelSocket* flame = m.socket("flame")) vm_flame_ = vm_world_.transform_point(origin_of(vm->model_space[size_t(flame->bone)]));

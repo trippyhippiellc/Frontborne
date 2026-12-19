@@ -1,0 +1,34 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -19,6 +19,7 @@
+ #include "Game/Render/WorldRenderer.hpp"
+ #include "Game/Rules.hpp"
+ #include "Game/Attachments.hpp"
++#include "Game/WeaponMotion.hpp"
+ #include "Game/SoldierHit.hpp"
+ #include "Game/Ui/Atlas.hpp"
+ #include "Game/World/KillEffects.hpp"
+@@ -298,6 +299,8 @@
+     // Tests: a grenade of this kind thrown from the eye as though from the hand (not counted as yours).
+     bool test_throw_kind(GrenadeKind kind);
+     bool flashed() const;
++    // Tests: the procedural first-person handling motion (WeaponMotion.hpp): its pose now.
++    const wmot::State& view_motion() const { return wmot_; }
+     // Tests: the view's kick and the cone now (degrees).
+     std::string recoil_summary() const {
+         return eng::str::format("view kicked %.2f up, %.2f sideways; cone %.2f degrees", double(kick_pitch_), double(kick_yaw_), double(current_cone()));
+@@ -451,6 +454,14 @@
+     // The first-person weapon posed for this frame, its world matrix, and its muzzle in the world's
+     // own lens (the view model is drawn with a narrower lens of its own).
+     bool pose_view_model();
++    // The procedural handling motion (WeaponMotion.hpp): its state, advanced each frame from the
++    // game's own timers and input (visual only: it never moves the eye, aim or cone).
++    wmot::State wmot_;
++    float vm_reload_total_ = 0, vm_draw_total_ = 0;   // the timers the reload / draw poses follow
++    float vm_bolt_left_ = 0, vm_bolt_total_ = 0;      // bolt / pump cycle after a shot
++    float vm_look_yaw_ = 0, vm_look_pitch_ = 0;       // this frame's look change (degrees)
++    float vm_land_speed_ = 0;                         // downward speed on the frame of a landing
++    void update_view_motion(float dt);
+     void draw_scoreboard();
+ public:
+     bool is_battle_royale() const { return settings_.mode == Mode::BattleRoyale; }
