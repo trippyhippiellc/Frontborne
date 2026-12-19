@@ -1,0 +1,45 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -472,6 +472,7 @@
+         }
+     reset_ammo(p);
+     p.last_input_at = 0;
++    p.special = SpecialMoveState{};   // a new life: no slide/mantle claim history from the last one
+     if (p.bot) {
+         // Its soldier is the server's to place: where the Spawn's index puts it on the client.
+         p.move = MoveState{};
+@@ -1494,6 +1495,34 @@
+                 ++me->bad_actions;
+                 break;
+             }
++            // Round 17 movement layer: a claimed slide or mantle goes through the shared authority
++            // check before anything is accepted. A fake claim (not a sprint, spent slide, too long,
++            // no ledge in front, mantle path not followed, too fast) is refused and counted; the
++            // packet is ignored and the next honest one continues.
++            if (me->alive) {
++                if (!map_) {
++                    if (in.flags & (kFlagSliding | kFlagMantling)) {
++                        ++me->bad_actions;
++                        break;
++                    }
++                } else {
++                    SpecialMoveInput si;
++                    si.prev_position = me->position;
++                    si.prev_velocity = me->velocity;
++                    si.prev_yaw = me->yaw;
++                    si.prev_flags = me->flags;
++                    si.prev_buttons = me->buttons;
++                    si.position = in.position;
++                    si.velocity = in.velocity;
++                    si.flags = in.flags;
++                    si.buttons = in.buttons;
++                    si.now = now;
++                    if (check_special_move(me->special, si, move_def_, map_->collision) != SpecialVerdict::Ok) {
++                        ++me->bad_actions;
++                        break;
++                    }
++                }
++            }
+             me->last_input = now;
+             // Movement is clamped to what a running soldier could cover since the last packet (with
+             // room for a late packet, a fall and a spawn). A teleport is corrected in place and

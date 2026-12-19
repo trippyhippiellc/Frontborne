@@ -1,0 +1,148 @@
+--- a/Shared/Game/Movement.hpp
++++ b/Shared/Game/Movement.hpp
+@@ -65,13 +65,16 @@
+     float air_control = 1600;
+     float friction = 5.2f;
+     float stop_speed = 200;
+-    float gravity = 2000;
+-    // A jump's height is jump_speed^2 / (2 gravity): 688 lifts the feet 118 cm, 12 % higher than
++    // Round 17: crisper jump at the same height. Gravity 2200 and jump_speed 722 give the same
++    // 118.5 cm apex as 2000 / 688 (118.3 cm), so map jumps are unchanged, but the rise and fall
++    // take 0.656 s instead of 0.688 s (about 5 % snappier).
++    float gravity = 2200;
++    // A jump's height is jump_speed^2 / (2 gravity): 722 lifts the feet 118.5 cm, 12 % higher than
+     // 650's 106 (players, 2026-10-04: "increase the jump height by 12%"; 600 lifted 90). The crouch
+     // in the air adds the 60 cm the hull shrinks, for a ledge of about 1.8 m (the K-jump). A jump
+     // from a crouch springs the crouch's 37 cm higher (its legs then tuck only 23), so crouch and
+     // jump pressed together reach the same ledge whichever key went first.
+-    float jump_speed = 688;
++    float jump_speed = 722;
+     float max_fall_speed = 4000;
+     float duck_time = 0.15f;
+     // The steepest a soldier stands on: 47 degrees. The maps' ramps run up to 45 (Kill House's
+@@ -113,6 +116,22 @@
+     float ladder_release = 0;     // seconds left in which a ladder jumped off is not taken hold of again
+     float land_recover = 0;       // seconds left of the landing's brief slow (patches 1340-1379)
+     eng::Vec3 ladder_normal;      // only meaningful while on_ladder
++    // Round 17 movement layer (patches 1580-1619). All of it is deterministic state here; the
++    // client predicts it, the server's bots run the same simulate_move, and the server checks a
++    // client's slide and mantle claims with check_special_move before it accepts them.
++    bool sliding = false;         // sliding low: crouch hull, view down to slide_eye, then stand
++    float slide_left = 0;         // seconds left of the slide
++    float slide_speed = 0;        // horizontal speed the slide started at, cm/s
++    float slide_amount = 0;       // 0..1: drives the view from the crouch eye down to the slide eye
++    eng::Vec3 slide_dir;          // flat direction the slide travels in (locked at its start)
++    bool slide_ready = true;      // one slide per sprint: false until Shift is let go or walking
++    float tac_left = 0;           // seconds of tactical sprint left (0: not in it)
++    float tac_recharge = 0;       // seconds before the next tactical sprint is allowed
++    float tac_tap_age = 1e9f;     // seconds since the last Shift press (for the double-tap)
++    bool mantling = false;        // climbing a low ledge: origin follows mantle_from -> mantle_to
++    float mantle_t = 0;           // 0..1 progress of the mantle
++    eng::Vec3 mantle_from, mantle_to;   // start and the top of the ledge
++    u16 last_buttons = 0;         // the previous tick's buttons (press edges)
+ };
+ 
+ // Landing recovery: a jump or fall landing slows the run briefly (to 78 % for 0.18 s), so the
+@@ -120,12 +139,93 @@
+ inline constexpr float kLandRecoverSeconds = 0.18f;
+ inline constexpr float kLandRecoverScale = 0.78f;
+ 
++// Round 17 movement numbers, in one place for the client, server, bots, tests and docs.
++// Tactical sprint: double-tap Shift (0.30 s window) while running forward. 1.25x the run for up
++// to 6 s, then a 2.5 s recharge before it can start again. It ends early when the player fires,
++// aims, stops running forward, crouches, slides or climbs.
++inline constexpr float kTacSprintSpeedScale = 1.25f;
++inline constexpr float kTacSprintSeconds = 6.0f;
++inline constexpr float kTacSprintRechargeSeconds = 2.5f;
++inline constexpr float kTacSprintDoubleTapSeconds = 0.30f;
++// Slide: press Ctrl while sprinting forward. 0.65 s, starts at 1.32x the base run, eases down to
++// 0.50x, never above 1500 cm/s. It uses the crouch hull and pose (141 cm); only the eye goes
++// lower, to 82 cm, so hitboxes stay exact. Firing is allowed with a 1.35x cone (no aiming).
++inline constexpr float kSlideSeconds = 0.65f;
++inline constexpr float kSlideStartBoost = 1.32f;
++inline constexpr float kSlideEndScale = 0.50f;
++inline constexpr float kSlideMaxSpeed = 1500.0f;
++inline constexpr float kSlideMinSpeed = 480.0f;     // the server's minimum speed for a slide claim
++inline constexpr float kSlideTriggerScale = 0.80f; // ... and the client's, as a share of the base run
++inline constexpr float kSlideEye = 82.0f;          // cm above the feet while sliding (crouch eye is 127)
++inline constexpr float kSlideBlendSeconds = 0.10f; // view eases down and back up
++inline constexpr float kSlideConeScale = 1.35f;    // accuracy penalty while sliding
++inline constexpr float kSlideServerGrace = 0.22f;  // packet grace on the server's slide timer
++// Mantle: a waist-high (105 cm) or lower ledge in front, at least higher than a step (45 cm), while
++// running forward or jumping into it. The path lifts first, then moves over the top and settles.
++inline constexpr float kMantleMaxHeight = 105.0f;
++inline constexpr float kMantleSeconds = 0.28f;
++inline constexpr float kMantleReach = 62.0f;        // how far ahead the hull looks for the face
++inline constexpr float kMantleStandMargin = 6.0f;   // hull centre past the edge on top
++inline constexpr float kMantleLiftClearance = 2.0f; // hull bottom clears the ledge by this while crossing
++inline constexpr float kMantleCorridor = 34.0f;     // packet position slack around the mantle path
++inline constexpr float kMantleServerGrace = 0.25f;  // packet grace on the server's mantle timer
++inline constexpr float kMantleConeScale = 1.25f;    // accuracy penalty while climbing
++// Camera landing dip (client only, cm): an impulse on touchdown, then a damped spring. At a
++// normal jump landing (722 cm/s) the view dips about 1.5 cm and settles in half a second; the
++// impulse caps at 90 cm/s (about 2.3 cm at most). Visual only: hitboxes and crouch are untouched.
++inline constexpr float kLandDipImpulse = 0.08f;
++inline constexpr float kLandDipImpulseCap = 90.0f;
++inline constexpr float kLandDipStiffness = 110.0f;
++inline constexpr float kLandDipDamping = 20.0f;
++
++// A low ledge the soldier can climb: where the mantle starts and the centre of the feet on top.
++struct MantlePlan {
++    eng::Vec3 from, to;
++    float forward = 0;   // how far ahead of `from` the top centre is
++    float rise = 0;      // top above `from`, cm
++};
++
++// Looks for a low ledge straight ahead. `dir` is flat (y ignored). It refuses faces that are too
++// tall, ceilings or overhangs, ledges steeper than a walkable slope, and anything without room to
++// stand on top. On the ground the ledge must be higher than a walkable step (45 cm); in the air
++// (`airborne`) any top above the feet up to the 105 cm limit is a mantle. No allocation and
++// constant work: a few box/ray tests.
++bool find_mantle(const MovementDef& def, const eng::CollisionMesh& world, const eng::Vec3& origin, const eng::Vec3& dir, MantlePlan& plan, bool airborne = false);
++
++// Server-side state for the two moves a client claims with a flag. Bots and the client's own
++// prediction do not use this; Match::on_input does.
++struct SpecialMoveState {
++    bool sliding = false;
++    bool slide_ready = true;      // resets when Shift is let go or walking starts (one per sprint)
++    double slide_at = 0;
++    bool mantling = false;
++    double mantle_at = 0;
++    eng::Vec3 mantle_from, mantle_to;
++};
++
++struct SpecialMoveInput {
++    eng::Vec3 prev_position, prev_velocity;
++    float prev_yaw = 0;
++    u16 prev_flags = 0, prev_buttons = 0;
++    eng::Vec3 position, velocity;
++    u16 flags = 0, buttons = 0;
++    double now = 0;
++};
++
++enum class SpecialVerdict : u8 { Ok = 0, FakeSlide, FakeMantle };
++
++// Checks a client's slide/mantle flags against the previous accepted state and the map. A fake
++// claim (wrong state, too fast, too long, no ledge in front, outside the mantle path) is refused,
++// and Match ignores that Input packet. A valid claim updates `state`.
++SpecialVerdict check_special_move(SpecialMoveState& state, const SpecialMoveInput& in, const MovementDef& def, const eng::CollisionMesh& world);
++
+ struct MoveEvents {
+     bool jumped = false;
+     bool landed = false;
+     float landing_speed = 0;
+     bool grabbed_ladder = false;  // took hold of a ladder this tick
+     bool climbed = false;         // moved along a ladder this tick
++    bool mantled = false;         // started climbing a low ledge this tick
+ };
+ 
+ // Another soldier, known by his flags (proto::PlayerFlags, on the server or in a snapshot): crouched
+@@ -136,7 +236,7 @@
+ float hull_height(const MovementDef& def, bool ducked, bool tucked = false);
+ eng::Vec3 hull_half_extents(const MovementDef& def, bool ducked, bool tucked = false);
+ eng::Vec3 hull_center(const MovementDef& def, const eng::Vec3& origin, bool ducked, bool tucked = false);
+-float eye_height(const MovementDef& def, float duck_amount, float tuck_amount = 0);
++float eye_height(const MovementDef& def, float duck_amount, float tuck_amount = 0, float slide_amount = 0);
+ eng::Vec3 eye_position(const MovementDef& def, const MoveState& state);
+ 
+ // One tick. `speed_scale` carries the weapon's and the force's speed.
