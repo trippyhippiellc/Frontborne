@@ -78,9 +78,10 @@ runs take a few seconds.
 | `game/service/catalog_cosmetics.py`, `catalog.py` | four buy-only looks (ids 8107-8110, prices above); `unlock_met` no longer hands out looks with no play condition; `catalog.py` re-exports `LOOKS`/`CAMOS` |
 | `game/tools/soldiermodel/install_soldiers.py`, `check_soldiers.py` | installer (+ `--check`, `--full-colour`) and self-test |
 
-**Protocol: no bump.** The look id already travels as `MatchPlayer.look` and `Spawn.look`
-(`u8`, patches 1060-1061; it has been in the protocol since look 8101-8106) and
-`kProtocolVersion` is unchanged (37, set by the throwables round 2). The service profile
+**Protocol: no bump by this round.** The look id already travels as `MatchPlayer.look` and
+`Spawn.look` (`u8`, patches 1060-1061; it has been in the protocol since look 8101-8106). This
+round does not change `kProtocolVersion` (it is 38 on `main` after the Free-for-All round set it
+from 37 to 38). The service profile
 maps the record's `look` code with `look_from_code`, so LOOK07-LOOK10 flow to the server and to
 every client in the match without a new field. A client without these four rows in its table
 draws the old recolour instead (or no look); every player of this release sees the chosen body.
@@ -122,13 +123,15 @@ matching piece in the v3 folder and is skipped, because the v3 body is one compl
   `Screens.hpp`, not from this change).
 - Self-tests on the prepared tree: `hud_v2_selftest` **1864/1864**, `ui_layout_selftest`
   **4288/4288**, `feedback_selftest` **127/127**, `combat_selftest` **47/47**.
-- `game/service`: `python3 -m unittest discover -s . -p 'test_*.py'`: **50 tests, OK**
+- `game/service`: `python3 -m unittest discover -s . -p 'test_*.py'`: **51 tests, OK**
   (`test_cosmetics` 6 tests, including the new V3 buy-only/equip test).
-- Fresh tree from `main` (`22c5049`) + pinned upstream base + the Get-Source copies + `Apply-Fork.py`:
-  **all patches apply cleanly** (exit 0, 436 files written, including 2065/2066, fixed by the perf
-  round 2, and 2180-2185). On that fresh tree: `check_soldiers.py --tree` **186/186**, syntax
-  check of the five touched C++ files clean, the four self-tests pass with the counts above.
-  (At the older main `94fc811` the chain stopped at other rounds' patches 2065/2066.)
+- Fresh tree from `main` (`3ff7389`, after the Free-for-All round) + pinned upstream base + the
+  Get-Source copies + `Apply-Fork.py`: **all patches apply cleanly** (exit 0, 451 files written,
+  including 2065/2066 and 2180-2185 and 2220-2234). On that fresh tree: `check_soldiers.py
+  --tree` **186/186**, syntax check of the five touched C++ files clean, the four self-tests pass
+  with the counts above, service tests 51 OK.
+  (At the older main `94fc811` the chain stopped at other rounds' patches 2065/2066; fixed on
+  later main by the perf round 2.)
 
 ## Not verified / limits
 
