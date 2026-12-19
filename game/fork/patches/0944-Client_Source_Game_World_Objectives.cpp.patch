@@ -1,0 +1,22 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -733,6 +733,19 @@
+             ui::text(dl, ui::font_heading(), 22, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), dn, ui::Align::Center);
+             ui::text(dl, ui::font_heading(), 22, cx, y, ui::col(pal.warn), dn, ui::Align::Center);
+             y += 30;
++            // Still revivable: a squadmate is standing and the bleed timer has not run out.
++            bool squad_up = false;
++            for (const BrMateNow& mate : mode_state_.br_mates)
++                if ((mate.flags & 1) && !(mate.flags & 2)) {
++                    squad_up = true;
++                    break;
++                }
++            if (squad_up && br_squad_mode() && mode_state_.br_bleed_left > 0.0f) {
++                const char* alive_line = "SQUAD STILL ALIVE";
++                ui::text(dl, ui::font_bold(), 15, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), alive_line, ui::Align::Center);
++                ui::text(dl, ui::font_bold(), 15, cx, y, ui::col(pal.lime), alive_line, ui::Align::Center);
++                y += 22;
++            }
+             if (mode_state_.br_revive_left > 0.0f) bar("Teammate is reviving you - hold on", mode_state_.br_revive_left, ui::col(pal.good));
+         }
+         if (alive_) {

@@ -1,0 +1,48 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -12,6 +12,7 @@
+ // weapon/ + point/), and flashes and tracers from that gun's muzzle in its flare/ art.
+ #pragma once
+ 
++#include "Game/DeathCam.hpp"
+ #include "Game/DevContent.hpp"
+ #include "Game/Modes.hpp"
+ #include "Game/Movement.hpp"
+@@ -158,6 +159,9 @@
+         };
+         std::deque<Sample> samples;
+         double snap_time = 0;        // when the last one came
++        // His last few snapshots' poses (fixed ring, no heap): the kill cam replays these when
++        // he is the one who killed you (Game/DeathCam.hpp).
++        dc::Ring cam_ring;
+         // Body, and the clip state the shared pose (Game/SoldierHit.hpp) advances for it.
+         Animated body;
+         SoldierPose pose;
+@@ -526,9 +530,11 @@
+     bool camera_on(u32 id, WatchView view);
+     // The soldier whose body is not drawn because the camera is in their head (0: none).
+     u32 hidden_body() const;
+-    // Down (World/Death.cpp): who did it and how, a teammate's view until the next round, the
+-    // round's summary, and the netgraph.
+-    void spectate_update();
++    // Down (World/Death.cpp): who did it and how, the kill cam, a teammate's view (or the death
++    // orbit in Battle Royale), the round's summary, and the netgraph.
++    void update_death_camera(float dt, double now);
++    void begin_post_death(double now);
++    void collect_watchable(std::vector<u32>& ids) const;
+     void spectate_next(int dir);
+     void draw_death(double now);
+     void draw_round_summary(double now);
+@@ -853,6 +859,12 @@
+     std::optional<DeathInfo> death_;
+     std::map<u32, std::pair<int, int>> taken_from_, dealt_to_;   // this life: damage, hits
+     u32 spectating_ = 0;
++    // The death flow (Game/DeathCam.hpp, World/Death.cpp): the latest kill's replay, the state
++    // machine, the soldier hidden while the kill cam is in his eyes, and the spectate free-look.
++    dc::Playback killcam_play_;
++    dc::State death_flow_;
++    u32 killcam_hide_ = 0;
++    float spec_off_yaw_ = 0, spec_off_pitch_ = 0;
+     u8 round_reason_ = 0;
+     bool test_summary_ = false;   // the round summary in a mode without rounds (tests)
+     std::deque<float> net_ping_, net_fps_;

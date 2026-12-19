@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/Watch.cpp
++++ b/Client/Source/Game/World/Watch.cpp
+@@ -169,6 +169,8 @@
+ 
+ u32 GameWorld::hidden_body() const {
+     if (watching_) return watch_view_ == WatchView::Eyes ? follow_ : 0;
++    // The kill cam looks from the killer's eyes: his live body is not drawn over the replay.
++    if (!alive_ && death_flow_.kill_cam(app_.now())) return killcam_hide_;
+     return !alive_ && spectating_ && spec_view_ == WatchView::Eyes ? spectating_ : 0;
+ }
+ 
