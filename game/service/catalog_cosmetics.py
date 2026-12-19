@@ -54,6 +54,16 @@ LOOKS = [
        "#C9D2DA", "#DDE4EA", "#8E9AA6", "#B8C2CC", "#5E6A76", "#3C8FD6"),
     _l(8106, "LOOK06", "Crimson Guard", 300, "wins", 10, "10 wins",
        "#3A2B2B", "#5A2E2E", "#2B1F1F", "#3F2A2A", "#1E1616", "#E0483A"),
+    # Soldier look v3 (patches 2180-2219): full body models in force_900.sff (game/docs/SOLDIERS.md).
+    # No play condition: they are bought with coins in the shop like any other item.
+    _l(8107, "LOOK07", "Standard V3", 900, "", 0, "Buy in shop",
+       "#7A8260", "#BCAA82", "#5E6648", "#6A7648", "#463E32", "#9E9A78"),
+    _l(8108, "LOOK08", "Recon V3", 1000, "", 0, "Buy in shop",
+       "#BEAE86", "#828656", "#9A8862", "#726A4A", "#68583E", "#CEBC94"),
+    _l(8109, "LOOK09", "Heavy V3", 1500, "", 0, "Buy in shop",
+       "#5E6650", "#444C38", "#363A30", "#626A52", "#2E2E2C", "#4A585E"),
+    _l(8110, "LOOK10", "Urban V3", 1200, "", 0, "Buy in shop",
+       "#485060", "#28303E", "#242832", "#1E2028", "#22242A", "#8294AC"),
 ]
 
 CAMO_BY_CODE = {c["code"]: c for c in CAMOS}
@@ -104,7 +114,9 @@ def unlock_met(acc, item):
     metric = str(unlock.get("metric", "") or "")
     target = int(unlock.get("target", 0) or 0)
     if not metric or target <= 0:
-        return bool(item.get("starter")) or not metric
+        # No play condition: only the starter look is free. The soldier look v3 looks
+        # (LOOK07..LOOK10) have no play condition and are bought with coins in the shop.
+        return bool(item.get("starter"))
     return metric_value(acc, metric) >= target
 
 

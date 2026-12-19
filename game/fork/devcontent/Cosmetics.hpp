@@ -54,13 +54,17 @@ inline const CamoDef* camo_from_code(std::string_view code) {
 // ── Operator looks ──────────────────────────────────────────────────────────────
 
 struct LookDef {
-    u8 id = 0;                  // 1..6; 0 is "no recolour" (a bot, an old profile)
+    u8 id = 0;                  // 1..10; 0 is "no recolour" (a bot, an old profile)
     const char* code = "";      // "LOOK01"
     const char* name = "";
     u32 helmet = 0xFFFFFF, jacket = 0xFFFFFF, vest = 0xFFFFFF, trousers = 0xFFFFFF, gloves = 0xFFFFFF, accent = 0xFFFFFF;
     u32 price = 0;
     const char* unlock = "";
     bool starter = false;
+    // A full soldier model look (patches 2180-2219): the force archive folder id of its own body
+    // ("v3standard" -> sf_c_v3standard in force_900.sff); null = recolour the force's own model.
+    const char* model = nullptr;
+    const char* desc = "";      // one short line on the Customize card
 };
 
 inline constexpr LookDef kLookTable[] = {
@@ -70,6 +74,12 @@ inline constexpr LookDef kLookTable[] = {
     {4, "LOOK04", "Naval Slate", 0x34495E, 0x4A6076, 0x263646, 0x3C5064, 0x1F2B38, 0x6FB7E8, 250, "3 WINS", false},
     {5, "LOOK05", "Arctic Ops", 0xC9D2DA, 0xDDE4EA, 0x8E9AA6, 0xB8C2CC, 0x5E6A76, 0x3C8FD6, 300, "REACH SFC1", false},
     {6, "LOOK06", "Crimson Guard", 0x3A2B2B, 0x5A2E2E, 0x2B1F1F, 0x3F2A2A, 0x1E1616, 0xE0483A, 300, "10 WINS", false},
+    // Soldier look v3 (patches 2180-2219): full body models on the same 51-bone rig, in force_900.sff.
+    // Bought with coins in the shop (no play condition); owned and equipped like the looks above.
+    {7, "LOOK07", "Standard V3", 0x7A8260, 0xBCAA82, 0x5E6648, 0x6A7648, 0x463E32, 0x9E9A78, 900, "BUY IN SHOP", false, "v3standard", "Plate carrier, helmet, long sleeves"},
+    {8, "LOOK08", "Recon V3", 0xBEAE86, 0x828656, 0x9A8862, 0x726A4A, 0x68583E, 0xCEBC94, 1000, "BUY IN SHOP", false, "v3recon", "Boonie hat, light chest rig, pack"},
+    {9, "LOOK09", "Heavy V3", 0x5E6650, 0x444C38, 0x363A30, 0x626A52, 0x2E2E2C, 0x4A585E, 1500, "BUY IN SHOP", false, "v3heavy", "Face shield, heavy plate, pauldrons"},
+    {10, "LOOK10", "Urban V3", 0x485060, 0x28303E, 0x242832, 0x1E2028, 0x22242A, 0x8294AC, 1200, "BUY IN SHOP", false, "v3urban", "Dark navy SWAT kit, goggles, patches"},
 };
 
 inline std::span<const LookDef> looks() { return kLookTable; }
@@ -87,6 +97,13 @@ inline const LookDef* look_from_code(std::string_view code) {
 }
 
 inline constexpr u8 kDefaultLook = 1;
+
+// The force archive folder id a look's own body model lives in ("v3recon"), or null when the
+// look only recolours the force's model.
+inline const char* look_model(u8 id) {
+    const LookDef* l = look_def(id);
+    return l && l->model && *l->model ? l->model : nullptr;
+}
 
 // ── Soldier part classes (what an operator look recolours) ──────────────────────
 
