@@ -1,0 +1,650 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include "Game/App.hpp"
+ #include "Game/HudLayout.hpp"
++#include "Game/HudFeedback.hpp"
+ #include "Game/Items.hpp"
+ #include "Game/Screens/Screens.hpp"
+ #include "Game/Settings.hpp"
+@@ -155,7 +156,8 @@
+     // close when the trigger rests or the feet stop.
+     const float cone = current_cone(1.0f);
+     const float fov_y = 2.0f * std::atan(std::tan(camera_.fov_x * 0.5f * eng::kDegToRad) / (16.0f / 9.0f));
+-    const float edge = std::tan(std::min(cone, 30.0f) * eng::kDegToRad) / std::tan(fov_y * 0.5f) * (H * 0.5f);
++    // Same tan/tan*H/2 formula as before, now in one tested helper (Game/HudFeedback.hpp).
++    const float edge = hudv2::cone_edge(cone, fov_y / eng::kDegToRad, H * 0.5f);
+     const VanVec2 c = ui::stage(W * 0.5f, H * 0.5f);
+     // A picture pulled over a screen of another shape is wider than it was drawn: so is the cone
+     // on screen, and the side ticks stand out by as much.
+@@ -166,17 +168,29 @@
+     const WeaponDef* cw = my_weapon(slot_);
+     const auto shape = cw ? ui::crosshair_for_weapon(app_.settings().crosshair, cw->klass) : app_.settings().crosshair;
+     const float unit = ui::px(1.0f);
+-    const float open = std::max(0.0f, edge / std::max(0.001f, unit) - shape.gap);
++    const float open = hudv2::crosshair_open(edge, unit, shape.gap);
+     ui::draw_crosshair(dl, c, unit, shape, open, wide);
+-    // A hit: four strokes that open as they fade (red on the one that killed).
+-    const float hm = float(now - hit_marker_);
+-    if (hm < 0.25f) {
+-        const float a = 1.0f - hm / 0.25f, o = ui::px(8 + hm * 30);
+-        const bool killed = now - kill_fx_.at < 0.25;
+-        const VanU32 ink = killed ? VAN_COL32(255, 70, 50, int(a * 255)) : VAN_COL32(255, 255, 255, int(a * 255));
++    // Modern hit marker (HudFeedback.hpp): a small white X on a hit, red on a kill, bigger on a
++    // head shot. It has a dark outline so it reads on bright and dark backgrounds, and opens as
++    // it fades. The hit sound hook (MatchAudio::hit_confirm) still fires on the same message.
++    const bool killed = now - kill_fx_.at < 0.30;
++    const bool head = HitZone(zone_hit_) == HitZone::Head && now - zone_hit_at_ < 0.30;
++    const hudv2::Marker mk = hudv2::hit_marker(float(now - hit_marker_), killed, head);
++    if (mk.alpha > 0.0f) {
++        const float o = ui::px(mk.gap * mk.scale);
++        const float len = ui::px(hudv2::kHitStroke * mk.scale);
++        const float w = std::max(2.0f, ui::px(hudv2::kHitWidth * (mk.head ? 1.25f : 1.0f)));
++        const VanU32 ink = mk.kill ? VAN_COL32(255, 62, 48, int(mk.alpha * 255)) : VAN_COL32(255, 255, 255, int(mk.alpha * 255));
++        const VanU32 edge_ink = VAN_COL32(0, 0, 0, int(mk.alpha * 190));
++        for (int sx : {-1, 1})
++            for (int sy : {-1, 1}) {
++                const VanVec2 a0{c.x + sx * o, c.y + sy * o}, a1{c.x + sx * (o + len), c.y + sy * (o + len)};
++                dl->AddLine(VanVec2{a0.x + 1.0f, a0.y + 1.0f}, VanVec2{a1.x + 1.0f, a1.y + 1.0f}, edge_ink, w + 2.0f);
++                dl->AddLine(VanVec2{a0.x - 1.0f, a0.y - 1.0f}, VanVec2{a1.x - 1.0f, a1.y - 1.0f}, edge_ink, w + 2.0f);
++            }
+         for (int sx : {-1, 1})
+             for (int sy : {-1, 1})
+-                dl->AddLine({c.x + sx * o, c.y + sy * o}, {c.x + sx * (o + ui::px(7)), c.y + sy * (o + ui::px(7))}, ink, 2.0f);
++                dl->AddLine({c.x + sx * o, c.y + sy * o}, {c.x + sx * (o + len), c.y + sy * (o + len)}, ink, w);
+     }
+ }
+ 
+@@ -191,31 +205,31 @@
+     std::snprintf(clock, sizeof clock, "%d:%02d", secs / 60, secs % 60);
+     const float cx = W * 0.5f;
+     const bool teams = mode_info(settings_.mode).teams;
+-    // Frontborne's match header: a slate bar with an orange cap, the clock in the middle and the
+-    // two sides' scores in their own colours at the ends.
+-    const hud::Layout L = hud::layout(W, ui::stage_h(), teams, 0);
++    // Frontborne's match header (HudFeedback.hpp): a slate bar inside the safe margin, an orange
++    // cap, the clock in the middle and the two sides' scores in their own colours at the ends.
++    const hudv2::Frame L = hudv2::frame(W, ui::stage_h(), teams, 0);
+     const float hw = L.clock.w() * 0.5f;
+     const float top = L.clock.y0, bottom = L.clock.y1;
+     const VanVec2 a = ui::stage(cx - hw, top), b = ui::stage(cx + hw, bottom);
+     dl->AddRectFilledMultiColor(a, b, VAN_COL32(24, 33, 45, 238), VAN_COL32(24, 33, 45, 238), VAN_COL32(9, 14, 20, 220), VAN_COL32(9, 14, 20, 220));
+     dl->AddRect(a, b, ui::col(pal.bevel, 0.85f), 0, 0, ui::px(1.2f));
+     dl->AddRectFilled(ui::stage(cx - 72, top), ui::stage(cx + 72, top + 4), ui::col(pal.gold));
+-    ui::text(dl, ui::font_heading(), 32, cx, top + 3, ui::col(secs <= 30 ? pal.warn : pal.text), clock, ui::Align::Center);
++    ui::text(dl, ui::font_heading(), 30, cx, top + 2, ui::col(secs <= 30 ? pal.warn : pal.text), clock, ui::Align::Center);
+     if (teams) {
+         dl->AddRectFilled(ui::stage(cx - hw + 1, top + 5), ui::stage(cx - hw + 7, bottom - 1), ui::col(pal.red, 0.9f));
+         dl->AddRectFilled(ui::stage(cx + hw - 7, top + 5), ui::stage(cx + hw - 1, bottom - 1), ui::col(pal.blue, 0.9f));
+-        ui::text(dl, ui::font_heading(), 30, cx - hw + 22, top + 11, ui::col(pal.red), std::to_string(red_score_).c_str());
+-        ui::text(dl, ui::font_heading(), 30, cx + hw - 22, top + 11, ui::col(pal.blue), std::to_string(blue_score_).c_str(), ui::Align::Right);
++        ui::text(dl, ui::font_heading(), 28, cx - hw + 22, top + 10, ui::col(pal.red), std::to_string(red_score_).c_str());
++        ui::text(dl, ui::font_heading(), 28, cx + hw - 22, top + 10, ui::col(pal.blue), std::to_string(blue_score_).c_str(), ui::Align::Right);
+         if (mode_info(settings_.mode).rounds)
+-            ui::text(dl, ui::font_bold(), 11, cx, top + 40, ui::col(pal.text_dim), eng::str::format("ROUND %u", unsigned(round_)), ui::Align::Center);
++            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx, top + 38, ui::col(pal.text_dim), eng::str::format("ROUND %u", unsigned(round_)), ui::Align::Center);
+     } else {
+-        ui::text(dl, ui::font_bold(), 12, cx, top + 38, ui::col(pal.gold_bright), eng::str::upper(mode_name(settings_.mode)), ui::Align::Center);
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx, top + 36, ui::col(pal.gold_bright), eng::str::upper(mode_name(settings_.mode)), ui::Align::Center);
+     }
+     const auto& rp = app_.session().ranked;
+     if (rp.known && !rp.label.empty() && app_.session().tv.signed_in) {
+-        dl->AddRectFilled(ui::stage(cx - 112, bottom + 4), ui::stage(cx + 112, bottom + 26), VAN_COL32(10, 15, 22, 195));
+-        dl->AddRectFilled(ui::stage(cx - 112, bottom + 4), ui::stage(cx - 108, bottom + 26), ui::col(pal.gold));
+-        ui::text(dl, ui::font_bold(), 13, cx + 2, bottom + 7, ui::col(pal.gold_bright), rp.label + "   " + std::to_string(rp.rating), ui::Align::Center);
++        dl->AddRectFilled(ui::stage(L.rank.x0, L.rank.y0), ui::stage(L.rank.x1, L.rank.y1), VAN_COL32(10, 15, 22, 195));
++        dl->AddRectFilled(ui::stage(L.rank.x0, L.rank.y0), ui::stage(L.rank.x0 + 4, L.rank.y1), ui::col(pal.gold));
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx + 2, L.rank.y0 + 3, ui::col(pal.gold_bright), rp.label + "   " + std::to_string(rp.rating), ui::Align::Center);
+     }
+ }
+ 
+@@ -224,71 +238,81 @@
+ void GameWorld::draw_kill_feed(double now) {
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
+-    const float W = ui::stage_w();
+-    const hud::Layout L = hud::layout(W, ui::stage_h(), mode_info(settings_.mode).teams, 0);
+-    float fy = L.feed_top + 2;
++    const float W = ui::stage_w(), H = ui::stage_h();
++    const hudv2::Frame L = hudv2::frame(W, H, mode_info(settings_.mode).teams, 0);
+     const ui::Picture hs = menu_art("inf/killeffect/icon_headshot1.tga");
+-    for (auto it = feed_.rbegin(); it != feed_.rend(); ++it) {
++    const float row = L.feed_row;
++    int index = 0;
++    for (auto it = feed_.rbegin(); it != feed_.rend() && index < L.feed_max_rows; ++it) {
+         const float age = float(now - it->time);
+-        if (age > 7.0f) continue;
+-        const float a = std::clamp(7.0f - age, 0.0f, 1.0f);
+-        // In from the right over a quarter second (timed off the line itself: ui::slide's intros
+-        // belong to the menus' visits and never settle during a match).
+-        const float in = std::clamp(age / 0.25f, 0.0f, 1.0f);
+-        const float slide = 60.0f * (1.0f - in) * (1.0f - in);
++        const hudv2::FeedSlot slot = hudv2::feed_slot(age, index, row, L.feed_life, L.feed_fade);
++        if (!slot.shown) continue;
++        ++index;
++        const float a = slot.alpha, fy = L.feed.y0 + slot.y;
++        // In from the right over a fifth of a second, then settled; rows fade at the end.
++        const float slide = slot.slide * L.s;
+         const WeaponDef* w = weapon(it->weapon_id);
+         const ui::Picture icon = w ? weapon_art(*w, 'w') : ui::Picture{};
+-        const float icon_h = 26, icon_w = icon.valid() ? icon_h * icon.w / std::max(1.0f, icon.h) : 0;
++        const float icon_h = 24, icon_w = icon.valid() ? std::min(96.0f, icon_h * icon.w / std::max(1.0f, icon.h)) : 0;
+         const bool headshot = it->flags & kKillHeadshot, wall = it->flags & kKillWall, cb = (it->flags & kKillComeback) != 0;
+-        // A teammate's grenade: said in red after its picture.
+         const char* tk = (it->flags & kKillTeam) ? "TEAM KILL" : nullptr;
+-        const float tkw = tk ? ui::text_size(ui::font_bold(), 12, tk).x / ui::scale() + 10 : 0;
+-        const float kw = it->killer.empty() ? 0 : ui::text_size(ui::font_bold(), 15, it->killer).x / ui::scale();
+-        const float vw = ui::text_size(ui::font_bold(), 15, it->victim).x / ui::scale();
+-        const float mid = (icon_w > 0 ? icon_w : ui::text_size(ui::font_body(), 13, it->weapon).x / ui::scale()) + (headshot ? 26 : 0) + (wall ? 26 : 0) + (cb ? 26 : 0) + tkw + 20;
+-        const float total = kw + mid + vw + 16;
+-        float x = W - 14 - total + slide;
+-        const float row = L.feed_row;
+-        dl->AddRectFilledMultiColor(ui::stage(x - 8, fy - 2), ui::stage(W - 8 + slide, fy + row - 2), VAN_COL32(24, 33, 45, int(225 * a)), VAN_COL32(24, 33, 45, int(225 * a)),
+-                                    VAN_COL32(9, 14, 20, int(200 * a)), VAN_COL32(9, 14, 20, int(200 * a)));
+-        dl->AddRect(ui::stage(x - 8, fy - 2), ui::stage(W - 8 + slide, fy + row - 2), ui::col(pal.bevel, 0.6f * a), 0, 0, ui::px(1.0f));
+-        // The killer's side along the left edge, orange when it is your own line.
++        const float body = hudv2::kFontBody;
++        const float tkw = tk ? ui::text_size(ui::font_bold(), hudv2::kFontSmall, tk).x / ui::scale() + 10 : 0;
++        const float kw = it->killer.empty() ? 0 : ui::text_size(ui::font_bold(), body, it->killer).x / ui::scale();
++        const float vw = ui::text_size(ui::font_bold(), body, it->victim).x / ui::scale();
++        const float mid = (icon_w > 0 ? icon_w : ui::text_size(ui::font_body(), hudv2::kFontSmall, it->weapon).x / ui::scale()) + (headshot ? 24 : 0) + (wall ? 24 : 0) + (cb ? 24 : 0) + tkw + 16;
++        const float total = kw + mid + vw + 14;
++        const float x1 = L.feed.x1 - slide;
++        const float x0 = std::max(L.feed.x0, x1 - total - 16);
++        const float y0 = fy, y1 = fy + row - 5;
++        // A dark slate row with the killer's side on its left edge, orange when it is your line.
++        dl->PushClipRect(ui::stage(L.feed.x0, L.feed.y0), ui::stage(L.feed.x1, L.feed.y1), true);
++        dl->AddRectFilledMultiColor(ui::stage(x0, y0), ui::stage(x1, y1), VAN_COL32(24, 33, 45, int(225 * a)), VAN_COL32(24, 33, 45, int(225 * a)),
++                                    VAN_COL32(9, 14, 20, int(205 * a)), VAN_COL32(9, 14, 20, int(205 * a)));
++        dl->AddRect(ui::stage(x0, y0), ui::stage(x1, y1), ui::col(pal.bevel, 0.6f * a), 0, 0, ui::px(1.0f));
+         const bool mine = it->killer_id == me_ || it->victim_id == me_;
+-        dl->AddRectFilled(ui::stage(x - 8, fy - 2), ui::stage(x - 5, fy + row - 2), mine ? ui::col(pal.gold, a) : ui::col(ui::team_colour(it->killer_team), 0.85f * a));
+-        if (mine) dl->AddRect(ui::stage(x - 8, fy - 2), ui::stage(W - 8 + slide, fy + 30), ui::col(pal.gold_bright, 0.8f * a), 0, 0, ui::px(1.2f));
+-        name_text(dl, ui::font_bold(), 15, x, fy + 4, ui::col(ui::team_colour(it->killer_team), a), it->killer, it->killer_colour);
+-        x += kw + 10;
++        dl->AddRectFilled(ui::stage(x0, y0), ui::stage(x0 + 3, y1), mine ? ui::col(pal.gold, a) : ui::col(ui::team_colour(it->killer_team), 0.85f * a));
++        if (mine) dl->AddRect(ui::stage(x0, y0), ui::stage(x1, y1), ui::col(pal.gold_bright, 0.8f * a), 0, 0, ui::px(1.2f));
++        float x = x0 + 10;
++        name_text(dl, ui::font_bold(), body, x, fy + 5, ui::col(ui::team_colour(it->killer_team), a), it->killer, it->killer_colour);
++        x += kw + 8;
+         if (icon.valid()) {
+-            ui::picture(dl, icon, x, fy + 1, icon_w, icon_h, white(a), false);
+-            x += icon_w;
++            ui::picture(dl, icon, x, fy + 2, icon_w, icon_h, white(a), false);
++            x += icon_w + 6;
+         } else {
+-            ui::text(dl, ui::font_body(), 13, x, fy + 6, ui::col(pal.text, a), it->weapon);
+-            x += ui::text_size(ui::font_body(), 13, it->weapon).x / ui::scale();
++            ui::text(dl, ui::font_body(), hudv2::kFontSmall, x, fy + 7, ui::col(pal.text, a), it->weapon);
++            x += ui::text_size(ui::font_body(), hudv2::kFontSmall, it->weapon).x / ui::scale() + 6;
+         }
+         // Through a wall, then to the head: the marks in the order it happened.
+         if (wall) {
+-            draw_wall_mark(dl, x + 14, fy + 14, 30, a);
+-            x += 26;
++            draw_wall_mark(dl, x + 11, fy + 14, 26, a);
++            x += 24;
+         }
+-        if (headshot && hs.valid()) {
+-            ui::picture(dl, hs, x + 2, fy + 2, 24, 24, white(a), false);
+-            x += 26;
++        if (headshot) {
++            if (hs.valid()) {
++                ui::picture(dl, hs, x, fy + 3, 22, 22, white(a), false);
++            } else {
++                // No art: a small code-drawn head-shot mark (a ring with a dot).
++                const VanVec2 hc = ui::stage(x + 11, fy + 14);
++                dl->AddCircle(hc, ui::px(7), VAN_COL32(255, 86, 64, int(255 * a)), 16, 2.0f);
++                dl->AddCircleFilled(hc, ui::px(2.2f), VAN_COL32(255, 86, 64, int(255 * a)), 12);
++            }
++            x += 24;
+         }
+         if (tk) {
+-            ui::text(dl, ui::font_bold(), 12, x + 8, fy + 8, VAN_COL32(255, 90, 70, int(255 * a)), tk);
++            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x + 6, fy + 8, VAN_COL32(255, 90, 70, int(255 * a)), tk);
+             x += tkw;
+         }
+         if (cb) {
+             // Comeback kill: a small gold diamond, drawn here (code only).
+-            const VanVec2 c0 = ui::stage(x + 13, fy + 14);
+-            const float r = ui::px(7);
++            const VanVec2 c0 = ui::stage(x + 11, fy + 14);
++            const float r = ui::px(6.5f);
+             dl->AddQuadFilled(VanVec2{c0.x, c0.y - r}, VanVec2{c0.x + r, c0.y}, VanVec2{c0.x, c0.y + r}, VanVec2{c0.x - r, c0.y}, VAN_COL32(247, 203, 30, int(255 * a)));
+             dl->AddQuadFilled(VanVec2{c0.x, c0.y - r * 0.45f}, VanVec2{c0.x + r * 0.45f, c0.y}, VanVec2{c0.x, c0.y + r * 0.45f}, VanVec2{c0.x - r * 0.45f, c0.y}, VAN_COL32(20, 16, 4, int(255 * a)));
+-            x += 26;
++            x += 24;
+         }
+-        x += 10;
+-        name_text(dl, ui::font_bold(), 15, x, fy + 4, ui::col(ui::team_colour(it->victim_team), a), it->victim, it->victim_colour);
+-        fy += row;
++        name_text(dl, ui::font_bold(), body, x, fy + 5, ui::col(ui::team_colour(it->victim_team), a), it->victim, it->victim_colour);
++        dl->PopClipRect();
+     }
+ }
+ 
+@@ -364,7 +388,11 @@
+     if (!kill_effects_.loaded()) kill_effects_.load(app_.data());
+     VanDrawList* dl = VanGui::GetForegroundDrawList();
+     const float W = ui::stage_w(), H = ui::stage_h();
++    const hudv2::Frame L = hudv2::frame(W, H, mode_info(settings_.mode).teams, 0);
+     const float k = H / 768.0f;   // the table's sizes are pixels of the original's 768 lines
++    // Medal / streak pop-up: a short ease-out-back scale-in (HudFeedback.hpp). The words stand at
++    // L.popup_words_y and the mark at L.popup_mark_y, clear of the objective line and the aim.
++    const float pop = hudv2::popup_scale(t);
+     float alpha = 0;              // how much of the effect is still up (the wall shot's line goes with it)
+     auto draw = [&](int index) {
+         const KillImage* im = kill_effects_.image(index);
+@@ -379,28 +407,29 @@
+         }
+         const ui::Picture p = menu_art(im->textures[frame]);
+         if (!p.valid()) return;
+-        const float w = im->w * k, h = im->h * k;
+-        ui::picture(dl, p, W * im->x - w * 0.5f, H * im->y - h * 0.5f, w, h, white(a), false);
++        const float w = im->w * k * pop, h = im->h * k * pop;
++        const float ay = im->y < 0.23f ? L.popup_words_y : L.popup_mark_y;
++        ui::picture(dl, p, W * im->x - w * 0.5f, ay - h * 0.5f, w, h, white(a), false);
+     };
+     if (const KillEffect* fx = kill_effects_.find(kill_fx_.effect)) {
+         draw(fx->image);
+         draw(fx->text);
+-        if (kill_fx_.wall && alpha > 0) mark_text(dl, "WALL SHOT", W * 0.5f, H * 0.372f, 24, alpha);
++        if (kill_fx_.wall && alpha > 0) mark_text(dl, "WALL SHOT", W * 0.5f, L.popup_mark_y + 100 * L.s, 24 * L.s, alpha);
+     } else if (kill_fx_.effect == "WALLSHOT") {
+-        // Ours: in the table's own places (the words at 0.18, the mark at 0.28) and for its time.
++        // Ours: in the table's own places (the words over the mark) and for its time.
+         constexpr float kShow = 1.8f, kFade = 0.1f;
+         if (t > kShow + kFade) return;
+         const float a = t <= kShow ? 1.0f : 1.0f - (t - kShow) / kFade;
+-        mark_text(dl, "WALL SHOT", W * 0.5f, H * 0.18f, 40 * k, a);
+-        draw_wall_mark(dl, W * 0.5f, H * 0.28f, 100 * k, a);
++        mark_text(dl, "WALL SHOT", W * 0.5f, L.popup_words_y, 40 * k * pop, a);
++        draw_wall_mark(dl, W * 0.5f, L.popup_mark_y, 100 * k * pop, a);
+     } else if (kill_fx_.effect == "COMEBACK") {
+         // Ours too: the words and a rising double chevron in the kill marks' gold.
+         constexpr float kShow = 1.8f, kFade = 0.1f;
+         if (t > kShow + kFade) return;
+         const float a = t <= kShow ? 1.0f : 1.0f - (t - kShow) / kFade;
+-        mark_text(dl, "COMEBACK", W * 0.5f, H * 0.18f, 40 * k, a);
+-        const VanVec2 c0 = ui::stage(W * 0.5f, H * 0.28f);
+-        const float r = ui::px(52 * k);
++        mark_text(dl, "COMEBACK", W * 0.5f, L.popup_words_y, 40 * k * pop, a);
++        const VanVec2 c0 = ui::stage(W * 0.5f, L.popup_mark_y);
++        const float r = ui::px(52 * k * pop);
+         const VanU32 g = mark_gold(a);
+         const float lw = std::max(2.0f, ui::px(5 * k));
+         dl->AddLine(VanVec2{c0.x - r, c0.y + r * 0.25f}, VanVec2{c0.x, c0.y - r * 0.65f}, g, lw);
+@@ -457,7 +486,7 @@
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const float a = std::clamp((show - t) / 0.4f, 0.0f, 1.0f) * std::min(1.0f, t / 0.08f + 0.3f);
+     const std::string key = part ? eng::str::format("inf/hitzone/hitzone_%s%d.tga", part, 1 + int(t * 16.0f) % 5) : "inf/hitzone/hitzone_basic.tga";
+-    const hud::Layout L = hud::layout(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
++    const hudv2::Frame L = hudv2::frame(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
+     ui::picture(dl, menu_art(key), L.hitzone.x0, L.hitzone.y0, L.hitzone.w(), L.hitzone.h(), white(a * 0.95f), false);
+ }
+ 
+@@ -465,28 +494,26 @@
+ 
+ void GameWorld::draw_damage_arcs(double now) {
+     const float t = float(now - damaged_at_);
+-    if (t < 0 || t > 1.2f || !alive_) return;
++    if (!alive_ || hudv2::arc_alpha(t) <= 0.0f) return;
+     const Vec3 to = damage_from_ - move_.origin;
+     if (to.x * to.x + to.z * to.z < 1.0f) return;
+-    // 0 in front, growing clockwise.
+-    float ang = std::atan2(to.x, to.z) * eng::kRadToDeg - yaw_;
+-    ang = std::fmod(std::fmod(ang, 360.0f) + 360.0f, 360.0f);
+-    static const char* kArcs[] = {"up", "up_right", "right", "down_right", "down", "down_left", "left", "up_left"};
+-    const int i = int(std::lround(ang / 45.0f)) % 8;
+-    const float a = std::clamp((1.2f - t) / 0.6f, 0.0f, 1.0f);
++    // 0 in front, growing clockwise; the same angle convention as before, in a tested helper.
++    const float ang = std::atan2(to.x, to.z) * eng::kRadToDeg - yaw_;
++    const int i = hudv2::arc_index(ang);
++    const float a = hudv2::arc_alpha(t);
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+-    const float W = ui::stage_w(), H = ui::stage_h();
+-    const ui::Picture arc = menu_glow(std::string("inf/") + kArcs[i] + ".jpg");
+-    if (arc.valid()) {
+-        art_centred(dl, arc, W * 0.5f, H * 0.5f, 420, white(a));
+-    } else {
+-        // No art: a clean code-drawn arc on the same side of the aim, in signal orange.
+-        const float mid = (float(i) * 45.0f - 90.0f) * eng::kDegToRad, half = 26.0f * eng::kDegToRad;
+-        dl->PathArcTo(ui::stage(W * 0.5f, H * 0.5f), ui::px(150), mid - half, mid + half, 16);
+-        dl->PathStroke(VAN_COL32(255, 120, 36, int(a * 235)), 0, ui::px(7));
+-        dl->PathArcTo(ui::stage(W * 0.5f, H * 0.5f), ui::px(144), mid - half * 0.8f, mid + half * 0.8f, 14);
+-        dl->PathStroke(VAN_COL32(255, 210, 150, int(a * 220)), 0, ui::px(2.5f));
+-    }
++    const hudv2::Frame L = hudv2::frame(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
++    // A clean code-drawn arc around the aim, in red-orange with a light core and a dark rim so it
++    // reads on bright and dark backgrounds. No texture and no allocation.
++    const float mid = (float(i) * 45.0f - 90.0f) * eng::kDegToRad, half = hudv2::kArcHalfDeg * eng::kDegToRad;
++    const VanVec2 c = ui::stage(L.cx, L.cy);
++    const float r = ui::px(hudv2::kArcRadius * L.s);
++    dl->PathArcTo(c, r, mid - half, mid + half, 18);
++    dl->PathStroke(VAN_COL32(0, 0, 0, int(a * 110)), 0, ui::px(13.0f * L.s));
++    dl->PathArcTo(c, r, mid - half, mid + half, 18);
++    dl->PathStroke(VAN_COL32(255, 74, 44, int(a * 240)), 0, ui::px(8.0f * L.s));
++    dl->PathArcTo(c, r * 1.03f, mid - half * 0.82f, mid + half * 0.82f, 16);
++    dl->PathStroke(VAN_COL32(255, 224, 190, int(a * 220)), 0, ui::px(2.2f * L.s));
+ }
+ 
+ // ── Bottom left: you ───────────────────────────────────────────────────────────
+@@ -504,9 +531,9 @@
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
+     const ForceDef* f = force(players_.contains(me_) ? players_.at(me_).force : 0);
+-    const hud::Layout L = hud::layout(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
++    const hudv2::Frame L = hudv2::frame(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
+     // Frontborne's vitals plate: slate card, orange edge, one big health number and a clean bar;
+-    // in Battle Royale an armour bar under it.
++    // in Battle Royale an armour bar under it. Labels use the minimum size (12).
+     const float x0 = L.health.x0, y0 = L.health.y0, x1 = L.health.x1, y1 = L.health.y1;
+     dl->AddRectFilledMultiColor(ui::stage(x0, y0), ui::stage(x1, y1), VAN_COL32(24, 33, 45, 232), VAN_COL32(24, 33, 45, 232), VAN_COL32(9, 14, 20, 215),
+                                 VAN_COL32(9, 14, 20, 215));
+@@ -516,8 +543,8 @@
+     const float frac = std::clamp(float(hp) / float(kMaxHealth), 0.0f, 1.0f);
+     const VanU32 ink = frac < 0.3f ? ui::col(pal.bad, ui::pulse(3.0f, 0.55f)) : ui::col(pal.text);
+     if (f) ui::picture(dl, menu_art(silhouette_key(art_model(*f), move_.ducked)), x0 + 10, y0 + 10, 34, 68, VAN_COL32(210, 220, 232, 255), false);
+-    ui::text(dl, ui::font_heading(), 48, x0 + 54, y0 + 12, ink, std::to_string(hp).c_str());
+-    ui::text(dl, ui::font_bold(), 11, x0 + 54, y0 + 64, ui::col(pal.text_dim), f ? eng::str::upper(f->name) : "HEALTH");
++    ui::text(dl, ui::font_heading(), hudv2::kFontHero, x0 + 54, y0 + 10, ink, std::to_string(hp).c_str());
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x0 + 54, y0 + 66, ui::col(pal.text_dim), f ? eng::str::upper(f->name) : "HEALTH");
+     // The ghost of what was lost, then what is left.
+     const float ghost = ui::follow("hpghost", frac, 0.6f);
+     const float bx0 = x0 + 180, bx1 = x1 - 16, by0 = y0 + 34, by1 = by0 + 9;
+@@ -525,16 +552,16 @@
+     dl->AddRectFilled(ui::stage(bx0, by0), ui::stage(bx0 + (bx1 - bx0) * ghost, by1), VAN_COL32(190, 60, 40, 190));
+     dl->AddRectFilled(ui::stage(bx0, by0), ui::stage(bx0 + (bx1 - bx0) * frac, by1), ui::col(frac < 0.3f ? pal.bad : frac < 0.6f ? pal.warn : pal.good));
+     dl->AddRect(ui::stage(bx0, by0), ui::stage(bx1, by1), ui::col(pal.bevel, 0.7f), 0, 0, ui::px(1.0f));
+-    ui::text(dl, ui::font_bold(), 10, bx1, by0 - 14, ui::col(pal.text_dim), "HEALTH", ui::Align::Right);
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, bx1, by0 - 16, ui::col(pal.text_dim), "HEALTH", ui::Align::Right);
+     if (settings_.mode == Mode::BattleRoyale) {
+         const float af = std::clamp(float(mode_state_.br_armor) / float(kBrArmorMax), 0.0f, 1.0f);
+-        const float ay0 = y0 + 62, ay1 = ay0 + 7;
++        const float ay0 = y0 + 66, ay1 = ay0 + 7;
+         dl->AddRectFilled(ui::stage(bx0, ay0), ui::stage(bx1, ay1), VAN_COL32(7, 10, 14, 230));
+         dl->AddRectFilled(ui::stage(bx0, ay0), ui::stage(bx0 + (bx1 - bx0) * af, ay1), VAN_COL32(120, 178, 232, 240));
+         dl->AddRect(ui::stage(bx0, ay0), ui::stage(bx1, ay1), ui::col(pal.bevel, 0.7f), 0, 0, ui::px(1.0f));
+-        ui::text(dl, ui::font_bold(), 10, bx0, y0 + 48, ui::col(pal.text_dim), eng::str::format("ARMOR %u", unsigned(mode_state_.br_armor)).c_str());
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, bx0, y0 + 46, ui::col(pal.text_dim), eng::str::format("ARMOR %u", unsigned(mode_state_.br_armor)).c_str());
+     } else {
+-        ui::text(dl, ui::font_bold(), 11, bx1, y0 + 62, ui::col(pal.text_dim), "VITALS", ui::Align::Right);
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, bx1, y0 + 64, ui::col(pal.text_dim), "VITALS", ui::Align::Right);
+     }
+ }
+ 
+@@ -553,8 +580,8 @@
+     if (rows.size() > 12) rows.resize(12);
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
+-    const hud::Layout L = hud::layout(ui::stage_w(), ui::stage_h(), true, int(rows.size()));
+-    const hud::Rect r = L.team_list;
++    const hudv2::Frame L = hudv2::frame(ui::stage_w(), ui::stage_h(), true, int(rows.size()));
++    const hudv2::Rect r = L.team_list;
+     dl->AddRectFilledMultiColor(ui::stage(r.x0, r.y0), ui::stage(r.x1, r.y1), VAN_COL32(24, 33, 45, 205), VAN_COL32(24, 33, 45, 185), VAN_COL32(9, 14, 20, 180),
+                                 VAN_COL32(9, 14, 20, 200));
+     dl->AddRect(ui::stage(r.x0, r.y0), ui::stage(r.x1, r.y1), ui::col(pal.bevel, 0.75f), 0, 0, ui::px(1.0f));
+@@ -562,7 +589,7 @@
+     dl->AddRectFilled(ui::stage(r.x0, r.y0), ui::stage(r.x0 + 3, r.y0 + 20), ui::col(side));
+     int alive = 0;
+     for (const PlayerView* p : rows) alive += p->alive ? 1 : 0;
+-    ui::text(dl, ui::font_bold(), 11, r.x0 + 10, r.y0 + 4, ui::col(pal.text_dim),
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, r.x0 + 10, r.y0 + 4, ui::col(pal.text_dim),
+              eng::str::format("%s  %d/%d", team_ == Team::Blue ? "BLUE TEAM" : "RED TEAM", alive, int(rows.size())).c_str());
+     float y = r.y0 + 23;
+     for (const PlayerView* p : rows) {
+@@ -587,9 +614,9 @@
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
+     const float W = ui::stage_w(), H = ui::stage_h();
+-    const hud::Layout L = hud::layout(W, H, mode_info(settings_.mode).teams, 0);
+-    // Frontborne's ammo plate: slate card, orange edge, big heading numbers, a reload bar or a
+-    // low-ammo prompt in the plate's foot.
++    const hudv2::Frame L = hudv2::frame(W, H, mode_info(settings_.mode).teams, 0);
++    // Frontborne's ammo plate: slate card, orange edge, big heading numbers, a reload bar in the
++    // plate's foot; the low-ammo and reload prompts stand near the crosshair (below).
+     const float x0 = L.ammo.x0, y0 = L.ammo.y0, x1 = L.ammo.x1, y1 = L.ammo.y1;
+     dl->AddRectFilledMultiColor(ui::stage(x0, y0), ui::stage(x1, y1), VAN_COL32(24, 33, 45, 232), VAN_COL32(24, 33, 45, 232), VAN_COL32(9, 14, 20, 215),
+                                 VAN_COL32(9, 14, 20, 215));
+@@ -604,18 +631,11 @@
+         const std::string ammo = w->klass == WeaponClass::Grenade ? std::to_string(c) : std::to_string(c) + " / " + std::to_string(r);
+         ui::text(dl, ui::font_heading(), 38, x1 - 18, y0 + 12, low ? ui::col(pal.warn, ui::pulse(2.5f, 0.6f)) : ui::col(pal.text), ammo.c_str(), ui::Align::Right);
+     }
+-    ui::text(dl, ui::font_bold(), 12, x0 + 18, y0 + 18, ui::col(pal.text_dim), eng::str::upper(w->name).c_str());
+-    if (gun) {
+-        if (reload_left_ > 0) {
+-            const float f = 1.0f - reload_left_ / std::max(0.1f, w->reload_time);
+-            dl->AddRectFilled(ui::stage(x0 + 12, y1 - 8), ui::stage(x1 - 12, y1 - 4), VAN_COL32(7, 10, 14, 230));
+-            dl->AddRectFilled(ui::stage(x0 + 12, y1 - 8), ui::stage(x0 + 12 + (x1 - x0 - 24) * std::clamp(f, 0.0f, 1.0f), y1 - 4), ui::col(pal.gold));
+-            ui::text(dl, ui::font_bold(), 11, x1 - 18, y0 + 52, ui::col(pal.gold_bright), "RELOADING", ui::Align::Right);
+-        } else if ((c <= 0 || low) && r > 0) {
+-            const std::string key = prompt_label(Action::Reload);
+-            const std::string hint = (key.empty() ? std::string() : key + "   ") + (c <= 0 ? "RELOAD" : "LOW AMMO");
+-            ui::text(dl, ui::font_bold(), 11, x1 - 18, y0 + 52, ui::col(c <= 0 ? pal.bad : pal.warn, ui::pulse(2.5f, 0.6f)), hint.c_str(), ui::Align::Right);
+-        }
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x0 + 18, y0 + 18, ui::col(pal.text_dim), eng::str::upper(w->name).c_str());
++    if (gun && reload_left_ > 0) {
++        const float f = 1.0f - reload_left_ / std::max(0.1f, w->reload_time);
++        dl->AddRectFilled(ui::stage(x0 + 12, y1 - 8), ui::stage(x1 - 12, y1 - 4), VAN_COL32(7, 10, 14, 230));
++        dl->AddRectFilled(ui::stage(x0 + 12, y1 - 8), ui::stage(x0 + 12 + (x1 - x0 - 24) * std::clamp(f, 0.0f, 1.0f), y1 - 4), ui::col(pal.gold));
+     }
+     const ui::Picture art = w->id >= kFirstPackWeapon ? ui::Picture{} : weapon_art(*w, 'b');
+     if (art.valid()) {
+@@ -623,9 +643,29 @@
+         const float ah = aw * art.h / std::max(1.0f, art.w);
+         ui::picture(dl, art, x0 + 16, y1 - 10 - ah, aw, ah, 0xFFFFFFFF, false);
+     }
+-    if (reload_left_ > 0) {
+-        const float f = 1.0f - reload_left_ / std::max(0.1f, w->reload_time);
+-        ui::progress(VanGui::GetForegroundDrawList(), f, L.reload.x0, L.reload.y0, L.reload.w(), 8, "RELOADING");
++    // Near the crosshair: the reload bar, or the low-ammo / reload prompt (HudFeedback.hpp).
++    if (gun) {
++        const hudv2::AmmoPrompt pr = hudv2::ammo_prompt(c, w->magazine, r, reload_left_ > 0);
++        VanDrawList* fg = VanGui::GetForegroundDrawList();
++        if (pr == hudv2::AmmoPrompt::Reloading) {
++            const float f = std::clamp(1.0f - reload_left_ / std::max(0.1f, w->reload_time), 0.0f, 1.0f);
++            const hudv2::Rect& rb = L.reload;
++            fg->AddRectFilled(ui::stage(rb.x0, rb.y0), ui::stage(rb.x1, rb.y1), VAN_COL32(9, 14, 20, 215), ui::px(4));
++            fg->AddRect(ui::stage(rb.x0, rb.y0), ui::stage(rb.x1, rb.y1), ui::col(pal.bevel, 0.9f), ui::px(4), 0, ui::px(1.2f));
++            fg->AddRectFilled(ui::stage(rb.x0 + 3, rb.y1 - 7), ui::stage(rb.x0 + 3 + (rb.w() - 6) * f, rb.y1 - 3), ui::col(pal.gold));
++            ui::text(fg, ui::font_bold(), hudv2::kFontSmall, rb.cx(), rb.y0 + 3, ui::col(pal.gold_bright), "RELOADING", ui::Align::Center, false);
++        } else if (pr == hudv2::AmmoPrompt::Low || pr == hudv2::AmmoPrompt::Empty) {
++            const std::string key = prompt_label(Action::Reload);
++            const bool empty = pr == hudv2::AmmoPrompt::Empty;
++            const std::string hint = (key.empty() ? std::string() : key + "   ") + (empty ? "RELOAD" : "LOW AMMO");
++            const hudv2::Rect& lb = L.low_ammo;
++            const VanU32 ink = empty ? ui::col(pal.bad, ui::pulse(4.0f, 0.65f)) : ui::col(pal.warn, ui::pulse(2.5f, 0.6f));
++            const float tw = ui::text_size(ui::font_bold(), hudv2::kFontBody, hint).x / ui::scale() + 28.0f;
++            const float x0b = lb.cx() - tw * 0.5f, x1b = lb.cx() + tw * 0.5f;
++            fg->AddRectFilled(ui::stage(x0b, lb.y0), ui::stage(x1b, lb.y1), VAN_COL32(9, 14, 20, 205), ui::px(4));
++            fg->AddRect(ui::stage(x0b, lb.y0), ui::stage(x1b, lb.y1), ink, ui::px(4), 0, ui::px(1.2f));
++            ui::text(fg, ui::font_bold(), hudv2::kFontBody, lb.cx(), lb.y0 + 3, ink, hint, ui::Align::Center, false);
++        }
+     }
+     // The kit, its icons stacked above: the key each is on (the throwables all on 4).
+     float y = H - 132;
+@@ -695,9 +735,9 @@
+     // A panel a key, along the bottom between the health and ammo plates (HudLayout.hpp): 1 the
+     // primary, 2 the sidearm, 3 the blade, 4 the first throwable carried; the other throwables in
+     // panels of their own above it, in the kit's order.
+-    const hud::Layout L = hud::layout(W, ui::stage_h(), mode_info(settings_.mode).teams, 0);
+-    const float kGap = L.wb_gap, kH = L.wb_panel_h, kThrowH = L.wb_panel_h - 6;
+-    const float pw = L.wb_panel_w;
++    const hudv2::Frame L = hudv2::frame(W, ui::stage_h(), mode_info(settings_.mode).teams, 0);
++    const float kGap = L.bar_gap, kH = L.bar_h, kThrowH = L.bar_h - 6;
++    const float pw = L.bar_w;
+     const float x0 = L.weapon_bar.x0;
+     const float y0 = ui::stage_h() - 24 - kH;
+     for (int k = 0; k < int(Slot::Throw); ++k) panel(x0 + float(k) * (pw + kGap), y0, pw, kH, k, k + 1, slot_ == k);
+@@ -733,14 +773,18 @@
+         const float t = float(now - reborn_at_);
+         art_centred(dl, menu_art("ui/texture/common/ui_image_zombieitem_rebirth.tga"), W * 0.5f, H * 0.42f, 380, white(std::min(1.0f, std::min(t * 4.0f, (2.5f - t) * 1.5f))));
+     }
+-    // The round's challenges done: "SPECIAL POINT +30" and the original's words for it, a line each.
++    // The round's challenges done: "SPECIAL POINT +30" and the original's words for it, a line each,
++    // with the same short scale-in as the medals (HudFeedback.hpp). Under the aim on the left
++    // half of the screen height, clear of the objective line, the pop-ups and the crosshair.
+     while (!specials_.empty() && now - specials_.front().time > 5.0) specials_.pop_front();
+     {
+-        float y = H * 0.36f;
++        const hudv2::Frame L = hudv2::frame(W, H, mode_info(settings_.mode).teams, 0);
++        float y = L.notes.y0;
+         for (const SpecialLine& line : specials_) {
+             const float t = float(now - line.time);
+-            const float a = std::min(1.0f, std::min(t * 5.0f, (5.0f - t) * 1.5f));
+-            ui::text(dl, ui::font_heading(), 22, W * 0.5f, y, ui::col(pal.lime, a), line.head, ui::Align::Center);
++            const float a = hudv2::popup_alpha(t, 4.0f, 1.0f);
++            const float sc = hudv2::popup_scale(t);
++            ui::text(dl, ui::font_heading(), 22 * sc, W * 0.5f, y, ui::col(pal.lime, a), line.head, ui::Align::Center);
+             ui::text(dl, ui::font_body(), 14, W * 0.5f, y + 26, ui::col(pal.text, a), line.text, ui::Align::Center);
+             y += 50;
+         }
+@@ -864,9 +908,12 @@
+     const ui::Palette& pal = ui::pal();
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const float W = ui::stage_w(), H = ui::stage_h();
+-    const float w = 104, h = 40, gap = 6;
+-    float x = W * 0.5f - (3 * w + 2 * gap) * 0.5f;
+-    const float y = H - 150;
++    // Under the hit-zone diagram on the right (HudFeedback.hpp), clear of the weapon bar and the
++    // weapon box. Text is 12 or larger.
++    const hudv2::Frame L = hudv2::frame(W, H, mode_info(settings_.mode).teams, 0);
++    const float w = L.streak_slot_w * L.s, h = hudv2::kStreakH * L.s, gap = hudv2::kStreakGap * L.s;
++    float x = L.streak.x0;
++    const float y = L.streak.y0;
+     const unsigned cyc = app_.settings().bind(Action::StreakCycle), use = app_.settings().bind(Action::StreakUse);
+     const std::string cyc_name = cyc ? eng::Input::binding_name(cyc) : "-";
+     const std::string use_name = use ? eng::Input::binding_name(use) : "-";
+@@ -875,17 +922,18 @@
+         const bool sel = s != Streak::None && k == int(m.streak_sel);
+         dl->AddRectFilled(ui::stage(x, y), ui::stage(x + w, y + h), VAN_COL32(11, 16, 23, sel ? 220 : 160), ui::px(5));
+         dl->AddRect(ui::stage(x, y), ui::stage(x + w, y + h), sel ? ui::col(pal.gold_bright) : ui::col(pal.bevel, 0.6f), ui::px(5), 0, ui::px(sel ? 2.0f : 1.0f));
++        if (sel) dl->AddRectFilled(ui::stage(x, y), ui::stage(x + w, y + 2), ui::col(pal.gold, 0.9f));
+         if (s != Streak::None) {
+-            ui::text(dl, ui::font_bold(), 12, x + w * 0.5f, y + 5, ui::col(sel ? pal.gold_bright : pal.text), streak_def(s).short_name, ui::Align::Center);
+-            ui::text(dl, ui::font_body(), 10, x + w * 0.5f, y + 23, ui::col(pal.text_dim), sel ? use_name : ("[" + cyc_name + "]"), ui::Align::Center);
++            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x + w * 0.5f, y + 4, ui::col(sel ? pal.gold_bright : pal.text), streak_def(s).short_name, ui::Align::Center);
++            ui::text(dl, ui::font_body(), hudv2::kFontSmall, x + w * 0.5f, y + 21, ui::col(pal.text_dim), sel ? use_name : ("[" + cyc_name + "]"), ui::Align::Center);
+         } else {
+             const u16 nxt = next_streak_score(m.streak_score);
+-            ui::text(dl, ui::font_body(), 10, x + w * 0.5f, y + 14, ui::col(pal.text_dim), nxt ? eng::str::format("NEXT %u PTS", unsigned(nxt)) : std::string("-"), ui::Align::Center);
++            ui::text(dl, ui::font_body(), hudv2::kFontSmall, x + w * 0.5f, y + 12, ui::col(pal.text_dim), nxt ? eng::str::format("NEXT %u PTS", unsigned(nxt)) : std::string("-"), ui::Align::Center);
+         }
+         x += w + gap;
+     }
+     if (m.recon_left > 0)
+-        ui::text(dl, ui::font_bold(), 12, W * 0.5f, y - 20, ui::col(pal.gold_bright), eng::str::format("RECON %.0f s", double(m.recon_left)), ui::Align::Center);
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, L.streak.cx(), y - 18, ui::col(pal.gold_bright), eng::str::format("RECON %.0f s", double(m.recon_left)), ui::Align::Center);
+ }
+ 
+ // ── The HUD ────────────────────────────────────────────────────────────────────
+@@ -932,6 +980,21 @@
+     }
+ 
+     draw_damage_arcs(now);
++    // Battle Royale: the storm's vignette while you stand outside, with a short spike on each
++    // zone damage tick. Four edge gradients on the background list; no texture, no allocation.
++    if (settings_.mode == Mode::BattleRoyale && alive_ && br_storm_ && mode_state_.br_radius > 0 && mode_state_.br_drop_left == 0) {
++        const float dx = move_.origin.x - mode_state_.br_center.x, dz = move_.origin.z - mode_state_.br_center.z;
++        const bool outside = dx * dx + dz * dz > mode_state_.br_radius * mode_state_.br_radius;
++        const float za = hudv2::zone_vignette(outside ? float(now - zone_tick_at_) : -1.0f, outside);
++        if (za > 0.002f) {
++            const VanU32 edge = VAN_COL32(255, 58, 28, int(std::min(1.0f, za) * 235)), clear = VAN_COL32(255, 58, 28, 0);
++            const float tx = std::min(W * 0.14f, 220.0f), ty = std::min(H * 0.18f, 160.0f);
++            dl->AddRectFilledMultiColor(ui::stage(0, 0), ui::stage(W, ty), edge, edge, clear, clear);
++            dl->AddRectFilledMultiColor(ui::stage(0, H - ty), ui::stage(W, H), clear, clear, edge, edge);
++            dl->AddRectFilledMultiColor(ui::stage(0, 0), ui::stage(tx, H), edge, clear, clear, edge);
++            dl->AddRectFilledMultiColor(ui::stage(W - tx, 0), ui::stage(W, H), clear, edge, edge, clear);
++        }
++    }
+     // Not through the scoreboard's glass.
+     if (app_.settings().damage_numbers && !(scoreboard_ || match_over_ || test_scores_)) draw_damage_numbers(now);
+     draw_crosshair(now);
+@@ -1115,8 +1178,13 @@
+     VanDrawList* dl = match_over_ ? VanGui::GetBackgroundDrawList() : VanGui::GetForegroundDrawList();
+     const ui::Palette& pal = ui::pal();
+     const TabBoard& b = tab_board(settings_.mode);
+-    const float s = kBoardScale;
+-    const float x0 = ui::stage_w() * 0.5f - kBoardW * s * 0.5f, y0 = kBoardTop;
++    // One scoreboard frame (HudFeedback.hpp): safe margins, column centres that are ordered and
++    // spaced, and the name column ending before the first STAT column.
++    float cols_px[5] = {0, 0, 0, 0, 0};
++    for (int i = 0; i < b.n; ++i) cols_px[i] = b.cols[i].x;
++    const hudv2::ScoreLayout SL = hudv2::scoreboard(ui::stage_w(), ui::stage_h(), b.name_x, cols_px, b.n, match_over_);
++    const float s = SL.scale;
++    const float x0 = SL.x0, y0 = SL.y0;
+     auto X = [&](float bx) { return x0 + bx * s; };
+     auto Y = [&](float by) { return y0 + by * s; };
+     // Frontborne modern scoreboard panel: dark military green, gold trim, clear modern type.
+@@ -1133,13 +1201,14 @@
+     dl->AddRectFilled(ui::stage(x0 + 1, y0 + 1), ui::stage(x0 + kBoardW * s - 1, y0 + b.top * s), VAN_COL32(34, 46, 38, 240));
+     dl->AddRectFilled(ui::stage(x0 + 1, y0 + b.top * s), ui::stage(x0 + kBoardW * s - 1, y0 + b.top * s + ui::px(1.5f)), ui::col(pal.gold, 0.55f));
+     dl->AddRectFilled(ui::stage(x0 + 1, y0 + 1), ui::stage(x0 + kBoardW * s - 1, y0 + ui::px(4)), ui::col(pal.gold, 0.85f));
+-    ui::text(dl, ui::font_heading(), 17 * s, X(12), y0 + 7 * s, ui::col(pal.gold_bright), "SCOREBOARD");
+-    ui::text(dl, ui::font_bold(), 12 * s, X(b.name_x), y0 + 10 * s, ui::col(pal.text_dim), "CODE NAME");
++    ui::text(dl, ui::font_heading(), 14 * s, X(12), y0 + 6 * s, ui::col(pal.gold_bright), "SCOREBOARD");
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall * s, X(b.name_x), y0 + 10 * s, ui::col(pal.text_dim), "CODE NAME");
+     for (int i = 0; i < b.n; ++i) {
+         const TabColumn& c = b.cols[i];
+         const char* label = c.what == TabCol::Kill ? "KILL" : c.what == TabCol::Death ? "DEATH" : c.what == TabCol::Assist ? "ASSIST"
+                           : c.what == TabCol::Score ? "SCORE" : c.what == TabCol::Headshot ? "HS" : c.what == TabCol::Ping ? "PING" : "STAT";
+-        ui::text(dl, ui::font_bold(), 11 * s, X(c.x), y0 + 11 * s, ui::col(pal.text_dim), label, ui::Align::Center);
++        // Header label and row value share one centre (SL.col_x[i] == X(c.x)).
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall * s, X(c.x), y0 + 11 * s, ui::col(pal.text_dim), label, ui::Align::Center);
+     }
+ 
+     // Who goes where: by side into the halves (a one-panel board: everyone, the best first).
+@@ -1172,14 +1241,17 @@
+         // His rank before his name, and what the game made of him (a captain, an undead) after it.
+         if (ui::Atlas* a = ui::atlas()) ui::picture(dl, a->rank_badge(rank_for_xp(p.xp)), X(b.name_x) - 24 * s, ry + 4 * s, 20 * s, 20 * s, 0xFFFFFFFF, false);
+         const VanU32 ink = p.alive || match_over_ ? VAN_COL32(236, 236, 230, 255) : VAN_COL32(150, 150, 146, 255);
++        // Long names stop at the first STAT column instead of running into the numbers.
++        dl->PushClipRect(ui::stage(X(b.name_x - 4), ry), ui::stage(SL.name_right, ry + rh), true);
+         name_text(dl, bold, text_size, X(b.name_x), ry + 6 * s, ink, p.name, p.name_colour);
++        dl->PopClipRect();
+         float marks_x = X(b.cols[0].x - 30);
+         if (const RoleNow* r = role_of(p.id)) {
+             const char* what = MatchRole(r->role) == MatchRole::Captain ? "CAPTAIN" : MatchRole(r->role) == MatchRole::Host ? "HOST"
+                                : MatchRole(r->role) == MatchRole::Zombie                                                ? undead_def(Undead(r->undead)).name
+                                : MatchRole(r->role) == MatchRole::Escaped                                               ? "ESCAPED"
+                                                                                                                          : nullptr;
+-            if (what) ui::text(dl, bold, 10.0f * s, X(b.cols[0].x - 34), ry + 9 * s, ui::col(pal.warn), what, ui::Align::Right), marks_x -= 58 * s;
++            if (what) ui::text(dl, bold, hudv2::kFontSmall * s, X(b.cols[0].x - 34), ry + 7 * s, ui::col(pal.warn), what, ui::Align::Right), marks_x -= 58 * s;
+         }
+         // His row's marks, in the original's own icons, from the first column leftward: what he
+         // has bought to earn more, a set worn whole, an event running.
+@@ -1225,11 +1297,11 @@
+     }
+ 
+     // Under the board: [Game Info] while it is played; at the end, the result strip with its plate.
+-    const float uy = Y(kBoardH);
++    const float uy = SL.strip.y0, sw = SL.strip.x1 - SL.strip.x0, sh = SL.strip.y1 - SL.strip.y0;
+     if (match_over_) {
+-        dl->AddRectFilled(ui::stage(x0, uy), ui::stage(x0 + 576 * s, uy + 125 * s), VAN_COL32(18, 26, 21, 244));
+-        dl->AddRect(ui::stage(x0, uy), ui::stage(x0 + 576 * s, uy + 125 * s), ui::col(pal.gold, 0.6f), 0, 0, ui::px(1.5f));
+-        dl->AddRectFilled(ui::stage(x0, uy), ui::stage(x0 + 576 * s, uy + ui::px(3)), ui::col(pal.gold));
++        dl->AddRectFilled(ui::stage(SL.strip.x0, uy), ui::stage(SL.strip.x1, SL.strip.y1), VAN_COL32(18, 26, 21, 244));
++        dl->AddRect(ui::stage(SL.strip.x0, uy), ui::stage(SL.strip.x1, SL.strip.y1), ui::col(pal.gold, 0.6f), 0, 0, ui::px(1.5f));
++        dl->AddRectFilled(ui::stage(SL.strip.x0, uy), ui::stage(SL.strip.x1, uy + ui::px(3)), ui::col(pal.gold));
+         const char* plate = banner_ == "YOU WIN" ? "inf/tab/icon/win.tga" : banner_ == "YOU LOSE" ? "inf/tab/icon/lose.tga" : banner_ == "DRAW" ? "inf/tab/icon/draw.tga"
+                                                                                                                                                   : "inf/tab/icon/wait.tga";
+         ui::picture(dl, menu_art(plate), X(12), uy + 8 * s, 128 * s, 64 * s, 0xFFFFFFFF, false);
+@@ -1242,13 +1314,13 @@
+                          eng::str::format("%u kills   %u deaths   %u points", unsigned(it->second.kills), unsigned(it->second.deaths), unsigned(it->second.score)));
+         }
+     } else {
+-        dl->AddRectFilled(ui::stage(x0, uy), ui::stage(x0 + 576 * s, uy + 35 * s), VAN_COL32(18, 26, 21, 238));
+-        dl->AddRect(ui::stage(x0, uy), ui::stage(x0 + 576 * s, uy + 35 * s), ui::col(pal.bevel), 0, 0, ui::px(1.5f));
+-        dl->AddRectFilled(ui::stage(x0, uy), ui::stage(x0 + ui::px(3), uy + 35 * s), ui::col(pal.gold, 0.85f));
++        dl->AddRectFilled(ui::stage(SL.strip.x0, uy), ui::stage(SL.strip.x1, uy + sh), VAN_COL32(18, 26, 21, 238));
++        dl->AddRect(ui::stage(SL.strip.x0, uy), ui::stage(SL.strip.x1, SL.strip.y1), ui::col(pal.bevel), 0, 0, ui::px(1.5f));
++        dl->AddRectFilled(ui::stage(SL.strip.x0, uy), ui::stage(SL.strip.x0 + ui::px(3), uy + sh), ui::col(pal.gold, 0.85f));
+         std::string info = eng::str::format("GAME INFO   %s  /  %s", mode_name(settings_.mode), app_.map_title(settings_.map).c_str());
+         if (mode_info(settings_.mode).teams) info += eng::str::format("   Red %u : %u Blue", unsigned(red_score_), unsigned(blue_score_));
+         if (settings_.goal) info += eng::str::format("   (%s %u)", mode_info(settings_.mode).goal_label, unsigned(settings_.goal));
+-        ui::text(dl, bold, 13.0f * s, X(14), uy + 10 * s, VAN_COL32(224, 224, 216, 255), info);
++        ui::text(dl, bold, 13.0f * s, X(14), uy + 9 * s, VAN_COL32(224, 224, 216, 255), info);
+     }
+ }
+ 
