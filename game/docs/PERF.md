@@ -1,147 +1,52 @@
 # Frontborne performance audit: 150 fps target, perf overlay, budget guard
 
-Patches **1860-1867** (in `game/fork/patches/`) plus new files (`Shared/Game/PerfBudget.hpp`, `fork/perf_selftest.cpp`,
-this note). No renderer or rendering-mode change, no graphics-setting change, no protocol
-change, no Options row (F7 is a fixed key, see below). Target: keep the owner's 150 fps / 9 ping
-on a Ryzen 5 1500 with a GTX 1650 Super 4 GB.
+Patches **1860-1867** (Round 1, in `game/fork/patches/`) plus new `Shared/Game/PerfBudget.hpp`,
+`fork/perf_selftest.cpp`, this note. No renderer, launcher, Home, Options, minimap or protocol change.
+Target: keep the owner's 150 fps / 9 ping on a Ryzen 5 1500 with a GTX 1650 Super 4 GB.
 
-**How this audit was done.** Static reading of the per-frame client path
-(`Client/Source/Game/World/*.cpp`, `App.cpp` call path, fork headers) and the per-tick server path
-(`Server/Source/Match.cpp`, `Bots.cpp`, `Modes.cpp`), with grep for the usual heap patterns
-(`std::string`, `std::vector`, `push_back`, `format`, `to_string`, `snprintf`, `std::map`,
-`find`, `std::sort`, `erase_if`, `new`/`delete`, filesystem). There is **no profiler here and no
-Windows run**. Every item below is marked **certain** (the allocation or lookup is in the source
-line, every call) or **estimate** (cost guessed from count and size, not measured). Line numbers
-are the pre-fix (main before 1860) lines in the prepared tree.
+**How this audit was done.** Static reading of the per-frame client path (`Client/Source/Game/World/*.cpp`,
+`App.cpp`, fork headers) and per-tick server path (`Server/Source/Match.cpp`, `Bots.cpp`, `Modes.cpp`),
+grepping for heap patterns (`std::string`, `std::vector`, `push_back`, `format`, `to_string`, `snprintf`,
+`std::map`, `find`, `std::sort`, `erase_if`, `new`/`delete`, filesystem). There is **no profiler here and
+no Windows run**. Items are **certain** (the allocation/lookup is in the source line, every call) or
+**estimate** (count and size guessed, not measured). Line numbers are pre-fix (main before 1860).
 
-## Top findings, ranked by estimated per-frame cost
+## Round 1 (patches 1860-1867): fixed
 
-| # | Where | What | Kind | Fixed? |
-|---|---|---|---|---|
-| 1 | `Client/Source/Game/World/Hud.cpp:131-142` `weapon_art()` | `sf::lower(art_model(w))`, a `std::vector<std::string>` of 2-3 keys, and `data().resolve()` table lookups on every call. Called for every kill-feed row (`Hud.cpp:406`), the weapon box (`Hud.cpp:661`), each switch-bar panel (`Hud.cpp:620-640`, and a second resolve at `Hud.cpp:727-728`), and each kit icon (`Hud.cpp:688`): 6-10+ heap-allocating calls per frame in a busy HUD. | certain | **yes**: cached per weapon id + kind in `weapon_art_cache_`, and the switch-bar "named art" test cached in `weapon_named_cache_` (`weapon_has_named_art`) |
-| 2 | `Client/Source/Game/World/GameWorld.cpp:2402` `pose_body()` | `const std::string look = p.look;` copies the look string for every posed player every frame (heap when the look is longer than SSO, e.g. many parts or `undead:...`). `render()` poses all players. | certain | **yes**: `const std::string& look = p.look;` |
-| 3 | `Hud.cpp:546,562,641,643` health/ammo plates | `std::to_string(hp)`, `eng::str::format("ARMOR %u")`, `std::to_string(c) + " / " + std::to_string(r)`, `eng::str::upper(w->name)` built every frame. `silhouette_key()` (`Hud.cpp:122-130,545`) builds a `std::string` every frame too. `std::to_string(red_score_)`/`blue_score_` and `format("ROUND %u")` at `Hud.cpp:221-224`, rating text at `Hud.cpp:232`. | certain | **yes**: `perf::IntText` / `perf::PairText` / `perf::WrapText` caches (rebuild only on change), force name and weapon name cached on id, silhouette key written into a reused member string |
-| 4 | `Hud.cpp:581-585,1225-1228` team list and scoreboard, `Death.cpp:391` round summary | `std::vector<const PlayerView*> rows` created, filled from `players_` and sorted on every frame the list is drawn (scoreboard: while Tab is held, up to 104 rows). | certain (alloc + sort) | **partly**: the vector is now the reused `GameWorld::row_scratch()` (reserved once to 104); sorts stay (small lists, scoreboard only while open) |
-| 5 | `Client/Source/Game/World/Objectives.cpp:701` `draw_objectives()` | `mode_line()` builds a fresh string every frame for every non-BR mode (`eng::str::format` or string concatenations). | certain | **yes**: objective line cached in `mode_line_text_`, keyed on the values it reads (`mode_line_key_`); rebuilt only when a shown value changes |
-| 6 | `Hud.cpp:928-929,935` streaks | `Input::binding_name()` for two keys every frame, `"[" + cyc + "]"` concatenation, `format("NEXT %u PTS")`. | certain | **yes**: key names cached on the bind code, `WrapText` for NEXT |
-| 7 | `Hud.cpp:689,717,742,754-757` switch bar | `std::to_string` for each key badge and cell slot, `"x" + std::to_string(n)`, and `std::vector<int> thrown` per frame while the bar shows. | certain | **yes**: static digit keys, `WrapText` for the count, fixed stack array for the throwable cells |
-| 8 | `Hud.cpp:488,603,563` misc HUD strings | hit-zone art key `format("inf/hitzone/hitzone_%s%d.tga")`, team header `format("%s %d/%d")`, armor text. | certain | **yes**: stack `snprintf` key, cached header and text |
-| 9 | `Hud.cpp:98-116` `digits()` | `std::string key = std::string("inf/") + c + ".tga"` per digit. The helper has no callers in the current tree (legacy), so this is zero cost today. | certain, unused | **yes**: static key table, `string_view` fallback |
-| 10 | `Hud.cpp:1234-1248` scoreboard cells | `value_of()` does `std::to_string` for every cell of every row (up to 104 x 5) on every frame the scoreboard is open. | certain | **no** (short-lived UI while Tab is held; caching 520 cells needs a bigger state change, see "Not fixed") |
-| 11 | `Hud.cpp:1420-1445` damage numbers | `std::to_string` for the total and each hit per stack, while a stack is alive (3 s). | certain, short-lived | **no** (note for a later pass) |
-| 12 | `Hud.cpp:1086` chat lines | `head = "(Team) " + from + ": "` built per visible line per frame while chat lines are on screen (10 s). | certain, short-lived | **no** |
-| 13 | `Objectives.cpp:948-1010` `draw_markers()` | `eng::str::format("%.0fm")` per objective marker per frame, `std::string(1, 'A'+i)`, `format("0:%02d")` for a planted bomb. | certain | **no** (small; one stack buffer rewrite would fix it, left for a follow-up to keep this patch focused) |
-| 14 | `Objectives.cpp:1137-1150` `draw_skills()`, `Objectives.cpp:850-860` BR panel | `format("   rank %u")`, `binding_name` per skill per frame (undead only); BR squad header `format("SQUAD / %s")`, `format("DOWN %u s")`, crate prompt `"TAKE " + upper(...)` per frame (BR only). | certain, mode-specific | **no** |
-| 15 | `Client/Source/Game/World/MatchAudio.cpp` `track()` (`MatchAudio.hpp:127`) | `walkers_[who]` is a `std::map<u32, Walker>` lookup for every player every frame (`GameWorld::update_remote`), plus `draws_`/`shots_` map lookups on events. | certain map lookup in a frame loop | **no** (one lookup per player per frame, map of at most 104 entries; a flat array is a larger change in an audio file owned by other patches) |
-| 16 | `Client/Source/Game/World/Feedback.cpp:46,70` | `players_.find(shooter)` per active tracer/flash per frame (up to 32 + 8). | certain map lookup | **no** (bounded by the 32-tracer cap; tracer anchoring runs once per tracer anyway) |
-| 17 | `GameWorld.cpp:2081-2126` `trace_players()` / `hit_mesh_for()` | `std::map<std::string, SoldierHitMesh>::find` per player per bullet pellet when you fire. Not per frame. | certain, per shot | **no** |
-| 18 | `GameWorld.cpp:2336-2346` `motion()` | `motions_.find(std::string_view)` (`std::map<std::string, ...>`) per clip per posed soldier per frame. The stack key was already fixed in Round 13; the map lookup stays. | certain | **no** (a small ordered-map find, no allocation) |
-| 19 | `GameWorld.cpp:1354-1398` aim assist candidate scan | One pass over all players per frame only when a gamepad is in hand; keeps the nearest 8 and does at most 8 rays plus smoke checks. No heap. | certain (pad path only) | **no** (already capped by `aa::kMaxTargets = 8`) |
-| 20 | `Effects.cpp:322-332` | `std::erase_if` over `cases_`, `puffs_`, `marks_`, `blasts_` each frame; `push_back` without `reserve` on spawn. Pools are bounded by short lifetimes (0.1-16 s). | estimate (small) | **no** |
-| 21 | `Death.cpp:413-420` net graph | Bounded `std::deque` push/pop at 20 Hz, only when `show_netgraph`. | certain, cheap | **no** (unchanged) |
-| 22 | `GameWorld.cpp:2197` `fire()` | `last_shot_ = eng::str::format(...)` every shot (a test/diagnostic string, one heap build per shot). | certain, per shot | **no** (kept for tests that read `last_shot()`) |
-| 23 | Pure headers: `HudFeedback.hpp`, `Transitions.hpp`, `ThirdPersonCamera.hpp`, `WeaponMotion.hpp`, `AimAssist.hpp`, `HudLayout.hpp`, `UiLayout.hpp`, `DeathCam.hpp`, `Combat.hpp` | Checked by grep: no strings, no vectors, no map, no heap in the per-frame helpers; `hudv2::br_text` writes into stack buffers. `OptionsModel` lookups are plain struct fields and array indexing (`Settings::bind(Action)`), not maps. | certain (clean) | n/a |
-| 24 | Filesystem per frame | None in the client frame path (`Settings::save`, recordings, audio load are event-time). Server recording is per message, not per tick. | certain (clean) | n/a |
+Round 1 cached or removed per-frame/per-pose-tick work: HUD weapon art, pose look string copy,
+health/ammo/score/round/rating text (`IntText`/`PairText`/`WrapText`), reused row vector, objective mode
+line, streak/switch-bar/misc HUD strings, unused `digits()` table; server `look_key()`/`soldier_look()`
+(stack key, `string_view` find), pose-history skin copy (move + `assign()`), bot hunt vector (in-place
+pick, same rng calls). Already capped: `update_remote`, `collect_lights`, `draw_teammate_tags`, `fb::Pool`
+(32/32/8), smoke list. Carried to Round 2 where fixed: scoreboard cells, damage numbers, chat heads,
+markers/BR/skills strings, walker map, effect reserves, server vision/snapshot (#S3/#S4). Still skipped
+below or unchanged: `Feedback` lookups, `motion()`, `trace_players()`, aim assist (cap 8), `erase_if`,
+net graph, `last_shot_`, bot `p.sees`, infrequent bot vectors, per-shot hurt map, modes events.
 
-## Server per-tick findings
+## Perf overlay (client, F7) and budget guard
 
-| # | Where | What | Kind | Fixed? |
-|---|---|---|---|---|
-| S1 | `Server/Source/Match.cpp:498-516` `look_key()` + `soldier_look()` | Builds `std::string`, `std::vector<u16>`, `std::sort` and `to_string` per part on every call; called for **every living soldier** in `update_soldier_poses` (each 20 Hz pose tick, `Match.cpp:747`) and for every candidate in `hit_ray` on shots. | certain, per player per pose tick | **yes**: key built in a stack buffer (`Match::LookKey`), `hit_looks_` uses `std::less<>` and `find(string_view)` (no string copy); same key text as before |
-| S2 | `Server/Source/Match.cpp:594-601` `update_soldier_poses()` | `PoseFrame frame; frame.skin = p.pose_skin;` copies a `std::vector<Mat4>` (all bones) into the history for every living soldier every pose tick, allocating each time. | certain, per player per pose tick | **yes**: the oldest expired frame's skin buffer is moved into the new frame and refilled with `assign()`, so the steady state allocates nothing |
-| S3 | `Server/Source/Match.cpp:1933-1946` `update_vision()` | O(n^2) pair scan over `players_` each snapshot (20 Hz); up to 15 sight ray traces per pair (`line_of_sight`: 3 eyes x 5 points) and a `std::map` insert into `v.sees[tid]` per visible pair. At 104 players that is ~10 700 pairs per snapshot. In a normal 12-player room ~132 pairs. | certain O(n^2), cost estimate | **no** (vision is a gameplay rule; merging it with the snapshot scan / a spatial grid is a bigger change than a safe patch) |
-| S4 | `Server/Source/Match.cpp:1950-1958,1961-2002` `tells()` / `send_snapshot()` | `who.sees.find(target.id)` (`std::map`) per viewer/target; `Snapshot mine = snap;` copies the whole snapshot (vector of up to 104 `PlayerSnap`) and allocates per non-bot viewer each 20 Hz snapshot; `encode(mine)` allocates per viewer. | certain | **no** (needs a protocol-neutral snapshot buffer reuse; noted for the next server pass) |
-| S5 | `Server/Source/Bots.cpp:362-371` `bot_goal()` hunt branch | `std::vector<Vec3> far` heap-allocated and filled (all places or all spawns) on every hunt call, which happens per hunting bot per 30 Hz bot step. | certain, per bot per tick | **yes**: count and pick in place, same rng calls and same point, no vector |
-| S6 | `Server/Source/Bots.cpp:463` and `bot_think` | `p.sees.find(id)` `std::map` lookup per enemy per bot per 30 Hz step; the enemy loop itself is O(bots x players). `bot_fire -> trace_soldiers` scans all players per shot. | certain, inherent AI cost | **no** (noted) |
-| S7 | `Server/Source/Bots.cpp:252-345` `bot_goal` | `std::vector<int> path` etc. inside `nearest_cells`/`find_path` loops, and `std::vector<const sf::LevelSpawn*> own` at the anchor hold timer. Gated by objective change / 7 s timer, not every step. | certain, infrequent | **no** |
-| S8 | `Server/Source/Match.cpp:1733-1790` shot handling | `std::map<u32, Hurt> total` built per shot (heap per shot, not per tick). | certain, per shot | **no** |
-| S9 | `Server/Source/Modes.cpp` | `mode_tick` and BR ticks: allocations found (`List<Player*> humans`, `guns`, nav pools, `br_safe_nodes_`) run on events, zone phases or round starts, not per tick. Not audited line by line; no per-tick allocation pattern found by grep in the tick bodies. | estimate | **no** (not changed) |
+- **Overlay:** `F7` toggled in `GameWorld::update_local` (next to Esc), checked against Options binds and
+  the client; not added to Options. `perf::Overlay perf_` in `GameWorld`, off by default (`if (!on) return;`).
+  Bottom-left above the health plate, stack `snprintf`: `NNN fps N.N ms avg N.N ms worst`,
+  `ping N ms players N bots N`, `tracers N impacts N tags N`. Shown while HUD is hidden (`H`), not on
+  spectate/recording. Caps `Shared/Game/PerfBudget.hpp`: 32 tracers / 32 impacts / 8 flashes (matched to
+  `fb::kMax*`), 104 players, 64 HUD text builds per frame, counter display 9999. `set_counts` clamps;
+  `IntText`/`PairText`/`WrapText` rebuild only on change and count `builds()`.
 
-Per-frame work that is already inside a cap and needed no change: `GameWorld::update_remote`
-(one Hermite sample per player, `deque` pop_front when old), `collect_lights` (players + lamps,
-one sight ray per flash/beam lamp), `draw_teammate_tags` (one pass over players, one ray per
-candidate over 40 cm, now counted for the overlay), `fb::Pool` (fixed arrays, zero allocation on
-spawn, 32 tracers / 32 impacts / 8 flashes), smoke list (checked per grenade/shot, small).
+## Round 2 (patches 2060-2099): remaining hot spots
 
-## What was not fixed and why
+Patches **2060-2068** plus **2069-2070** (Objectives.cpp split across 2066 squad/crate, 2069 markers, 2070
+BR/skills), new `Shared/Game/VisionScan.hpp`, `fork/perf_round2_scenario.hpp`,
+`fork/perf_round2_selftest.cpp`. No protocol change: `proto::encode_into` writes the same bytes as
+`proto::encode`. No renderer, launcher, Home, Options, minimap, bot navigation, grenade or gun change.
 
-- **Server vision O(n^2) and snapshot copy (S3, S4)**: they are gameplay/network code with real
-  rules attached (who sees whom, per-viewer hidden flags). A safe fix needs a shared scan or a
-  reserved buffer plus a second look at the tell rules; not a small patch. This is the largest
-  remaining server cost in a full 104-player Battle Royale room.
-- **Per-cell scoreboard / damage number / chat strings (10, 11, 12)**: they exist only for short
-  UI transients (Tab held, 3 s hits, 10 s chat), not in the steady frame. Caching them would add
-  state per row; left for a later pass.
-- **Marker distance text and BR/skills strings (13, 14)**: small per-frame formats in specific
-  modes; easy follow-ups, left out to keep this patch set reviewable.
-- **`MatchAudio` walker map and feedback shooter lookups (15, 16)**: certain map lookups, but
-  each is one small ordered-map find inside an already capped per-frame loop; replacing them
-  changes audio/feedback files owned by other patch ranges for a few microseconds.
-- **Aim assist, `motion()`, `trace_players()` (17-19)**: already capped (8 targets) or per-shot,
-  no allocation.
+### Fixed
 
-## Perf overlay (client, F7)
-
-- **Key:** `F7`, toggled in `GameWorld::update_local` (`GameWorld.cpp`, next to Esc). Checked
-  against `Options.cpp` binds and the client: F3-F6 are chat, F8-F10 are the Dev Console
-  (`--dev` only), F1/F2/F11/F12 are unused; F7 is free. `Options.cpp` was **not** touched
-  (adding a row would not be a one-line change), so F7 is a fixed, documented key.
-- **State:** `perf::Overlay perf_` in `GameWorld` (`Shared/Game/PerfBudget.hpp`). Off by default.
-  When off: `perf_.frame()` is one `if (!on) return;` per frame in `update()`, and `draw_hud()`
-  checks `perf_.on` once; no scan, no text, no draw. When toggled off it resets.
-- **What it shows** (bottom-left corner, above the health plate, same slate card / gold bar /
-  `ui::font_bold` 12 px as the HUD; three lines, built with stack `snprintf`):
-  1. `NNN fps   N.N ms avg   N.N ms worst` â€” frames per second, average frame time and worst
-     frame time over the last completed 1-second window (from `update(dt)`).
-  2. `ping N ms   players N   bots N` â€” 0 ms offline; players and bots from one pass over
-     `players_` (`is_bot_id`, `Rules.hpp:214`); bots are counted by their id range, no protocol
-     field was added.
-  3. `tracers N   impacts N   tags N` â€” live pooled tracers and impacts (`fb::Pool` counts) and
-     teammate tags drawn this frame (`tags_drawn_`, set by `draw_teammate_tags`).
-- The overlay also shows while the HUD is hidden (`H`), and in the normal HUD path. It is not
-  drawn while spectating/watching a recording (`draw_watch_hud` path).
-
-## Budget guard (`Shared/Game/PerfBudget.hpp`)
-
-- Caps: `kMaxActiveTracers = 32`, `kMaxActiveImpacts = 32`, `kMaxActiveFlashes = 8` (taken from
-  `fb::kMaxTracers/kMaxImpacts/kMaxFlashes` and `static_assert`-locked), `kMaxPlayersScanned =
-  104` (`Rules.hpp kMaxMatchPlayers`), `kMaxHudTextBuildsPerFrame = 64`, `kMaxCounterDisplay =
-  9999`. `perf::Overlay::set_counts` clamps every counter to its cap. The overlay's player scan
-  uses `perf::PlayerCounts` (one pass, players and bots together).
-- Text caches `perf::IntText`, `perf::PairText`, `perf::WrapText`: a string is rebuilt only when
-  its value changes; `builds()` counts rebuilds so the self-test can prove it.
-- Headless self-test: `game/fork/perf_selftest.cpp` (`g++ -std=c++23 -O2 -IShared
-  fork/perf_selftest.cpp -o perf_selftest && ./perf_selftest`): **244 checks, 0 failed**. Covers:
-  caps, text cache rebuild-only-on-change and identical text to `std::to_string`, overlay off
-  costs nothing, window rolls each second (fps / avg / worst recomputed, open-window sums reset),
-  counters clamp and clear on reset, merged player scan visits every player once and counts bots.
-
-## Checks run here
-
-- `perf_selftest`: 244 checks, 0 failed.
-- Existing self-tests re-run: `feedback_selftest` 127/127, `hud_v2_selftest` 1864/1864,
-  `weaponmotion_selftest` 45/45. (`aimassist_selftest` needs `Settings.cpp` linked; it is not
-  touched by this pass.)
-- `g++ -std=c++23 -fsyntax-only -Wall -Wextra` on every touched C++ file (prepared tree):
-  `Client/Source/Game/World/Hud.cpp`, `GameWorld.cpp`, `Death.cpp`, `Objectives.cpp`,
-  `Feedback.cpp`, `Server/Source/Match.cpp`, `Bots.cpp` (headers through them). Clean; the only
-  warnings are pre-existing (`unused variable 'sw'` in `Hud.cpp` scoreboard footer, `unused
-  variable 'w'` in `Match.cpp` shot path, `Screens.hpp` missing initializer). These are
-  Windows-only client/server files in the full build; they were syntax-checked on Linux with
-  g++ and the vendor headers from the pinned upstream archive.
-- `Apply-Fork.py` on a fresh clean checkout of `main` (setup files staged as `Get-Source.ps1`
-  does, at commit `493b9e0` which also carries patches 1980-1982): **370 files written**, all
-  patches including ours 1860-1867 apply cleanly. The syntax check and self-tests above ran on
-  that freshly prepared tree.
-
-## Not checked
-
-- No MSVC build, no Windows run, no GPU frame, no real fps measurement. Nobody has seen this at
-  150 fps; the fixes remove allocations and repeated lookups, they do not change look or feel.
-- The HUD text cache could show stale text only if a cached input is not in its key (e.g. rating
-  label is keyed on label + rating; team header on side/alive/total; objective line on mode,
-  side, goal, counts, phase, ceil(phase_left), BR alive/kills and each role's player/role/alive/
-  side). Watch for any stale label after a config change in the match.
-- Bot count assumes bot ids keep the `kBotIdBase` bit (`Rules.hpp`); the server sets it in
-  `Bots.cpp:82` and `Server.cpp:1591`.
-- Server vision/snapshot cost (S3, S4) is unchanged and unmeasured.
+| Item | Where | Change |
+|---|---|---|
+| S3 server vision scan | `Match.cpp` `update_vision`, `Match.hpp`, `Shared/Game/VisionScan.hpp` | One shared scan per tick over reused pointer list `vision_players_` (reserved once). Same ordered pair loop, with a squared-distance reject before any `line_of_sight` ray; guard band keeps the exact 600 cm / 3000 cm comparison. `Player::sees` is `std::unordered_map`, reserved on spawn. |
+| S4 snapshot copy | `Match.cpp` `send_snapshot`, `Match.hpp`, `Protocol.hpp` | Shared `snapshot_` and one viewer copy `viewer_snapshot_` reused members: `players.assign()` keeps capacity, no per-viewer `PlayerSnap` vector allocation after the first tick. Parallel `snap_sources_` (reserved once) removes `players_.at` per viewer/target. Viewer mask is `vision::mask_unseen`. `record()` encodes with `encode_into` into a reused writer/buffer. |
+| HUD scoreboard cells | `Hud.cpp`, `GameWorld.hpp/.cpp` | One `perf::IntText` per player id and column (`score_cells_`); rebuilds only on value change. |
+| HUD damage numbers | `Hud.cpp`, `GameWorld.hpp/.cpp` | `DamageHit::amount_text` and `DamageStack::total_text` (`perf::IntText`); no `std::to_string` per hit per frame. |
+| HUD chat heads | `Hud.cpp`, `GameWorld.hpp/.cpp` | `chat_head_cache_[6]` keyed on line time, scope and sender. |
+| Marker distances/labels | `Objectives.cpc!€‘É…İ}µ…É­•ÉÍ€ğ€”¸Á™µ€°Í¥Ñ”±•ÑÑ•È°‰½µˆ€Àè”ÀÉ‘€°½¹Í½±”a€ÕÍ”ÍÑ…¬‰Õ™™•ÉÌìÉ…Ñ”¥Ñ•´¹…µ”¥Ì½¹ÍĞ¡…È©€¸M…µ”Ñ•áĞ¸ğ)ğ	HÁ…¹•°°É…Ñ”ÁÉ½µÁĞ°Í­¥±±Ìğ=‰©•Ñ¥Ù•Ì¹ÁÁ€ğMÅÕ…¡•…‘•È…¹=]8€•ÔÍ€ÍÑ…¬Í¹ÁÉ¥¹Ñ™€ìÍÅÕ…¹…µ”ÍÑÉ¥¹}Ù¥•İ€ìÉ…Ñ”Q-€¸¸¹€ÁÉ½µÁĞ…¡•½¸ÍÑ…Ñ”°½İ¹•È°…µµ¼°Ñ¥•È°‰¥¹°Á…‰¥¹½­¥¹°µ½‘”…¹µ…ÀìÕ¹‘•…Ñ¥Ñ±”½½½±‘½İ¸ÍÑ…¬‰Õ™™•ÉÌìÍ­¥±°­•ä¹…µ•Ì…¡•Á•ÈÍ±½Ğ½¸‰¥¹½‘”¸ğ)ğÕ‘¥¼İ…±­•È±½½­ÕÀğ5…Ñ¡Õ‘¥¼¹¡ÁÁ€ğİ…±­•ÉÍ}€¥ÌÍÑèéÕ¹½É‘•É•‘}µ…Á€°É•Í•ÉÙ•Ñ¼€ÄÈà¥¸Ñ¡”½¹ÍÑÉÕÑ½È¸M…µ”]…±­•ÈÍÑ…Ñ”½ÍÑ•À¸ğ)ğ™™•ĞÁ½½±Ìğ™™•ÑÌ¹ÁÁ€±½…‘}•™™•Ñ}…ÉÑ€ğ…Í•Í}€…¹ÁÕ™™Í}€É•Í•ÉÙ”Ñ¡•¥È…ÁÌ½¹”¸ğ()±°¹•Ü±¥•¹Ğ…¡•Ì…É”±•…É•¥¸…µ•]½É±èéÍÑ…ÉÑ}±½…‘¥¹€€¡µ½‘”°Á¡…Í”½Èµ…À¡…¹”¤¸((ŒŒŒM­¥ÁÁ•€¡İ¥Ñ É•…Í½¸¤((´€¨©••‘‰…¬¹ÁÁ€Í¡½½Ñ•È±½½­ÕÁÌ€ ŒÄØ¤¨¨è½É‘•É•µ…À™¥¹°¹¼…±±½…Ñ¥½¸ì‰½Õ¹‘•‰äÑ¡”€ÌÈµÑÉ…•È€¼(€€àµ™±…Í Á½½±Ì…¹Ñ¡”…¹¡½ÈÉÕ¹Ì½¹”Á•ÈÑÉ…•È±¥™•Ñ¥µ”¸¡…¹¥¹œÁ±…å•ÉÍ}€İ½Õ±Ñ½Õ …±°±¥•¹Ğ½‘”¸(´€¨©…µ•]½É±èéµ½Ñ¥½¸ ¥€€ ŒÄà¤¨¨èÑÉ…¹ÍÁ…É•¹ĞÍÑÉ¥¹}Ù¥•İ€™¥¹°¹¼…±±½…Ñ¥½¸ì­•ä…±É•…‘ä½¸ÍÑ…¬¸(´€¨©ÑÉ…•}Á±…å•ÉÌ ¥€€¼¡¥Ñ}µ•Í¡}™½È ¥€€ ŒÄÜ¤¨¨èÁ•È‰Õ±±•ĞÁ•±±•Ğ½¸„Í¡½Ğ°¹½ĞÁ•È™É…µ”¸(´€¨©™™•ÑÌ¹ÁÁ€•É…Í•}¥™€€ ŒÈÀ¤¨¨è¥¸µÁ±…”É•µ½Ù…°™É½´‰½Õ¹‘•½¹Ñ…¥¹•ÉÌ°¹¼…±±½…Ñ¥½¸ì½É‘•È­•ÁĞ¸(´€¨©±…ÍÑ}Í¡½Ñ}€™½Éµ…Ğ€ ŒÈÈ¤¨¨è½¹”Á•ÈÍ¡½Ğ°É•…‰äÑ•ÍÑÌì­•ÁĞ¸(´€¨©A•ÈµÙ¥•İ•È•¹½‘•Á…­•ĞÙ•Ñ½È¨¨èM•ÉÙ•ÈèéÍ•¹‘€µ½Ù•ÌÑ¡”Ù•Ñ½È¥¹Ñ¼Ñ¡”¹•ĞÅÕ•Õ”°Í¼Ñ¡…ĞÙ•Ñ½È(€ÍÑ¥±°…±±½…Ñ•ÌÁ•ÈÙ¥•İ•Èì½¹±äÑ¡”A±…å•ÉM¹…Á€½Áä…¹É•½É‘¥¹œ•¹½‘”…É”É•ÕÍ•¸((ŒŒŒ¡•­Ì¡•É”((´Á•É™}Í•±™Ñ•ÍÑ€è€¨¨ÈĞĞ¡•­Ì°€À™…¥±•¨¨€¡Õ¹¡…¹•ì…ÁÌ°Ñ•áĞ…¡•Ì°½Ù•É±…äİ¥¹‘½Ü°µ•É•Í…¸¤¸(´Á•É™}É½Õ¹É}Í•±™Ñ•ÍÑ€è€¨¨ÄÈ¡•­Ì°€À™…¥±•¨¨¸M••‘•¡•…‘±•ÍÌÍ•¹…É¥¼€¡Á•É™}É½Õ¹É}Í•¹…É¥¼¹¡ÁÁ€¤è(€€ÄÀĞÍ½±‘¥•ÉÌİ¥Ñ Á½Í¥Ñ¥½¹Ì°€ÄØÍ••‘•İ…±±Ì°Ñ•…µÌ°½‰Í•ÉÙ•ÉÌ°‘½İ¹•½¹½Ğµ±½…‘•°É••¹ĞÍ¡½ÑÌ°(€…ÁÑ…¥¹Ì…¹I•½¸™±…œ°µ½Ù•½Ù•È€ÌÑ¥­Ì¸=±Á…¥È±½½ÀÙÌÙ¥Í¥½¸èéÍ…¹€Í••Ìµ…ÁÌ¥‘•¹Ñ¥…°½¸…±°(€€ÌÑ¥­Ì¸A•ÈµÙ¥•İ•ÈÍ¹…ÁÍ¡½Ğ‰åÑ•Ìè½±M¹…ÁÍ¡½Ğµ¥¹”€ôÍ¹…Àí€€¬¥¹±¥¹”µ…Í¬€¬•¹½‘•€ÙÌÉ•ÕÍ•½Áä(€€¬Ù¥Í¥½¸èéµ…Í­}Õ¹Í••¹€€¬•¹½‘•}¥¹Ñ½€‰åÑ”µ¥‘•¹Ñ¥…°™½È€¨¨ÈÜäÙ¥•İ•ÈÍ¹…ÁÍ¡½ÑÌ¨¨ì•¹½‘•}¥¹Ñ½€€ôô(€•¹½‘•€½¸…±°€ÌÍ¡…É•Ñ¥­Ìì‰åÑ•Í}•ÅÕ…°€ô€ÈàÉ€€ ÈÜä€¬€Ì¤¸±Í¼€Ğ¡•­Ì™½ÈÍ½É•‰½…É½‘…µ…”Ñ•áĞ(€…¡•ÌèÍÑ•…‘ä™É…µ•ÌÉ•‰Õ¥±¹¼Ñ•áĞ¸(€œ¬¬€µÍÑõŒ¬¬ÈÌ€µ<È€µ%M¡…É•™½É¬½Á•É™}É½Õ¹É}Í•±™Ñ•ÍĞ¹ÁÀ€µ¼Á•É™}É½Õ¹É}Í•±™Ñ•ÍÑ€¸(´á¥ÍÑ¥¹œÑ•ÍÑÌ½¸Ñ¡”ÁÉ•Á…É•ÑÉ•”è¡Õ‘}ØÉ}Í•±™Ñ•ÍÑ€€¨¨ÄàØĞ¼ÄàØĞ¨¨°™••‘‰…­}Í•±™Ñ•ÍÑ€€¨¨ÄÈÜ¼ÄÈÜ¨¨°(€½µ‰…Ñ}Í•±™Ñ•ÍÑ€€¨¨ĞÜ¼ĞÜ¨¨¸(´œ¬¬€µÍÑõŒ¬¬ÈÌ€µ™Íå¹Ñ…àµ½¹±ä€µ]…±°€µ]•áÑÉ…€½¸•Ù•ÉäÑ½Õ¡•™¥±”½¸„™É•Í ÁÉ•Á…É•ÑÉ•”è±•…¸ì½¹±ä(€ÁÉ”µ•á¥ÍÑ¥¹œİ…É¹¥¹ÌÉ•µ…¥¸€¡Õ¹ÕÍ•Ù…É¥…‰±”€Ü€¥¸5…Ñ ¹ÁÁ€Í¡½ĞÁ…Ñ °Õ¹ÕÍ•Ù…É¥…‰±”€ÍÜ€¥¸(€!Õ¹ÁÁ€°MÉ••¹Ì¹¡ÁÁ€µ¥ÍÍ¥¹œ¥¹¥Ñ¥…±¥é•È¤¸(´ÁÁ±äµ½É¬¹Áå€½¸„™É•Í ±•…¸¡•­½ÕĞ½˜µ…¥¹€€¬Á¥¹¹•ÕÁÍÑÉ•…´€¬•ĞµM½ÕÉ”½Á¥•Ìè…±°Á…Ñ¡•Ì(€¥¹±Õ‘¥¹œ€ÈÀØÀ´ÈÀÜÀ…ÁÁ±ä±•…¹±ä€ Ìäà™¥±•ÌİÉ¥ÑÑ•¸¥¸Ñ¡”ÁÉ”µÍÁ±¥Ğ¡•¬ì€ÈÀØØ¼ÈÀØä¼ÈÀÜÀ…É”Ñ¡”Í…µ”(€¡Õ¹­ÌÍÁ±¥Ğ™½ÈÕÁ±½…¤¸((ŒŒŒ9½ĞÙ•É¥™¥•((´9¼5MY‰Õ¥±°¹¼]¥¹‘½İÌÉÕ¸°¹¼±¥Ù”™É…µ”Ñ¥µ”½ÈÁ¥¹œµ•…ÍÕÉ•µ•¹Ğ¸Q¡”Í•ÉÙ•ÈÍ…¸ÍÑ¥±°‘½•ÌÑ¡”(€Í…µ”½É‘•É•Á…¥ÉÌ…¹Ñ¡”Í…µ”±¥¹•}½™}Í¥¡Ñ€É…åÌ™½ÈÁ…¥ÉÌ½ÕÑÍ¥‘”€ØÀÀ´…¹€ÌÀÀÀ´ìÑ¡”…¥¸¥Ì(€É•µ½Ù•ÍÅÕ…É”É½½ÑÌ°µ…À±½½­ÕÁÌ½…±±½…Ñ¥½¹Ì…¹Á•ÈµÙ¥•İ•ÈÍ¹…ÁÍ¡½ĞÙ•Ñ½È…±±½…Ñ¥½¹Ì°¹½Ğ™•İ•È(€…µ•Á±…äÉ…åÌ¸(´±¥•¹Ğ…¡•Ì­••ÀÑ¡”Í…µ”É•¹‘•É•Ñ•áĞ‰ä½¹ÍÑÉÕÑ¥½¸ì¹¼ÍÉ••¸İ…ÌÙ¥•İ•¸¡•¬Í½É•‰½…É(€¹Õµ‰•ÉÌ°‘…µ…”ÍÑ…­Ì°¡…Ğ¡•…‘Ì°	HÉ…Ñ”ÁÉ½µÁĞ…¹Õ¹‘•…Í­¥±°­•åÌ¥¸„µ…Ñ ¸(´	½Ğ½Õ¹Ğ…ÍÍÕµ•Ì‰½Ğ¥‘Ì­••ÀÑ¡”­	½Ñ%‘	…Í•€‰¥Ğ€¡IÕ±•Ì¹¡ÁÁ€¤ìÑ¡”Í•ÉÙ•ÈÍ•ÑÌ¥Ğ¥¸	½ÑÌ¹ÁÀèàÉ€(€…¹M•ÉÙ•È¹ÁÀèÄÔäÅ€¸(´M•ÉÙ•ÈÙ¥Í¥½¸½Í¹…ÁÍ¡½Ğ½ÍĞ€¡LÌ°LĞ¤İ…Ì…‘‘É•ÍÍ•…‰½Ù”ìÍÑ¥±°¹¼±¥Ù”µ•…ÍÕÉ•µ•¹Ğ¸
