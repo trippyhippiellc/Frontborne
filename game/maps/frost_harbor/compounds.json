@@ -1,0 +1,1445 @@
+{
+ "areas": [
+  {
+   "name": "Snowbound Cabins",
+   "x": -80,
+   "z": -330,
+   "w": 76,
+   "d": 56,
+   "blend": 14,
+   "ground": "sand"
+  },
+  {
+   "name": "Ice Fishing Camp",
+   "x": -470,
+   "z": 30,
+   "w": 72,
+   "d": 56,
+   "blend": 14,
+   "ground": "sand"
+  },
+  {
+   "name": "Frozen Depot",
+   "x": 60,
+   "z": 330,
+   "w": 76,
+   "d": 56,
+   "blend": 14,
+   "ground": "pavement"
+  },
+  {
+   "name": "East Checkpoint",
+   "x": 436,
+   "z": 40,
+   "w": 68,
+   "d": 56,
+   "blend": 14,
+   "ground": "pavement"
+  },
+  {
+   "name": "Snow Farm",
+   "x": 72,
+   "z": -338,
+   "w": 84,
+   "d": 56,
+   "blend": 14,
+   "ground": "sand"
+  },
+  {
+   "name": "Pines Rest Stop",
+   "x": 152,
+   "z": -304,
+   "w": 72,
+   "d": 52,
+   "blend": 14,
+   "ground": "sand"
+  },
+  {
+   "name": "Snow Drift West",
+   "x": -180,
+   "z": -420,
+   "w": 120,
+   "d": 60,
+   "blend": 18,
+   "ground": "sand"
+  },
+  {
+   "name": "Snow Drift North",
+   "x": 260,
+   "z": -440,
+   "w": 130,
+   "d": 50,
+   "blend": 18,
+   "ground": "sand"
+  },
+  {
+   "name": "Snow Drift East",
+   "x": 520,
+   "z": 150,
+   "w": 70,
+   "d": 140,
+   "blend": 18,
+   "ground": "sand"
+  },
+  {
+   "name": "Snow Drift South",
+   "x": -240,
+   "z": 450,
+   "w": 140,
+   "d": 60,
+   "blend": 18,
+   "ground": "sand"
+  },
+  {
+   "name": "Frozen Pond",
+   "x": -140,
+   "z": 120,
+   "w": 70,
+   "d": 50,
+   "blend": 14,
+   "ground": "pavement"
+  },
+  {
+   "name": "Frozen Flats",
+   "x": 170,
+   "z": -120,
+   "w": 80,
+   "d": 60,
+   "blend": 14,
+   "ground": "pavement"
+  }
+ ],
+ "walls": [
+  {
+   "points": [
+    [
+     -112,
+     -356
+    ],
+    [
+     -44,
+     -356
+    ]
+   ],
+   "h": 1.8,
+   "thick": 0.35,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  },
+  {
+   "points": [
+    [
+     -112,
+     -356
+    ],
+    [
+     -112,
+     -330
+    ]
+   ],
+   "h": 1.8,
+   "thick": 0.35,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  },
+  {
+   "points": [
+    [
+     -44,
+     -356
+    ],
+    [
+     -44,
+     -320
+    ]
+   ],
+   "h": 1.8,
+   "thick": 0.35,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  },
+  {
+   "points": [
+    [
+     -500,
+     8
+    ],
+    [
+     -440,
+     8
+    ],
+    [
+     -440,
+     56
+    ]
+   ],
+   "h": 1.8,
+   "thick": 0.35,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  },
+  {
+   "points": [
+    [
+     28,
+     304
+    ],
+    [
+     96,
+     304
+    ]
+   ],
+   "h": 2.2,
+   "thick": 0.4,
+   "tex": "wall_concrete2"
+  },
+  {
+   "points": [
+    [
+     28,
+     304
+    ],
+    [
+     28,
+     330
+    ]
+   ],
+   "h": 2.2,
+   "thick": 0.4,
+   "tex": "wall_concrete2"
+  },
+  {
+   "points": [
+    [
+     406,
+     14
+    ],
+    [
+     460,
+     14
+    ]
+   ],
+   "h": 2.4,
+   "thick": 0.4,
+   "tex": "wall_harbor",
+   "top": "wall_metal"
+  },
+  {
+   "points": [
+    [
+     406,
+     14
+    ],
+    [
+     406,
+     36
+    ]
+   ],
+   "h": 2.4,
+   "thick": 0.4,
+   "tex": "wall_harbor",
+   "top": "wall_metal"
+  },
+  {
+   "points": [
+    [
+     36,
+     -320
+    ],
+    [
+     36,
+     -364
+    ],
+    [
+     116,
+     -364
+    ],
+    [
+     116,
+     -344
+    ]
+   ],
+   "h": 1.7,
+   "thick": 0.25,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  },
+  {
+   "points": [
+    [
+     122,
+     -324
+    ],
+    [
+     186,
+     -324
+    ]
+   ],
+   "h": 1.8,
+   "thick": 0.35,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  }
+ ],
+ "landmarks": [
+  {
+   "type": "watchtower",
+   "x": -104,
+   "z": -318,
+   "yaw": 0.0,
+   "legs": 5.5,
+   "wall": "wall_wood"
+  },
+  {
+   "type": "container_stack",
+   "x": -50,
+   "z": -344,
+   "yaw": 0,
+   "cols": 1,
+   "rows": 2,
+   "levels": 1,
+   "tex": [
+    "cover_metal",
+    "wall_harbor"
+   ]
+  },
+  {
+   "type": "water_tower",
+   "x": -494,
+   "z": 24,
+   "yaw": 0.0,
+   "w": 5.5,
+   "legs": 6.0,
+   "wall": "wall_wood"
+  },
+  {
+   "type": "container_stack",
+   "x": -448,
+   "z": 40,
+   "yaw": 0,
+   "cols": 1,
+   "rows": 2,
+   "levels": 1,
+   "tex": [
+    "wall_harbor",
+    "roof_metal"
+   ]
+  },
+  {
+   "type": "container_stack",
+   "x": 74,
+   "z": 322,
+   "yaw": 0,
+   "cols": 1,
+   "rows": 2,
+   "levels": 2
+  },
+  {
+   "type": "watchtower",
+   "x": 36,
+   "z": 318,
+   "yaw": 0.0,
+   "legs": 5.5,
+   "wall": "wall_metal"
+  },
+  {
+   "type": "gate",
+   "x": 456,
+   "z": 40,
+   "yaw": 90,
+   "w": 9.0,
+   "h": 4.4,
+   "wall": "wall_metal",
+   "trim": "wall_harbor"
+  },
+  {
+   "type": "watchtower",
+   "x": 416,
+   "z": 48,
+   "yaw": 0.0,
+   "legs": 5.5,
+   "wall": "wall_harbor"
+  },
+  {
+   "type": "silo",
+   "x": 100,
+   "z": -330,
+   "yaw": 0.0,
+   "w": 5.0,
+   "h": 12.0,
+   "wall": "wall_concrete2"
+  },
+  {
+   "type": "silo",
+   "x": 108,
+   "z": -336,
+   "yaw": 0.0,
+   "w": 4.5,
+   "h": 10.0,
+   "wall": "wall_concrete2"
+  },
+  {
+   "type": "container_stack",
+   "x": 50,
+   "z": -356,
+   "yaw": 0,
+   "cols": 1,
+   "rows": 2,
+   "levels": 1,
+   "tex": [
+    "wall_wood",
+    "cover_metal"
+   ]
+  },
+  {
+   "type": "watchtower",
+   "x": 132,
+   "z": -316,
+   "yaw": 0.0,
+   "legs": 5.5,
+   "wall": "wall_wood"
+  },
+  {
+   "type": "container_stack",
+   "x": 174,
+   "z": -292,
+   "yaw": 0,
+   "cols": 1,
+   "rows": 2,
+   "levels": 1,
+   "tex": [
+    "cover_container2",
+    "wall_harbor"
+   ]
+  }
+ ],
+ "buildings": [
+  {
+   "x": -88,
+   "z": -338,
+   "w": 14,
+   "d": 10,
+   "h": 4.4,
+   "yaw": 0,
+   "wall": "wall_wood",
+   "roof": "roof_wood",
+   "floor": "floor_wood",
+   "doors": [
+    {
+     "side": "east",
+     "at": 0,
+     "width": 2.6,
+     "height": 2.8
+    },
+    {
+     "side": "south",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    }
+   ],
+   "thick": 0.35
+  },
+  {
+   "x": -64,
+   "z": -318,
+   "w": 12,
+   "d": 9,
+   "h": 4.0,
+   "yaw": 0,
+   "wall": "wall_wood",
+   "roof": "roof_wood",
+   "floor": "floor_wood",
+   "doors": [
+    {
+     "side": "north",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    },
+    {
+     "side": "west",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    }
+   ],
+   "thick": 0.35
+  },
+  {
+   "x": -70,
+   "z": -348,
+   "w": 16,
+   "d": 9,
+   "h": 4.2,
+   "yaw": 0,
+   "wall": "wall_wood",
+   "roof": "roof_wood",
+   "doors": [
+    {
+     "side": "north",
+     "at": 0,
+     "width": 3.0,
+     "height": 3.0
+    },
+    {
+     "side": "east",
+     "at": 0,
+     "width": 2.6,
+     "height": 2.8
+    }
+   ],
+   "open": true,
+   "thick": 0.4
+  },
+  {
+   "x": -476,
+   "z": 36,
+   "w": 12,
+   "d": 9,
+   "h": 4.0,
+   "yaw": 0,
+   "wall": "wall_wood",
+   "roof": "roof_wood",
+   "floor": "floor_wood",
+   "doors": [
+    {
+     "side": "east",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    },
+    {
+     "side": "south",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    }
+   ],
+   "thick": 0.35
+  },
+  {
+   "x": -458,
+   "z": 18,
+   "w": 14,
+   "d": 9,
+   "h": 3.8,
+   "yaw": 0,
+   "wall": "wall_metal2",
+   "roof": "roof_metal",
+   "doors": [
+    {
+     "side": "north",
+     "at": 0,
+     "width": 3.0,
+     "height": 3.0
+    },
+    {
+     "side": "west",
+     "at": 0,
+     "width": 2.6,
+     "height": 2.8
+    }
+   ],
+   "open": true,
+   "thick": 0.35
+  },
+  {
+   "x": -486,
+   "z": 54,
+   "w": 10,
+   "d": 8,
+   "h": 4.6,
+   "yaw": 0,
+   "wall": "wall_brick2",
+   "roof": "roof_flat",
+   "floor": "floor_concrete",
+   "doors": [
+    {
+     "side": "east",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    }
+   ],
+   "thick": 0.35
+  },
+  {
+   "x": 62,
+   "z": 332,
+   "w": 20,
+   "d": 10,
+   "h": 5.0,
+   "yaw": 0,
+   "wall": "wall_metal2",
+   "roof": "roof_metal",
+   "floor": "floor_metal",
+   "doors": [
+    {
+     "side": "west",
+     "at": 0,
+     "width": 3.4,
+     "height": 3.2
+    },
+    {
+     "side": "south",
+     "at": 0,
+     "width": 2.8,
+     "height": 2.8
+    }
+   ],
+   "thick": 0.35
+  },
+  {
+   "x": 40,
+   "z": 346,
+   "w": 12,
+   "d": 9,
+   "h": 4.0,
+   "yaw": 0,
+   "wall": "wall_wood",
+   "roof": "roof_wood",
+   "floor": "floor_wood",
+   "doors": [
+    {
+     "side": "east",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    },
+    {
+     "side": "north",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    }
+   ],
+   "thick": 0.35
+  },
+  {
+   "x": 82,
+   "z": 316,
+   "w": 12,
+   "d": 8,
+   "h": 3.8,
+   "yaw": 0,
+   "wall": "wall_harbor",
+   "roof": "roof_metal",
+   "doors": [
+    {
+     "side": "east",
+     "at": 0,
+     "width": 2.8,
+     "height": 2.8
+    },
+    {
+     "side": "south",
+     "at": 0,
+     "width": 2.6,
+     "height": 2.8
+    }
+   ],
+   "open": true,
+   "thick": 0.35
+  },
+  {
+   "x": 440,
+   "z": 44,
+   "w": 14,
+   "d": 10,
+   "h": 4.4,
+   "yaw": 0,
+   "wall": "wall_concrete2",
+   "roof": "roof_flat",
+   "floor": "floor_concrete",
+   "doors": [
+    {
+     "side": "west",
+     "at": 0,
+     "width": 2.8,
+     "height": 2.8
+    },
+    {
+     "side": "north",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    }
+   ],
+   "thick": 0.35
+  },
+  {
+   "x": 422,
+   "z": 26,
+   "w": 12,
+   "d": 10,
+   "h": 4.0,
+   "yaw": 0,
+   "wall": "wall_wood",
+   "roof": "roof_wood",
+   "floor": "floor_wood",
+   "doors": [
+    {
+     "side": "east",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    },
+    {
+     "side": "south",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    }
+   ],
+   "thick": 0.35
+  },
+  {
+   "x": 64,
+   "z": -336,
+   "w": 20,
+   "d": 12,
+   "h": 5.6,
+   "yaw": 0,
+   "wall": "wall_wood",
+   "roof": "roof_wood",
+   "doors": [
+    {
+     "side": "south",
+     "at": -4,
+     "width": 4.0,
+     "height": 3.8
+    },
+    {
+     "side": "north",
+     "at": 0,
+     "width": 3.0,
+     "height": 3.2
+    }
+   ],
+   "open": true,
+   "thick": 0.4
+  },
+  {
+   "x": 90,
+   "z": -354,
+   "w": 12,
+   "d": 10,
+   "h": 4.8,
+   "yaw": 0,
+   "wall": "wall_brick2",
+   "roof": "roof_wood",
+   "floor": "floor_wood",
+   "doors": [
+    {
+     "side": "north",
+     "at": 0,
+     "width": 2.6,
+     "height": 2.8
+    },
+    {
+     "side": "west",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    }
+   ],
+   "thick": 0.35
+  },
+  {
+   "x": 150,
+   "z": -300,
+   "w": 12,
+   "d": 9,
+   "h": 4.2,
+   "yaw": 0,
+   "wall": "wall_wood",
+   "roof": "roof_wood",
+   "floor": "floor_wood",
+   "doors": [
+    {
+     "side": "east",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    },
+    {
+     "side": "north",
+     "at": 0,
+     "width": 2.4,
+     "height": 2.6
+    }
+   ],
+   "thick": 0.35
+  },
+  {
+   "x": 168,
+   "z": -316,
+   "w": 14,
+   "d": 10,
+   "h": 4.8,
+   "yaw": 0,
+   "wall": "wall_metal2",
+   "roof": "roof_metal",
+   "floor": "floor_metal",
+   "doors": [
+    {
+     "side": "west",
+     "at": 0,
+     "width": 3.0,
+     "height": 3.0
+    },
+    {
+     "side": "south",
+     "at": 0,
+     "width": 2.6,
+     "height": 2.8
+    }
+   ],
+   "thick": 0.35
+  }
+ ],
+ "cover": [
+  {
+   "x": -76,
+   "z": -326,
+   "w": 2.4,
+   "d": 2.4,
+   "h": 1.85,
+   "yaw": 0.0,
+   "tex": "cover_wood"
+  },
+  {
+   "x": -96,
+   "z": -344,
+   "w": 4.0,
+   "d": 0.9,
+   "h": 1.2,
+   "yaw": 0.0,
+   "tex": "wall_wood"
+  },
+  {
+   "x": -60,
+   "z": -334,
+   "w": 3.6,
+   "d": 0.9,
+   "h": 1.15,
+   "yaw": 90.0,
+   "tex": "wall_wood"
+  },
+  {
+   "x": -52,
+   "z": -306,
+   "w": 6.0,
+   "d": 2.6,
+   "h": 2.6,
+   "yaw": 0,
+   "tex": "cover_container2"
+  },
+  {
+   "x": -470,
+   "z": 48,
+   "w": 4.0,
+   "d": 0.9,
+   "h": 1.2,
+   "yaw": 0.0,
+   "tex": "wall_wood"
+  },
+  {
+   "x": -460,
+   "z": 34,
+   "w": 2.4,
+   "d": 2.4,
+   "h": 1.85,
+   "yaw": 0.0,
+   "tex": "cover_wood"
+  },
+  {
+   "x": -484,
+   "z": 38,
+   "w": 0.9,
+   "d": 3.6,
+   "h": 1.15,
+   "yaw": 90.0,
+   "tex": "wall_wood"
+  },
+  {
+   "x": -438,
+   "z": 28,
+   "w": 6.0,
+   "d": 2.6,
+   "h": 2.6,
+   "yaw": 90,
+   "tex": "cover_container"
+  },
+  {
+   "x": 54,
+   "z": 330,
+   "w": 4.0,
+   "d": 0.9,
+   "h": 1.2,
+   "yaw": 0.0,
+   "tex": "wall_concrete"
+  },
+  {
+   "x": 72,
+   "z": 342,
+   "w": 2.4,
+   "d": 2.4,
+   "h": 1.85,
+   "yaw": 0.0,
+   "tex": "cover_wood"
+  },
+  {
+   "x": 86,
+   "z": 332,
+   "w": 0.9,
+   "d": 3.6,
+   "h": 1.15,
+   "yaw": 90.0,
+   "tex": "wall_concrete"
+  },
+  {
+   "x": 30,
+   "z": 340,
+   "w": 6.0,
+   "d": 2.6,
+   "h": 2.6,
+   "yaw": 0,
+   "tex": "cover_container2"
+  },
+  {
+   "x": 430,
+   "z": 58,
+   "w": 6.0,
+   "d": 2.6,
+   "h": 2.6,
+   "yaw": 0,
+   "tex": "cover_container2"
+  },
+  {
+   "x": 448,
+   "z": 30,
+   "w": 4.0,
+   "d": 0.9,
+   "h": 1.2,
+   "yaw": 0.0,
+   "tex": "wall_concrete"
+  },
+  {
+   "x": 410,
+   "z": 40,
+   "w": 2.4,
+   "d": 2.4,
+   "h": 1.85,
+   "yaw": 0.0,
+   "tex": "cover_wood"
+  },
+  {
+   "x": 436,
+   "z": 18,
+   "w": 0.9,
+   "d": 3.6,
+   "h": 1.15,
+   "yaw": 90.0,
+   "tex": "wall_wood"
+  },
+  {
+   "x": 58,
+   "z": -348,
+   "w": 2.4,
+   "d": 2.4,
+   "h": 1.85,
+   "yaw": 0.0,
+   "tex": "cover_wood"
+  },
+  {
+   "x": 72,
+   "z": -322,
+   "w": 4.0,
+   "d": 0.9,
+   "h": 1.2,
+   "yaw": 0.0,
+   "tex": "wall_wood"
+  },
+  {
+   "x": 84,
+   "z": -340,
+   "w": 0.9,
+   "d": 3.6,
+   "h": 1.15,
+   "yaw": 90.0,
+   "tex": "wall_wood"
+  },
+  {
+   "x": 104,
+   "z": -350,
+   "w": 4.0,
+   "d": 0.9,
+   "h": 1.2,
+   "yaw": 10.0,
+   "tex": "wall_wood"
+  },
+  {
+   "x": 160,
+   "z": -302,
+   "w": 4.0,
+   "d": 0.9,
+   "h": 1.2,
+   "yaw": 0.0,
+   "tex": "wall_wood"
+  },
+  {
+   "x": 140,
+   "z": -304,
+   "w": 2.4,
+   "d": 2.4,
+   "h": 1.85,
+   "yaw": 0.0,
+   "tex": "cover_wood"
+  },
+  {
+   "x": 166,
+   "z": -294,
+   "w": 0.9,
+   "d": 3.6,
+   "h": 1.15,
+   "yaw": 90.0,
+   "tex": "wall_wood"
+  },
+  {
+   "x": 158,
+   "z": -328,
+   "w": 6.0,
+   "d": 2.6,
+   "h": 2.6,
+   "yaw": 0,
+   "tex": "cover_metal"
+  },
+  {
+   "x": 300,
+   "z": 70,
+   "w": 3.6,
+   "d": 0.8,
+   "h": 1.15,
+   "yaw": 15,
+   "tex": "wall_concrete"
+  },
+  {
+   "x": -420,
+   "z": -70,
+   "w": 3.6,
+   "d": 0.8,
+   "h": 1.15,
+   "yaw": 0,
+   "tex": "wall_concrete"
+  },
+  {
+   "x": -240,
+   "z": 470,
+   "w": 3.6,
+   "d": 0.8,
+   "h": 1.15,
+   "yaw": -10,
+   "tex": "wall_concrete"
+  },
+  {
+   "x": 40,
+   "z": 470,
+   "w": 3.6,
+   "d": 0.8,
+   "h": 1.15,
+   "yaw": 5,
+   "tex": "wall_concrete"
+  },
+  {
+   "x": 490,
+   "z": 70,
+   "w": 3.6,
+   "d": 0.8,
+   "h": 1.15,
+   "yaw": 85,
+   "tex": "wall_concrete"
+  },
+  {
+   "x": 180,
+   "z": -130,
+   "w": 2.4,
+   "d": 2.4,
+   "h": 1.85,
+   "yaw": 0,
+   "tex": "cover_wood"
+  },
+  {
+   "x": -520,
+   "z": 200,
+   "w": 2.4,
+   "d": 2.4,
+   "h": 1.85,
+   "yaw": 30,
+   "tex": "cover_wood"
+  },
+  {
+   "x": 478,
+   "z": -80,
+   "w": 2.4,
+   "d": 2.4,
+   "h": 1.85,
+   "yaw": 0,
+   "tex": "cover_wood"
+  },
+  {
+   "x": -200,
+   "z": -420,
+   "w": 2.4,
+   "d": 2.4,
+   "h": 1.85,
+   "yaw": 0,
+   "tex": "cover_wood"
+  }
+ ],
+ "props": [
+  {
+   "name": "truck_01",
+   "x": -72,
+   "z": -308,
+   "yaw": 0
+  },
+  {
+   "name": "rock_05",
+   "x": -98,
+   "z": -330,
+   "yaw": 0
+  },
+  {
+   "name": "rock_05",
+   "x": -58,
+   "z": -350,
+   "yaw": 90
+  },
+  {
+   "name": "drum_01",
+   "x": -84,
+   "z": -328,
+   "yaw": 0
+  },
+  {
+   "name": "weaponbox_03",
+   "x": -84,
+   "z": -330,
+   "yaw": 0
+  },
+  {
+   "name": "villbox_01",
+   "x": -92,
+   "z": -330,
+   "yaw": 0
+  },
+  {
+   "name": "tree_03",
+   "x": -110,
+   "z": -346,
+   "yaw": 0
+  },
+  {
+   "name": "truck_01",
+   "x": -446,
+   "z": 52,
+   "yaw": 0
+  },
+  {
+   "name": "drum_01",
+   "x": -470,
+   "z": 28,
+   "yaw": 0
+  },
+  {
+   "name": "drum_01",
+   "x": -472,
+   "z": 26,
+   "yaw": 0
+  },
+  {
+   "name": "rock_05",
+   "x": -470,
+   "z": 10,
+   "yaw": 0
+  },
+  {
+   "name": "villbox_01",
+   "x": -480,
+   "z": 26,
+   "yaw": 0
+  },
+  {
+   "name": "tree_03",
+   "x": -498,
+   "z": 42,
+   "yaw": 0
+  },
+  {
+   "name": "weaponbox_03",
+   "x": -470,
+   "z": 40,
+   "yaw": 0
+  },
+  {
+   "name": "truck_01",
+   "x": 88,
+   "z": 322,
+   "yaw": 0
+  },
+  {
+   "name": "container_02",
+   "x": 78,
+   "z": 350,
+   "yaw": 0
+  },
+  {
+   "name": "drum_01",
+   "x": 58,
+   "z": 342,
+   "yaw": 0
+  },
+  {
+   "name": "drum_01",
+   "x": 60,
+   "z": 344,
+   "yaw": 0
+  },
+  {
+   "name": "weaponbox_03",
+   "x": 58,
+   "z": 344,
+   "yaw": 0
+  },
+  {
+   "name": "streetlight_01",
+   "x": 70,
+   "z": 304,
+   "yaw": 0
+  },
+  {
+   "name": "armoredcar_01",
+   "x": 450,
+   "z": 54,
+   "yaw": 90
+  },
+  {
+   "name": "truck_01",
+   "x": 418,
+   "z": 60,
+   "yaw": 0
+  },
+  {
+   "name": "drum_01",
+   "x": 446,
+   "z": 36,
+   "yaw": 0
+  },
+  {
+   "name": "drum_01",
+   "x": 444,
+   "z": 34,
+   "yaw": 0
+  },
+  {
+   "name": "weaponbox_03",
+   "x": 444,
+   "z": 44,
+   "yaw": 0
+  },
+  {
+   "name": "truck_01",
+   "x": 78,
+   "z": -358,
+   "yaw": 0
+  },
+  {
+   "name": "fluidtank_01",
+   "x": 112,
+   "z": -322,
+   "yaw": 0
+  },
+  {
+   "name": "drum_01",
+   "x": 52,
+   "z": -338,
+   "yaw": 0
+  },
+  {
+   "name": "drum_01",
+   "x": 54,
+   "z": -336,
+   "yaw": 0
+  },
+  {
+   "name": "villbox_01",
+   "x": 92,
+   "z": -360,
+   "yaw": 0
+  },
+  {
+   "name": "tree_03",
+   "x": 44,
+   "z": -334,
+   "yaw": 0
+  },
+  {
+   "name": "weaponbox_03",
+   "x": 70,
+   "z": -346,
+   "yaw": 0
+  },
+  {
+   "name": "truck_01",
+   "x": 178,
+   "z": -306,
+   "yaw": 0
+  },
+  {
+   "name": "drum_01",
+   "x": 156,
+   "z": -312,
+   "yaw": 0
+  },
+  {
+   "name": "drum_01",
+   "x": 154,
+   "z": -314,
+   "yaw": 0
+  },
+  {
+   "name": "rock_05",
+   "x": 128,
+   "z": -296,
+   "yaw": 0
+  },
+  {
+   "name": "villbox_01",
+   "x": 154,
+   "z": -310,
+   "yaw": 0
+  },
+  {
+   "name": "tree_03",
+   "x": 136,
+   "z": -328,
+   "yaw": 0
+  },
+  {
+   "name": "weaponbox_03",
+   "x": 164,
+   "z": -308,
+   "yaw": 0
+  }
+ ],
+ "loot": [
+  {
+   "name": "Snowbound Cabins",
+   "x": -80,
+   "z": -338,
+   "radius": 14,
+   "tier": 2
+  },
+  {
+   "name": "Boathouse",
+   "x": -70,
+   "z": -348,
+   "radius": 12,
+   "tier": 1
+  },
+  {
+   "name": "Fishing Hut",
+   "x": -476,
+   "z": 36,
+   "radius": 12,
+   "tier": 2
+  },
+  {
+   "name": "Ice Shed",
+   "x": -458,
+   "z": 18,
+   "radius": 12,
+   "tier": 1
+  },
+  {
+   "name": "Frozen Depot",
+   "x": 62,
+   "z": 332,
+   "radius": 14,
+   "tier": 2
+  },
+  {
+   "name": "Depot Cabin",
+   "x": 40,
+   "z": 346,
+   "radius": 12,
+   "tier": 1
+  },
+  {
+   "name": "Checkpoint Hut",
+   "x": 440,
+   "z": 44,
+   "radius": 12,
+   "tier": 2
+  },
+  {
+   "name": "Checkpoint Gate",
+   "x": 450,
+   "z": 38,
+   "radius": 10,
+   "tier": 1
+  },
+  {
+   "name": "Snow Farm Barn",
+   "x": 64,
+   "z": -336,
+   "radius": 14,
+   "tier": 2
+  },
+  {
+   "name": "Snow Farmhouse",
+   "x": 90,
+   "z": -354,
+   "radius": 12,
+   "tier": 1
+  },
+  {
+   "name": "Pines Cabin",
+   "x": 150,
+   "z": -300,
+   "radius": 12,
+   "tier": 2
+  },
+  {
+   "name": "Pines Garage",
+   "x": 168,
+   "z": -316,
+   "radius": 12,
+   "tier": 1
+  }
+ ],
+ "piers": [
+  {
+   "x": 468,
+   "z": 388,
+   "w": 26,
+   "d": 8,
+   "yaw": 0,
+   "y": 0.55,
+   "tex": "pier_wood",
+   "thick": 0.45
+  },
+  {
+   "x": 480,
+   "z": 301,
+   "w": 16,
+   "d": 12,
+   "yaw": 0,
+   "y": 0.55,
+   "tex": "pier_wood",
+   "thick": 0.45
+  }
+ ]
+}
