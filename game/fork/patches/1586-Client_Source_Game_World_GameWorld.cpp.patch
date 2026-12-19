@@ -1,0 +1,129 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -569,6 +569,7 @@
+     move_.origin = collision_ ? settle_spawn(move_def_, *collision_, at) : at;
+     move_prev_ = move_;
+     move_acc_ = 0;
++    step_offset_ = step_offset_prev_ = land_dip_ = land_dip_v_ = 0;
+     yaw_ = yaw;
+     pitch_ = 0;
+     alive_ = true;
+@@ -1285,7 +1286,7 @@
+     // Aiming down a gun's sight: eased in and out over about a tenth of a second, held on the
+     // Zoom key (the scope key's right mouse). A reload puts it away; a sniper rifle keeps its scope.
+     const WeaponDef* aim_weapon = my_weapon(slot_);
+-    const bool ads_want = control && alive_ && aim_weapon && has_iron_sights(*aim_weapon) && reload_left_ <= 0 && binding_down(Action::Zoom);
++    const bool ads_want = control && alive_ && aim_weapon && has_iron_sights(*aim_weapon) && reload_left_ <= 0 && !move_.sliding && binding_down(Action::Zoom);
+     // Round 16: a fixed 0.20 s in or out (Game/Combat.hpp ads_step), scaled by the gun's ads_speed
+     // (attachments included). It lands exactly on the sight, so the weapon pose, the FOV, the
+     // movement slow and the cone all agree with the timer.
+@@ -1425,6 +1426,11 @@
+             if (touch_.walking()) cmd.buttons |= kButtonWalk;
+             else cmd.buttons &= u16(~u16(kButtonWalk));
+         }
++        // Round 17: the raw Shift key (double-tap tactical sprint, one slide per sprint) and the
++        // trigger/aim keys (tactical sprint drops when either is used). No new keys or wire fields.
++        if (binding_down(Action::Walk)) cmd.buttons |= kButtonSprint;
++        if (binding_down(Action::Zoom)) cmd.buttons |= kButtonAim;
++        if (binding_down(Action::Shoot) || auto_fire_) cmd.buttons |= kButtonFire;
+     }
+     if (auto_run_) cmd.forward = 1.0f;
+     if (auto_side_ != 0) cmd.side = auto_side_;
+@@ -1459,9 +1465,15 @@
+             move_prev_ = move_;
+             step_offset_prev_ = step_offset_;
+             simulate_move(move_, cmd, kStep, def, *collision_, speed);
+-            // A landing this step: the gun dips with the knees (WeaponMotion.hpp).
+-            if (move_.on_ground && !move_prev_.on_ground && move_prev_.velocity.y < 0)
+-                vm_land_speed_ = std::max(vm_land_speed_, -move_prev_.velocity.y);
++            // A landing this step: the gun dips with the knees (WeaponMotion.hpp), and the camera
++            // takes a light spring dip (1.5 cm on a normal jump landing, 2.3 cm at most).
++            if (move_.on_ground && !move_prev_.on_ground && move_prev_.velocity.y < 0) {
++                const float hit_speed = -move_prev_.velocity.y;
++                vm_land_speed_ = std::max(vm_land_speed_, hit_speed);
++                land_dip_v_ = std::min(land_dip_v_, -std::min(kLandDipImpulseCap, std::max(0.0f, hit_speed) * kLandDipImpulse));
++            }
++            land_dip_v_ += (-kLandDipStiffness * land_dip_ - kLandDipDamping * land_dip_v_) * kStep;
++            land_dip_ += land_dip_v_ * kStep;
+             // A stair stepped up or down (Movement.hpp stair_rise), taken by the eye over a moment
+             // instead: it catches the feet up in about a tenth of a second, never more than
+             // kStairEyeTrail steps behind on a long flight run up fast.
+@@ -1489,6 +1501,7 @@
+     shown.origin = eng::lerp(move_prev_.origin, move_.origin, alpha);
+     shown.duck_amount = eng::lerpf(move_prev_.duck_amount, move_.duck_amount, alpha);
+     shown.tuck_amount = eng::lerpf(move_prev_.tuck_amount, move_.tuck_amount, alpha);
++    shown.slide_amount = eng::lerpf(move_prev_.slide_amount, move_.slide_amount, alpha);
+     // Where the camera is.
+     const float aim_yaw = yaw_ + kick_yaw_, aim_pitch = pitch_ + kick_pitch_;
+     camera_.yaw = aim_yaw;
+@@ -1513,6 +1526,7 @@
+         camera_.fov_x = 2.0f * std::atan(std::tan(camera_.fov_x * 0.5f * eng::kDegToRad) / std::max(1.0f, zoom_now())) / eng::kDegToRad;
+     Vec3 eye = eye_position(move_def_, shown);
+     eye.y += eng::lerpf(step_offset_prev_, step_offset_, alpha);
++    eye.y += land_dip_;
+     if (!alive_ && app_.now() - died_at_ < 6.0) {
+         // The death: the view sinks to the floor.
+         eye.y -= std::min(1.0f, float(app_.now() - died_at_) * 1.5f) * (move_def_.stand_eye - 30.0f);
+@@ -1568,7 +1582,8 @@
+     app_.sounds().set_listener(camera_.eye, camera_.yaw);
+ 
+     const u16 flags = u16((alive_ ? kFlagAlive : 0) | (move_.ducked ? kFlagCrouched : 0) | (move_.on_ground ? kFlagOnGround : 0) |
+-                          (move_.on_ladder ? kFlagOnLadder : 0) |
++                          (move_.on_ladder ? kFlagOnLadder : 0) | (move_.sliding ? kFlagSliding : 0) |
++                          (move_.tac_left > 0.0f ? kFlagTacSprint : 0) | (move_.mantling ? kFlagMantling : 0) |
+                         (reload_left_ > 0 ? kFlagReloading : 0) | (scoped_ ? kFlagScoped : 0) | (walking_ ? kFlagWalking : 0) |
+                         (firing_ ? kFlagFiring : 0) | (ads_blend_ > 0.5f ? kFlagAiming : 0));
+     // Tell the server where we are, 30 times a second.
+@@ -1628,7 +1643,7 @@
+     move_.on_ground = true;
+     move_.on_ladder = false;
+     move_prev_ = move_;
+-    step_offset_ = step_offset_prev_ = 0;
++    step_offset_ = step_offset_prev_ = land_dip_ = land_dip_v_ = 0;
+     yaw_ = yaw, pitch_ = pitch;
+ }
+ 
+@@ -1763,7 +1778,12 @@
+     in.bloom = spread_ * shots_share;
+     in.move_bloom = moving_spread_;
+     in.burst_shot = burst_shot_;
+-    return combat::cone_degrees(*w, in);
++    float cone = combat::cone_degrees(*w, in);
++    // Round 17: firing is allowed during a slide, with a wider cone (no aiming while sliding);
++    // climbing a ledge is slightly less accurate too. The crosshair reads this same function.
++    if (move_.sliding) cone *= kSlideConeScale;
++    else if (move_.mantling) cone *= kMantleConeScale;
++    return cone;
+ }
+ 
+ void GameWorld::update_weapon(float dt) {
+@@ -1888,10 +1908,10 @@
+     // when it comes up.
+     if (!scoped_) zoom_step_ = 0;
+     if (app_.settings().scope_hold) {
+-        const bool want = w->scoped && binding_down(Action::Zoom) && reload_left_ <= 0;
++        const bool want = w->scoped && binding_down(Action::Zoom) && reload_left_ <= 0 && !move_.sliding;
+         if (want && !scoped_) scoped_ = true, zoom_step_ = 2;
+         else if (!want && scoped_) scoped_ = false, zoom_step_ = 0;
+-    } else if (w->scoped && binding_pressed(Action::Zoom) && reload_left_ <= 0) {
++    } else if (w->scoped && binding_pressed(Action::Zoom) && reload_left_ <= 0 && !move_.sliding) {
+         if (!scoped_) scoped_ = true, zoom_step_ = w->double_zoom ? 1 : 2;
+         else if (zoom_step_ == 1) zoom_step_ = 2;
+         else scoped_ = false, zoom_step_ = 0;
+@@ -2347,6 +2367,7 @@
+     in.walking = walking_;
+     in.ducked = move_.ducked;
+     in.landing_speed = vm_land_speed_;
++    in.tac_sprint = move_.tac_left > 0.0f && !move_.sliding;
+     in.reload_left = reload_left_;
+     in.reload_total = vm_reload_total_;
+     in.draw_left = draw_left_;
+@@ -2385,7 +2406,7 @@
+     } else if (!one_shot || done) {
+         // Running lowers the gun (move_start, then move); stopping brings it back (move_end). Walking
+         // and crouching keep it up, however fast they go.
+-        const bool moving = move_.on_ground && !walking_ && !move_.ducked && flat_speed(move_.velocity) > 0.5f * (kWalkPace + kRunPace) && !scoped_;
++        const bool moving = move_.on_ground && !walking_ && !move_.ducked && move_.tac_left <= 0.0f && flat_speed(move_.velocity) > 0.5f * (kWalkPace + kRunPace) && !scoped_;
+         const bool have_start = m.animation("move_start"), have_end = m.animation("move_end"), have_move = m.animation("move");
+         if (vm_clip_ == "move_start") {
+             if (done) moving && have_move ? set_clip("move", true) : (have_end ? set_clip("move_end", false) : set_clip("idle", true));
