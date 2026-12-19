@@ -1,0 +1,30 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -2292,14 +2292,26 @@
+     base.phase_left = settings_.mode == Mode::Horror && mode_phase_ == 0 ? float(std::max(0.0, mode_phase_ends_ - now)) : 0.0f;
+     if (battle_royale()) {
+         int alive = 0;
++        // Teams left: squads with at least one soldier still up (solo: one per soldier).
++        std::array<bool, 256> squad_up{};
+         for (const auto& [id, p] : players_)
+-            if (!p.left && p.loaded && p.team != Team::Observer && p.alive) ++alive;
++            if (!p.left && p.loaded && p.team != Team::Observer && p.alive) {
++                ++alive;
++                if (p.squad) squad_up[p.squad] = true;
++            }
++        int teams = 0;
++        if (settings_.br_squad > 0) {
++            for (const bool up : squad_up) teams += up ? 1 : 0;
++        } else {
++            teams = alive;
++        }
+         base.br_center = br_center_;
+         base.br_next_center = br_next_center_;
+         base.br_radius = br_radius_;
+         base.br_next_radius = br_next_radius_;
+         base.br_damage = br_damage_;
+         base.br_alive = u16(alive);
++        base.br_teams = u16(teams);
+         base.br_phases = u8(br_steps_.size());
+         const bool drop = br_in_drop(now);
+         base.br_drop_left = drop ? u16(std::ceil(std::max(0.0, br_drop_ends_ - now))) : 0;
