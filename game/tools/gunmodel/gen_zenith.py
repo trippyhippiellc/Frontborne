@@ -9,8 +9,7 @@ Outputs (default DIR = game/devconsole/samples/gun_zenith):
   sf_a_g_zenith.png   512x512 generated texture atlas (polymer, steel wear, markings, opaque)
   sf_a_g_zenith.tga   same atlas as uncompressed TGA (only with --tga; the game reads .png too)
   sf_a_g_zenith.obj/.mtl/.glb   open exports (metres, Y up in glTF, MTL/glTF point at the PNG)
-  sf_a_g_zenith.png   also shows the generated atlas (opaque)
-  preview_side.png, preview_firstperson.png   software-rendered old vs new
+  preview_side.png, preview_firstperson.png   software-rendered old vs new (indexed PNG)
   manifest.json       tri/vertex counts, bounds and file list
 
 --old-lma renders a real old gun extracted from the game data beside the new one instead
@@ -300,10 +299,10 @@ def main(argv):
         manifest["files"][p.name] = p.stat().st_size
 
     if not no_images:
-        W, H = 1100, 360
+        W, H = 1000, 320
         for fn, side in (("preview_side.png", True), ("preview_firstperson.png", False)):
             img, Ht = render_pair(new_mb, new_atlas, old_mb, old_atlas, side, W, H)
-            gl.save_png_q(out / fn, img, W, Ht, bits=5)
+            gl.save_png_pal(out / fn, img, W, Ht, colors=64)
             manifest["files"][fn] = (out / fn).stat().st_size
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
 
