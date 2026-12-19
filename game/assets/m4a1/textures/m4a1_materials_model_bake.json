@@ -1,0 +1,41 @@
+{
+ "generator": "game/tools/m4a1_materials/bake_model_atlas.py",
+ "source_model": "m4a1.blend via committed m4_build.py + m4_finish.py, role-named OBJ export (64 parts, 26,760 tris)",
+ "atlas_px": [
+  2048,
+  2048
+ ],
+ "runtime_format": "DDS DXT1/BC1 opaque, full mip chain",
+ "atlas_file": "sf_a_g_m4a1_hi.dds",
+ "source_png": "sf_a_g_m4a1_hi.png",
+ "mip_levels": 12,
+ "gpu_bytes": 2796216,
+ "file_bytes": 2796344,
+ "png_bytes": 1893865,
+ "materials": [
+  "anodized",
+  "bare_steel",
+  "parkerized",
+  "polymer",
+  "rubber",
+  "magazine"
+ ],
+ "uv": {
+  "triangles": 26751,
+  "triangles_with_uv_area": 26622,
+  "uv_bounds": [
+   0.00139999995008111,
+   0.006029999814927578,
+   0.9981250166893005,
+   0.9986000061035156
+  ]
+ },
+ "uv_coverage": 0.6324,
+ "decals": [],
+ "engine_texture_support": {
+  "diffuse_albedo": true,
+  "normal_map": false,
+  "roughness_map": false,
+  "metallic_map": false
+ }
+}
