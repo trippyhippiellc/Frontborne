@@ -1,0 +1,9 @@
+--- a/Client/Source/Shaders/world.hlsl
++++ b/Client/Source/Shaders/world.hlsl
+@@ -419,5 +419,5 @@
+ float3 StyledBase(ModelOut i, float3 base) {
+     if (Style.x > 0.5) base = StyleCamo(base, i.uv, Style.x, StyleA.rgb, StyleB.rgb);
+-    else if (Style.y > 0.5) base = StyleLook(base, i.z, StyleA.rgb, StyleB.rgb);
++    else if (Style.y > 0.5) base = StyleLook(base, Style.z, StyleA.rgb, StyleB.rgb);
+     return base;
+ }
