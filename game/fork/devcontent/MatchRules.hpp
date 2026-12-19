@@ -11,10 +11,12 @@
 #include <cmath>
 #include <cstddef>
 #include <iterator>
+#include <span>
 
 namespace lsf {
 
 using eng::u16;
+using eng::u32;
 using eng::u8;
 
 // ── Scorestreaks (Team Deathmatch and Team Battle / Search & Destroy only) ────
@@ -152,10 +154,51 @@ inline constexpr int sd_match_winner(u16 red_wins, u16 blue_wins, u8 goal, u8 ro
 // been played. 0: this game does not swap.
 inline constexpr int sd_half_round(u8 goal) { return goal < 2 ? 0 : int(goal) - 1; }
 
-// A match where scorestreaks are earned and used: Team Deathmatch and Team Battle (Search &
-// Destroy). Never in Battle Royale, Training or the other game types.
+// A match where scorestreaks are earned and used: Team Deathmatch, Team Battle (Search &
+// Destroy) and Free-for-All. Never in Battle Royale, Training or the other game types.
+inline constexpr bool streaks_mode(u8 mode_team_deathmatch, u8 mode_team_battle, u8 mode_free_for_all, u8 mode) {
+    return mode == mode_team_deathmatch || mode == mode_team_battle || mode == mode_free_for_all;
+}
+// The original three arguments: no Free-for-All value (0xFF is no game type).
 inline constexpr bool streaks_mode(u8 mode_team_deathmatch, u8 mode_team_battle, u8 mode) {
-    return mode == mode_team_deathmatch || mode == mode_team_battle;
+    return streaks_mode(mode_team_deathmatch, mode_team_battle, u8(0xFF), mode);
+}
+
+// ── Free-for-All ──────────────────────────────────────────────────────────────
+// No teams: every soldier fights every other soldier, bots included. Every player has their own
+// kills and score. The match ends when one soldier reaches the kill goal (30 by default) or the
+// clock (10 minutes) runs out; the one winner is the best standing at that moment.
+
+inline constexpr int kFfaScoreDefault = 30, kFfaScoreMin = 10, kFfaScoreMax = 100, kFfaScoreStep = 5;
+inline constexpr int kFfaMinutesDefault = 10;
+
+// The kill goal reached? (0: no goal, a practice game.)
+inline constexpr bool ffa_goal_reached(u16 kills, int goal) { return goal > 0 && int(kills) >= goal; }
+
+// Solo only: a Free-for-All queue or party takes single players, never a party of two or more.
+inline constexpr bool ffa_solo_only(int party_size) { return party_size == 1; }
+
+// Two soldiers in Free-for-All: every other soldier is an enemy, whatever side they came from.
+inline constexpr bool ffa_are_enemies(u32 a, u32 b) { return a != b; }
+
+// One soldier's Free-for-All standing: kills first, then score, then fewer deaths, then the lower
+// id, so a full match always has exactly one winner.
+struct FfaStanding {
+    u32 id = 0;
+    u16 kills = 0, deaths = 0, score = 0;
+};
+inline constexpr bool ffa_better(const FfaStanding& a, const FfaStanding& b) {
+    if (a.kills != b.kills) return a.kills > b.kills;
+    if (a.score != b.score) return a.score > b.score;
+    if (a.deaths != b.deaths) return a.deaths < b.deaths;
+    return a.id < b.id;
+}
+// The winning soldier's index in `standings`, or -1 when there are none.
+inline int ffa_winner_index(std::span<const FfaStanding> standings) {
+    int best = -1;
+    for (size_t i = 0; i < standings.size(); ++i)
+        if (best < 0 || ffa_better(standings[i], standings[size_t(best)])) best = int(i);
+    return best;
 }
 
 }  // namespace lsf
