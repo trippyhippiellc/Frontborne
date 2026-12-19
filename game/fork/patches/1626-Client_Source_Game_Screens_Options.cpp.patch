@@ -1,0 +1,71 @@
+--- a/Client/Source/Game/Screens/Options.cpp
++++ b/Client/Source/Game/Screens/Options.cpp
+@@ -838,28 +892,11 @@
+     }
+ }
+ 
+-// Default: the tab in front put back as the game first has it.
+-void restore_defaults(Settings& e, int tab) {
+-    const Settings d;
+-    if (tab == 0) {
+-        e.renderer = d.renderer, e.borderless = d.borderless, e.width = d.width, e.height = d.height;
+-        e.full_width = d.full_width, e.full_height = d.full_height, e.aspect = d.aspect, e.scaling = d.scaling;
+-        e.vsync = d.vsync, e.max_fps = d.max_fps, e.brightness = d.brightness, e.fov = d.fov;
+-        e.antialiasing = d.antialiasing, e.texture_filter = d.texture_filter, e.fidelity = false, e.finish = d.finish;
+-        e.bullet_marks = d.bullet_marks, e.spent_cases = d.spent_cases, e.blood = d.blood, e.impact_dust = d.impact_dust, e.step_effects = d.step_effects,
+-        e.shadows = d.shadows;
+-        e.hide_weapon = d.hide_weapon, e.always_run = d.always_run, e.auto_switch = d.auto_switch, e.crosshair = d.crosshair;
+-        e.scope_hold = d.scope_hold, e.scope_speed = d.scope_speed, e.viewmodel_fov = d.viewmodel_fov;
+-        e.master_volume = d.master_volume, e.effects_volume = d.effects_volume, e.music_volume = d.music_volume, e.ui_volume = d.ui_volume;
+-        e.lobby_music = d.lobby_music, e.show_fps = d.show_fps, e.show_netgraph = d.show_netgraph, e.damage_numbers = d.damage_numbers, e.sharp_ui = d.sharp_ui;
+-        e.radio_voice = d.radio_voice;
+-    } else if (tab == 1) {
+-        e.binds = d.binds, e.sensitivity = d.sensitivity, e.ads_sensitivity = d.ads_sensitivity, e.scope_speed = d.scope_speed;
+-        e.ads_fov = d.ads_fov, e.invert_mouse = d.invert_mouse, e.pad = d.pad, e.touch = d.touch;
+-    } else {
+-        e.macros = d.macros;
+-        e.global_chat = d.global_chat;
+-    }
++// Default: the page in front (Display, Graphics, Sound, Game, Crosshair, Fidelity, Keys,
++// Controller, Radio, Match keys, Touch or Macro) put back as the game first has it. The other
++// pages keep what the player chose.
++void restore_defaults(Settings& e, int tab, int system_sub, int settings_sub) {
++    opt::reset_section(e, opt::section_of(tab, system_sub, settings_sub));
+ }
+ 
+ }  // namespace
+@@ -904,7 +941,7 @@
+ 
+ void settings_modal(App& app) {
+     ScreenState& st = app.state();
+-    constexpr float X0 = 182, Y0 = 126, X1 = 842, Y1 = 646;
++    constexpr float X0 = opt::layout::kDialogX0, Y0 = opt::layout::kDialogY0, X1 = opt::layout::kDialogX1, Y1 = opt::layout::kDialogY1;
+     // Esc while a key or a button is being set leaves that, not the dialog.
+     if (st.binding >= 0 || st.pad_binding >= 0) ui::dialog_keep_on_escape();
+     if (!ui::dialog_begin("Settings", X0, Y0, X1, Y1, "", &st.settings_open)) {
+@@ -929,7 +966,7 @@
+     }
+     ui::fill_at(X0 + 10, Y0 + 63, X1 - 10, Y0 + 64, kRule);
+ 
+-    const float L0 = X0 + 16, L1 = X0 + 318, R0 = X0 + 342, R1 = X1 - 16;
++    constexpr float L0 = opt::layout::kLeftX0, L1 = opt::layout::kLeftX1, R0 = opt::layout::kRightX0, R1 = opt::layout::kRightX1;
+     float y = Y0 + 74;
+     if (st.settings_tab == 0) {
+         // ── System: Display, Graphics, Sound, Game, Crosshair; and Fidelity, once it has been found ──
+@@ -1011,11 +1048,11 @@
+             ui::text_at(R0, cy + 24 + 17.0f * float(i), R1, cy + 40 + 17.0f * float(i), commands[i], kOptDim, ui::Align::Left, true, 11.0f);
+     }
+ 
+-    // Default, Credits / Confirm, Cancel.
+-    constexpr float BY = Y1 - 50;
+-    if (ui::kit_button(9500, "baseValue_1", X0 + 14, BY, X0 + 87, BY + 41, true, "Put this tab's settings back to their defaults")) {
+-        restore_defaults(e, st.settings_tab);
+-        if (st.settings_tab == 0) settle_size(app, e);
++    // Default (this page only), Credits / Confirm, Cancel.
++    constexpr float BY = opt::layout::kButtonsY;
++    if (ui::kit_button(9500, "baseValue_1", X0 + 14, BY, X0 + 87, BY + 41, true, "Put this page's settings back to their defaults")) {
++        restore_defaults(e, st.settings_tab, st.system_sub, st.settings_sub);
++        if (st.settings_tab == 0 && st.system_sub == 0) settle_size(app, e);
+         st.binding = st.pad_binding = -1;
+     }
+     if (ui::text_button(9503, X0 + 96, BY + 8, X0 + 170, BY + 34, "Credits", true, "Credits")) {
