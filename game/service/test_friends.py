@@ -18,6 +18,7 @@ import unittest
 
 import ed25519
 import frontborne_service as svc
+import join_handlers
 from test_service import Client, signed_server_headers
 
 
@@ -72,7 +73,7 @@ class FriendJoinTests(unittest.TestCase):
         other = self.register("otheruser")
         seed, sid, hb = self.hosted(host, listed=False)
         jc = self.make_code(host, sid)
-        # The host's server reports the code and its state in the heartbeat.
+        # The host's server reports the code and its state in its heartbeat.
         code_hb = dict(hb, join_code=jc, state="waiting")
         self.assertEqual(self.heartbeat(seed, sid, code_hb)[0], 200)
         # Friends-only: not on the public list.
@@ -102,7 +103,7 @@ class FriendJoinTests(unittest.TestCase):
         self.assertEqual(srv["join_code"], jc)
         self.assertTrue(res["ticket"])
         self.assertGreater(res["reconnect_until"], 0)
-        self.assertEqual(res["reconnect_grace"], svc.join_handlers.RECONNECT_GRACE)
+        self.assertEqual(res["reconnect_grace"], join_handlers.RECONNECT_GRACE)
         # Reconnect grace: the same account gets a fresh ticket and the same match within the window.
         code, rc, _, _ = self.c.call("POST", "/v1/joincode/reconnect", {"server": sid}, token=guest["token"])
         self.assertEqual(code, 200, rc)
