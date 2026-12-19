@@ -1,0 +1,89 @@
+--- a/Client/Source/Game/Screens/Options.cpp
++++ b/Client/Source/Game/Screens/Options.cpp
+@@ -380,16 +403,22 @@
+ void sound_page(App& app, Settings& e, float L0, float L1, float R0, float R1, float y) {
+     option_heading("sound_text", L0, y, L1);
+     float ly = y + 24;
+-    volume_row(9240, L0, ly, L1, "Master", e.master_volume);
++    const bool ch_master = volume_row(9240, L0, ly, L1, "Master", e.master_volume);
+     hint(L0, ly, L1, "Everything the game plays.");
+     ly += kRow;
+-    volume_row(9241, L0, ly, L1, "Effects", e.effects_volume);
++    const bool ch_effects = volume_row(9241, L0, ly, L1, "Effects", e.effects_volume);
+     hint(L0, ly, L1, "The match: shots, steps, blasts, the radio.");
+     ly += kRow;
+-    volume_row(9242, L0, ly, L1, "Music", e.music_volume);
+-    hint(L0, ly, L1, "The lobby's music.");
++    const bool ch_ambience = volume_row(9246, L0, ly, L1, "Ambience", e.ambience_volume);
++    hint(L0, ly, L1, "The map's surrounding bed under the fight: wind, furnace hum, water, birds.");
+     ly += kRow;
+-    volume_row(9243, L0, ly, L1, "Interface", e.ui_volume);
++    const bool ch_announcer = volume_row(9247, L0, ly, L1, "Announcer", e.announcer_volume);
++    hint(L0, ly, L1, "The announcer's calls: match start, the countdown, kills, objectives, the storm.");
++    ly += kRow;
++    const bool ch_music = volume_row(9242, L0, ly, L1, "Music", e.music_volume);
++    hint(L0, ly, L1, "The lobby's music and a match's tension bed.");
++    ly += kRow;
++    const bool ch_ui = volume_row(9243, L0, ly, L1, "Interface", e.ui_volume);
+     hint(L0, ly, L1, "The menus' clicks and chimes.");
+     ly += kRow + 6;
+     label(L0, ly, "Radio voice");
+@@ -399,16 +428,29 @@
+                      "A man's voice or a woman's, as the soldier speaking is.");
+     ui::heading(R0, y, R1, "LOBBY");
+     (void)ui::check(9244, R0, y + 24, "Music in the lobby", e.lobby_music, true, "The lobby's sound switch: its music on or off.");
+-    // Heard as they are set.
++    // Heard as they are set: the mixer takes every volume (ambience and announcer too) at once.
+     Settings preview = app.settings();
+     preview.master_volume = e.master_volume, preview.effects_volume = e.effects_volume, preview.music_volume = e.music_volume, preview.ui_volume = e.ui_volume;
++    preview.ambience_volume = e.ambience_volume, preview.announcer_volume = e.announcer_volume;
+     app.sounds().apply(preview);
++    // A short test sound on a volume change, at most one every 0.12 s. Music is heard live in
++    // the lobby; the ambience bed is heard in a match behind the dialog.
++    (void)ch_music;
++    (void)ch_ambience;
++    if ((ch_master || ch_effects || ch_ui || ch_announcer) && app.now() - g_test_sound_at > 0.12) {
++        g_test_sound_at = app.now();
++        if (ch_announcer) (void)app.sounds().play_cue(Sounds::Cue::AnnounceMatchStart);
++        else if (ch_effects) (void)app.sounds().play_cue(Sounds::Cue::Hitmarker);
++        else if (ch_master || ch_ui) (void)app.sounds().play_cue(Sounds::Cue::UiClick);
++    }
+ }
+ 
+-// A slider under a name, the name dimmed with it.
++// A slider under a name, the name dimmed with it. Snaps to the precision its format shows.
+ void slider_row(int key, float x0, float y, float x1, const char* name, float& v, float lo, float hi, const char* format, bool enabled = true) {
+     label(x0, y, name, enabled);
+-    (void)ui::trackbar(key, x0 + 104, y, x1, y + 18, v, lo, hi, format, enabled);
++    if (!ui::trackbar(key, x0 + 104, y, x1, y + 18, v, lo, hi, format, enabled)) return;
++    const float step = !format ? 0.01f : std::strstr(format, "%.0f") ? 1.0f : std::strstr(format, "%.1f") ? 0.1f : 0.01f;
++    v = opt::snap(v, opt::Range{lo, hi, step});
+ }
+ 
+ void game_page(App& app, Settings& e, float L0, float L1, float R0, float R1, float y) {
+@@ -425,8 +467,24 @@
+     if (choice_row(9254, L0, ly, L1, "Scope", hold, {"Press in, press out", "Hold to look"})) e.scope_hold = hold == 1;
+     hint(L0, ly, L1, "Press in, press out: the original's (a sniper rifle's goes in two steps). Hold to look: scoped while the key is held, at full power.");
+     ly += kRow;
+-    slider_row(9256, L0, ly, L1, "Weapon view", e.viewmodel_fov, 40.0f, 80.0f, "%.0f deg");
++    (void)range_slider(9256, L0, ly, L1, "Weapon view", e.viewmodel_fov, opt::kViewmodelFov, "%.0f deg");
+     hint(L0, ly, L1, "The lens the weapon in your hands is drawn through: larger shows it smaller and further off. The world keeps its own field of view.");
++    ly += kRow + 8;
++
++    // Camera: the 1P / 3P choice, the shoulder and how far the 3P camera sits back. The room sets
++    // the view (First or Third Person); in a Third Person room these shape the shoulder camera.
++    ui::heading(L0, ly, L1, "CAMERA");
++    ly += 20;
++    int person = e.third_person ? 1 : 0;
++    if (choice_row(9258, L0, ly, L1, "Third-person", person, {"First person", "Over the shoulder"})) e.third_person = person == 1;
++    hint(L0, ly, L1, "In a Third Person room: the over-the-shoulder camera, or first person there too. A First Person room is always first person; Q switches in a match where the room allows it.");
++    ly += kRow;
++    int shoulder = e.third_person_right ? 1 : 0;
++    if (choice_row(9259, L0, ly, L1, "Shoulder", shoulder, {"Left", "Right"}, e.third_person)) e.third_person_right = shoulder == 1;
++    hint(L0, ly, L1, "The shoulder the third-person camera looks over. V (pad R3) swaps it in a match.");
++    ly += kRow;
++    (void)range_slider(9265, L0, ly, L1, "3P distance", e.third_person_distance, opt::kThirdPersonDistance, "%.0f cm", e.third_person);
++    hint(L0, ly, L1, "How far behind the eye the third-person camera sits at the hip (120..260 cm). It comes in closer while aiming.");
+ 
+     ui::heading(R0, y, R1, "SCREEN");
+     float ry = y + 24;
