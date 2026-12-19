@@ -1,0 +1,66 @@
+--- a/Client/Source/Game/Screens/Options.cpp
++++ b/Client/Source/Game/Screens/Options.cpp
+@@ -684,17 +742,13 @@
+     (void)ui::check(9320, L0, ly, "Play with a controller", p.enabled);
+     (void)ui::check(9321, L0 + 170, ly, "Vibration", p.vibration, p.enabled);
+     ly += kRow;
+-    label(L0, ly, "Look speed", p.enabled);
+-    (void)ui::trackbar(9322, L0 + 104, ly, L1, ly + 18, p.look, 0.2f, 3.0f, "%.2f", p.enabled);
++    (void)range_slider(9322, L0, ly, L1, "Look speed", p.look, opt::kPadLook, "%.2f", p.enabled);
+     ly += kRow;
+-    label(L0, ly, "Up and down", p.enabled);
+-    (void)ui::trackbar(9323, L0 + 104, ly, L1, ly + 18, p.look_vertical, 0.3f, 1.5f, "%.2f", p.enabled);
++    (void)range_slider(9323, L0, ly, L1, "Up and down", p.look_vertical, opt::kPadLookVertical, "%.2f", p.enabled);
+     ly += kRow;
+-    label(L0, ly, "Dead zone, move", p.enabled);
+-    (void)ui::trackbar(9324, L0 + 104, ly, L1, ly + 18, p.dead_move, 0.0f, 0.4f, "%.2f", p.enabled);
++    (void)range_slider(9324, L0, ly, L1, "Dead zone, move", p.dead_move, opt::kPadDeadZone, "%.2f", p.enabled);
+     ly += kRow;
+-    label(L0, ly, "Dead zone, look", p.enabled);
+-    (void)ui::trackbar(9325, L0 + 104, ly, L1, ly + 18, p.dead_look, 0.0f, 0.4f, "%.2f", p.enabled);
++    (void)range_slider(9325, L0, ly, L1, "Dead zone, look", p.dead_look, opt::kPadDeadZone, "%.2f", p.enabled);
+     ly += kRow;
+     (void)ui::check(9326, L0, ly, "Invert up and down", p.invert_y, p.enabled);
+     (void)ui::check(9327, L0 + 170, ly, "Smooth stick", p.smooth, p.enabled, "Fine near the centre, full at the edge");
+@@ -711,12 +765,12 @@
+     pad_tester(pad, L0, ly + 82, L1);
+ 
+     ui::heading(R0, y, R1, "BUTTONS");
+-    float ry = y + 21;
++    float ry = y + 19;
+     for (Action act : {Action::Jump, Action::Knee, Action::Walk, Action::Shoot, Action::Zoom, Action::Reload, Action::Use, Action::LastWeapon,
+                        Action::NextWeapon, Action::PrevWeapon, Action::Weapon1, Action::Weapon2, Action::Weapon3, Action::Weapon4, Action::CameraMode,
+                        Action::ScoreView, Action::RadioCommand, Action::RadioGeneral, Action::RadioReply, Action::Spray})
+-        pad_row(app, R0, ry, R1, act, p.enabled), ry += 17;
+-    note(R0, ry + 2, R1, "Click a plate, press a button. Backspace: none.");
++        pad_row(app, R0, ry, R1, act, p.enabled), ry += 16;
++    note(R0, ry + 1, R1, "Click a plate, press a button. Backspace: none.");
+ }
+ 
+ // The touch screen in a match (a phone; World/TouchControls.hpp). Shown on Android only.
+@@ -775,17 +829,17 @@
+ 
+     ui::heading(R0, y, R1, "SENSITIVITY");
+     float ry = y + 22;
+-    slider_row(9390, R0, ry, R1, "Hip-fire", e.sensitivity, 0.1f, 5.0f, "%.2f");
+-    hint(R0, ry, R1, "How far the aim turns for the mouse's travel, gun at the hip. Raw input: Windows' pointer speed has no say.");
++    (void)range_slider(9390, R0, ry, R1, "Hip-fire", e.sensitivity, opt::kSensitivity, "%.2f");
++    hint(R0, ry, R1, "How far the aim turns for the mouse's travel, gun at the hip (0.05..10, 1.00 by default). Raw input: Windows' pointer speed has no say.");
+     ry += 22;
+-    slider_row(9391, R0, ry, R1, "ADS", e.ads_sensitivity, 0.1f, 3.0f, "%.2f");
+-    hint(R0, ry, R1, "Aiming down a gun's sight: times the hip-fire speed (1.00 keeps the same feel, lower turns less).");
++    (void)range_slider(9391, R0, ry, R1, "ADS", e.ads_sensitivity, opt::kAdsSensitivity, "%.2f");
++    hint(R0, ry, R1, "Aiming down a gun's sight: times the hip-fire speed (0.05..5, 1.00 keeps the same feel, lower turns less).");
+     ry += 22;
+-    slider_row(9392, R0, ry, R1, "Scope", e.scope_speed, 0.2f, 3.0f, "%.2f");
+-    hint(R0, ry, R1, "A sniper rifle's scope: times the weapon's own scope speed (1.00). The Scope key is on Game.");
++    (void)range_slider(9392, R0, ry, R1, "Scope", e.scope_speed, opt::kScopeSpeed, "%.2f");
++    hint(R0, ry, R1, "A sniper rifle's scope: times the weapon's own scope speed (0.20..3, 1.00). The Scope key is on Game.");
+     ry += 22;
+-    slider_row(9393, R0, ry, R1, "ADS field of view", e.ads_fov, 40.0f, 80.0f, "%.0f deg");
+-    hint(R0, ry, R1, "The world's field of view at full aim; the room's own FOV is the limit. Lower zooms in more.");
++    (void)range_slider(9393, R0, ry, R1, "ADS field of view", e.ads_fov, opt::kAdsFov, "%.0f deg");
++    hint(R0, ry, R1, "The world's field of view at full aim (horizontal, 35..90, 65 by default); the room's own FOV is the limit. Lower zooms in more.");
+     ry += 22;
+     (void)ui::check(9311, R0, ry, "Invert the mouse", e.invert_mouse, true, "The mouse forward looks down.");
+     ry += 24;
