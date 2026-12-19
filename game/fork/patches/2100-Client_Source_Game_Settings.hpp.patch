@@ -1,0 +1,23 @@
+--- a/Client/Source/Game/Settings.hpp
++++ b/Client/Source/Game/Settings.hpp
+@@ -41,7 +41,9 @@
+ //                            # the player's own crosshair (Crosshair below, in its order): ticks, the
+ //                            # upper tick, length, thickness, gap, dot, its size, ring, its size,
+ //                            # dark edge, opens with the cone, then red green blue and opacity
+-//   bind_knee = LSHIFT       # the match's keys (Action below), as Engine/Platform/Input names them
++//   bind_knee = LSHIFT       # the match's keys (Action below), as Engine/Platform/Input names them; every
++//                            # action's key is in settings.cfg as bind_<action>, changed in Options >
++//                            # Controls > Keybinds (Docs/KEYBINDS.md)
+ //   pad = true               # a controller (Xbox, DualShock 4, DualSense) plays the match
+ //   pad_knee = B             # its buttons, as Engine/Platform/Gamepad names them (NONE: unbound)
+ //   pad_look = 1.0, pad_look_vertical = 0.75, pad_invert = false, pad_curve = smooth | linear
+@@ -75,7 +77,8 @@
+ enum class Action : int {
+     Go, Back, StrafeLeft, StrafeRight, Jump, Knee, Walk,
+     Shoot, Zoom, Reload, LastWeapon, Weapon1, Weapon2, Weapon3, Weapon4,
+-    CameraMode, ScoreView, RadioCommand, RadioGeneral, RadioReply,
++    CameraMode, ScoreView, BigMap,   // BigMap: Battle Royale's whole-island map overlay (M by default; was a fixed key)
++    RadioCommand, RadioGeneral, RadioReply,
+     NextWeapon, PrevWeapon,   // the wheel's (config.cfg NEXT_WEAPON, PREV_WEAPON): a key or a pad button may do it too
+     Use,                      // config.cfg USE: held to set or make safe a bomb, open the treasure, rescue the girl
+     Spray,                    // config.cfg SPRAY: the spray you carry, on the wall in front of you (Game/Shop.hpp)

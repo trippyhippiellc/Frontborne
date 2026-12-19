@@ -1,0 +1,165 @@
+--- a/Client/Source/Game/Screens/Options.cpp
++++ b/Client/Source/Game/Screens/Options.cpp
+@@ -57,6 +57,9 @@
+ constexpr float kRow = 22.0f;
+ // Last time a volume slider played its test sound (Options > Sound).
+ double g_test_sound_at = -10.0;
++// The last key swap or restore, said on the Keybinds page for a few seconds (Options > Controls).
++std::string g_bind_note;
++double g_bind_note_until = -1.0;
+ 
+ // A section of the options: the kit's own heading sprite (a bead and a word: GRAPHICS, SOUND,
+ // ...) and a keyline running on to x1.
+@@ -88,23 +91,26 @@
+ }
+ 
+ // A key the player sets: click its plate, then press the key (or a mouse button); Esc leaves it,
+-// Backspace takes the key off. A key another action already had is taken from it, so no two
+-// actions share one.
+-void bind_row(App& app, float x0, float y, float x1, Action a) {
++// Backspace takes the key off. A key another action already had is taken from it by swapping the
++// two (opt::bind_key), so no two actions share a key.
++void bind_row(App& app, float x0, float y, float x1, Action a, float h = 17.0f, float font = 12.0f) {
+     ScreenState& st = app.state();
+     Settings& e = st.edit;
+     const bool waiting = st.binding == int(a);
+     bool hovered = false;
+-    if (ui::region(9600 + int(a), x1 - 94, y + 1, x1, y + 17, &hovered) && !waiting) {
++    if (ui::region(9600 + int(a), x1 - 94, y + 1, x1, y + 1 + h, &hovered) && !waiting) {
+         st.binding = int(a);
+         st.pad_binding = -1;
+         st.binding_since = app.now();
++        g_bind_note.clear();
++        g_bind_note_until = -1.0;
+         ui::click_sound();
+     }
+-    ui::text_at(x0, y, x1 - 96, y + 18, action_info(a).label, kOptLabel, ui::Align::Left, true);
+-    ui::sprite_at("bg_gray_1", 0, 1, x1 - 94, y + 1, x1, y + 17, waiting || hovered ? 0xFFFFFFFF : VAN_COL32(255, 255, 255, 215));
++    if (hovered) ui::tip("Click the key plate, then press the new key. Esc cancels, Backspace removes it. A key another action uses swaps the two.");
++    ui::text_at(x0, y, x1 - 96, y + 1 + h, action_info(a).label, kOptLabel, ui::Align::Left, true, font);
++    ui::sprite_at("bg_gray_1", 0, 1, x1 - 94, y + 1, x1, y + 1 + h, waiting || hovered ? 0xFFFFFFFF : VAN_COL32(255, 255, 255, 215));
+     const std::string key = waiting ? "press a key" : e.bind(a) ? eng::Input::binding_name(e.bind(a)) : std::string("-");
+-    ui::text_at(x1 - 94, y + 1, x1, y + 17, key, waiting ? VAN_COL32(255, 220, 90, 255) : kKeyInk, ui::Align::Center, true, 11.0f);
++    ui::text_at(x1 - 94, y + 1, x1, y + 1 + h, key, waiting ? VAN_COL32(255, 220, 90, 255) : kKeyInk, ui::Align::Center, true, 11.0f);
+     if (!waiting || app.now() - st.binding_since < 0.2) return;
+     const eng::Input& in = app.window().input();
+     if (in.key_pressed(VK_ESCAPE)) {
+@@ -122,15 +128,16 @@
+         if (in.key_pressed(sided)) code = sided;
+     if (!code) code = in.first_pressed();
+     if (code == 0 || code == VK_SHIFT || code == VK_CONTROL || code == VK_MENU) return;
+-    // One key, one action -- but Last weapon and Drop may share one, as the original's F did (a tap
+-    // and a hold: GameWorld::update_weapon).
+-    const auto pair = [](size_t x, size_t y) {
+-        const size_t l = size_t(Action::LastWeapon), d = size_t(Action::DropWeapon);
+-        return (x == l && y == d) || (x == d && y == l);
+-    };
+-    for (size_t k = 0; k < e.binds.size(); ++k)
+-        if (e.binds[k] == code && !pair(k, size_t(a))) e.binds[k] = 0;
+-    e.binds[size_t(a)] = code;
++    // One key, one action: the key goes to this action, the other action takes this one's old key.
++    Action displaced = Action::Count;
++    if (opt::bind_key(e, a, code, &displaced) == opt::BindResult::Rejected) return;
++    if (displaced != Action::Count) {
++        const unsigned now_has = e.bind(displaced);
++        const std::string got = now_has ? eng::Input::binding_name(now_has) : std::string("no key");
++        g_bind_note = eng::str::format("Swapped: %s took %s; %s now has %s.", action_info(a).label, eng::Input::binding_name(code).c_str(),
++                                       action_info(displaced).label, got.c_str());
++        g_bind_note_until = app.now() + 4.0;
++    }
+     st.binding = -1;
+ }
+ 
+@@ -882,6 +889,35 @@
+     note(R0, ry + 19, R1, "An undead's: Blood Sucking, Shout of Anger, Speed Up.");
+ }
+ 
++// Every gameplay key in one place (Controls > Keybinds): each action's name and its key, all of
++// Action in two columns. Clicking a key plate waits for the new key; a key in use is swapped with
++// the action that had it and the swap is said in the line under the heading. RESTORE DEFAULT
++// KEYBINDS puts the keys alone back, as the game first has them. Controller buttons stay fixed.
++void keybinds_page(App& app, Settings& e, float L0, float L1, float R0, float R1, float y) {
++    ScreenState& st = app.state();
++    const int count = int(Action::Count);
++    ui::heading(L0, y, L0 + 120, "KEYBINDS");
++    if (ui::text_button(9550, R1 - 196, y - 4, R1, y + 20, "RESTORE DEFAULT KEYBINDS", true, "Put every key back to its default. Nothing else changes.")) {
++        opt::restore_default_binds(e);
++        st.binding = -1;
++        g_bind_note = "Keybinds restored to their defaults.";
++        g_bind_note_until = app.now() + 3.0;
++    }
++    note(L0 + 130, y + 2, R1 - 202, "Controller bindings are fixed for now.");
++    if (app.now() < g_bind_note_until && !g_bind_note.empty())
++        ui::text_at(L0, y + 21, R1, y + 35, g_bind_note, VAN_COL32(255, 220, 90, 255), ui::Align::Left, true, 11.0f);
++    else
++        note(L0, y + 21, R1, "Click a key, then press the new key. Esc cancels. Backspace removes it. A key in use swaps the two actions.");
++    const float top = y + 40.0f;
++    const int per_col = (count + 1) / 2;
++    const float step = std::min(15.0f, (opt::layout::kContentBottom - top) / float(std::max(1, per_col)));
++    for (int i = 0; i < count; ++i) {
++        const bool right = i >= per_col;
++        const float x0 = right ? R0 : L0, x1 = right ? R1 : L1;
++        bind_row(app, x0, top + step * float(right ? i - per_col : i), x1, Action(i), step - 1.0f, 11.0f);
++    }
++}
++
+ void radio_page(float L0, float R1, float y) {
+     // The radio: Z, X and C open their lists, the number keys pick a line.
+     const float col_w = (R1 - L0) / 3.0f;
+@@ -914,6 +950,8 @@
+     if (sub >= 0) (st.settings_tab == 0 ? st.system_sub : st.settings_sub) = sub;
+     st.binding = st.pad_binding = -1;
+     st.fidelity_taps = 0;
++    g_bind_note.clear();
++    g_bind_note_until = -1.0;
+     st.settings_open = true;
+ }
+ 
+@@ -993,26 +1031,29 @@
+             default: fidelity_page(app, e, L0, L1, R0, R1, y); break;
+         }
+     } else if (st.settings_tab == 1) {
+-        // ── Controls: the keys, the controller, the radio's lines (and a phone's touch screen) ──
+-#ifdef __ANDROID__
+-        constexpr int kSubs = 5;
+-#else
+-        constexpr int kSubs = 4;
+-#endif
++        // ── Controls: the keys, the controller, the radio's lines, a phone's touch screen, the full
++        // Keybinds list (sub 5; Touch is 4 and Android only, so the tabs sit next to each other) ──
++        constexpr int kSubs = 6;   // 4 (Touch) is skipped on desktop: the Windows tabs are 0, 1, 2, 3, 5
+         st.settings_sub = std::clamp(st.settings_sub, 0, kSubs - 1);
+         auto pick = [&](int t) {
+             if (st.settings_sub == t) return;
+             st.settings_sub = t;
+             st.binding = st.pad_binding = -1;
++            g_bind_note.clear();
++            g_bind_note_until = -1.0;
+             ui::click_sound();
+         };
+         struct Sub {
+             const char* sprite;   // the kit's plate, or none: a plate with the word on it
+             const char* word;
+         };
+-        static const Sub subs[] = {{"method_key", ""}, {nullptr, "Controller"}, {"method_radio", ""}, {nullptr, "Match"}, {nullptr, "Touch"}};
++        static const Sub subs[] = {{"method_key", ""}, {nullptr, "Controller"}, {"method_radio", ""}, {nullptr, "Match"}, {nullptr, "Touch"}, {nullptr, "Keybinds"}};
++        int slot = 0;
+         for (int t = 0; t < kSubs; ++t) {
+-            const float tx = L0 + 86.0f * float(t);
++#ifndef __ANDROID__
++            if (t == 4) continue;   // Touch (4) is the phone's
++#endif
++            const float tx = L0 + 86.0f * float(slot++);
+             if (!subs[t].sprite) {
+                 if (ui::tab_button(9300 + t, tx, y, tx + 82, y + 30, subs[t].word, st.settings_sub == t)) pick(t);
+                 continue;
+@@ -1027,7 +1068,8 @@
+         else if (st.settings_sub == 1) controller_page(app, e, L0, L1, R0, R1, y);
+         else if (st.settings_sub == 2) radio_page(L0, R1, y);
+         else if (st.settings_sub == 3) match_keys_page(app, L0, L1, R0, R1, y);
+-        else touch_page(app, e, L0, L1, R0, R1, y);
++        else if (st.settings_sub == 4) touch_page(app, e, L0, L1, R0, R1, y);
++        else keybinds_page(app, e, L0, L1, R0, R1, y);
+     } else {
+         // ── Macro: ten lines of chat ──
+         option_heading("macro_text", L0, y, R1);

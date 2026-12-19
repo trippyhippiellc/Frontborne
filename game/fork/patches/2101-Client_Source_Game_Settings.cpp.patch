@@ -1,0 +1,20 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -43,6 +43,7 @@
+     {"weapon_4", "WEAPON_4", "Throwing", '4', eng::kPadLB},
+     {"camera", "CAMERA_MODE", "View mode (set by room)", 'Q', eng::kPadDown},
+     {"scores", "SCORE_VIEW", "Scores", VK_TAB, eng::kPadBack},
++    {"br_map", "BIG_MAP", "Big map (BR)", 'M', 0},
+     {"radio_command", "RADIOMESSAGE_COMMAND", "Radio: command", 'Z', eng::kPadLeft},
+     {"radio_general", "RADIOMESSAGE_GENERAL", "Radio: general", 'X', eng::kPadUp},
+     {"radio_reply", "RADIOMESSAGE_REPLY", "Radio: reply", 'C', eng::kPadRight},
+@@ -388,6 +389,9 @@
+         if (name == "NONE") binds[i] = 0;
+         else if (const unsigned code = name.empty() ? 0 : eng::Input::binding_from_name(name)) binds[i] = code;
+     }
++    // A key an older build or a hand-edited file got wrong (not a key, or one two actions share) is
++    // dropped: the action has no key until it is bound again in Options > Controls > Keybinds.
++    binds = opt::sanitize_binds(binds);
+     // Older settings files had Shift crouching and Ctrl walking: move those to the usual shooter
+     // keys once (Ctrl crouches, Shift runs), keeping any custom binds the player chose.
+     if (r.get_int("binds_version", 0) < 2) {

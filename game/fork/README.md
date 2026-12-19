@@ -27,6 +27,7 @@ WAV files, which `Get-Source.ps1` writes with `tools\gen_audio.py` and `tools\au
 | HUD v2 | `fork\hud_v2_selftest.cpp` | `-IShared` (C++17 is enough); header only |
 | Movement | `fork\movement_selftest.cpp` | `-IShared -Ivendor/SFSDK/include`; `Shared\Game\Movement.cpp Shared\Engine\Physics\CollisionMesh.cpp` |
 | Options | `fork\options_selftest.cpp` | `-IShared -IClient/Source -Ivendor/SFSDK/include`; `Client\Source\Game\Settings.cpp`; `Client\Source\Engine\Platform\Input.cpp Gamepad.cpp`; `Shared\Engine\Core\Config.cpp Strings.cpp FileSystem.cpp Log.cpp` |
+| Keybinds | `fork\keybinds_selftest.cpp` | same sources and flags as Options |
 | Bot modes | `fork\bot_modes_selftest.cpp` | same sources as Combat (`-IShared -Ivendor/SFSDK/include`, the seven `Shared\Game\*.cpp`, `CollisionMesh.cpp`, the eight `Shared\Engine\Core\*.cpp`) |
 | Shot feedback | `fork\feedback_selftest.cpp` | `-IShared`; header only |
 | Aim assist / controller | `fork\aimassist_selftest.cpp` | same sources as Options (`-IShared -IClient/Source -Ivendor/SFSDK/include`) |

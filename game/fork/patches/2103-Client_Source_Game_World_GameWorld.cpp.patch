@@ -1,0 +1,13 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -1363,8 +1363,8 @@
+         if (scope >= 0) chat_open_ = true, chat_scope_ = scope;
+     }
+     scoreboard_ = !typing && binding_down(Action::ScoreView);
+-    // Battle Royale: M toggles the whole-island map overlay (fixed key; no bind row).
+-    if (!typing && !menu_open_ && settings_.mode == Mode::BattleRoyale && in.key_pressed('M')) br_map_open_ = !br_map_open_;
++    // Battle Royale: the big map overlay (Action::BigMap, M by default; Options > Controls > Keybinds).
++    if (!typing && !menu_open_ && settings_.mode == Mode::BattleRoyale && binding_pressed(Action::BigMap)) br_map_open_ = !br_map_open_;
+     const bool control = control_ = !typing && !menu_open_ && !match_over_ && !dialog_up();
+     app_.window().set_mouse_captured(control && app_.window().focused());
+ #ifndef _WIN32
