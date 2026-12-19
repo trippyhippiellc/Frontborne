@@ -2,17 +2,23 @@
 // signal-orange accent, custom drawn icons and emblem). Cards carry short labels only. The same
 // Home flow as before: Quick Play, Battle Royale and Training, the footer for Profile, Loadout,
 // Shop, Ranked, Social, Settings, Servers and Exit, and 3D soldier/weapon previews in the account
-// panels (ModelStage).
+// panels (ModelStage). Layout measurements come from Game/UiLayout.hpp (Shared/Game/UiLayout.hpp).
 #include "Game/Screens/Screens.hpp"
 
+#include "Game/Rules.hpp"
+
+#include "Game/Attachments.hpp"
+#include "Game/Cosmetics.hpp"
 #include "Game/Render/ModelStage.hpp"
 #include "Game/Ui/Ui.hpp"
+#include "Game/UiLayout.hpp"
 
 #include "Engine/Core/Strings.hpp"
 
 #include <vangui/vangui.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -23,8 +29,8 @@ using namespace ui;
 
 namespace {
 
-constexpr float kL = 64.0f;
-constexpr float kR = 1536.0f;
+constexpr float kL = lay::kPanelX;
+constexpr float kR = lay::kPanelRight;
 
 // ── Custom drawn icons and emblem ────────────────────────────────────────────────
 
@@ -110,6 +116,8 @@ void emblem(VanDrawList* dl, float cx, float cy, float s, float alpha = 1.0f) {
 }
 
 // ── Shared controls ─────────────────────────────────────────────────────────────
+// All sizes and paddings come from ui::lay (UiLayout.hpp): 54-unit controls, 16-unit labels,
+// 13-unit captions, 20-unit gaps between blocks and 32-unit panel padding.
 
 bool chip(const char* id, float x, float y, float w, float h, const char* label, const char* sub = nullptr, bool active = false, bool enabled = true,
           int ic = -1) {
@@ -119,22 +127,31 @@ bool chip(const char* id, float x, float y, float w, float h, const char* label,
     const bool hovered = enabled && VanGui::IsItemHovered();
     const std::string key = std::string("home.chip.") + id;
     const float warm = enabled ? follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f) : 0.0f;
+    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x61u, hovered && enabled);
     VanDrawList* dl = VanGui::GetWindowDrawList();
     const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
     const VanVec4 base = !enabled ? VanVec4(0.045f, 0.058f, 0.072f, 0.85f)
-                          : active ? VanVec4(0.150f, 0.190f, 0.225f, 0.98f)
+                          : active ? VanVec4(0.190f, 0.240f, 0.290f, 0.99f)
                                    : VanVec4(0.072f, 0.096f, 0.122f, 0.95f);
     const VanVec4 fill = mix(base, VanVec4(0.26f, 0.19f, 0.12f, 0.98f), warm * 0.55f);
     dl->AddRectFilled(a, b, col(fill));
-    dl->AddRect(a, b, col(enabled ? mix(active ? p.gold : p.bevel, p.gold_bright, warm) : VanVec4(0.12f, 0.15f, 0.18f, 1.0f), enabled ? 0.75f + 0.25f * warm : 0.8f),
-                0.0f, 0, px(1.2f));
-    if (active) dl->AddRectFilled(a, stage(x + 4, y + h), col(p.gold));
-    const float tx = x + (ic >= 0 ? 48.0f : 18.0f);
+    dl->AddRect(a, b, col(enabled ? mix(active ? p.gold : p.bevel, p.gold_bright, warm) : VanVec4(0.12f, 0.15f, 0.18f, 1.0f),
+                         enabled ? (active ? 1.0f : 0.75f + 0.25f * warm) : 0.8f),
+                0.0f, 0, px(active ? 1.8f : 1.2f));
+    if (active) dl->AddRectFilled(a, stage(x + 5, y + h), col(p.gold));
+    dl->PushClipRect(stage(x + 5, y), stage(x + w - 5, y + h), true);
+    const float tx = x + (ic >= 0 ? 50.0f : 16.0f);
     if (ic >= 0) icon(dl, ic, x + 28.0f, y + h * 0.5f, 13.0f, col(enabled ? (active || warm > 0.4f ? p.gold_bright : p.text_dim) : p.text_mute));
     const bool has_sub = sub && *sub;
-    text(dl, font_bold(), 16, tx, y + (has_sub ? 10.0f : (h - 19.0f) * 0.5f), col(enabled ? (active ? p.gold_bright : p.text) : p.text_mute), label);
-    if (has_sub) text(dl, font_body(), 12, tx, y + 31.0f, col(enabled ? p.text_dim : p.text_mute), sub);
-    if (pressed && enabled) click_sound();
+    const float label_h = lay::kFontLabel * 1.25f, sub_h = lay::kFontSmall * 1.25f;
+    const float label_y = has_sub ? y + (h - (label_h + 2.0f + sub_h)) * 0.5f : y + (h - label_h) * 0.5f;
+    text(dl, font_bold(), lay::kFontLabel, tx, label_y, col(enabled ? (active ? p.gold_bright : p.text) : p.text_mute), label);
+    if (has_sub) text(dl, font_body(), lay::kFontSmall, tx, label_y + label_h + 2.0f, col(enabled ? p.text_dim : p.text_mute), sub);
+    dl->PopClipRect();
+    if (pressed && enabled) {
+        click_sound();
+        if (is_back_label(label)) back_sound();
+    }
     return pressed && enabled;
 }
 
@@ -145,6 +162,7 @@ bool play_button(const char* id, float x, float y, float w, float h, const char*
     const bool hovered = enabled && VanGui::IsItemHovered();
     const std::string key = std::string("home.play.") + id;
     const float warm = enabled ? follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f) : 0.0f;
+    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x62u, hovered && enabled);
     VanDrawList* dl = VanGui::GetWindowDrawList();
     const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
     const VanVec4 c1 = enabled ? mix(VanVec4(0.98f, 0.50f, 0.16f, 1.0f), VanVec4(1.0f, 0.68f, 0.34f, 1.0f), warm) : VanVec4(0.12f, 0.15f, 0.18f, 1.0f);
@@ -152,9 +170,9 @@ bool play_button(const char* id, float x, float y, float w, float h, const char*
     dl->AddRectFilled(stage(x + 5, y + 7), stage(x + w + 5, y + h + 7), VAN_COL32(0, 0, 0, 130));
     dl->AddRectFilledMultiColor(a, b, col(c1), col(c1), col(c2), col(c2));
     dl->AddRect(a, b, col(enabled ? p.gold_bright : VanVec4(0.18f, 0.22f, 0.26f, 1.0f)), 0.0f, 0, px(1.4f));
-    const float fs = std::min(30.0f, h * 0.44f);
+    const float fs = std::min(30.0f, h * 0.42f);
     const VanU32 ink = col(enabled ? VanVec4(0.055f, 0.065f, 0.075f, 1.0f) : p.text_mute);
-    text(dl, font_display(), fs, x + 26, y + (h - fs) * 0.42f, ink, label);
+    text(dl, font_display(), fs, x + 28, y + (h - fs * 1.2f) * 0.5f, ink, label);
     // A chevron on the right of the label.
     const float ax = x + w - 40, ay = y + h * 0.5f;
     dl->AddLine(stage(ax - 8, ay - 9), stage(ax + 4, ay), ink, px(2.6f));
@@ -165,37 +183,42 @@ bool play_button(const char* id, float x, float y, float w, float h, const char*
 
 bool nav_item(const char* id, float x, float y, float w, const char* label, bool active, int ic) {
     const Palette& p = pal();
+    const float h = lay::kFooterH;
     VanGui::SetCursorScreenPos(stage(x, y));
-    const bool pressed = VanGui::InvisibleButton(id, {px(w), px(54)});
+    const bool pressed = VanGui::InvisibleButton(id, {px(w), px(h)});
     const bool hovered = VanGui::IsItemHovered();
     const std::string key = std::string("home.nav.") + id;
     const float warm = follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f);
+    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x63u, hovered);
     VanDrawList* dl = VanGui::GetWindowDrawList();
-    const VanVec2 a = stage(x, y), b = stage(x + w, y + 54);
-    dl->AddRectFilled(a, b, col(mix(active ? VanVec4(0.14f, 0.18f, 0.215f, 0.98f) : VanVec4(0.06f, 0.08f, 0.10f, 0.9f), VanVec4(0.24f, 0.18f, 0.12f, 0.95f),
+    const VanVec2 a = stage(x, y), b = stage(x + w, y + h);
+    dl->AddRectFilled(a, b, col(mix(active ? VanVec4(0.190f, 0.240f, 0.290f, 0.99f) : VanVec4(0.060f, 0.080f, 0.100f, 0.92f), VanVec4(0.24f, 0.18f, 0.12f, 0.95f),
                                 warm * 0.5f)));
-    dl->AddRect(a, b, col(mix(active ? p.gold : p.bevel, p.gold_bright, warm), 0.7f + 0.3f * warm), 0, 0, px(1.1f));
-    if (active) dl->AddRectFilled(a, stage(x + w, y + 3), col(p.gold));
-    icon(dl, ic, x + 26, y + 27, 12.0f, col(active || warm > 0.5f ? p.gold_bright : p.text_dim));
-    text(dl, font_bold(), 14, x + 48, y + 18, col(active || warm > 0.5f ? p.text : p.text_dim), label);
+    dl->AddRect(a, b, col(mix(active ? p.gold : p.bevel, p.gold_bright, warm), 0.7f + 0.3f * warm), 0, 0, px(active ? 1.8f : 1.1f));
+    if (active) {
+        dl->AddRectFilled(a, stage(x + w, y + 4), col(p.gold));
+        dl->AddRectFilled(a, stage(x + 4, y + h), col(p.gold));
+    }
+    icon(dl, ic, x + 28, y + h * 0.5f, 13.0f, col(active || warm > 0.5f ? p.gold_bright : p.text_dim));
+    text(dl, font_bold(), lay::kFontNav, x + 52, y + (h - lay::kFontNav * 1.25f) * 0.5f, col(active || warm > 0.5f ? p.text : p.text_dim), label);
     if (pressed) click_sound();
     return pressed;
 }
 
 void heading(VanDrawList* dl, float x, float y, const char* kicker, const char* title) {
     const Palette& p = pal();
-    dl->AddRectFilled(stage(x, y + 3), stage(x + 4, y + 14), col(p.gold));
-    text(dl, font_bold(), 12, x + 12, y + 1, col(p.gold_bright), kicker);
-    text(dl, font_display(), 36, x, y + 22, col(p.text), title);
+    dl->AddRectFilled(stage(x, y + 4), stage(x + 4, y + 22), col(p.gold));
+    text(dl, font_bold(), lay::kFontKicker, x + 12, y + 2, col(p.gold_bright), kicker);
+    text(dl, font_display(), lay::kFontTitle, x, y + lay::kHeadTitleY, col(p.text), title);
 }
 
 void stat_tile(VanDrawList* dl, float x, float y, float w, float h, const char* label, const std::string& value, bool accent = false) {
     const Palette& p = pal();
     dl->AddRectFilled(stage(x, y), stage(x + w, y + h), VAN_COL32(15, 21, 29, 225));
     dl->AddRect(stage(x, y), stage(x + w, y + h), col(p.bevel, 0.6f), 0, 0, px(1.0f));
-    dl->AddRectFilled(stage(x, y), stage(x + 3, y + h), col(accent ? p.gold : p.bevel, accent ? 1.0f : 0.8f));
-    text(dl, font_bold(), 11, x + 16, y + 10, col(p.text_dim), label);
-    text(dl, font_heading(), std::min(30.0f, h - 34.0f), x + 16, y + 26, col(accent ? p.gold_bright : p.text), value);
+    dl->AddRectFilled(stage(x, y), stage(x + 4, y + h), col(accent ? p.gold : p.bevel, accent ? 1.0f : 0.8f));
+    text(dl, font_bold(), lay::kFontSmall, x + 18, y + 10, col(p.text_dim), label);
+    text(dl, font_heading(), std::min(30.0f, h - 42.0f), x + 18, y + 30, col(accent ? p.gold_bright : p.text), value);
 }
 
 void preview_box(App& app, VanDrawList* dl, float x, float y, float w, float h, const ui::Picture& pic, bool loading, const char* empty) {
@@ -208,12 +231,18 @@ void preview_box(App& app, VanDrawList* dl, float x, float y, float w, float h, 
         picture(dl, pic, x + (w - iw) * 0.5f, y + (h - ih) * 0.5f, iw, ih, 0xFFFFFFFF, false);
         const float sy = y + h - 26.0f;
         dl->AddLine(stage(x + w * 0.25f, sy), stage(x + w * 0.75f, sy), col(pal().gold, 0.35f), px(1.0f));
-        text(dl, font_bold(), 11, x + w * 0.5f, y + h - 20.0f, col(pal().text_dim), "3D VIEW  /  LIVE", Align::Center);
+        text(dl, font_bold(), lay::kFontTiny, x + w * 0.5f, y + h - 21.0f, col(pal().text_dim), "3D VIEW  /  LIVE", Align::Center);
     } else {
         icon(dl, 0, x + w * 0.5f, y + h * 0.5f - 20.0f, 26.0f, col(pal().text_mute));
-        text(dl, font_bold(), 13, x + w * 0.5f, y + h * 0.5f + 16.0f, col(pal().text_mute), loading ? "LOADING 3D..." : empty, Align::Center);
+        text(dl, font_bold(), lay::kFontSmall, x + w * 0.5f, y + h * 0.5f + 16.0f, col(pal().text_mute), loading ? "LOADING 3D..." : empty, Align::Center);
     }
     dl->PopClipRect();
+}
+
+// A dim wash over the panel body behind the in-panel pickers (attachments, customize), so the
+// picker reads as a layer over the account screen instead of a silent page swap.
+void picker_scrim(VanDrawList* dl, float x, float y, float w, float h) {
+    dl->AddRectFilled(stage(x, y), stage(x + w, y + h), VAN_COL32(4, 7, 11, 150));
 }
 
 // ── Home flow ───────────────────────────────────────────────────────────────────
