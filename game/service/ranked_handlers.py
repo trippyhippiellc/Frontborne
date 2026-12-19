@@ -15,6 +15,7 @@ Royale by each player's placement.
 import secrets
 from urllib.parse import parse_qs, urlsplit
 
+import fairplay
 import progression
 import ranked
 from store import HEARTBEAT_SECONDS, now
@@ -79,7 +80,7 @@ def ranked_leaderboard_rows(h):
         if rec["matches"] <= 0:
             continue
         acc = s.db["accounts"].get(str(key))
-        if not acc:
+        if not acc or s.is_banned(acc):
             continue
         tier, _, label = ranked.tier_for(rec["rating"])
         rows.append({
@@ -354,6 +355,9 @@ def handle_ranked_queue(h, acc, body):
     op = str(body.get("op", "status")).strip().lower()
     aid = int(acc["id"])
     if op == "join":
+        if s.is_banned(acc):
+            h.fail(403, "This account is banned from matchmaking.", "banned")
+            return
         try:
             sid = int(body.get("server_id", 0) or 0)
         except (TypeError, ValueError):
@@ -399,6 +403,7 @@ def handle_ranked_queue(h, acc, body):
         })
         s.save()
         ranked_matchmake(h)
+        s.send = getattr(s, "send", None) or (lambda *a, **k: None)
         h.send_json(200, ranked_queue_payload(h, aid))
         return
     if op == "cancel":
@@ -420,7 +425,7 @@ def handle_ranked_report(h, body, sid):
     except (TypeError, ValueError):
         rid = 0
     if rid <= 0:
-        rewards = progression.apply_report(s, body)
+        rewards = progression.apply_report(s, body, server_id=sid, digest=fairplay.report_digest(body))
         h.send_json(200, {"ok": True, "rewards": rewards})
         return
     match = s.db["ranked_matches"].get(str(rid))
@@ -465,6 +470,13 @@ def handle_ranked_report(h, body, sid):
         winner = 2
     results = {}
     places = {}
+    # Banned accounts are skipped: no rating change, no rewards, no history update.
+    banned = set()
+    for aid in assigned:
+        acc = s.db["accounts"].get(str(aid))
+        if not acc or s.is_banned(acc):
+            banned.add(aid)
+    active = [aid for aid in assigned if aid not in banned]
     if mode == "br":
         total_players = max(1, int(match.get("max_players", 16) or 16), len(assigned))
         for p in match.get("players", []):
@@ -473,9 +485,11 @@ def handle_ranked_report(h, body, sid):
                 place = int(reported[aid].get("place", 0) or 0)
             except (TypeError, ValueError):
                 place = 0
+            if place < 0 or place > max(total_players, fairplay.MAX_BR_PLAYERS):
+                h.fail(400, "The reported Battle Royale placement is not possible.", "invalid_placement")
+                return
             if place <= 0:
                 place = 1 if reported[aid].get("won") else total_players
-            place = max(1, min(place, max(total_players, 16)))
             places[aid] = place
             results[aid] = ("win" if place == 1 else "loss", ranked.placement_score(place, max(total_players, 16)))
     else:
@@ -489,12 +503,14 @@ def handle_ranked_report(h, body, sid):
                     results[aid] = ("loss", 0.0)
             else:
                 results[aid] = ("draw", 0.5)
-    recs = {aid: _ranked_record(h, aid) for aid in assigned}
+    recs = {aid: _ranked_record(h, aid) for aid in active}
     opponents = {}
     deltas = {}
     for p in match.get("players", []):
         aid = int(p["account"])
-        others = [recs[o]["rating"] for o in assigned if o != aid]
+        if aid not in recs:
+            continue
+        others = [recs[o]["rating"] for o in active if o != aid]
         opp = float(sum(others)) / len(others) if others else float(ranked.BOT_RATING)
         opponents[aid] = opp
         deltas[aid] = ranked.rating_delta(recs[aid]["rating"], opp, results[aid][1])
@@ -502,6 +518,8 @@ def handle_ranked_report(h, body, sid):
     season_no = ranked.season_of(at)
     for p in match.get("players", []):
         aid = int(p["account"])
+        if aid not in recs:
+            continue
         rec = recs[aid]
         result, _score = results[aid]
         old = rec["rating"]
@@ -534,9 +552,9 @@ def handle_ranked_report(h, body, sid):
     match["status"] = "completed"
     match["completed"] = at
     match["winner"] = winner
-    match["result"] = {str(aid): results[aid][0] for aid in assigned}
+    match["result"] = {str(aid): results[aid][0] for aid in active}
     if mode == "br":
-        match["places"] = {str(aid): places.get(aid, 0) for aid in assigned}
-    rewards = progression.apply_report(s, body, ranked_mode=mode)
+        match["places"] = {str(aid): places.get(aid, 0) for aid in active}
+    rewards = progression.apply_report(s, body, ranked_mode=mode, server_id=sid, digest=fairplay.report_digest(body))
     s.save()
     h.send_json(200, {"ok": True, "ranked": True, "match": rid, "mode": mode, "rewards": rewards})
