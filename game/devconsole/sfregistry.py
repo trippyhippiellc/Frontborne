@@ -323,21 +323,24 @@ def import_character(index: DataIndex, reg: dict, layer_dir, name: str, template
     stem = None
     if texture_paths:
         stem = f"dev_{name}"
-    new_piece = raw_to_lma(raw, piece["name"], template=tpiece, texture_stem=stem)
-    scale_used = None
+    # Sidecar beside the OBJ: its export scale (metres -> native units) and its skin weights.
+    side_doc = {}
     side_j = Path(mesh_path).with_suffix(".json")
     if side_j.is_file():
         try:
-            scale_used = float(json.loads(side_j.read_text(encoding="utf-8")).get("scale", {}).get("export_scale", 0)) or None
-        except (OSError, ValueError, TypeError):
-            scale_used = None
+            side_doc = json.loads(side_j.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            side_doc = {}
+    scale_used = None
+    try:
+        scale_used = float(side_doc.get("scale", {}).get("export_scale", 0)) or None
+    except (TypeError, ValueError):
+        scale_used = None
     if scale_used is None:
         scale_used = round(FORCE_CM_PER_UNIT / 100.0, 8)
     inv = 1.0 / scale_used
-    for sm in new_piece["meshes"]:
-        for sub in sm["submeshes"]:
-            for v in sub["vertices"]:
-                v["pos"] = (v["pos"][0] * inv, v["pos"][1] * inv, v["pos"][2] * inv)
+    new_piece = raw_to_lma(raw, piece["name"], template=tpiece, texture_stem=stem, invert_scale=inv,
+                           skin_table=side_doc.get("skin"))
     folder = f"x/dev/sf_c_{name}"
     entries: list[tuple[str, bytes]] = []
     for key in tmpl["files"]:
