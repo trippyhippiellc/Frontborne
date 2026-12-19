@@ -1,0 +1,29 @@
+--- a/Client/Source/Game/World/MatchAudio.hpp
++++ b/Client/Source/Game/World/MatchAudio.hpp
+@@ -25,6 +25,7 @@
+ 
+ #include <map>
+ #include <memory>
++#include <unordered_map>
+ #include <vector>
+ 
+ namespace sf {
+@@ -35,7 +36,7 @@
+ 
+ class MatchAudio {
+ public:
+-    explicit MatchAudio(Sounds& sounds) : sounds_(sounds) {}
++    explicit MatchAudio(Sounds& sounds) : sounds_(sounds) { walkers_.reserve(128); }
+ 
+     // On the loader thread: the surface mesh from the map's geometry, and every sound the match
+     // will want decoded now (the weapons are everyone's loadouts).
+@@ -124,7 +125,8 @@
+     Sounds& sounds_;
+     eng::CollisionMesh surfaces_;
+     bool have_surfaces_ = false;
+-    std::map<u32, Walker> walkers_;
++    // Unordered, reserved once (max 104 players): no tree walk per player per frame (patches 2060-2099).
++    std::unordered_map<u32, Walker> walkers_;
+     std::vector<Pending> pending_;
+     // A gun's last few shots, so a long burst lets its oldest tails go.
+     std::map<u32, std::vector<eng::audio::VoiceId>> shots_;

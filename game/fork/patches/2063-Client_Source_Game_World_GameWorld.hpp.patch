@@ -1,0 +1,36 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -430,12 +430,14 @@
+         int amount = 0;
+         u8 kind = 0;          // 0 a hit, 1 a head shot
+         double at = 0;
++        perf::IntText amount_text;   // cached amount text, rebuilt only when it changes (patches 2060-2099)
+     };
+     struct DamageStack {
+         std::deque<DamageHit> hits;
+         int total = 0;
+         double last = -10;
+         eng::Vec3 above;      // over his head, where he was last seen
++        perf::IntText total_text;    // cached total text, rebuilt only when it changes (patches 2060-2099)
+     };
+     std::map<u32, DamageStack> damage_numbers_;
+     void note_damage(u32 victim, int amount, u8 kind, double now);
+@@ -765,6 +767,18 @@
+     std::string streak_cyc_name_, streak_use_name_, streak_cyc_bracket_;
+     unsigned streak_cyc_code_ = ~0u, streak_use_code_ = ~0u;
+     std::string mode_line_key_, mode_line_text_;
++    // Round 2 HUD caches (patches 2060-2099): scoreboard cells keyed by player id and column,
++    // chat head lines per visible slot, the BR crate prompt, and the undead skill key labels.
++    std::map<u32, std::array<perf::IntText, 9>> score_cells_;
++    struct ChatHeadCache {
++        double time = -1;
++        u8 scope = 255;
++        std::string from, text;
++    };
++    std::array<ChatHeadCache, 6> chat_head_cache_{};
++    std::string crate_prompt_key_, crate_prompt_text_;
++    std::array<std::string, 5> skill_key_text_;
++    std::array<unsigned, 5> skill_key_code_{~0u, ~0u, ~0u, ~0u, ~0u};
+     std::vector<const PlayerView*> player_rows_;
+     std::map<u32, ui::Picture> weapon_art_cache_;
+     std::map<u16, bool> weapon_named_cache_;

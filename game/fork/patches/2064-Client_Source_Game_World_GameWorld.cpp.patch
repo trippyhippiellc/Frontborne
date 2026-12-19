@@ -1,0 +1,27 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -118,6 +118,15 @@
+ 
+ void GameWorld::start_loading(const MatchLoad& load, bool offline) {
+     settings_ = load.settings;
++    // Mode, phase or map changed: the HUD text caches start fresh (patches 2060-2099).
++    score_cells_.clear();
++    for (ChatHeadCache& c : chat_head_cache_) c = {};
++    crate_prompt_key_.clear();
++    crate_prompt_text_.clear();
++    for (std::string& t : skill_key_text_) t.clear();
++    skill_key_code_.fill(~0u);
++    mode_line_key_.clear();
++    mode_line_text_.clear();
+     offline_ = offline;
+     me_ = load.you;
+     seed_ = load.seed;
+@@ -3042,7 +3051,7 @@
+     DamageStack& s = damage_numbers_[victim];
+     // Three seconds without hurting him: a fresh count.
+     if (now - s.last > 3.0) s.hits.clear(), s.total = 0;
+-    s.hits.push_back({amount, kind, now});
++    s.hits.push_back({amount, kind, now, perf::IntText{}});
+     while (s.hits.size() > 6) s.hits.pop_front();
+     s.total += amount;
+     s.last = now;

@@ -1,0 +1,12 @@
+--- a/Client/Source/Game/World/Effects.cpp
++++ b/Client/Source/Game/World/Effects.cpp
+@@ -50,6 +50,9 @@
+ }  // namespace
+ 
+ void GameWorld::load_effect_art() {
++    // Reserve the bounded pools once so spawns do not grow them frame by frame (patches 2060-2099).
++    cases_.reserve(kMaxCases);
++    puffs_.reserve(kMaxPuffs);
+     TextureCache& tc = renderer_.textures();
+     auto weapon_art = [&](const std::string& key) { return &tc.get(sf::Pack::Weapon, std::nullopt, key); };
+     auto effect_art = [&](const std::string& key) { return &tc.get(sf::Pack::Effect, std::nullopt, key); };
