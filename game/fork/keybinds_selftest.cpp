@@ -123,8 +123,8 @@ int main() {
         displaced = Action::Go;
         CHECK(opt::bind_key(e, Action::Reload, 'U', &displaced) == opt::BindResult::Bound && displaced == Action::Count);
         // An action with no key takes a free one: Bound.
-        CHECK(opt::bind_key(e, Action::NextWeapon, 'J', &displaced) == opt::BindResult::Bound);
-        CHECK(e.bind(Action::NextWeapon) == 'J' && displaced == Action::Count);
+        CHECK(opt::bind_key(e, Action::NextWeapon, 'L', &displaced) == opt::BindResult::Bound);
+        CHECK(e.bind(Action::NextWeapon) == 'L' && displaced == Action::Count);
         // A mouse button is a key too.
         CHECK(opt::bind_key(e, Action::Use, 0x103, &displaced) == opt::BindResult::Bound && e.bind(Action::Use) == 0x103);
     }
@@ -173,12 +173,12 @@ int main() {
         Settings e;
         CHECK(opt::bind_key(e, Action::Reload, 'U') == opt::BindResult::Bound);
         CHECK(opt::bind_key(e, Action::Go, VK_SPACE) == opt::BindResult::Swapped);   // Go SPACE, Jump W
-        CHECK(opt::bind_key(e, Action::BigMap, 'J') == opt::BindResult::Bound);
+        CHECK(opt::bind_key(e, Action::BigMap, 'L') == opt::BindResult::Bound);
         CHECK(e.save());
         Settings b;
         b.load();
         CHECK(b.binds == e.binds);
-        CHECK(b.bind(Action::Reload) == 'U' && b.bind(Action::Go) == VK_SPACE && b.bind(Action::Jump) == 'W' && b.bind(Action::BigMap) == 'J');
+        CHECK(b.bind(Action::Reload) == 'U' && b.bind(Action::Go) == VK_SPACE && b.bind(Action::Jump) == 'W' && b.bind(Action::BigMap) == 'L');
         CHECK(b.bind(Action::Knee) == VK_LCONTROL && b.bind(Action::Walk) == VK_LSHIFT && b.bind(Action::ThrowFrag) == 'G' && b.bind(Action::PickUpWeapon) == 'K');
         CHECK(unique_keys(b, true));
         // The defaults alone survive a save and load, the two default pairs included.
@@ -237,7 +237,7 @@ int main() {
         e.pad.look = 1.8f, e.pad.enabled = false, e.pad.binds[size_t(Action::Reload)] = eng::kPadY;
         e.macros[0] = "test", e.crosshair.dot = true;
         CHECK(opt::bind_key(e, Action::Knee, 'C') == opt::BindResult::Swapped);   // C was Radio: reply
-        CHECK(opt::bind_key(e, Action::BigMap, 'J') == opt::BindResult::Bound);
+        CHECK(opt::bind_key(e, Action::BigMap, 'L') == opt::BindResult::Bound);
         CHECK(e.binds != default_binds());
         opt::restore_default_binds(e);
         CHECK(e.binds == default_binds());
