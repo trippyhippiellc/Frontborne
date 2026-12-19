@@ -72,7 +72,7 @@ static void test_loot() {
 
 static void test_supply_and_pois(const char* cfg_path) {
     std::printf("Config: supply drops, POIs, zone plan:\n");
-    check(kProtocolVersion == 30, "protocol version bumped to 30");
+    check(kProtocolVersion >= 30, "protocol version is 30 or later (BR squads fields present)");
     BrConfig cfg;
     const bool loaded = br_read_config_file(cfg_path, "iron_valley", cfg);
     check(loaded, "br_maps.cfg reads");
