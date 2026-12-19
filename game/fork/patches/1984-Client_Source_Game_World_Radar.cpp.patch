@@ -1,0 +1,115 @@
+--- a/Client/Source/Game/World/Radar.cpp
++++ b/Client/Source/Game/World/Radar.cpp
+@@ -65,26 +65,26 @@
+     if (!radar_pic_.valid() || radar_w_ <= 0) return;
+     const ui::Palette& pal = ui::pal();
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+-    // HUD v2: the radar sits in its own safe-margin box (HudFeedback.hpp).
++    // HUD v2: the radar sits in its own safe-margin box (HudFeedback.hpp), with a heading strip
++    // under the dial for the map name (and the distance to the storm when outside it).
+     const hudv2::Frame L = hudv2::frame(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
+-    const float R = L.radar.w() * 0.5f;   // stage units
+-    const VanVec2 c = ui::stage(L.radar.cx(), L.radar.cy());
++    const float strip = hudv2::kRadarStrip * L.s;
++    const float R = (L.radar.w() - strip) * 0.5f;   // stage units
++    const VanVec2 c = ui::stage(L.radar.cx(), L.radar.y0 + R);
+     const float r = ui::px(R);
++    const bool br = settings_.mode == Mode::BattleRoyale;
+     const Vec3 eye = move_.origin;
+-    const float th = yaw_ * eng::kDegToRad;
+-    const float cs = std::cos(th), sn = std::sin(th);
+-    const float ppc = r / kRangeCm;   // pixels a centimetre
+-    // World -> dial: right of you is +x on screen, ahead of you is up.
++    const float zoom_cm = minimap::radar_range_cm(br);
++    const float ppc = r / zoom_cm;   // pixels a centimetre
++    // North-up: east is right, north is up, the player arrow turns.
+     auto to_dial = [&](const Vec3& p) {
+-        const float dx = p.x - eye.x, dz = p.z - eye.z;
+-        const float rx = dx * cs - dz * sn, fz = dx * sn + dz * cs;
+-        return VanVec2(rx * ppc, -fz * ppc);
++        const minimap::V2 o = minimap::world_to_map(p.x - eye.x, p.z - eye.z, yaw_, false, ppc);
++        return VanVec2(o.x, o.y);
+     };
+     // Dial -> the floorplan's texture coordinates.
+     auto uv_of = [&](float sx, float sy) {
+-        const float rx = sx / ppc, fz = -sy / ppc;
+-        const float dx = rx * cs + fz * sn, dz = -rx * sn + fz * cs;
+-        return VanVec2((eye.x + dx - radar_origin_.x) / radar_w_, (eye.z + dz - radar_origin_.z) / radar_h_);
++        const minimap::V2 w = minimap::map_to_world(sx, sy, yaw_, false, ppc);
++        return VanVec2((eye.x + w.x - radar_origin_.x) / radar_w_, (eye.z + w.y - radar_origin_.z) / radar_h_);
+     };
+ 
+     dl->AddCircleFilled(c, r + ui::px(3), VAN_COL32(0, 0, 0, 150), 64);
+@@ -119,43 +119,43 @@
+         }
+     }
+ 
+-    // Everyone else: teammates always, an enemy for two seconds after he fires, or for as long
+-    // as a Recon Drone shows him (p.radar: the server's kFlagRadar).
++    // Markers: same rule as before (teammates always, an enemy for two seconds after he fires, or
++    // while spotted), kept apart so two dots never sit on each other. No heap.
++    minimap::V2 taken[minimap::kMaxMarkers];
++    int ntaken = 0;
++    const float dot_px = ui::px(4.0f * L.s);
++    const float min_gap = ui::px(10.0f * L.s);
++    const float edge = ui::px(6.0f * L.s);
+     for (const auto& [id, p] : players_) {
+-        if (id == me_ || !p.alive || (p.hidden && !p.radar)) continue;
+-        const bool mate = mode_info(settings_.mode).teams && p.team == team_;
+-        const float since_fired = float(now - p.pose.fired_at);
+-        if (!mate && !p.radar && since_fired > 2.0f) continue;
+-        const Vec3 at = p.position;
+-        const VanVec2 o = to_dial(at);
+-        const float d = std::sqrt(o.x * o.x + o.y * o.y);
+-        VanVec2 dot(c.x + o.x, c.y + o.y);
+-        if (d > r - ui::px(4)) {
+-            if (!mate) continue;   // an enemy out of range is not on the dial
+-            const float k = (r - ui::px(4)) / d;
+-            dot = VanVec2(c.x + o.x * k, c.y + o.y * k);
+-        }
+-        const VanU32 col = mate ? ui::col(ui::team_colour(u8(p.team)))
+-                                : p.radar ? VAN_COL32(255, 128, 40, 235)
+-                                          : VAN_COL32(255, 60, 40, int(255 * std::clamp(2.0f - since_fired, 0.0f, 1.0f)));
+-        const float dy = at.y - eye.y;
+-        if (mate) {
+-            const float fa = (p.yaw - yaw_) * eng::kDegToRad;
+-            dl->AddLine(dot, VanVec2(dot.x + std::sin(fa) * ui::px(9), dot.y - std::cos(fa) * ui::px(9)), VAN_COL32(255, 255, 255, 110), 1.5f);
++        const bool mate = (mode_info(settings_.mode).teams && p.team == team_) || same_squad(id, me_);
++        minimap::MarkerIn mi;
++        mi.self = id == me_, mi.alive = p.alive, mi.hidden = p.hidden, mi.radar = p.radar, mi.mate = mate;
++        mi.since_fired = float(now - p.pose.fired_at);
++        const minimap::MarkerKind kind = minimap::marker_kind(mi);
++        if (kind == minimap::MarkerKind::None) continue;
++        const minimap::V2 off = minimap::world_to_map(p.position.x - eye.x, p.position.z - eye.z, yaw_, false, ppc);
++        if (kind != minimap::MarkerKind::Mate && std::sqrt(off.x * off.x + off.y * off.y) > r - dot_px) continue;   // out of range enemy
++        const VanU32 col = kind == minimap::MarkerKind::Mate ? ui::col(ui::team_colour(u8(p.team)))
++                            : kind == minimap::MarkerKind::EnemyRadar ? VAN_COL32(255, 128, 40, 235)
++                                                                      : VAN_COL32(255, 60, 40, int(255 * minimap::recent_enemy_alpha(mi.since_fired)));
++        const minimap::V2 at = minimap::place_marker({c.x, c.y}, {c.x + off.x, c.y + off.y}, min_gap, taken, ntaken, r, edge);
++        const VanVec2 dot(at.x, at.y);
++        if (ntaken < minimap::kMaxMarkers) taken[ntaken++] = at;
++        const float dy = p.position.y - eye.y;
++        if (kind == minimap::MarkerKind::Mate) {
++            const minimap::V2 d = minimap::facing_offset(p.yaw, yaw_, false, ui::px(9.0f * L.s));
++            dl->AddLine(dot, VanVec2(dot.x + d.x, dot.y + d.y), VAN_COL32(255, 255, 255, 110), 1.5f);
+         }
+         if (std::fabs(dy) > 180.0f) {   // a storey away: hollow
+-            dl->AddCircleFilled(dot, ui::px(4.5f), VAN_COL32(8, 10, 6, 220), 10);
+-            dl->AddCircle(dot, ui::px(4.5f), col, 10, 1.8f);
++            dl->AddCircleFilled(dot, dot_px * 1.1f, VAN_COL32(8, 10, 6, 220), 10);
++            dl->AddCircle(dot, dot_px * 1.1f, col, 10, 1.8f);
+         } else {
+-            dl->AddCircleFilled(dot, ui::px(4.0f), col, 10);
+-            dl->AddCircle(dot, ui::px(4.0f), VAN_COL32(8, 10, 6, 200), 10, 1.0f);
++            dl->AddCircleFilled(dot, dot_px, col, 10);
++            dl->AddCircle(dot, dot_px, VAN_COL32(8, 10, 6, 200), 10, 1.0f);
+         }
+     }
+ 
+     // The game type's: sites, the bomb, the item, zones, consoles, strongholds; captains and searched humans.
+-    draw_radar_objectives(dl, c, r, to_dial);
+-    // Battle Royale: the zone circles (what is left, and where it shrinks to next), clipped to the dial.
+-    if (settings_.mode == Mode::BattleRoyale && mode_state_.br_radius > 0) {
+         dl->PushClipRect(VanVec2(c.x - r, c.y - r), VanVec2(c.x + r, c.y + r), true);
+         const VanVec2 zc = to_dial(mode_state_.br_center);
+         dl->AddCircle(VanVec2(c.x + zc.x, c.y + zc.y), mode_state_.br_radius * ppc, VAN_COL32(255, 96, 40, 235), 64, 2.2f);
