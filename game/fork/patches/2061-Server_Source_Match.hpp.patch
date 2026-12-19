@@ -1,0 +1,35 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -24,6 +24,7 @@
+ 
+ #include <map>
+ #include <string_view>
++#include <unordered_map>
+ #include <random>
+ 
+ namespace lsfs {
+@@ -156,7 +157,8 @@
+         MoveState move;
+         SpecialMoveState special;   // Round 17: server-side slide/mantle claim check (Movement.hpp)
+         // Sight (update_vision): whom this soldier is told of, until when; and their last shot.
+-        std::map<u32, double> sees;
++        // Unordered: only find/insert/iterate-any-or-count uses it (patches 2060-2099).
++        std::unordered_map<u32, double> sees;
+         double fired_at = -10;
+         // Round 11: the shared soldier pose the server advances for this soldier (Game/SoldierHit.hpp)
+         // and his recent posed bodies, so a reported shot is checked against the body the shooter saw.
+@@ -508,6 +510,14 @@
+     MovementDef move_def_;
+     lsf::FixedStep bot_step_;   // bots think at a fixed 30 Hz, whatever the server tick rate
+     double bot_report_ = 0;
++    // Reused per-tick scan and snapshot scratch (patches 2060-2099): every player once, the shared
++    // snapshot, one viewer's masked copy and the encode scratch. No per-viewer vector allocation.
++    std::vector<Player*> vision_players_;
++    std::vector<const Player*> snap_sources_;
++    proto::Snapshot snapshot_;
++    proto::Snapshot viewer_snapshot_;
++    eng::ByteWriter snap_writer_;
++    std::vector<u8> snap_bytes_;
+     double next_snapshot_ = 0;  // the next fixed 20 Hz snapshot slot
+     double last_vision_ = 0;
+     u32 next_bot_ = 0;

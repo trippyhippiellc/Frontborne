@@ -1,0 +1,19 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -310,6 +310,16 @@
+     return w.take();
+ }
+ 
++// Encode into a reused writer and buffer (same bytes as encode): no allocation once warm.
++template <typename T>
++void encode_into(const T& message, eng::ByteWriter& w, std::vector<u8>& out) {
++    w.clear();
++    w.u8(u8(T::kId));
++    Out o(w);
++    const_cast<T&>(message).serialize(o);
++    out.assign(w.data().begin(), w.data().end());
++}
++
+ inline Msg peek_id(std::span<const u8> data) { return data.empty() ? Msg(0) : Msg(data[0]); }
+ 
+ template <typename T>
