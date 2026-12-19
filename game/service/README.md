@@ -38,6 +38,27 @@ Useful options:
 | `--reset-token USERNAME` | Host helper: print a signed 15-minute password reset code for USERNAME, then exit (same `--data` folder as the running service). |
 | `--quiet` | Less request logging. |
 
+## Admin tool: ban, unban, kick
+
+The service creates `<data>\admin_token.txt` (random 64-character token, never hardcoded)
+on first start. The local admin tool reads that file and calls the service over HTTP
+(`admin_tool.py --data <same data folder> ...`). Keep the data folder private.
+
+```powershell
+py -3 service\admin_tool.py --data service\data ban NAME --reason "aimbot"
+py -3 service\admin_tool.py --data service\data ban 7 --reason "cheating"
+py -3 service\admin_tool.py --data service\data unban NAME
+py -3 service\admin_tool.py --data service\data kick NAME
+py -3 service\admin_tool.py --data service\data list
+```
+
+A banned account cannot sign in, use an existing session token, join Quick Play or
+ranked queues, get a join ticket, or receive stats/coins/XP/rating from match reports.
+The admin endpoints (`/v1/admin/ban`, `/v1/admin/unban`, `/v1/admin/kick`,
+`/v1/admin/bans`) need the `X-Admin-Token` header; requests without the right token get
+`403 admin_denied`. `kick` signs the account out everywhere and clears its presence
+without banning it.
+
 ## Start it on a server (other PCs)
 
 Run:
@@ -189,8 +210,9 @@ no registration, no service, local tickets only.
   profiles; signed-in online players are sent from them to the Home Shop/Loadout
   panels. The old `record.xp`/`sp` profile fields are mirrored from XP/SP; the
   active progression is `/v1/me` (level, rank name, xp, sp, crates, challenges).
-- Staff tools are not enabled (`/v1/staff/*` returns 403). There is no admin
-  ban tool or web admin page; the service data file can be edited by the host.
+- The old staff screens are not enabled (`/v1/staff/*` returns 403). Host
+  moderation is the local CLI `admin_tool.py` (ban/unban/kick by name or id with a
+  reason, using `<data>/admin_token.txt`); there is no web admin page.
   Password reset is the host CLI `--reset-token USERNAME` plus launcher panel.
 - Normal (non-ranked) match reports now update stats, pay coins, grant XP/SP
   and advance daily/weekly challenges; ranked reports do all of that plus
@@ -200,13 +222,23 @@ no registration, no service, local tickets only.
 - Ranked has no rank decay or leaver penalties, and pairing is by arrival order
   on the same server and options (no hidden MMR). Seasons are reported as
   fields for display; there is no end-of-season reset or reward pass yet.
-- In-memory rate limits are applied per process (register/sign-in per IP,
-  ranked queue per account, server requests and reports per server); they reset
-  on restart and are not shared between instances. Server request nonces are
-  remembered in memory for the accepted 600-second time window, so an exact
-  replay is rejected with 401; duplicates with a fresh nonce are still handled
-  by the one-result-per-match rule (409). There is no email verification, no
-  account recovery by email and no built-in TLS (use a reverse proxy).
+- In-memory rate limits are applied per process with clear `429 rate_limited`
+  replies and `Retry-After` headers: register and sign-in per IP, sign-in per account
+  (after 5 bad passwords the account waits 30 seconds, doubling to 15 minutes), shop
+  buy, challenge claim, queue join, leaderboard, reports and admin calls, plus server
+  requests per server. Dictionaries are bounded and pruned, and limits reset on
+  restart (not shared between instances). Server request nonces are remembered in
+  memory for the accepted 600-second time window, so an exact replay is rejected
+  with 401; a different report for the same match id is `409 duplicate_match`, a
+  match id claimed by another server is `403 match_server_mismatch`, and the same
+  report body with a fresh nonce is an idempotent no-op (no double pay). There is
+  no email verification, no account recovery by email and no built-in TLS (use a
+  reverse proxy).
+- Match report sanity: signed reports with negative counters, wrong mode or team
+  fields, duplicate players or impossible Battle Royale placements (above 16) are
+  rejected with `400` and a clear `code` (`invalid_report`, `invalid_mode`,
+  `invalid_placement`, `duplicate_player`); counters above what the reported match
+  length can hold are clamped before stats/XP/coins/rating are applied.
 - The Home social summary and the old Friends window (friends, requests,
   blocked, inbox, whisper) use live service data. The clan summary on Home and
   the old lobby clan panels call the real clan endpoints, but the clan screens
@@ -227,8 +259,12 @@ py -3 -m unittest test_service
 or on Linux:
 
 ```bash
-cd game/service && python3 -m unittest test_service test_hosting test_lan_discovery test_meta test_armory
+cd game/service && python3 -m unittest test_service test_hosting test_lan_discovery test_meta test_armory test_attachments test_fairplay
 ```
+
+`test_fairplay.py` covers report sanity and clamping, duplicate match ids and signed
+report replay, per-endpoint rate limits and login backoff, bounded abuse guards,
+ban/unban/kick and the admin tool.
 
 `test_meta.py` covers XP/SP/level-up rewards, challenge rotation and claiming,
 ranked BR placement rating, leaderboard pagination, seasons and Quick Play
