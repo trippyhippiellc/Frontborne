@@ -127,7 +127,7 @@ try {
             if ($rel -eq $d -or $rel.StartsWith($d + '/')) { $skip = $true; break }
         }
         if ($skip) { continue }
-        $dest = Join-Path $Root ($rel.Replace('/', '\\'))
+        $dest = Join-Path $Root ($rel.Replace('/', '\'))
         $destDir = Split-Path -Parent $dest
         if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
         Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
