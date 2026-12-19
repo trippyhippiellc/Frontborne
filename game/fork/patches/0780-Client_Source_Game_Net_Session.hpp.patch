@@ -1,0 +1,20 @@
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -135,6 +135,8 @@
+     std::array<std::string, 6> loadout{};           // weapon codes, empty slot = ""
+     std::vector<int> owned_forces;                  // force ids (0..11)
+     std::vector<std::string> owned_items;           // part and boost item codes
++    std::vector<std::string> owned_attachments;     // attachment codes (AT101 .. AT406)
++    std::map<std::string, std::array<std::string, 4>> attach_kits;   // weapon code -> optic, muzzle, underbarrel, magazine
+     std::vector<std::string> equipped;              // worn part item codes for the current force
+     int force = 0;                                  // current force id
+     bool daily_available = false, daily_claimed = false;
+@@ -249,6 +251,8 @@
+     void request_account_shop(bool force = false);
+     void buy_shop_item(const std::string& code);
+     void save_account_loadout(const std::array<std::string, 6>& codes);
++    // Save one weapon's four attachment slots (optic, muzzle, underbarrel, magazine; "" clears a slot).
++    void save_account_attachments(const std::string& weapon_code, const std::array<std::string, 4>& slots);
+     void save_account_gear(int force, const std::vector<std::string>& equipped);
+     void claim_daily_reward();
+     void claim_challenge(const std::string& id);
