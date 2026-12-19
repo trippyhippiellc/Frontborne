@@ -1,0 +1,25 @@
+--- a/Client/Source/Game/World/Death.cpp
++++ b/Client/Source/Game/World/Death.cpp
+@@ -387,8 +387,8 @@
+     static const char* reasons[] = {"Every soldier of one side is down.", "Time ran out: the defenders held.", "The mission was carried out.",
+                                     "One side surrendered."};
+     const float x = W * 0.5f - 250, y = H * 0.3f + 90, w = 500;
+-    // The most kills so far, three of them.
+-    std::vector<const PlayerView*> best;
++    // The most kills so far, three of them. Reused member list: no per-frame heap (patches 1860-1899).
++    std::vector<const PlayerView*>& best = row_scratch();
+     for (const auto& [id, p] : players_)
+         if (p.team != Team::Observer) best.push_back(&p);
+     std::sort(best.begin(), best.end(), [](const PlayerView* l, const PlayerView* r) { return l->kills != r->kills ? l->kills > r->kills : l->deaths < r->deaths; });
+@@ -396,9 +396,9 @@
+     const float h = 72.0f + 22.0f * float(best.size());
+     ui::panel(dl, x, y, w, h, nullptr);
+     ui::text(dl, ui::font_body(), 14, x + w * 0.5f, y + 10, ui::col(pal.text_dim, a), reasons[std::min<int>(round_reason_, 3)], ui::Align::Center);
+-    ui::text(dl, ui::font_display(), 26, x + w * 0.5f - 20, y + 32, ui::col(pal.red, a), std::to_string(red_score_), ui::Align::Right);
++    ui::text(dl, ui::font_display(), 26, x + w * 0.5f - 20, y + 32, ui::col(pal.red, a), red_score_text_.get(red_score_), ui::Align::Right);
+     ui::text(dl, ui::font_display(), 26, x + w * 0.5f, y + 32, ui::col(pal.text, a), ":", ui::Align::Center);
+-    ui::text(dl, ui::font_display(), 26, x + w * 0.5f + 20, y + 32, ui::col(pal.blue, a), std::to_string(blue_score_));
++    ui::text(dl, ui::font_display(), 26, x + w * 0.5f + 20, y + 32, ui::col(pal.blue, a), blue_score_text_.get(blue_score_));
+     float ly = y + 70;
+     for (const PlayerView* p : best) {
+         const VanU32 ink = ui::col(p->team == Team::Blue ? pal.blue : p->team == Team::Red ? pal.red : pal.text, a);

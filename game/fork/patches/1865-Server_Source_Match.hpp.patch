@@ -1,0 +1,31 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -23,6 +23,7 @@
+ #include <deque>
+ 
+ #include <map>
++#include <string_view>
+ #include <random>
+ 
+ namespace lsfs {
+@@ -412,9 +413,18 @@
+         std::map<std::string, std::shared_ptr<sf::ModelAnimation>> motions;
+         bool tried = false;
+     };
+-    std::map<std::string, HitLook> hit_looks_;
++    // Transparent comparator: soldier_look finds a look with a stack-built key, no string copy per
++    // player per tick (patches 1860-1899).
++    std::map<std::string, HitLook, std::less<>> hit_looks_;
+     double pose_now_ = 0;
+-    std::string look_key(const Player& p) const;
++    // A soldier's look key in a fixed stack buffer (the old look_key built a string and a sorted
++    // vector on every call).
++    struct LookKey {
++        char buf[256];
++        size_t len = 0;
++        std::string_view view() const { return {buf, len}; }
++    };
++    LookKey look_key(const Player& p) const;
+     HitLook* soldier_look(const Player& p);
+     void update_soldier_poses(double now);
+     // A ray against the soldier's body (newest pose; or the recent poses within the lag window for a

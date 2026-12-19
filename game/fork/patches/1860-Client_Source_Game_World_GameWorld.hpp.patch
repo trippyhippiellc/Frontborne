@@ -1,0 +1,70 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -15,6 +15,7 @@
+ #include "Game/DeathCam.hpp"
+ #include "Game/DevContent.hpp"
+ #include "Game/Feedback.hpp"
++#include "Game/PerfBudget.hpp"
+ #include "Game/Modes.hpp"
+ #include "Game/Movement.hpp"
+ #include "Game/Protocol.hpp"
+@@ -126,6 +127,7 @@
+     void update(float dt);
+     void render();
+     void draw_hud();
++    void draw_perf_overlay();   // F7 perf readout (patches 1860-1899); nothing when off
+     bool menu_open() const { return menu_open_; }
+     // You have the soldier (no menu, chat or dialog in the way): the mouse is the aim, and a
+     // controller plays instead of pointing.
+@@ -191,6 +193,7 @@
+         Loadout brought = kNoLoadout;
+         u16 spray = kNoSpray;
+     };
++    std::vector<const PlayerView*>& row_scratch();   // reused HUD row list (no per-frame heap)
+     const std::map<u32, PlayerView>& players() const { return players_; }
+     u32 me() const { return me_; }
+     // Tests: turn the view (degrees; pitch up is positive).
+@@ -525,6 +528,7 @@
+     void draw_banner(double now);
+     // A weapon's picture: 'w' the kill feed's icon, 'h' the change banner, 'b' the ammo box's.
+     ui::Picture weapon_art(const WeaponDef& w, char kind);
++    bool weapon_has_named_art(const WeaponDef& w);   // cached: art or a written name for the switch bar
+     // The radar (World/Radar.cpp): the floorplan baked from the collision on the loader thread,
+     // uploaded with the rest, drawn at the top left.
+     void bake_radar(const sf::Level& level);
+@@ -566,7 +570,7 @@
+     // teammate tags. Fixed caps: 32 tracers, 32 impacts, 8 flashes (slot 0 is your own flash).
+     void draw_feedback(double now);
+     void draw_local_flash(double now);
+-    void draw_teammate_tags(double now);
++    void draw_teammate_tags(double now);   // sets tags_drawn_ while it draws
+     void spawn_wall_impact(const eng::Vec3& at, const eng::Vec3& normal, u8 surface);
+     void spawn_player_hit_impact(const eng::Vec3& at, const eng::Vec3& dir, proto::HitZone zone);
+     fb::Pool feedback_;   // no heap, updated by update_effects and drawn by render()
+@@ -744,6 +748,26 @@
+     int shots_fired_ = 0, tracers_muzzle_ = 0, tracers_eye_ = 0;
+     u32 watched_ = 0;
+     float tracer_gap_px_ = -1;
++    // Perf pass (patches 1860-1899): the F7 overlay state and HUD text caches (rebuilt only when
++    // the value changes), plus the reused row scratch list. No renderer or look changes.
++    perf::Overlay perf_;
++    perf::IntText red_score_text_, blue_score_text_, hp_text_;
++    perf::WrapText round_text_, armor_text_, next_streak_text_, throw_count_text_;
++    perf::PairText ammo_text_;
++    perf::IntText ammo_single_text_;
++    std::string force_name_text_, weapon_name_text_, silhouette_key_scratch_, rating_text_, rating_label_;
++    int rating_shown_ = 0;
++    u32 force_name_id_ = ~0u;
++    u16 weapon_name_id_ = 0xFFFF;
++    std::string team_head_text_;
++    int team_head_alive_ = -1, team_head_total_ = -1, team_head_side_ = -1;
++    std::string streak_cyc_name_, streak_use_name_, streak_cyc_bracket_;
++    unsigned streak_cyc_code_ = ~0u, streak_use_code_ = ~0u;
++    std::string mode_line_key_, mode_line_text_;
++    std::vector<const PlayerView*> player_rows_;
++    std::map<u32, ui::Picture> weapon_art_cache_;
++    std::map<u16, bool> weapon_named_cache_;
++    int tags_drawn_ = 0;   // teammate tags drawn this frame (shown on the overlay)
+ 
+     // The round and the score.
+     float round_time_ = 0;

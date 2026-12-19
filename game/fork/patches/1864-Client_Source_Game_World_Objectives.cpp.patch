@@ -1,0 +1,33 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -698,7 +698,29 @@
+     const float cx = W * 0.5f;
+     const float s = L.s;
+     float y = L.objective_y;
+-    const std::string line = settings_.mode == Mode::BattleRoyale ? std::string() : mode_line();
++    // The objective line is rebuilt only when a value it shows changes (patches 1860-1899):
++    // previously mode_line() built a new string every frame in most game types.
++    if (settings_.mode == Mode::BattleRoyale) {
++        mode_line_text_.clear();
++        mode_line_key_.clear();
++    } else {
++        char key[512];
++        int kl = std::snprintf(key, sizeof key, "%d|%d|%d|%u|%u|%u|%u|%u|%d|%u|%u", int(settings_.mode), int(team_), settings_.goal,
++                               unsigned(mode_state_.counts[0]), unsigned(mode_state_.counts[1]), unsigned(mode_state_.counts[2]), unsigned(mode_state_.counts[3]),
++                               unsigned(mode_state_.phase), int(std::ceil(mode_state_.phase_left)), unsigned(mode_state_.br_alive), unsigned(mode_state_.br_kills));
++        for (const RoleNow& r : mode_state_.roles) {
++            if (kl > 460) break;
++            const auto it = players_.find(r.player);
++            const int alive_now = it != players_.end() && it->second.alive ? 1 : 0;
++            const int side = it != players_.end() ? int(it->second.team) : -1;
++            kl += std::snprintf(key + kl, sizeof key - size_t(kl), "|%u,%u,%d,%d", r.player, r.role, alive_now, side);
++        }
++        if (mode_line_key_ != key) {
++            mode_line_key_ = key;
++            mode_line_text_ = mode_line();
++        }
++    }
++    const std::string& line = mode_line_text_;
+     if (!line.empty()) {
+         ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), line, ui::Align::Center);
+         ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx, y, ui::col(pal.lime), line, ui::Align::Center);

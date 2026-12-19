@@ -1,0 +1,29 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -1164,6 +1164,7 @@
+     }
+     handle_messages();
+     const double now = app_.now();
++    perf_.frame(now, double(dt));   // F7 overlay: one branch when off
+     if (dev::enabled()) dev_update(dt, now);
+     audio_->update(now);
+     // Battle Royale: standing in the storm is a klaxon reminder every ten seconds, and a soft
+@@ -1290,6 +1291,8 @@
+     }
+     // Esc: the menu (and the mouse back).
+     if (in.key_pressed(VK_ESCAPE) && !chat_open_) menu_open_ = !menu_open_;
++    // F7: the perf readout (patches 1860-1899). Fixed key, off by default; see docs/PERF.md.
++    if (in.key_pressed(VK_F7) && !typing) perf_.toggle();
+     if (!typing && !menu_open_) {
+         const int scope = in.key_pressed(VK_RETURN) || in.key_pressed(VK_F3) ? 0 : in.key_pressed('Y') || in.key_pressed(VK_F4) ? 1
+                           : in.key_pressed(VK_F5)                                    ? 2
+@@ -2399,7 +2402,8 @@
+ // The state machine is shared with the server and the self-test (Game/SoldierHit.hpp).
+ void GameWorld::pose_body(PlayerView& p, float dt) {
+     if (!p.body.model) return;
+-    const std::string look = p.look;
++    // The look lives in p for the whole match: a reference, not a copy (per-player per-frame).
++    const std::string& look = p.look;
+     SoldierPoseIn in;
+     in.now = app_.now();
+     in.dt = dt;
