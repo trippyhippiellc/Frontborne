@@ -163,7 +163,7 @@ try {
     Write-Host '  wrote Client\Source\Game\Screens\Home.cpp from fork\home parts.'
 
     # New C++ sources kept with the fork layer (Round 10): copied into the tree before the patches.
-    foreach ($f in @('DevContent.hpp', 'DevContent.cpp', 'SoldierHit.hpp', 'SoldierHit.cpp', 'Smoothness.hpp', 'ThirdPersonCamera.hpp', 'HudLayout.hpp', 'UiLayout.hpp', 'Attachments.hpp', 'Cosmetics.hpp', 'WeaponMotion.hpp', 'MatchRules.hpp', 'DeathCam.hpp', 'Combat.hpp', 'HudFeedback.hpp', 'BotModes.hpp')) {
+    foreach ($f in @('DevContent.hpp', 'DevContent.cpp', 'SoldierHit.hpp', 'SoldierHit.cpp', 'Smoothness.hpp', 'ThirdPersonCamera.hpp', 'HudLayout.hpp', 'UiLayout.hpp', 'Attachments.hpp', 'Cosmetics.hpp', 'WeaponMotion.hpp', 'MatchRules.hpp', 'DeathCam.hpp', 'Combat.hpp', 'HudFeedback.hpp', 'Transitions.hpp')) {
         $src = Join-Path $Root ('fork\devcontent\' + $f)
         if (Test-Path -LiteralPath $src) {
             Copy-Item -LiteralPath $src -Destination (Join-Path $Root ('Shared\Game\' + $f)) -Force
@@ -198,42 +198,4 @@ try {
     }
     $srvDir = Join-Path $Root 'Client\Source\Game\Screens'
     if (-not (Test-Path -LiteralPath $srvDir)) { New-Item -ItemType Directory -Path $srvDir -Force | Out-Null }
-    [System.IO.File]::WriteAllText((Join-Path $srvDir 'Servers.cpp'), $srvText, (New-Object System.Text.UTF8Encoding($false)))
-    Write-Host '  wrote Client\Source\Game\Screens\Servers.cpp from fork\online parts.'
-
-    # Apply the Frontborne fork layer (patches against the pinned base).
-    Write-Host 'Applying the Frontborne fork (dev bypass, launcher hooks, Home menu, server mode)...'
-    & $py.Source -3 (Join-Path $Root 'fork\Apply-Fork.py') $Root
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Could not apply the Frontborne fork patches to the pinned source.'
-    }
-    # Original audio (Round 13): game\audio\manifest.json is in the repo; the 26 small WAV cues are
-    # written by the generator into game\audio (deterministic, about 4 s, standard library only).
-    Write-Host 'Generating the original sound cues (game\audio)...'
-    & $py.Source -3 (Join-Path $Root 'tools\gen_audio.py')
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Could not generate the original sound cues (game\audio).'
-    }
-    # Audio pass 2: music, per-map ambience and announcer (tools/audio_music.py writes
-    # game\audio\music\*.wav and game\audio\music_manifest.json, deterministic, about 20 s).
-    Write-Host 'Generating the music, per-map ambience and announcer cues (game\audio\music)...'
-    & $py.Source -3 (Join-Path $Root 'tools\audio_music.py')
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Could not generate the music, ambience and announcer cues (game\audio).'
-    }
-    # Marker: only a complete setup (base copied, Home.cpp written, all patches applied) counts as ready.
-    [System.IO.File]::WriteAllText((Join-Path $Root 'fork\.ready'), "ready`r`n")
-
-    if (-not (Test-SourceReady)) {
-        throw 'The source tree is incomplete after setup (a required file is missing).'
-    }
-    Write-Host 'Frontborne source tree is ready.' -ForegroundColor Green
-    exit 0
-} catch {
-    Write-Host ''
-    Write-Host ('SETUP ERROR: ' + $_.Exception.Message) -ForegroundColor Red
-    Write-Host ''
-    exit 1
-} finally {
-    if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force -ErrorAction SilentlyContinue }
-}
+    [System.IO.File]::WriteAllText((Join-Path $srvDir 'Servers.cpp'), $srvText, (New-Obje
