@@ -2,14 +2,8 @@
 """Frontborne model helpers: write LMA/FXA/FXM, compare files, and pose/skin them.
 
 Built on sfcore.py's reader (a line-for-line mirror of the game's Shared/SF/Lma.cpp).
-Python 3.12 standard library only.
-
-  * write_model(model)        write LMA, FXA or FXM, chosen by model["kind"]
-  * compare_models(a, b)      every difference: bones, geometry, skin, materials, clips
-  * model_clip_frames(model)  {clip name: frames at 30 fps} for a clip file
-  * bone_worlds(model)        bind-pose world matrix per node (row vectors, v' = v * M)
-  * sample_pose(skeleton, clip, t)  posed world matrices; skin_model() deforms vertices
-  * quat / 4x4 helpers shared with the preview renderer and the soldier builder
+Python 3.12 standard library only.  The compare / summary / editable-JSON / skin-sidecar
+half lives in sfmodel_io.py and is re-exported at the end of this file.
 
 The file frame is the game's model frame: +Y up, +X along the barrel (weapons) or the
 model's left/right axis (characters), +Z depth.  Shared/SF/Model.cpp maps it into the
@@ -326,3 +320,8 @@ def skin_positions(mesh: dict, vertices, bind_world, posed_world):
         l = math.sqrt(nm[0] ** 2 + nm[1] ** 2 + nm[2] ** 2) or 1.0
         out.append(((acc[0] / tw, acc[1] / tw, acc[2] / tw), (nm[0] / l, nm[1] / l, nm[2] / l)))
     return out
+
+
+# The rest of the public API (compare_models, summarize_model, model_to_json, model_from_json,
+# skin_sidecar, apply_skin_table, node_tree_lines) lives in sfmodel_io.py.
+from sfmodel_io import *  # noqa: E402,F401,F403
