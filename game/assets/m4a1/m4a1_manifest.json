@@ -1,0 +1,104 @@
+{
+  "asset": "M4A1",
+  "layer": "sf_a_g_m4a1_hi",
+  "atlas": "export/sf_a_g_m4a1_hi.png",
+  "atlas_size": 2048,
+  "pbr_maps": [
+    "export/sf_a_g_m4a1_hi.png",
+    "textures/m4a1_normal.png",
+    "textures/m4a1_roughness.png",
+    "textures/m4a1_metallic.png"
+  ],
+  "master_blend": "m4a1.blend",
+  "lma": "export/sf_a_g_m4a1.lma",
+  "lma_bytes": 1118255,
+  "nodes": [
+    "SF_B_root",
+    "flame",
+    "cartridge",
+    "FB_M4_bolt",
+    "FB_M4_charge",
+    "FB_M4_mag",
+    "FB_M4_trigger",
+    "FB_M4_cover",
+    "FB_M4_selector",
+    "FB_M4_stock"
+  ],
+  "sockets": {
+    "flame": [
+      201.7167381974249,
+      0.0,
+      -0.0
+    ],
+    "cartridge": [
+      58.36909871244635,
+      0.8583690987124464,
+      7.081545064377683
+    ]
+  },
+  "component_bones": {
+    "FB_M4_bolt": [
+      42.9185,
+      0.0,
+      3.4335
+    ],
+    "FB_M4_charge": [
+      0.0,
+      7.2961,
+      -0.0
+    ],
+    "FB_M4_mag": [
+      54.0773,
+      -12.8755,
+      -0.0
+    ],
+    "FB_M4_trigger": [
+      25.7511,
+      -15.8798,
+      -0.0
+    ],
+    "FB_M4_cover": [
+      68.0258,
+      -4.721,
+      6.9528
+    ],
+    "FB_M4_selector": [
+      18.0258,
+      -14.5923,
+      -6.6524
+    ],
+    "FB_M4_stock": [
+      -45.0644,
+      -4.721,
+      -0.0
+    ]
+  },
+  "bounds_units": {
+    "lo": [
+      -158.1545,
+      -81.9261,
+      -14.1631
+    ],
+    "hi": [
+      201.7167,
+      36.2225,
+      12.5601
+    ],
+    "length_mm": 838.5,
+    "height_mm": 275.3
+  },
+  "triangles": 26760,
+  "part_meshes": 8,
+  "actions": [
+    "ADS",
+    "Equip",
+    "Fire",
+    "Idle",
+    "Reload",
+    "Sprint",
+    "Unequip",
+    "Walk"
+  ],
+  "scale_mm_per_unit": 2.33,
+  "renderer_texture_mode": "single diffuse RGBA per draw (engine world.hlsl); PBR maps ship in the .blend and textures/"
+}

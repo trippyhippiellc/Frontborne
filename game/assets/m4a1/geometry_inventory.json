@@ -1,0 +1,514 @@
+[
+ {
+  "object": "upper_body",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "upper",
+  "verts": 232,
+  "faces": 208
+ },
+ {
+  "object": "upper_rail",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "upper",
+  "verts": 536,
+  "faces": 464
+ },
+ {
+  "object": "deflector",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "upper",
+  "verts": 130,
+  "faces": 121
+ },
+ {
+  "object": "forward_assist",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "upper",
+  "verts": 281,
+  "faces": 281
+ },
+ {
+  "object": "buis_base",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "upper",
+  "verts": 148,
+  "faces": 136
+ },
+ {
+  "object": "buis_leaf",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "upper",
+  "verts": 346,
+  "faces": 295
+ },
+ {
+  "object": "ap_boss",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "upper",
+  "verts": 168,
+  "faces": 168
+ },
+ {
+  "object": "ap_boss.001",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "upper",
+  "verts": 168,
+  "faces": 168
+ },
+ {
+  "object": "buis_wing_l",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "upper",
+  "verts": 148,
+  "faces": 128
+ },
+ {
+  "object": "buis_wing_r",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "upper",
+  "verts": 148,
+  "faces": 128
+ },
+ {
+  "object": "buis_ear",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "upper",
+  "verts": 60,
+  "faces": 50
+ },
+ {
+  "object": "buis_ear.001",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "upper",
+  "verts": 60,
+  "faces": 50
+ },
+ {
+  "object": "buis_pin",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "upper",
+  "verts": 65,
+  "faces": 65
+ },
+ {
+  "object": "buis_knob",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "upper",
+  "verts": 178,
+  "faces": 148
+ },
+ {
+  "object": "buis_clamp",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "upper",
+  "verts": 86,
+  "faces": 86
+ },
+ {
+  "object": "lower_body",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "lower",
+  "verts": 366,
+  "faces": 275
+ },
+ {
+  "object": "magwell_lip",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "lower",
+  "verts": 184,
+  "faces": 160
+ },
+ {
+  "object": "pin_171_l",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "lower",
+  "verts": 55,
+  "faces": 55
+ },
+ {
+  "object": "pin_171_r",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "lower",
+  "verts": 55,
+  "faces": 55
+ },
+ {
+  "object": "pin_11_l",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "lower",
+  "verts": 55,
+  "faces": 55
+ },
+ {
+  "object": "pin_11_r",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "lower",
+  "verts": 55,
+  "faces": 55
+ },
+ {
+  "object": "pin_48_l",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "lower",
+  "verts": 55,
+  "faces": 55
+ },
+ {
+  "object": "pin_48_r",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "lower",
+  "verts": 55,
+  "faces": 55
+ },
+ {
+  "object": "pin_66_l",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "lower",
+  "verts": 55,
+  "faces": 55
+ },
+ {
+  "object": "pin_66_r",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "lower",
+  "verts": 55,
+  "faces": 55
+ },
+ {
+  "object": "mag_release",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "lower",
+  "verts": 133,
+  "faces": 133
+ },
+ {
+  "object": "mr_fence",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "lower",
+  "verts": 88,
+  "faces": 88
+ },
+ {
+  "object": "bolt_catch",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "lower",
+  "verts": 148,
+  "faces": 128
+ },
+ {
+  "object": "endplate",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "lower",
+  "verts": 328,
+  "faces": 324
+ },
+ {
+  "object": "castle_nut",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "lower",
+  "verts": 192,
+  "faces": 192
+ },
+ {
+  "object": "castle_nut_body",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "lower",
+  "verts": 96,
+  "faces": 96
+ },
+ {
+  "object": "buffer_tube",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "lower",
+  "verts": 530,
+  "faces": 572
+ },
+ {
+  "object": "stock_body",
+  "bone": "FB_M4_stock",
+  "role": "poly",
+  "group": "stock",
+  "verts": 732,
+  "faces": 638
+ },
+ {
+  "object": "butt_pad",
+  "bone": "FB_M4_stock",
+  "role": "rubber",
+  "group": "stock",
+  "verts": 568,
+  "faces": 508
+ },
+ {
+  "object": "stock_latch",
+  "bone": "FB_M4_stock",
+  "role": "poly",
+  "group": "stock",
+  "verts": 118,
+  "faces": 103
+ },
+ {
+  "object": "handguard",
+  "bone": "SF_B_root",
+  "role": "poly",
+  "group": "handguard",
+  "verts": 496,
+  "faces": 462
+ },
+ {
+  "object": "delta_ring",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "handguard",
+  "verts": 192,
+  "faces": 192
+ },
+ {
+  "object": "delta_shoulder",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "handguard",
+  "verts": 140,
+  "faces": 140
+ },
+ {
+  "object": "hg_cap",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "handguard",
+  "verts": 120,
+  "faces": 98
+ },
+ {
+  "object": "barrel",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "barrel",
+  "verts": 386,
+  "faces": 416
+ },
+ {
+  "object": "gas_tube",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "barrel",
+  "verts": 26,
+  "faces": 36
+ },
+ {
+  "object": "flash_hider",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "barrel",
+  "verts": 715,
+  "faces": 658
+ },
+ {
+  "object": "fsb_clamp",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "fsb",
+  "verts": 80,
+  "faces": 74
+ },
+ {
+  "object": "fsb_bolt",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "fsb",
+  "verts": 49,
+  "faces": 49
+ },
+ {
+  "object": "fsb_bolt.001",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "fsb",
+  "verts": 49,
+  "faces": 49
+ },
+ {
+  "object": "fsb_tower",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "fsb",
+  "verts": 172,
+  "faces": 154
+ },
+ {
+  "object": "fsb_ear_l",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "fsb",
+  "verts": 148,
+  "faces": 128
+ },
+ {
+  "object": "fsb_ear_r",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "fsb",
+  "verts": 148,
+  "faces": 128
+ },
+ {
+  "object": "fsb_post_base",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "fsb",
+  "verts": 73,
+  "faces": 73
+ },
+ {
+  "object": "fsb_post",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "fsb",
+  "verts": 48,
+  "faces": 52
+ },
+ {
+  "object": "bayonet_lug",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "fsb",
+  "verts": 160,
+  "faces": 142
+ },
+ {
+  "object": "fsb_swivel",
+  "bone": "SF_B_root",
+  "role": "steel",
+  "group": "fsb",
+  "verts": 155,
+  "faces": 176
+ },
+ {
+  "object": "fsb_swivel_bracket",
+  "bone": "SF_B_root",
+  "role": "phos",
+  "group": "fsb",
+  "verts": 24,
+  "faces": 26
+ },
+ {
+  "object": "trigger_blade",
+  "bone": "FB_M4_trigger",
+  "role": "steel",
+  "group": "trigger",
+  "verts": 242,
+  "faces": 205
+ },
+ {
+  "object": "trigger_guard",
+  "bone": "SF_B_root",
+  "role": "anod",
+  "group": "trigger",
+  "verts": 344,
+  "faces": 342
+ },
+ {
+  "object": "selector_shaft",
+  "bone": "FB_M4_selector",
+  "role": "steel",
+  "group": "trigger",
+  "verts": 81,
+  "faces": 81
+ },
+ {
+  "object": "selector_lever",
+  "bone": "FB_M4_selector",
+  "role": "steel",
+  "group": "trigger",
+  "verts": 377,
+  "faces": 375
+ },
+ {
+  "object": "charging_handle",
+  "bone": "FB_M4_charge",
+  "role": "anod",
+  "group": "bolt",
+  "verts": 260,
+  "faces": 226
+ },
+ {
+  "object": "charging_latch",
+  "bone": "FB_M4_charge",
+  "role": "steel",
+  "group": "bolt",
+  "verts": 204,
+  "faces": 178
+ },
+ {
+  "object": "bolt_carrier",
+  "bone": "FB_M4_bolt",
+  "role": "steel",
+  "group": "bolt",
+  "verts": 359,
+  "faces": 359
+ },
+ {
+  "object": "dust_cover",
+  "bone": "FB_M4_cover",
+  "role": "steel",
+  "group": "bolt",
+  "verts": 176,
+  "faces": 144
+ },
+ {
+  "object": "magazine",
+  "bone": "FB_M4_mag",
+  "role": "mags",
+  "group": "mag",
+  "verts": 864,
+  "faces": 830
+ },
+ {
+  "object": "mag_floorplate",
+  "bone": "FB_M4_mag",
+  "role": "mags",
+  "group": "mag",
+  "verts": 388,
+  "faces": 350
+ },
+ {
+  "object": "pistol_grip",
+  "bone": "SF_B_root",
+  "role": "poly",
+  "group": "grip",
+  "verts": 352,
+  "faces": 322
+ }
+]
