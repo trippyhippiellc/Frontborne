@@ -148,7 +148,7 @@
 +        const float tip = ui::px(8.0f * s), back = ui::px(5.0f * s), half = ui::px(4.5f * s);
 +        const VanVec2 p_tip(c.x + dir.x * tip, c.y + dir.y * tip);
 +        const VanVec2 p_bl(c.x - dir.x * back - perp.x * half, c.y - dir.y * back - perp.y * half);
-+        const VanVec2 p_br(c.x - dir.x * back + perp.x * half, c.y - dir.y * back - perp.y * half);
++        const VanVec2 p_br(c.x - dir.x * back + perp.x * half, c.y - dir.y * back + perp.y * half);
 +        dl->AddTriangleFilled(p_tip, p_bl, p_br, alive_ ? VAN_COL32(255, 255, 255, 255) : ui::col(pal.text_dim, 0.8f));
 +        dl->AddTriangle(p_tip, p_bl, p_br, VAN_COL32(8, 10, 6, 230), 1.0f);
 +    }
