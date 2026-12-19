@@ -99,6 +99,17 @@ static void layout_case(const Case& c) {
     check(f.capture_w / s >= kCaptureMinW && f.capture_h / s >= 8.0f, std::string(c.name) + ": capture bar is at least 220 x 8");
     check(f.team_row / s >= 20.0f, std::string(c.name) + ": team list rows are at least 20 tall");
     check(kFontMin >= 12.0f, "no HUD text is drawn below 12 stage units");
+
+    // Throwable counts (World/Hud.cpp draw_frag_hud): four short rows above the ammo plate, inside
+    // the safe margin, clear of the ammo plate and of the right column.
+    check(kThrowRowCount == 4, std::string(c.name) + ": throwable HUD has three counts and the cycle hint row");
+    check(f.ammo.y0 - kThrowRowLift * s >= f.streak.y1 + kGap * s, std::string(c.name) + ": throwable rows start below the right column");
+    for (int i = 0; i < kThrowRowCount; ++i) {
+        const float top = f.ammo.y0 - (kThrowRowLift - kThrowRowPitch * float(i)) * s;
+        const float bottom = top + kFontSmall * s;
+        check(top >= m && bottom <= f.ammo.y0 - 1.0f * s,
+              std::string(c.name) + ": throwable row " + std::to_string(i) + " stays above the ammo plate inside the safe margin");
+    }
 }
 
 static void test_layout() {
