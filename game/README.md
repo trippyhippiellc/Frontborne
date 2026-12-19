@@ -36,9 +36,10 @@ finds Visual Studio 2022 or 2026.
 | Dedicated server (same `Server/Source` and `Shared` files) | https://github.com/TsyVM/OpenSF-Server | `c25e19dfff2d4d9532c697bff66e7f1c137628d3` |
 
 The two upstream trees have identical `Shared/` and `Server/Source/` files, so this fork keeps one
-copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same core. The
-upstream protocol is 25; Frontborne's protocol version is 28 (Battle Royale's zone/item state and
-`BrAction`; 27 added the Ranked match id, and 26 added the room view mode and the aiming flag).
+copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same core. The upstream protocol is 25; Frontborne's protocol version is 37 (throwables round 2: smoke grenade
+and flashbang, `FragAction`/`FragFx` kind and counts, `FlashBlind`; 36 added the frag grenade, 35
+the Battle Royale teams in ModeState, 28 the zone/item state and `BrAction`, 27 the Ranked match id,
+and 26 the room view mode and the aiming flag).
 The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
