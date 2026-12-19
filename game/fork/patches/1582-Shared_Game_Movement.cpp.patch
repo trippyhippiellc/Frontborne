@@ -1,0 +1,377 @@
+--- a/Shared/Game/Movement.cpp
++++ b/Shared/Game/Movement.cpp
+@@ -158,6 +158,48 @@
+     return !world.box_overlaps(hull_center(def, origin, ducked, tucked), hull_half_extents(def, ducked, tucked));
+ }
+ 
++float flat_speed(const Vec3& v) { return std::sqrt(v.x * v.x + v.z * v.z); }
++float smooth01(float x) {
++    x = std::clamp(x, 0.0f, 1.0f);
++    return x * x * (3.0f - 2.0f * x);
++}
++bool in_mantle_corridor(const Vec3& from, const Vec3& to, const Vec3& p, float margin) {
++    return p.x >= std::min(from.x, to.x) - margin && p.x <= std::max(from.x, to.x) + margin &&
++           p.z >= std::min(from.z, to.z) - margin && p.z <= std::max(from.z, to.z) + margin &&
++           p.y >= std::min(from.y, to.y) - margin && p.y <= std::max(from.y, to.y) + margin;
++}
++
++// One tick of a mantle: straight up along the face first (to the top plus the clearance), then
++// across above the top and a 2 cm settle. Lift and crossing do not overlap, so the hull never
++// cuts the ledge corner. Updates origin and velocity for the pose and the server's speed check.
++void mantle_step(MoveState& s, float dt) {
++    const Vec3 old = s.origin;
++    s.mantle_t = std::min(1.0f, s.mantle_t + (dt > 1e-6f ? dt / kMantleSeconds : 1.0f));
++    const float t = s.mantle_t;
++    const float lift = smooth01(t / 0.55f);
++    const float across = smooth01((t - 0.55f) / 0.45f);
++    const float settle = smooth01((t - 0.88f) / 0.12f);
++    const float rise = s.mantle_to.y - s.mantle_from.y;
++    Vec3 next;
++    next.x = s.mantle_from.x + (s.mantle_to.x - s.mantle_from.x) * across;
++    next.z = s.mantle_from.z + (s.mantle_to.z - s.mantle_from.z) * across;
++    next.y = s.mantle_from.y + (rise + kMantleLiftClearance) * lift - kMantleLiftClearance * settle;
++    s.velocity = dt > 1e-6f ? (next - old) / dt : Vec3{};
++    s.origin = next;
++    s.on_ground = false;
++    s.on_ladder = false;
++    s.ducked = false;
++    s.tucked = false;
++    s.sliding = false;
++    s.slide_left = 0.0f;
++    if (t >= 1.0f) {
++        s.origin = s.mantle_to;
++        s.velocity = {};
++        s.on_ground = true;
++        s.mantling = false;
++    }
++}
++
+ // A climbable face against the soldier's hull. The probe is the hull widened by `ladder_reach` (a
+ // hull at rest sits CollisionMesh::kSkin from what it touches, so a probe the size of the hull
+ // would never reach the rungs; off his feet, by `ladder_air_reach`) and dropped by
+@@ -199,16 +241,113 @@
+ 
+ }  // namespace
+ 
++bool find_mantle(const MovementDef& def, const CollisionMesh& world, const Vec3& origin, const Vec3& dir_in, MantlePlan& plan, bool airborne) {
++    Vec3 dir{dir_in.x, 0.0f, dir_in.z};
++    const float dl = length(dir);
++    if (dl < 0.5f) return false;
++    dir = dir / dl;
++    const Vec3 half = hull_half_extents(def, false, false);
++    // A face straight ahead, close enough to reach. A floor or ceiling normal is not a face.
++    const TraceResult face = world.trace_box(hull_center(def, origin, false), hull_center(def, origin + dir * kMantleReach, false), half);
++    if (face.start_solid || face.fraction >= 0.999f || std::fabs(face.normal.y) > 0.5f) return false;
++    const float contact = face.fraction * kMantleReach;
++    // The feet's centre on top: past the face far enough for the whole hull to stand on the ledge.
++    const float forward = contact + def.hull_half_width + kMantleStandMargin;
++    const Vec3 probe = origin + dir * forward;
++    // The top: a ray down from above the tallest ledge a soldier may climb. A taller wall either
++    // starts below that top or has no top in the ray's range, and is refused.
++    const float top_start = origin.y + kMantleMaxHeight + 20.0f;
++    const TraceResult down = world.trace_ray(Vec3{probe.x, top_start, probe.z}, Vec3{probe.x, origin.y - 4.0f, probe.z});
++    if (!down.hit() || down.start_solid || down.back_face || down.normal.y < def.max_slope_normal_y) return false;
++    const float rise = down.end.y - origin.y;
++    // On the ground a step-height rise is already walked up (only just above a step is a mantle);
++    // in the air any top above the feet counts. Above the waist is a wall, not a mantle.
++    const float lowest = airborne ? 2.0f : def.step_height + 0.5f;
++    if (rise <= lowest || rise > kMantleMaxHeight + 0.5f) return false;
++    const Vec3 target{probe.x, down.end.y, probe.z};
++    if (!fits(def, world, target, false)) return false;
++    // Lift first along the face (no overhang above the head), then cross above the top (room for
++    // the whole hull), so the path never cuts through the ledge corner.
++    const float lift = rise + kMantleLiftClearance;
++    const TraceResult up = world.trace_box(hull_center(def, origin, false), hull_center(def, origin + Vec3{0, lift, 0}, false), half);
++    if (up.start_solid || up.fraction < 0.999f) return false;
++    const Vec3 high = target + Vec3{0, kMantleLiftClearance, 0};
++    const TraceResult across = world.trace_box(hull_center(def, origin + Vec3{0, lift, 0}, false), hull_center(def, high, false), half);
++    if (across.start_solid || across.fraction < 0.999f) return false;
++    plan.from = origin;
++    plan.to = target;
++    plan.forward = forward;
++    plan.rise = rise;
++    return true;
++}
++
++SpecialVerdict check_special_move(SpecialMoveState& st, const SpecialMoveInput& in, const MovementDef& def, const CollisionMesh& world) {
++    const bool slide = (in.flags & proto::kFlagSliding) != 0;
++    const bool mantle = (in.flags & proto::kFlagMantling) != 0;
++    // One slide per sprint: the credit comes back when Shift is let go or the soldier walks. The
++    // client uses the same rule, so an honest player never hits this.
++    if (!(in.buttons & proto::kButtonSprint) || (in.buttons & proto::kButtonWalk)) st.slide_ready = true;
++    if (slide && mantle) return SpecialVerdict::FakeSlide;
++    if (mantle) {
++        if (st.sliding || (in.prev_flags & proto::kFlagSliding)) return SpecialVerdict::FakeMantle;
++        if (!st.mantling) {
++            if (in.prev_flags & (proto::kFlagCrouched | proto::kFlagSliding | proto::kFlagMantling)) return SpecialVerdict::FakeMantle;
++            const bool air = (in.prev_flags & proto::kFlagOnGround) == 0;
++            // Grounded: the packet must be in run mode (not the Walk button). At the face his
++            // velocity is already zero, so the speed cannot be the test; the ledge and path are.
++            if (!air && (in.buttons & proto::kButtonWalk)) return SpecialVerdict::FakeMantle;
++            const Vec3 fwd = angles_to_forward(in.prev_yaw, 0.0f);
++            MantlePlan plan;
++            if (!find_mantle(def, world, in.prev_position, fwd, plan, air)) return SpecialVerdict::FakeMantle;
++            if (!in_mantle_corridor(plan.from, plan.to, in.position, kMantleCorridor)) return SpecialVerdict::FakeMantle;
++            st.mantling = true;
++            st.mantle_at = in.now;
++            st.mantle_from = plan.from;
++            st.mantle_to = plan.to;
++        } else {
++            if (in.now - st.mantle_at > double(kMantleSeconds + kMantleServerGrace)) return SpecialVerdict::FakeMantle;
++            if (!in_mantle_corridor(st.mantle_from, st.mantle_to, in.position, kMantleCorridor)) return SpecialVerdict::FakeMantle;
++        }
++        st.sliding = false;
++        return SpecialVerdict::Ok;
++    }
++    st.mantling = false;
++    if (!slide) {
++        st.sliding = false;
++        return SpecialVerdict::Ok;
++    }
++    if (!st.sliding) {
++        // A new slide: the last accepted state must have been a grounded sprint, and no slide may
++        // have been spent in this sprint yet. Aiming rules it out; firing is allowed while sliding.
++        if (!st.slide_ready) return SpecialVerdict::FakeSlide;
++        if (!(in.prev_flags & proto::kFlagOnGround) || (in.prev_flags & (proto::kFlagCrouched | proto::kFlagMantling | proto::kFlagSliding))) return SpecialVerdict::FakeSlide;
++        if (!(in.prev_buttons & proto::kButtonSprint) || (in.prev_buttons & (proto::kButtonWalk | proto::kButtonAim))) return SpecialVerdict::FakeSlide;
++        if (flat_speed(in.prev_velocity) < kSlideMinSpeed) return SpecialVerdict::FakeSlide;
++        if (flat_speed(in.velocity) > kSlideMaxSpeed + 40.0f) return SpecialVerdict::FakeSlide;
++        st.sliding = true;
++        st.slide_at = in.now;
++        st.slide_ready = false;
++    } else {
++        if (in.now - st.slide_at > double(kSlideSeconds + kSlideServerGrace)) return SpecialVerdict::FakeSlide;
++        if (flat_speed(in.velocity) > kSlideMaxSpeed + 40.0f) return SpecialVerdict::FakeSlide;
++    }
++    return SpecialVerdict::Ok;
++}
++
+ float hull_height(const MovementDef& def, bool ducked, bool tucked) { return !ducked ? def.stand_height : tucked ? def.tuck_height : def.crouch_height; }
+ Vec3 hull_half_extents(const MovementDef& def, bool ducked, bool tucked) {
+     return {def.hull_half_width, hull_height(def, ducked, tucked) * 0.5f, def.hull_half_width};
+ }
+ Vec3 hull_center(const MovementDef& def, const Vec3& origin, bool ducked, bool tucked) { return origin + Vec3{0, hull_height(def, ducked, tucked) * 0.5f, 0}; }
+ // Tucked, the hull is shorter than a crouch by the legs drawn up: the eye is that much nearer the feet.
+-float eye_height(const MovementDef& def, float duck_amount, float tuck_amount) {
+-    return lerpf(def.stand_eye, def.crouch_eye, saturate(duck_amount)) - saturate(tuck_amount) * (def.crouch_height - def.tuck_height);
++// Sliding lowers the eye further, to slide_eye, without changing the crouch hull or its hitbox.
++float eye_height(const MovementDef& def, float duck_amount, float tuck_amount, float slide_amount) {
++    const float base = lerpf(def.stand_eye, def.crouch_eye, saturate(duck_amount)) - saturate(tuck_amount) * (def.crouch_height - def.tuck_height);
++    return lerpf(base, kSlideEye, saturate(slide_amount));
++}
++Vec3 eye_position(const MovementDef& def, const MoveState& state) {
++    return state.origin + Vec3{0, eye_height(def, state.duck_amount, state.tuck_amount, state.slide_amount), 0};
+ }
+-Vec3 eye_position(const MovementDef& def, const MoveState& state) { return state.origin + Vec3{0, eye_height(def, state.duck_amount, state.tuck_amount), 0}; }
+ float hull_height_by_flags(const MovementDef& def, u16 flags) { return hull_height(def, flags & proto::kFlagCrouched, tucked_by_flags(flags)); }
+ float eye_height_by_flags(const MovementDef& def, u16 flags) {
+     const bool crouched = flags & proto::kFlagCrouched;
+@@ -233,11 +372,86 @@
+         }
+     }
+ 
++    const u16 buttons = cmd.buttons;
++    // A mantle in progress: keep following its locked path (up, across, settle) without gravity,
++    // ground checks or player steering. It ends on top and normal movement resumes next tick.
++    if (s.mantling) {
++        mantle_step(s, dt);
++        s.last_buttons = buttons;
++        return events;
++    }
++
++    // Wish direction from the view's yaw only; looking up never slows running.
++    const float yaw = cmd.yaw * kDegToRad;
++    const Vec3 forward{std::sin(yaw), 0, std::cos(yaw)};
++    const Vec3 right{std::cos(yaw), 0, -std::sin(yaw)};
++    const float fmove = std::clamp(cmd.forward, -1.0f, 1.0f), smove = std::clamp(cmd.side, -1.0f, 1.0f);
++    const Vec3 wish = forward * fmove + right * smove;
++    const float wish_len = length(wish);
++    const Vec3 wish_dir = wish_len > 1e-4f ? wish / wish_len : Vec3{};
++    const float base_speed = def.run_speed * speed_scale;
++    const float pre_speed = flat_speed(s.velocity);
++
++    // One slide per sprint: the credit comes back when Shift is let go or walking starts (the server
++    // checks the same rule in check_special_move).
++    if (!(buttons & proto::kButtonSprint) || (buttons & proto::kButtonWalk)) s.slide_ready = true;
++
++    // Tactical sprint. A double-tap of the raw Shift key (press edges within 0.30 s) starts it
++    // while running forward. It drains for up to 6 s, then needs a 2.5 s recharge. Firing, aiming,
++    // stopping the forward run, crouching, sliding or climbing ends it at once and starts the wait.
++    if (s.tac_left <= 0.0f && s.tac_recharge > 0.0f) s.tac_recharge = std::max(0.0f, s.tac_recharge - dt);
++    s.tac_tap_age = std::min(1.0e6f, s.tac_tap_age + dt);
++    const bool sprint_pressed = (buttons & proto::kButtonSprint) && !(s.last_buttons & proto::kButtonSprint);
++    const bool wants_run = fmove > 0.1f && !(buttons & proto::kButtonWalk) && !s.ducked && !s.sliding && !s.on_ladder &&
++                           !(buttons & (proto::kButtonFire | proto::kButtonAim));
++    if (sprint_pressed) {
++        if (s.tac_tap_age <= kTacSprintDoubleTapSeconds && s.tac_left <= 0.0f && s.tac_recharge <= 0.0f && wants_run && s.on_ground) {
++            s.tac_left = kTacSprintSeconds;
++            s.tac_tap_age = 1.0e9f;
++        } else {
++            s.tac_tap_age = 0.0f;
++        }
++    }
++    if (s.tac_left > 0.0f) {
++        s.tac_left = std::max(0.0f, s.tac_left - dt);
++        if (s.tac_left <= 0.0f || !wants_run) {
++            s.tac_left = 0.0f;
++            s.tac_recharge = kTacSprintRechargeSeconds;
++        }
++    }
++
++    // Slide: Ctrl pressed while running/tac-sprinting forward on the ground. The slide locks its
++    // flat direction and speed curve, uses the crouch hull and pose, and drops the view to
++    // slide_eye. It ends after 0.65 s, when blocked to a stop, or when it leaves the ground.
++    const bool crouch_edge = (buttons & proto::kButtonCrouch) && !(s.last_buttons & proto::kButtonCrouch);
++    if (crouch_edge && !s.sliding && s.slide_ready && s.on_ground && !s.ducked && !s.on_ladder &&
++        (buttons & proto::kButtonSprint) && !(buttons & (proto::kButtonWalk | proto::kButtonAim)) && fmove > 0.2f &&
++        pre_speed >= std::max(kSlideMinSpeed, base_speed * kSlideTriggerScale)) {
++        const float dir_len = pre_speed > 1e-4f ? pre_speed : 1.0f;
++        Vec3 dir = pre_speed > 1e-4f ? Vec3{s.velocity.x / dir_len, 0.0f, s.velocity.z / dir_len} : forward;
++        const float start = std::min(kSlideMaxSpeed, std::max(pre_speed * 1.06f, base_speed * kSlideStartBoost));
++        s.sliding = true;
++        s.slide_left = kSlideSeconds;
++        s.slide_speed = start;
++        s.slide_dir = dir;
++        s.ducked = true;
++        s.tucked = false;
++        s.slide_ready = false;
++        if (s.tac_left > 0.0f) {
++            s.tac_left = 0.0f;
++            s.tac_recharge = kTacSprintRechargeSeconds;
++        }
++    }
++
+     // Crouch. On the ground the hull shrinks from the top; in the air the feet tuck up, the head
+     // where it was. The eye's share of a tuck moves with the feet in the same tick, so the view holds
+-    // still through it.
+-    const bool want_duck = cmd.buttons & proto::kButtonCrouch;
+-    if (want_duck && !s.ducked) {
++    // still through it. A slide owns the crouch hull until it ends; Ctrl held then stays crouched,
++    // Ctrl already let go stands up on the next tick.
++    const bool want_duck = (buttons & proto::kButtonCrouch) && !s.sliding;
++    if (s.sliding) {
++        s.ducked = true;
++        s.tucked = false;
++    } else if (want_duck && !s.ducked) {
+         if (s.on_ground) {
+             s.ducked = true;
+         } else {
+@@ -277,6 +491,37 @@
+     const auto ease = [duck_rate](float now, float target) { return now < target ? std::min(target, now + duck_rate) : std::max(target, now - duck_rate); };
+     s.duck_amount = ease(s.duck_amount, s.ducked ? 1.0f : 0.0f);
+     s.tuck_amount = ease(s.tuck_amount, s.tucked ? 1.0f : 0.0f);
++    const float slide_rate = kSlideBlendSeconds > 0.0f ? dt / kSlideBlendSeconds : 1.0f;
++    s.slide_amount = s.sliding ? std::min(1.0f, s.slide_amount + slide_rate) : std::max(0.0f, s.slide_amount - slide_rate);
++
++    // Mantle: running forward on the ground (not the Walk button) or jumping forward into a low
++    // ledge. find_mantle proves the ledge, the room above and on top, and the height limit; the
++    // path is then locked and followed in mantle_step, with ordinary collision movement skipped.
++    if (!s.sliding && !s.ducked && !s.on_ladder && fmove > 0.2f && (!s.on_ground || !(buttons & proto::kButtonWalk))) {
++        MantlePlan plan;
++        if (find_mantle(def, world, s.origin, forward, plan, !s.on_ground)) {
++            s.mantling = true;
++            s.mantle_t = 0.0f;
++            s.mantle_from = plan.from;
++            s.mantle_to = plan.to;
++            s.velocity = {};
++            s.on_ground = false;
++            s.on_ladder = false;
++            s.ducked = false;
++            s.tucked = false;
++            s.duck_amount = 0.0f;
++            s.tuck_amount = 0.0f;
++            s.slide_amount = 0.0f;
++            if (s.tac_left > 0.0f) {
++                s.tac_left = 0.0f;
++                s.tac_recharge = kTacSprintRechargeSeconds;
++            }
++            events.mantled = true;
++            mantle_step(s, dt);
++            s.last_buttons = buttons;
++            return events;
++        }
++    }
+ 
+     // Ladders. Whether one is held is settled before the move, so a jump can let go of it and the
+     // branch below knows which rules to run. Losing the ladder while still going up it means the
+@@ -299,26 +544,21 @@
+         if (length_sq(out) > 1e-6f) s.velocity -= normalize(out) * def.ladder_speed;
+     }
+ 
+-    // Wish direction from the view's yaw only; looking up never slows running.
+-    const float yaw = cmd.yaw * kDegToRad;
+-    const Vec3 forward{std::sin(yaw), 0, std::cos(yaw)};
+-    const Vec3 right{std::cos(yaw), 0, -std::sin(yaw)};
+-    const float fmove = std::clamp(cmd.forward, -1.0f, 1.0f), smove = std::clamp(cmd.side, -1.0f, 1.0f);
+-    const Vec3 wish = forward * fmove + right * smove;
+-    const float wish_len = length(wish);
+-    const Vec3 wish_dir = wish_len > 1e-4f ? wish / wish_len : Vec3{};
+-    float max_speed = def.run_speed * speed_scale;
++    float max_speed = base_speed;
+     // Backing away is slower, the more so the straighter back (the run-back clip's own pace).
+     if (cmd.forward < 0 && wish_len > 1e-4f) max_speed *= lerpf(1.0f, def.back_multiplier, std::min(1.0f, -cmd.forward / wish_len));
+     if (cmd.buttons & proto::kButtonWalk) max_speed *= def.walk_multiplier;
+     if (s.ducked && s.on_ground) max_speed *= def.crouch_multiplier;
++    // Tactical sprint is the normal run's speed times 1.25 (never while sliding; the slide has its
++    // own speed curve).
++    if (s.tac_left > 0.0f && !s.sliding) max_speed *= kTacSprintSpeedScale;
+     // Landing recovery: the first moments after a jump or fall are a little slower.
+     if (s.land_recover > 0.0f && s.on_ground) max_speed *= kLandRecoverScale;
+     const float wish_speed = std::min(wish_len, 1.0f) * max_speed;
+ 
+     // Jump on press, not hold. On a ladder it lets go and pushes off the rungs.
+     if (cmd.buttons & proto::kButtonJump) {
+-        if (!s.jump_held && s.on_ladder) {
++        if (!s.jump_held && !s.sliding && s.on_ladder) {
+             Vec3 out = s.ladder_normal;
+             out.y = 0.0f;
+             if (length_sq(out) > 1e-6f) out = normalize(out);
+@@ -327,7 +567,7 @@
+             s.on_ground = false;
+             s.ladder_release = def.ladder_release;
+             events.jumped = true;
+-        } else if (!s.jump_held && s.on_ground) {
++        } else if (!s.jump_held && !s.sliding && s.on_ground) {
+             // From a crouch, the 37 cm the crouch is down besides (its tuck in the air is 23 cm, a
+             // stand's 60): the K-jump's ledge whether the crouch or the jump was pressed first.
+             const float from_crouch = s.ducked ? def.stand_height - def.crouch_height : 0.0f;
+@@ -340,10 +580,30 @@
+         s.jump_held = false;
+     }
+ 
++    // A slide that left the ground last tick (a ledge) ends before the move, so the normal air
++    // branch takes over and gravity applies.
++    if (s.sliding && !s.on_ground) {
++        s.sliding = false;
++        s.slide_left = 0.0f;
++    }
+     const Mover mover{def, world, s.ducked, s.tucked};
+     const bool was_on_ground = s.on_ground;
+     const float fall_speed = -s.velocity.y;
+-    if (s.on_ladder) {
++    if (s.sliding) {
++        // Slide: locked flat direction, a speed that eases from the start boost down to half the
++        // base run, moved with the normal ground slide/step code so walls and steps still hold.
++        const float progress = 1.0f - std::clamp(s.slide_left / kSlideSeconds, 0.0f, 1.0f);
++        const float speed = std::min(kSlideMaxSpeed, lerpf(s.slide_speed, base_speed * kSlideEndScale, progress));
++        s.velocity.x = s.slide_dir.x * speed;
++        s.velocity.z = s.slide_dir.z * speed;
++        s.velocity.y = 0.0f;
++        mover.step_slide(s.origin, s.velocity, dt);
++        s.slide_left -= dt;
++        if (s.slide_left <= 0.0f || flat_speed(s.velocity) < 60.0f) {
++            s.sliding = false;
++            s.slide_left = 0.0f;
++        }
++    } else if (s.on_ladder) {
+         // The climb reads the whole look, not only its yaw: looking up or down the ladder is how a
+         // soldier says which way to go (pitch up is positive here, as the view's own).
+         const Vec3 look = angles_to_forward(cmd.yaw, cmd.pitch);
+@@ -436,6 +696,7 @@
+             if (s.velocity.y < 0) s.velocity.y = 0;
+         }
+     }
++    s.last_buttons = buttons;
+     return events;
+ }
+ 
