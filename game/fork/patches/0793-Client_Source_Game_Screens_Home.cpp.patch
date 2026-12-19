@@ -1,0 +1,41 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -927,13 +927,31 @@
+                 }
+             }
+             text(dl, font_body(), 12, x + 32, y + 502, col(p.text_mute), "Pick a slot, then an owned weapon on the right. Kits save to your account.");
+-            // 3D weapon viewer for the highlighted slot.
+-            const u16 wid = weapon_from_saved(ap.loadout[size_t(st.home_loadout_sel)]);
+-            const float px0 = x + 690, py0 = y + 128, pw = 372, ph = 440;
+-            preview_box(app, dl, px0, py0, pw, ph, weapon_pic(app, wid), app.stage().weapon_loading(wid), "NO WEAPON IN SLOT");
+-            text(dl, font_bold(), 12, px0, py0 + ph + 12, col(p.text_dim),
+-                 eng::str::format("%s  /  LIVE PREVIEW", kCells[st.home_loadout_sel]).c_str());
+-            if (wid) text(dl, font_heading(), 20, px0, py0 + ph + 34, col(p.text), home_weapon_name(ap.loadout[size_t(st.home_loadout_sel)]).c_str());
++            // Middle: the selected weapon, its kit summary and the attachment button.
++            const u16 wid = weapon_from_saved(picked_code);
++            const float px0 = x + 622, py0 = y + 132, pw = 372, ph = 300;
++            preview_box(app, dl, px0, py0, pw, ph, weapon_pic(app, wid), wid && app.stage().weapon_loading(wid),
++                        picked_code.empty() ? "EMPTY SLOT" : "NO WEAPON MODEL");
++            text(dl, font_heading(), 20, px0, py0 + ph + 12, col(p.text), home_weapon_name(picked_code).c_str());
++            if (!picked_code.empty()) {
++                const int kitn = home_kit_count(s, picked_code);
++                const auto sl = home_kit_slots(s, picked_code);
++                static const char* const kSlotShort[4] = {"OPTIC", "MUZZLE", "UNDERBARREL", "MAGAZINE"};
++                std::string occ;
++                for (int i = 0; i < 4; ++i)
++                    if (!sl[size_t(i)].empty()) {
++                        if (!occ.empty()) occ += "  /  ";
++                        occ += kSlotShort[i];
++                    }
++                text(dl, font_bold(), 12, px0, py0 + ph + 40, col(kitn ? p.gold_bright : p.text_mute),
++                     kitn ? eng::str::format("KIT %d / 4   %s", kitn, occ.c_str()).c_str() : "NO ATTACHMENTS");
++            }
++            const bool gun = !picked_code.empty() && picked_def && picked_def->klass != WeaponClass::Knife &&
++                             picked_def->klass != WeaponClass::Grenade;
++            if (chip("##kit_open", px0, py0 + ph + 62, 196, 44, "ATTACHMENTS", nullptr, false, gun)) st.home_kit_open = 1;
++            if (chip("##kit_clear_all", px0 + 204, py0 + ph + 62, 168, 44, "CLEAR KIT", nullptr, false, home_kit_count(s, picked_code) > 0)) {
++                s.save_account_attachments(picked_code, {});
++            }
+             // Owned weapons.
+             const float ox = x + 1090, oy = y + 136;
+             text(dl, font_bold(), 12, ox, oy, col(p.text_dim), "OWNED WEAPONS");
