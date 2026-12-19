@@ -1,0 +1,11 @@
+--- a/Shared/Game/Rules.hpp
++++ b/Shared/Game/Rules.hpp
+@@ -400,6 +400,8 @@
+ const char* weapon_class_name(WeaponClass c);
+ const char* slot_name(Slot s);
+ 
++// Seconds between a death and the respawn in a mode that respawns (Match.cpp kRespawnSeconds).
++inline constexpr float kRespawnDelay = 2.5f;
+ inline constexpr u16 kNoWeapon = 0xFFFF;
+ inline constexpr Loadout kNoLoadout{kNoWeapon, kNoWeapon, kNoWeapon, kNoWeapon, kNoWeapon, kNoWeapon};
+ // A server's own content (its packs, Docs/UniversalServerDeploy.md §11) is numbered from these up,

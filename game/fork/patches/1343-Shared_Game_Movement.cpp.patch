@@ -1,0 +1,28 @@
+--- a/Shared/Game/Movement.cpp
++++ b/Shared/Game/Movement.cpp
+@@ -217,6 +217,7 @@
+ 
+ MoveEvents simulate_move(MoveState& s, const MoveCmd& cmd, float dt, const MovementDef& def, const CollisionMesh& world, float speed_scale) {
+     MoveEvents events;
++    if (s.land_recover > 0.0f) s.land_recover = std::max(0.0f, s.land_recover - std::max(0.0f, dt));
+     // How far the feet come up: from standing to tucked, and from a crouch to tucked.
+     const float stand_tuck = def.stand_height - def.tuck_height;
+     const float crouch_tuck = def.crouch_height - def.tuck_height;
+@@ -311,6 +312,8 @@
+     if (cmd.forward < 0 && wish_len > 1e-4f) max_speed *= lerpf(1.0f, def.back_multiplier, std::min(1.0f, -cmd.forward / wish_len));
+     if (cmd.buttons & proto::kButtonWalk) max_speed *= def.walk_multiplier;
+     if (s.ducked && s.on_ground) max_speed *= def.crouch_multiplier;
++    // Landing recovery: the first moments after a jump or fall are a little slower.
++    if (s.land_recover > 0.0f && s.on_ground) max_speed *= kLandRecoverScale;
+     const float wish_speed = std::min(wish_len, 1.0f) * max_speed;
+ 
+     // Jump on press, not hold. On a ladder it lets go and pushes off the rungs.
+@@ -427,6 +430,8 @@
+             if (!was_on_ground && !s.on_ladder && !was_on_ladder) {
+                 events.landed = true;
+                 events.landing_speed = std::max(fall_speed, -s.velocity.y);
++                // A landing from a jump or a fall gathers the feet for a moment.
++                if (events.landing_speed > 250.0f) s.land_recover = kLandRecoverSeconds;
+             }
+             if (s.velocity.y < 0) s.velocity.y = 0;
+         }

@@ -1,0 +1,32 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -149,12 +149,13 @@
+     if (!alive_ || scoped_) return;
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const float W = ui::stage_w(), H = ui::stage_h();
+-    // The ticks stand where the cone's edge is on screen: what a shot can do now, in the air
+-    // (twice the cone) as on the ground; a burst's share of it toned down (kCrosshairShots).
+-    const float cone = current_cone(kCrosshairShots);
++    // Honest crosshair (Round 16): the ticks stand exactly at the edge of the cone the bullet
++    // leaves in (Game/Combat.hpp), with no smoothing and no toning down. The first still shot has
++    // no cone and meets the centre; every shot's short bloom opens the ticks at once, and they
++    // close when the trigger rests or the feet stop.
++    const float cone = current_cone(1.0f);
+     const float fov_y = 2.0f * std::atan(std::tan(camera_.fov_x * 0.5f * eng::kDegToRad) / (16.0f / 9.0f));
+     const float edge = std::tan(std::min(cone, 30.0f) * eng::kDegToRad) / std::tan(fov_y * 0.5f) * (H * 0.5f);
+-    const float open = ui::follow("xh", edge, 0.06f);
+     const VanVec2 c = ui::stage(W * 0.5f, H * 0.5f);
+     // A picture pulled over a screen of another shape is wider than it was drawn: so is the cone
+     // on screen, and the side ticks stand out by as much.
+@@ -163,7 +164,10 @@
+     // The player's own (the options' Crosshair page), opened by the cone; the plain Classic shape
+     // is tuned per weapon class (Ui/Crosshair.cpp).
+     const WeaponDef* cw = my_weapon(slot_);
+-    ui::draw_crosshair(dl, c, ui::px(1), cw ? ui::crosshair_for_weapon(app_.settings().crosshair, cw->klass) : app_.settings().crosshair, open, wide);
++    const auto shape = cw ? ui::crosshair_for_weapon(app_.settings().crosshair, cw->klass) : app_.settings().crosshair;
++    const float unit = ui::px(1.0f);
++    const float open = std::max(0.0f, edge / std::max(0.001f, unit) - shape.gap);
++    ui::draw_crosshair(dl, c, unit, shape, open, wide);
+     // A hit: four strokes that open as they fade (red on the one that killed).
+     const float hm = float(now - hit_marker_);
+     if (hm < 0.25f) {

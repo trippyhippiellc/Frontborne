@@ -1,0 +1,18 @@
+--- a/Shared/Game/Movement.hpp
++++ b/Shared/Game/Movement.hpp
+@@ -111,9 +111,15 @@
+     float duck_amount = 0;        // 0 standing .. 1 crouched: drives the eye height
+     float tuck_amount = 0;        // 0 .. 1 tucked: the eye's part of the tuck, eased back down on landing
+     float ladder_release = 0;     // seconds left in which a ladder jumped off is not taken hold of again
++    float land_recover = 0;       // seconds left of the landing's brief slow (patches 1340-1379)
+     eng::Vec3 ladder_normal;      // only meaningful while on_ladder
+ };
+ 
++// Landing recovery: a jump or fall landing slows the run briefly (to 78 % for 0.18 s), so the
++// feet gather before the next sprint. Shared by the client and the server's bots (Movement.cpp).
++inline constexpr float kLandRecoverSeconds = 0.18f;
++inline constexpr float kLandRecoverScale = 0.78f;
++
+ struct MoveEvents {
+     bool jumped = false;
+     bool landed = false;
