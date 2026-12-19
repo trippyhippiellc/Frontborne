@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -900,6 +900,8 @@
+     bool br_storm_ = false;
+     int br_phase_ = -1;
+     double storm_out_at_ = -10;
++    double zone_tick_at_ = -10;    // last storm zone damage tick sound
++    double revive_tick_at_ = -10;  // last revive progress sound
+     struct ModeNote {
+         std::string text;
+         VanU32 colour = 0xFFFFFFFF;

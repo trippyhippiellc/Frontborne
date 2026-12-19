@@ -1,0 +1,48 @@
+--- a/Client/Source/Game/Net/SessionTvas.cpp
++++ b/Client/Source/Game/Net/SessionTvas.cpp
+@@ -482,6 +482,7 @@
+         account.message_ok = r.ok();
+         if (r.ok()) {
+             account.message = r.body["text"].str("Challenge claimed.");
++            ev_challenge_complete = true;   // the claim's own confirmation chime
+             if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
+         } else {
+             account.message = r.text();
+@@ -573,7 +574,11 @@
+     tv.code_name = me["code_name"].str();
+     tv.free_rename = me["free_rename"].as_bool();
+     tv.global_role = u8_of(me["global_role"]);
++    const int old_rank = rank_known_ ? last_rank_ : rank_for_xp(tv.xp);
+     tv.xp = u32_of(me["xp"]), tv.sp = u32_of(me["sp"]), tv.coins = u32_of(me["coins"]);
++    last_rank_ = rank_for_xp(tv.xp);
++    if (rank_known_ && last_rank_ > old_rank) ev_level_up = true;   // a promotion: play the fanfare
++    rank_known_ = true;
+     tv.must_change = me["must_change"].as_bool(tv.must_change);
+     if (me.has("presence")) tv.presence = u8_of(me["presence"]);
+     if (me.has("messages_from")) tv.messages_from = u8_of(me["messages_from"]);
+@@ -659,6 +664,10 @@
+         account.daily_amount = u32_of(daily["amount"], 25);
+         if (!account.daily_amount) account.daily_amount = 25;
+     }
++    // Challenges complete and unclaimed before this answer: a new one turning ready plays the chime.
++    std::vector<std::string> was_done;
++    for (const ChallengeEntry& c : account.challenges)
++        if (c.complete && !c.claimed) was_done.push_back(c.id);
+     account.challenges.clear();
+     const Json& ch = me["challenges"];
+     if (ch.is_object()) {
+@@ -682,6 +691,14 @@
+             }
+         }
+     }
++    if (challenges_known_) {
++        for (const ChallengeEntry& c : account.challenges)
++            if (c.complete && !c.claimed && std::find(was_done.begin(), was_done.end(), c.id) == was_done.end()) {
++                ev_challenge_complete = true;
++                break;
++            }
++    }
++    challenges_known_ = true;
+ }
+ 
+ void Session::want_refresh(u32 rev) {

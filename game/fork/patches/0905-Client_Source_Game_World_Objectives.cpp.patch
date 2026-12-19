@@ -1,0 +1,59 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -124,10 +124,14 @@
+ void GameWorld::on_mode_state(const ModeState& m) {
+     mode_state_ = m;
+     mode_state_at_ = app_.now();
+-    // Battle Royale: the storm klaxon when it first comes down and at every phase change.
++    // Battle Royale: the storm klaxon when it first comes down and at every phase change; as the
++    // wall starts to move (odd phases) the deeper storm-closing warning takes over.
+     if (settings_.mode == Mode::BattleRoyale) {
+         const bool storm = m.br_drop_left == 0;
+-        if (storm && (!br_storm_ || m.phase != br_phase_)) audio_->storm_warning(0.9f);
++        if (storm && (!br_storm_ || m.phase != br_phase_)) {
++            if (m.phase & 1) (void)audio_->sounds().play_cue(Sounds::Cue::StormClosing, 0.9f);
++            else audio_->storm_warning(0.9f);
++        }
+         br_storm_ = storm;
+         br_phase_ = m.phase;
+     }
+@@ -267,9 +271,12 @@
+         case ModeEventKind::BrRevived:
+             mode_note(name(e.who) + " revived by " + name(e.other), ui::col(pal.good));
+             if (e.who == me_) banner_ = "REVIVED", banner_at_ = now;
++            // The revive-done chime for the one revived and the one who held the revive.
++            if (e.who == me_ || e.other == me_) (void)audio_->sounds().play_cue(Sounds::Cue::ReviveDone, 0.82f);
+             break;
+         case ModeEventKind::BrSupplyLanded:
+             mode_note("Supply drop landed - Epic loot, follow the smoke", ui::col(pal.gold_bright));
++            (void)audio_->sounds().play_cue_at(Sounds::Cue::StreakSupply, e.at, 25.0f, 160.0f, 0.75f);
+             break;
+         case ModeEventKind::SkillUsed:
+             switch (Skill(e.value)) {
+@@ -309,6 +316,16 @@
+         case ModeEventKind::StreakUsed:
+             if (e.value >= u8(Streak::Recon) && e.value < u8(Streak::Count)) {
+                 const Streak s = Streak(e.value);
++                // Call-in cue by streak: drone chirps, supply call, air strike alarm, sentry deploy.
++                // Yours in your head; a teammate's or enemy's from where it is called in.
++                const Sounds::Cue call = s == Streak::Recon      ? Sounds::Cue::StreakRecon
++                                          : s == Streak::Supply ? Sounds::Cue::StreakSupply
++                                          : s == Streak::AirStrike ? Sounds::Cue::StreakAirstrike
++                                                                  : Sounds::Cue::StreakSentry;
++                if (e.who == me_ || s == Streak::AirStrike || eng::length(e.at) < 1.0f)
++                    (void)audio_->sounds().play_cue(call, e.who == me_ ? 0.85f : 0.92f);
++                else
++                    (void)audio_->sounds().play_cue_at(call, e.at, 60.0f, 400.0f, 0.85f);
+                 if (s == Streak::AirStrike) {
+                     strikes_.push_back({e.at, now + double(kStrikeWarn)});
+                     banner_ = "AIR STRIKE INBOUND", banner_at_ = now;
+@@ -544,6 +561,9 @@
+                 m.op = 0;
+                 m.index = u16(best->index);
+                 app_.session().send(m);
++                // Pickup feedback now (weapon and ammo crates also answer with Rearm, which is
++                // gated by the same cue's gap so the two never double up).
++                (void)audio_->sounds().play_cue(Sounds::Cue::PickupItem, 0.7f);
+             }
+         }
+     }

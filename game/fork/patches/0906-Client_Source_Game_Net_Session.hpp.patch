@@ -1,0 +1,13 @@
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -491,6 +491,10 @@
+     // One-shot events for the app's screen flow (cleared by whoever acts on them).
+     bool ev_welcomed = false, ev_refused = false, ev_channels = false, ev_channel_joined = false, ev_room_joined = false,
+          ev_room_left = false, ev_disconnected = false;
++    // Progression cues for the front end: a rank went up, or a challenge became ready to claim.
++    bool ev_level_up = false, ev_challenge_complete = false;
++    bool rank_known_ = false, challenges_known_ = false;
++    int last_rank_ = 0;
+     std::string room_left_reason, disconnect_reason;
+     struct NoticeEntry {
+         proto::NoticeKind kind;

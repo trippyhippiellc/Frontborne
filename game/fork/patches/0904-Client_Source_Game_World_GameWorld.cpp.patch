@@ -1,0 +1,64 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -688,6 +688,8 @@
+                 banner_ = mode_name(settings_.mode);
+                 banner_at_ = now;
+                 audio_->round_start(true);   // the match start sting
++                // The match's ambience bed: a quiet looping wind and distant industrial hum.
++                audio_->sounds().start_ambience(Sounds::Cue::AmbienceValley, 0.75f, 2.0f);
+             }
+             break;
+         }
+@@ -927,6 +929,7 @@
+             }
+             own_loadout_[k] = m.weapon;
+             clip_[k] = m.clip, reserve_[k] = m.reserve;
++            (void)audio_->sounds().play_cue(Sounds::Cue::PickupItem, 0.72f);   // the gun came up
+             // Taken up: to hand at once (the original's auto switch), or slung where the player has
+             // that off -- unless it took the place of what was in hand, or the hands were empty.
+             if (app_.settings().auto_switch || slot_ == int(k) || loadout_[size_t(slot_) % kLoadoutSlots] == kNoWeapon) {
+@@ -1060,6 +1063,7 @@
+                         if (rw.id == me_) banner_ = rw.won ? "YOU WIN" : "YOU LOSE";
+                 banner_at_ = now;
+             }
++            audio_->sounds().stop_ambience(1.2f);   // the match is over: the ambience bed fades out
+             if (watching_) break;   // a recording ends where it ends; the viewer stays
+             app_.window().set_mouse_captured(false);
+             app_.go(Screen::Result);
+@@ -1093,13 +1097,34 @@
+     const double now = app_.now();
+     if (dev::enabled()) dev_update(dt, now);
+     audio_->update(now);
+-    // Battle Royale: standing in the storm is a klaxon reminder every ten seconds.
++    // Battle Royale: standing in the storm is a klaxon reminder every ten seconds, and a soft
++    // zone damage tick once a second while the storm burns (server ticks are one second apart).
+     if (settings_.mode == Mode::BattleRoyale && alive_ && br_storm_ && mode_state_.br_radius > 0 && mode_state_.br_drop_left == 0) {
+         const float dx = move_.origin.x - mode_state_.br_center.x, dz = move_.origin.z - mode_state_.br_center.z;
+-        if (dx * dx + dz * dz > mode_state_.br_radius * mode_state_.br_radius && now - storm_out_at_ > 10.0) {
++        const bool outside = dx * dx + dz * dz > mode_state_.br_radius * mode_state_.br_radius;
++        if (outside && now - storm_out_at_ > 10.0) {
+             storm_out_at_ = now;
+             audio_->storm_warning(0.6f);
+         }
++        if (outside && now - zone_tick_at_ >= 1.0) {
++            zone_tick_at_ = now;
++            (void)audio_->sounds().play_cue(Sounds::Cue::ZoneDamage, 0.6f);
++        }
++    }
++    // Battle Royale revive: a soft rising tick while a teammate holds a revive on you or you hold
++    // one on a squad mate (the HUD bar's progress comes from the same ModeState fields).
++    if (settings_.mode == Mode::BattleRoyale && alive_) {
++        bool reviving = mode_state_.br_revive_left > 0.0f;
++        for (const BrMateNow& mate : mode_state_.br_mates)
++            if (mate.revive > 0.0f) {
++                reviving = true;
++                break;
++            }
++        if (reviving && now - revive_tick_at_ >= 0.32) {
++            revive_tick_at_ = now;
++            const float progress = std::min(1.0f, std::max(0.0f, mode_state_.br_revive_left));
++            (void)audio_->sounds().play_cue(Sounds::Cue::ReviveProgress, 0.62f, 1.0f + 0.25f * progress);
++        }
+     }
+     if (round_time_ > 0) round_time_ = std::max(0.0f, round_time_ - dt);
+     // A streak is gone once its tail has reached where the bullet stopped.

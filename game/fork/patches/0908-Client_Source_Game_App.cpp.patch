@@ -1,0 +1,27 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -914,11 +914,23 @@
+                                                                    : ui::Toast::Info;
+         ui::toast(k, "%s", n.text.c_str());
+     }
++    // Progression cues: a rank promotion and a challenge becoming ready to claim.
++    if (s.ev_level_up) {
++        s.ev_level_up = false;
++        (void)sounds_.play_cue(Sounds::Cue::LevelUp, 0.85f);
++    }
++    if (s.ev_challenge_complete) {
++        s.ev_challenge_complete = false;
++        (void)sounds_.play_cue(Sounds::Cue::ChallengeComplete, 0.85f);
++    }
+     while (!s.shop_results.empty()) {
+         const auto r = s.shop_results.front();
+         s.shop_results.pop_front();
+         ui::toast(r.ok ? ui::Toast::Good : ui::Toast::Warning, "%s", r.text.c_str());
+-        if (r.ok) sounds_.play(Sounds::Menu::Spend);   // the till: SP spent
++        if (r.ok) {
++            sounds_.play(Sounds::Menu::Spend);                          // the till: SP spent
++            (void)sounds_.play_cue(Sounds::Cue::PurchaseConfirm, 0.9f);   // purchase confirmed chime
++        }
+     }
+     // What a request to the shop came to; a capsule's, while its machine is not up (it plays its own out).
+     while (!s.service_results.empty()) {
