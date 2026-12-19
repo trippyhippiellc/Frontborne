@@ -22,3 +22,195 @@
  }
  
  int Match::bot_goal(Player& p, double now) {
+@@ -313,10 +319,22 @@
+             std::vector<const sf::LevelSpawn*> own;
+             for (const sf::LevelSpawn& s : map_->spawns)
+                 if (p.team == Team::Red ? s.team == sf::Team::Red : s.team == sf::Team::Blue) own.push_back(&s);
+-            if (!own.empty()) {
+-                const sf::LevelSpawn* sp = own[b.rng.next() % own.size()];
++            // The map's own named landmarks (places) when it has any: an anchor holds a landmark
++            // near its side, else a spawn-side point. Worked out on the 7 s hold timer, no vector.
++            Vec3 post{};
++            bool has_post = false;
++            if (!map_->places.empty() && (b.rng.next() % 100) < 70) {
++                const sf::LevelPlace& pl = map_->places[b.rng.next() % map_->places.size()];
++                post = pl.position;
++                has_post = true;
++            }
++            if (!has_post && !own.empty()) {
++                post = own[b.rng.next() % own.size()]->position + Vec3{0, 20, 0};
++                has_post = true;
++            }
++            if (has_post) {
+                 std::vector<int> path;
+-                for (int c : g.nearest_cells(sp->position + Vec3{0, 20, 0}, g.node(here).component, 1200.0f, 350.0f, 10))
++                for (int c : g.nearest_cells(post, g.node(here).component, 1200.0f, 350.0f, 10))
+                     if (c == here || g.find_path(here, c, path)) {
+                         b.lane_cell = c;
+                         break;
+@@ -340,11 +358,16 @@
+     // found usually is.
+     if (now < b.lead_until)
+         if (const int cell = g.locate(b.lead); cell >= 0) return cell;
+-    std::vector<const sf::LevelSpawn*> far;
+-    for (const sf::LevelSpawn& s : map_->spawns)
+-        if (!mode_.teams || (p.team == Team::Red ? s.team == sf::Team::Blue : s.team == sf::Team::Red)) far.push_back(&s);
++    // The map's named landmarks (places) are hunt points too, half the time.
++    std::vector<Vec3> far;
++    if (!map_->places.empty() && (b.rng.next() % 2)) {
++        for (const sf::LevelPlace& pl : map_->places) far.push_back(pl.position + Vec3{0, 20, 0});
++    } else {
++        for (const sf::LevelSpawn& s : map_->spawns)
++            if (!mode_.teams || (p.team == Team::Red ? s.team == sf::Team::Blue : s.team == sf::Team::Red)) far.push_back(s.position + Vec3{0, 20, 0});
++    }
+     if (far.empty()) return g.random_node(b.rng, here);
+-    const int cell = g.locate(far[b.rng.next() % far.size()]->position + Vec3{0, 20, 0});
++    const int cell = g.locate(far[b.rng.next() % far.size()]);
+     return cell >= 0 && g.node(cell).component == g.node(here).component ? cell : g.random_node(b.rng, here);
+ }
+ 
+@@ -527,7 +550,7 @@
+         const float h = b.head ? eye_height_by_flags(move_def_, enemy->flags) : hull_height_by_flags(move_def_, enemy->flags) * 0.6f;
+         const Vec3 point = enemy->position + Vec3{0, h, 0};
+         const Vec3 to = point - eye;
+-        clear = engaging && map_->collision.trace_ray(eye, point).fraction >= 0.999f;
++        clear = engaging && botm::fire_line_clear(map_->collision.trace_ray(eye, point).fraction);
+         const float closing = std::max(0.25f, 1.0f - 0.75f * float(now - b.seen_since) / k.settle);
+         const float true_yaw = eng::forward_to_yaw(to), true_pitch = pitch_to(to);
+         b.yaw = approach(b.yaw, true_yaw + b.err_yaw * closing - b.recoil_yaw * k.recoil, k.turn * dt);
+@@ -554,6 +577,30 @@
+         }
+     }
+ 
++    // ── Scorestreak hazards: an enemy air strike's warning circle and an enemy sentry turret ──
++    // A bot walks out of a strike's circle (unless it is holding Use on an objective), and out of
++    // an enemy sentry's sight when it is not fighting. Read straight from the streak lists, no copy.
++    bool in_strike = false;
++    Vec3 strike_escape{};
++    bool sentry_seen = false;
++    Vec3 sentry_escape{};
++    if (streaks_allowed()) {
++        for (const Strike& s : strikes_)
++            if (s.team != p.team && botm::bot_in_strike(p.position, s.at)) {
++                in_strike = true;
++                strike_escape = botm::bot_strike_escape(p.position, s.at);
++                break;
++            }
++        const float h = hull_height_by_flags(move_def_, p.flags);
++        for (const Sentry& s : sentries_) {
++            if (s.team == p.team || !botm::bot_in_sentry(p.position, s.at)) continue;
++            if (map_->sight.trace_ray(s.at + Vec3{0, 100.0f, 0}, p.position + Vec3{0, h * 0.65f, 0}).hit()) continue;   // a wall between them
++            sentry_seen = true;
++            sentry_escape = botm::bot_sentry_escape(p.position, s.at);
++            break;
++        }
++    }
++
+     // ── Where to go ──
+     const NavGraph& g = map_->nav;
+     bool walking = false;
+@@ -574,20 +621,36 @@
+         // A target walks, it does not run.
+         if (b.skill == BotSkill::Target) cmd.buttons |= kButtonWalk;
+     }
+-    // At the objective with Use to hold (a plant, a defuse, the treasure, the girl): it stands and holds it.
++    // At the objective with Use to hold (a plant, a defuse, a revive, the treasure, the girl): it
++    // stands and holds it. A wall between the bot and the mark means it cannot plant, defuse or
++    // revive through it, so Use is only held with a clear line to the objective.
++    bool holding_use = false;
+     {
+         Vec3 objective;
+         bool use = false;
+-        if (!engaging && bot_mode_goal(p, objective, use, now) && use) {
++        if (!engaging && bot_mode_goal(p, objective, use, now) && use && bot_use_clear(p, objective)) {
+             cmd.forward = cmd.side = 0;
+             walking = false;
+             if (!(p.buttons & kButtonUse)) p.use_from = now;
+             p.buttons |= kButtonUse;
++            holding_use = true;
+         } else {
+             p.buttons &= u16(~kButtonUse);
+             p.use_from = 0;
+         }
+     }
++    // Out of an air strike's warning circle, and out of an enemy sentry's sight when not in a fight.
++    if (!holding_use && (in_strike || (sentry_seen && !engaging))) {
++        const Vec3 esc = in_strike ? strike_escape : sentry_escape;
++        const Vec3 to{esc.x - p.position.x, 0.0f, esc.z - p.position.z};
++        if (eng::length_sq(to) > 25.0f) {
++            b.yaw = approach(b.yaw, eng::forward_to_yaw(to), k.turn * dt);
++            cmd.yaw = b.yaw;
++            cmd.forward = 1.0f;
++            cmd.side = 0.0f;
++            walking = true;
++        }
++    }
+     if (undead(p) && enemy && enemy_d < 2000.0f) {
+         // Claws reach nothing from across a room: an undead runs straight at what it sees.
+         b.yaw = approach(b.yaw, eng::forward_to_yaw(enemy->position - p.position), k.turn * dt);
+@@ -709,6 +772,65 @@
+     track_fall(p, p.position, p.move.on_ground, p.move.on_ladder, now);
+ }
+ 
++// Use on an objective: a wall between the bot's eye and the mark (bomb site, planted bomb, downed
++// mate, treasure, girl) blocks the hold. A trace that stops on the mark's own crate or the floor
++// does not: `use_line_clear` allows for the last 90 cm.
++bool Match::bot_use_clear(const Player& p, const Vec3& at) const {
++    if (!map_) return true;
++    const Vec3 eye = p.position + Vec3{0, move_def_.stand_eye, 0};
++    const Vec3 target = at + Vec3{0, 40.0f, 0};
++    const float target_dist = eng::length(target - eye);
++    if (target_dist < 1.0f) return true;
++    const eng::TraceResult tr = map_->collision.trace_ray(eye, target);
++    return botm::use_line_clear(tr.hit(), eng::length(tr.end - eye), target_dist);
++}
++
++// A downed Battle Royale squad soldier drags itself at kBrCrawlSpeed toward its standing squadmate,
++// or toward the safe circle when the storm is on it; otherwise it stays down. It never fires or
++// uses anything while down.
++void Match::bot_crawl(Player& p, float dt, double now) {
++    if (!map_ || !p.bot) return;
++    const Player* mate = nullptr;
++    float best = 1e30f;
++    if (p.squad)
++        for (const auto& [mid, m] : players_) {
++            if (mid == p.id || m.left || !m.alive || m.downed || m.squad != p.squad) continue;
++            const float d = flat_dist(m.position, p.position);
++            if (d < best) best = d, mate = &m;
++        }
++    const bool outside = br_radius_ > 1.0f && flat_dist(p.position, br_center_) > br_radius_ - 50.0f;
++    Vec3 goal = p.position;
++    bool move = false;
++    switch (botm::br_down_crawl(phase_ == Phase::Live, br_in_drop(now), outside, mate != nullptr)) {
++        case botm::Crawl::ToMate:
++            goal = mate->position;
++            move = best > 80.0f;
++            break;
++        case botm::Crawl::ToSafe:
++            goal = br_center_;
++            move = true;
++            break;
++        default:
++            break;
++    }
++    if (!move) {
++        p.move.velocity = {};
++        p.velocity = {};
++        return;
++    }
++    MoveCmd cmd;
++    const Vec3 to{goal.x - p.position.x, 0.0f, goal.z - p.position.z};
++    cmd.yaw = p.bot->yaw = eng::length_sq(to) > 1.0e-4f ? eng::forward_to_yaw(to) : p.bot->yaw;
++    cmd.pitch = 0.0f;
++    cmd.forward = 1.0f;
++    simulate_move(p.move, cmd, dt, move_def_, map_->collision, float(kBrCrawlSpeed));
++    p.position = p.move.origin;
++    p.velocity = p.move.velocity;
++    p.yaw = cmd.yaw;
++    p.flags = u16(kFlagAlive | (p.move.on_ground ? kFlagOnGround : 0));
++    p.last_input = now;
++}
++
+ void Match::test_bots_pace(u8 pace) {
+     for (auto& [id, p] : players_)
+         if (p.bot) p.bot->test_pace = pace;
