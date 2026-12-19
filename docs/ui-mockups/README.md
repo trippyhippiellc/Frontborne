@@ -1,8 +1,8 @@
 # Home menu layout mockups (UI polish)
 
 These are flat layout sketches, not engine renders. The real look is checked on the owner's PC.
-Each screen is shown as two images at the 1600x900 stage fitted to 1280x720 (scale 0.8): the old
-layout (`*_before.png`) and the new layout (`*_after.png`). Drawn with Python and Pillow.
+Each screen is shown as two 800x450 flat wireframes (the 1600x900 stage drawn at scale 0.5, 3 colors):
+the old layout (`*_before.png`) and the new layout (`*_after.png`). Drawn with Python and Pillow.
 
 | Screen | Worst problem shown |
 |---|---|
@@ -34,6 +34,6 @@ layout (`*_before.png`) and the new layout (`*_after.png`). Drawn with Python an
 - `fork/ui_layout_selftest.cpp` (g++ -std=c++17, -IShared): 4086 checks, 0 failures at 1280x720
   and 1600x900: no two controls overlap, every control stays inside its panel, and the minimum
   font and button sizes hold.
-- Fresh-tree apply of the fork with the joined Home prints `Fork applied (298 files written)`.
+- Fresh-tree apply of the fork with the joined Home prints `Fork applied`.
 - `g++ -std=c++23 -fsyntax-only` on the joined `Home.cpp` inside the applied tree passes.
 - Not checked here: the running game (no MSVC, no renderer, no Direct3D 11 in this environment).
