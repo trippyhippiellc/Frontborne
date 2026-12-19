@@ -1,0 +1,373 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -96,15 +96,19 @@
+ // The HUD's digits (inf/0..9.tga and slash.tga, 32x32 with the figure in the middle half), `h`
+ // stage units tall. Returns the width drawn.
+ float digits(VanDrawList* dl, std::string_view s, float x, float y, float h, VanU32 tint, ui::Align align = ui::Align::Left) {
++    // Fixed keys: no string is built per digit per frame.
++    static constexpr const char* kDigitKey[10] = {"inf/0.tga", "inf/1.tga", "inf/2.tga", "inf/3.tga", "inf/4.tga",
++                                                  "inf/5.tga", "inf/6.tga", "inf/7.tga", "inf/8.tga", "inf/9.tga"};
++    static constexpr const char* kSlashKey = "inf/slash.tga";
+     const float adv = h * 0.56f;
+     const float w = adv * float(s.size());
+     if (align == ui::Align::Right) x -= w;
+     else if (align == ui::Align::Center) x -= w * 0.5f;
+     for (size_t i = 0; i < s.size(); ++i) {
+         const char c = s[i];
+-        std::string key;
+-        if (c >= '0' && c <= '9') key = std::string("inf/") + c + ".tga";
+-        else if (c == '/') key = "inf/slash.tga";
++        const char* key = nullptr;
++        if (c >= '0' && c <= '9') key = kDigitKey[c - '0'];
++        else if (c == '/') key = kSlashKey;
+         else continue;
+         const ui::Picture p = menu_art(key);
+         const float cx = x + adv * (float(i) + 0.5f);
+@@ -112,24 +116,32 @@
+             ui::picture(dl, p, cx - h * 0.5f + 1.5f, y + 1.5f, h, h, VAN_COL32(0, 0, 0, (tint >> VAN_COL32_A_SHIFT) * 3 / 4), false);
+             ui::picture(dl, p, cx - h * 0.5f, y, h, h, tint, false);
+         } else {
+-            ui::text(dl, ui::font_heading(), h, cx, y, tint, std::string(1, c), ui::Align::Center);
++            ui::text(dl, ui::font_heading(), h, cx, y, tint, std::string_view(&s[i], 1), ui::Align::Center);
+         }
+     }
+     return w;
+ }
+ 
+ // A force's HUD pieces are named for its model, with three exceptions the archive spells its own way.
+-std::string silhouette_key(std::string_view model, bool crouched) {
+-    std::string m(model);
++// Written into `out` (a reused member string): no allocation after the first call.
++std::string_view silhouette_key(std::string_view model, bool crouched, std::string& out) {
++    std::string_view m = model;
+     if (m == "delta") m = "deltaforce";
+     else if (m == "rokmc") m = "kormarine";
+     else if (m == "psu") m = "gsg9";   // the PSU has none of its own
+-    return "inf/sf_c_" + m + (crouched ? "_down.tga" : "_up.tga");
++    out.assign("inf/sf_c_");
++    out.append(m);
++    out.append(crouched ? "_down.tga" : "_up.tga");
++    return out;
+ }
+ 
+ }  // namespace
+ 
+ ui::Picture GameWorld::weapon_art(const WeaponDef& w, char kind) {
++    // Cached by weapon id and kind: the lower-cased key list and the table lookups run once, not
++    // once per feed row, weapon-box and switch-bar panel every frame (patches 1860-1899).
++    const u32 cache_key = (u32(w.id) << 8) | u32(u8(kind));
++    if (const auto it = weapon_art_cache_.find(cache_key); it != weapon_art_cache_.end()) return it->second;
+     const std::string id = sf::lower(art_model(w));
+     std::vector<std::string> keys;
+     switch (kind) {
+@@ -138,10 +150,30 @@
+         default: keys = {"inf/weapon/" + id + ".tga", "inf/weapon/h_" + id + ".bmp"}; break;
+     }
+     for (const std::string& k : keys)
+-        if (app_.data().resolve(sf::Pack::Menu, k)) return menu_art(k);
++        if (app_.data().resolve(sf::Pack::Menu, k)) {
++            const ui::Picture pic = menu_art(k);
++            weapon_art_cache_.emplace(cache_key, pic);
++            return pic;
++        }
+     // Not every gun has every picture: the feed falls back to the banner and the box to the shop's.
+-    if (kind == 'w') return weapon_art(w, 'h');
+-    return weapon_icon(app_, w);
++    const ui::Picture pic = kind == 'w' ? weapon_art(w, 'h') : weapon_icon(app_, w);
++    weapon_art_cache_.emplace(cache_key, pic);
++    return pic;
++}
++
++bool GameWorld::weapon_has_named_art(const WeaponDef& w) {
++    if (const auto it = weapon_named_cache_.find(w.id); it != weapon_named_cache_.end()) return it->second;
++    const std::string id = sf::lower(art_model(w));
++    const bool named = w.id < kFirstPackWeapon &&
++                       (app_.data().resolve(sf::Pack::Menu, "inf/weapon/" + id + ".tga") || app_.data().resolve(sf::Pack::Menu, "inf/weapon/h_" + id + ".bmp"));
++    weapon_named_cache_.emplace(w.id, named);
++    return named;
++}
++
++std::vector<const GameWorld::PlayerView*>& GameWorld::row_scratch() {
++    if (player_rows_.capacity() < size_t(kMaxMatchPlayers)) player_rows_.reserve(size_t(kMaxMatchPlayers));
++    player_rows_.clear();
++    return player_rows_;
+ }
+ 
+ // ── The crosshair ──────────────────────────────────────────────────────────────
+@@ -218,18 +250,23 @@
+     if (teams) {
+         dl->AddRectFilled(ui::stage(cx - hw + 1, top + 5), ui::stage(cx - hw + 7, bottom - 1), ui::col(pal.red, 0.9f));
+         dl->AddRectFilled(ui::stage(cx + hw - 7, top + 5), ui::stage(cx + hw - 1, bottom - 1), ui::col(pal.blue, 0.9f));
+-        ui::text(dl, ui::font_heading(), 28, cx - hw + 22, top + 10, ui::col(pal.red), std::to_string(red_score_).c_str());
+-        ui::text(dl, ui::font_heading(), 28, cx + hw - 22, top + 10, ui::col(pal.blue), std::to_string(blue_score_).c_str(), ui::Align::Right);
++        ui::text(dl, ui::font_heading(), 28, cx - hw + 22, top + 10, ui::col(pal.red), red_score_text_.get(red_score_), ui::Align::Left);
++        ui::text(dl, ui::font_heading(), 28, cx + hw - 22, top + 10, ui::col(pal.blue), blue_score_text_.get(blue_score_), ui::Align::Right);
+         if (mode_info(settings_.mode).rounds)
+-            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx, top + 38, ui::col(pal.text_dim), eng::str::format("ROUND %u", unsigned(round_)), ui::Align::Center);
++            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx, top + 38, ui::col(pal.text_dim), round_text_.get("ROUND ", int(round_)), ui::Align::Center);
+     } else {
+         ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx, top + 36, ui::col(pal.gold_bright), eng::str::upper(mode_name(settings_.mode)), ui::Align::Center);
+     }
+     const auto& rp = app_.session().ranked;
+     if (rp.known && !rp.label.empty() && app_.session().tv.signed_in) {
++        if (rp.rating != rating_shown_ || rp.label != rating_label_) {
++            rating_shown_ = rp.rating;
++            rating_label_ = rp.label;
++            rating_text_ = rp.label + "   " + std::to_string(rp.rating);
++        }
+         dl->AddRectFilled(ui::stage(L.rank.x0, L.rank.y0), ui::stage(L.rank.x1, L.rank.y1), VAN_COL32(10, 15, 22, 195));
+         dl->AddRectFilled(ui::stage(L.rank.x0, L.rank.y0), ui::stage(L.rank.x0 + 4, L.rank.y1), ui::col(pal.gold));
+-        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx + 2, L.rank.y0 + 3, ui::col(pal.gold_bright), rp.label + "   " + std::to_string(rp.rating), ui::Align::Center);
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx + 2, L.rank.y0 + 3, ui::col(pal.gold_bright), rating_text_, ui::Align::Center);
+     }
+ }
+ 
+@@ -485,7 +522,9 @@
+     }
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const float a = std::clamp((show - t) / 0.4f, 0.0f, 1.0f) * std::min(1.0f, t / 0.08f + 0.3f);
+-    const std::string key = part ? eng::str::format("inf/hitzone/hitzone_%s%d.tga", part, 1 + int(t * 16.0f) % 5) : "inf/hitzone/hitzone_basic.tga";
++    char key[40];
++    if (part) std::snprintf(key, sizeof key, "inf/hitzone/hitzone_%s%d.tga", part, 1 + int(t * 16.0f) % 5);
++    else std::snprintf(key, sizeof key, "inf/hitzone/hitzone_basic.tga");
+     const hudv2::Frame L = hudv2::frame(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
+     ui::picture(dl, menu_art(key), L.hitzone.x0, L.hitzone.y0, L.hitzone.w(), L.hitzone.h(), white(a * 0.95f), false);
+ }
+@@ -530,7 +569,12 @@
+ void GameWorld::draw_health() {
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
+-    const ForceDef* f = force(players_.contains(me_) ? players_.at(me_).force : 0);
++    const u8 force_id = players_.contains(me_) ? players_.at(me_).force : 0;
++    const ForceDef* f = force(force_id);
++    if (force_id != force_name_id_) {
++        force_name_id_ = force_id;
++        force_name_text_ = f ? eng::str::upper(f->name) : std::string("HEALTH");
++    }
+     const hudv2::Frame L = hudv2::frame(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
+     // Frontborne's vitals plate: slate card, orange edge, one big health number and a clean bar;
+     // in Battle Royale an armour bar under it. Labels use the minimum size (12).
+@@ -542,9 +586,9 @@
+     const int hp = std::max(0, health_);
+     const float frac = std::clamp(float(hp) / float(kMaxHealth), 0.0f, 1.0f);
+     const VanU32 ink = frac < 0.3f ? ui::col(pal.bad, ui::pulse(3.0f, 0.55f)) : ui::col(pal.text);
+-    if (f) ui::picture(dl, menu_art(silhouette_key(art_model(*f), move_.ducked)), x0 + 10, y0 + 10, 34, 68, VAN_COL32(210, 220, 232, 255), false);
+-    ui::text(dl, ui::font_heading(), hudv2::kFontHero, x0 + 54, y0 + 10, ink, std::to_string(hp).c_str());
+-    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x0 + 54, y0 + 66, ui::col(pal.text_dim), f ? eng::str::upper(f->name) : "HEALTH");
++    if (f) ui::picture(dl, menu_art(silhouette_key(art_model(*f), move_.ducked, silhouette_key_scratch_)), x0 + 10, y0 + 10, 34, 68, VAN_COL32(210, 220, 232, 255), false);
++    ui::text(dl, ui::font_heading(), hudv2::kFontHero, x0 + 54, y0 + 10, ink, hp_text_.get(hp));
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x0 + 54, y0 + 66, ui::col(pal.text_dim), force_name_text_);
+     // The ghost of what was lost, then what is left.
+     const float ghost = ui::follow("hpghost", frac, 0.6f);
+     const float bx0 = x0 + 180, bx1 = x1 - 16, by0 = y0 + 34, by1 = by0 + 9;
+@@ -559,7 +603,7 @@
+         dl->AddRectFilled(ui::stage(bx0, ay0), ui::stage(bx1, ay1), VAN_COL32(7, 10, 14, 230));
+         dl->AddRectFilled(ui::stage(bx0, ay0), ui::stage(bx0 + (bx1 - bx0) * af, ay1), VAN_COL32(120, 178, 232, 240));
+         dl->AddRect(ui::stage(bx0, ay0), ui::stage(bx1, ay1), ui::col(pal.bevel, 0.7f), 0, 0, ui::px(1.0f));
+-        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, bx0, y0 + 46, ui::col(pal.text_dim), eng::str::format("ARMOR %u", unsigned(mode_state_.br_armor)).c_str());
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, bx0, y0 + 46, ui::col(pal.text_dim), armor_text_.get("ARMOR ", int(mode_state_.br_armor)));
+     } else if (move_.tac_left > 0.0f || move_.tac_recharge > 0.0f) {
+         // Round 17: tactical sprint meter: time left while it runs, or the recharge before the next
+         // double-tap. Only shown while active or recharging; the plate says VITALS otherwise.
+@@ -578,7 +622,7 @@
+ // Your side, under the radar: the living first, the dead faded, a thin health bar for each.
+ void GameWorld::draw_team_list() {
+     if (!mode_info(settings_.mode).teams || me_undead()) return;
+-    std::vector<const PlayerView*> rows;
++    std::vector<const PlayerView*>& rows = row_scratch();   // reused member list, no per-frame heap
+     for (const auto& [id, p] : players_)
+         if (p.team == team_ && p.team != Team::Observer) rows.push_back(&p);
+     if (rows.empty()) return;
+@@ -599,8 +643,13 @@
+     dl->AddRectFilled(ui::stage(r.x0, r.y0), ui::stage(r.x0 + 3, r.y0 + 20), ui::col(side));
+     int alive = 0;
+     for (const PlayerView* p : rows) alive += p->alive ? 1 : 0;
+-    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, r.x0 + 10, r.y0 + 4, ui::col(pal.text_dim),
+-             eng::str::format("%s  %d/%d", team_ == Team::Blue ? "BLUE TEAM" : "RED TEAM", alive, int(rows.size())).c_str());
++    if (alive != team_head_alive_ || team_head_total_ != int(rows.size()) || team_head_side_ != int(team_)) {
++        team_head_alive_ = alive, team_head_total_ = int(rows.size()), team_head_side_ = int(team_);
++        char head[40];
++        std::snprintf(head, sizeof head, "%s  %d/%d", team_ == Team::Blue ? "BLUE TEAM" : "RED TEAM", alive, int(rows.size()));
++        team_head_text_ = head;
++    }
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, r.x0 + 10, r.y0 + 4, ui::col(pal.text_dim), team_head_text_);
+     float y = r.y0 + 23;
+     for (const PlayerView* p : rows) {
+         const bool me = p->id == me_;
+@@ -638,10 +687,14 @@
+     if (w->klass == WeaponClass::Knife) {
+         art_centred(dl, menu_art("inf/infinity.tga"), x1 - 62, y0 + 46, 34);
+     } else {
+-        const std::string ammo = w->klass == WeaponClass::Grenade ? std::to_string(c) : std::to_string(c) + " / " + std::to_string(r);
+-        ui::text(dl, ui::font_heading(), 38, x1 - 18, y0 + 12, low ? ui::col(pal.warn, ui::pulse(2.5f, 0.6f)) : ui::col(pal.text), ammo.c_str(), ui::Align::Right);
++        const std::string& ammo = w->klass == WeaponClass::Grenade ? ammo_single_text_.get(c) : ammo_text_.get(c, r);
++        ui::text(dl, ui::font_heading(), 38, x1 - 18, y0 + 12, low ? ui::col(pal.warn, ui::pulse(2.5f, 0.6f)) : ui::col(pal.text), ammo, ui::Align::Right);
+     }
+-    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x0 + 18, y0 + 18, ui::col(pal.text_dim), eng::str::upper(w->name).c_str());
++    if (w->id != weapon_name_id_) {
++        weapon_name_id_ = w->id;
++        weapon_name_text_ = eng::str::upper(w->name);
++    }
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x0 + 18, y0 + 18, ui::col(pal.text_dim), weapon_name_text_);
+     if (gun && reload_left_ > 0) {
+         const float f = 1.0f - reload_left_ / std::max(0.1f, w->reload_time);
+         dl->AddRectFilled(ui::stage(x0 + 12, y1 - 8), ui::stage(x1 - 12, y1 - 4), VAN_COL32(7, 10, 14, 230));
+@@ -686,7 +739,8 @@
+         const ui::Picture icon = weapon_art(*s, 'w');
+         const float ih = on ? 30 : 24, iw = icon.valid() ? ih * icon.w / std::max(1.0f, icon.h) : 0;
+         if (icon.valid()) ui::picture(dl, icon, W - 40 - iw, y - ih, iw, ih, on ? 0xFFFFFFFF : VAN_COL32(255, 255, 255, 110), false);
+-        ui::text(dl, ui::font_bold(), 13, W - 22, y - ih + 4, ui::col(on ? pal.gold_bright : pal.text_mute), std::to_string(int(cell_slot(size_t(k))) + 1), ui::Align::Right);
++        static constexpr const char* kCellKey[4] = {"1", "2", "3", "4"};
++        ui::text(dl, ui::font_bold(), 13, W - 22, y - ih + 4, ui::col(on ? pal.gold_bright : pal.text_mute), kCellKey[int(cell_slot(size_t(k))) & 3], ui::Align::Right);
+         y -= ih + 4;
+     }
+ }
+@@ -713,8 +767,9 @@
+         dl->AddRect(ui::stage(x, y), ui::stage(x + pw, y + ph), lit ? ui::col(pal.gold_bright, a) : ui::col(pal.bevel, a), 0, 0, ui::px(lit ? 2.0f : 1.0f));
+         if (lit) dl->AddRectFilled(ui::stage(x, y), ui::stage(x + pw, y + 3), ui::col(pal.gold, a));
+         float left = x + 6;
+-        if (badge > 0) {
+-            ui::text(dl, ui::font_heading(), 14, x + 8, y + 5, ui::col(pal.gold_bright, a), std::to_string(badge));
++        static constexpr const char* kBadge[5] = {"", "1", "2", "3", "4"};
++        if (badge > 0 && badge < 5) {
++            ui::text(dl, ui::font_heading(), 14, x + 8, y + 5, ui::col(pal.gold_bright, a), kBadge[badge]);
+             left = x + 22;
+         }
+         const WeaponDef* w = my_weapon(cell);
+@@ -723,10 +778,8 @@
+             return;
+         }
+         // The gun's own HUD picture, its name drawn into it (inf/weapon/<id>.tga, the weapon box's);
+-        // a gun with none, ours and its name written.
+-        const std::string id = sf::lower(art_model(*w));
+-        const bool named = w->id < kFirstPackWeapon && (app_.data().resolve(sf::Pack::Menu, "inf/weapon/" + id + ".tga") ||
+-                                                        app_.data().resolve(sf::Pack::Menu, "inf/weapon/h_" + id + ".bmp"));
++        // a gun with none, ours and its name written. Lookups are cached per weapon (patches 1860-1899).
++        const bool named = weapon_has_named_art(*w);
+         const ui::Picture pic = weapon_art(*w, 'b');
+         if (pic.valid()) {
+             const float bw = x + pw - 6 - left, bh = ph - 8;
+@@ -739,7 +792,7 @@
+         // A throwable: how many of it are left.
+         if (w->klass == WeaponClass::Grenade) {
+             const int n = clip_[size_t(cell)] + reserve_[size_t(cell)];
+-            ui::text(dl, ui::font_bold(), 12, x + pw - 6, y + 5, ui::col(n > 0 ? pal.text : pal.bad, a), "x" + std::to_string(n), ui::Align::Right);
++            ui::text(dl, ui::font_bold(), 12, x + pw - 6, y + 5, ui::col(n > 0 ? pal.text : pal.bad, a), throw_count_text_.get("x", n), ui::Align::Right);
+         }
+     };
+     // A panel a key, along the bottom between the health and ammo plates (HudLayout.hpp): 1 the
+@@ -751,13 +804,14 @@
+     const float x0 = L.weapon_bar.x0;
+     const float y0 = ui::stage_h() - 24 - kH;
+     for (int k = 0; k < int(Slot::Throw); ++k) panel(x0 + float(k) * (pw + kGap), y0, pw, kH, k, k + 1, slot_ == k);
+-    std::vector<int> thrown;
++    int thrown[kLoadoutSlots];
++    size_t n_thrown = 0;
+     for (size_t c = kFirstThrowCell; c < kLoadoutSlots; ++c)
+-        if (loadout_[c] != kNoWeapon) thrown.push_back(int(c));
++        if (loadout_[c] != kNoWeapon) thrown[n_thrown++] = int(c);
+     const float tx = x0 + float(Slot::Throw) * (pw + kGap);
+-    if (thrown.empty()) panel(tx, y0, pw, kH, int(kFirstThrowCell), int(Slot::Throw) + 1, false);
++    if (n_thrown == 0) panel(tx, y0, pw, kH, int(kFirstThrowCell), int(Slot::Throw) + 1, false);
+     float ty = y0;
+-    for (size_t i = 0; i < thrown.size(); ++i) {
++    for (size_t i = 0; i < n_thrown; ++i) {
+         const float ph = i == 0 ? kH : kThrowH;
+         panel(tx, ty, pw, ph, thrown[i], i == 0 ? int(Slot::Throw) + 1 : 0, slot_ == thrown[i]);
+         ty -= ph + 4;
+@@ -925,8 +979,16 @@
+     float x = L.streak.x0;
+     const float y = L.streak.y0;
+     const unsigned cyc = app_.settings().bind(Action::StreakCycle), use = app_.settings().bind(Action::StreakUse);
+-    const std::string cyc_name = cyc ? eng::Input::binding_name(cyc) : "-";
+-    const std::string use_name = use ? eng::Input::binding_name(use) : "-";
++    if (cyc != streak_cyc_code_) {
++        streak_cyc_code_ = cyc;
++        streak_cyc_name_ = cyc ? eng::Input::binding_name(cyc) : "-";
++        streak_cyc_bracket_ = "[" + streak_cyc_name_ + "]";
++    }
++    if (use != streak_use_code_) {
++        streak_use_code_ = use;
++        streak_use_name_ = use ? eng::Input::binding_name(use) : "-";
++    }
++    const std::string& use_name = streak_use_name_;
+     for (int k = 0; k < kStreakSlots; ++k) {
+         const Streak s = Streak(m.streak_slots[size_t(k)]);
+         const bool sel = s != Streak::None && k == int(m.streak_sel);
+@@ -935,10 +997,10 @@
+         if (sel) dl->AddRectFilled(ui::stage(x, y), ui::stage(x + w, y + 2), ui::col(pal.gold, 0.9f));
+         if (s != Streak::None) {
+             ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x + w * 0.5f, y + 4, ui::col(sel ? pal.gold_bright : pal.text), streak_def(s).short_name, ui::Align::Center);
+-            ui::text(dl, ui::font_body(), hudv2::kFontSmall, x + w * 0.5f, y + 21, ui::col(pal.text_dim), sel ? use_name : ("[" + cyc_name + "]"), ui::Align::Center);
++            ui::text(dl, ui::font_body(), hudv2::kFontSmall, x + w * 0.5f, y + 21, ui::col(pal.text_dim), sel ? use_name : streak_cyc_bracket_, ui::Align::Center);
+         } else {
+             const u16 nxt = next_streak_score(m.streak_score);
+-            ui::text(dl, ui::font_body(), hudv2::kFontSmall, x + w * 0.5f, y + 12, ui::col(pal.text_dim), nxt ? eng::str::format("NEXT %u PTS", unsigned(nxt)) : std::string("-"), ui::Align::Center);
++            ui::text(dl, ui::font_body(), hudv2::kFontSmall, x + w * 0.5f, y + 12, ui::col(pal.text_dim), nxt ? next_streak_text_.get("NEXT ", int(nxt), " PTS") : "-", ui::Align::Center);
+         }
+         x += w + gap;
+     }
+@@ -979,6 +1041,7 @@
+         if (control_) touch_.draw(VanGui::GetBackgroundDrawList(), app_.settings().touch);
+     };
+     if (hud_hidden_) {
++        if (perf_.on) draw_perf_overlay();
+         draw_touch();
+         draw_chat();
+         if (scoreboard_ || match_over_ || test_scores_) draw_scoreboard();
+@@ -1034,6 +1097,7 @@
+     const bool picking = test_undead_ != Undead::None ? test_undead_picking_ : role && (role->flags & kRolePicking) && !pick_sent_;
+     if (!alive_ && !match_over_ && !picking) draw_death(now);
+     draw_netgraph(now);
++    if (perf_.on) draw_perf_overlay();   // F7: small readout in the bottom-left corner, off by default
+ 
+     draw_touch();
+     draw_chat();
+@@ -1222,7 +1286,7 @@
+     }
+ 
+     // Who goes where: by side into the halves (a one-panel board: everyone, the best first).
+-    std::vector<const PlayerView*> rows;
++    std::vector<const PlayerView*>& rows = row_scratch();   // reused member list, no per-frame heap
+     for (const auto& [id, p] : players_)
+         if (p.team != Team::Observer) rows.push_back(&p);
+     std::sort(rows.begin(), rows.end(), [](const PlayerView* a, const PlayerView* c) {
+@@ -1501,6 +1565,38 @@
+     }
+ }
+ 
++// ── F7: the perf readout (patches 1860-1899) ────────────────────────────────────
++// Off by default; nothing is scanned or drawn while perf_.on is false. When on: fps, average and
++// worst frame time of the last second (from perf::Overlay::frame in update()), ping, player and
++// bot counts, and the live tracer / impact / teammate-tag counts. Same slate card and font as the
++// HUD, in the bottom-left corner above the health plate.
++void GameWorld::draw_perf_overlay() {
++    perf::PlayerCounts counts;   // one pass: players and bots together
++    for (const auto& [id, p] : players_) {
++        (void)p;
++        counts.add(is_bot_id(id));
++    }
++    perf_.set_counts(counts.players, counts.bots, int(feedback_.tracer_count()), int(feedback_.impact_count()), tags_drawn_,
++                     offline_ ? 0 : int(app_.session().ping_ms()));
++    VanDrawList* dl = VanGui::GetBackgroundDrawList();
++    const ui::Palette& pal = ui::pal();
++    const hudv2::Frame L = hudv2::frame(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
++    const float x0 = L.health.x0, y1 = L.health.y0 - 8.0f * L.s, h = 56.0f * L.s, w = 270.0f * L.s;
++    const float y0 = y1 - h;
++    dl->AddRectFilledMultiColor(ui::stage(x0, y0), ui::stage(x0 + w, y1), VAN_COL32(24, 33, 45, 222), VAN_COL32(24, 33, 45, 222), VAN_COL32(9, 14, 20, 205),
++                                VAN_COL32(9, 14, 20, 205));
++    dl->AddRect(ui::stage(x0, y0), ui::stage(x0 + w, y1), ui::col(pal.bevel, 0.75f), 0, 0, ui::px(1.0f));
++    dl->AddRectFilled(ui::stage(x0, y0), ui::stage(x0 + 64.0f * L.s, y0 + 2.0f * L.s), ui::col(pal.gold));
++    char l1[96], l2[96], l3[96];
++    std::snprintf(l1, sizeof l1, "%.0f fps   %.1f ms avg   %.1f ms worst", perf_.fps, perf_.avg_ms, perf_.worst_last_s);
++    std::snprintf(l2, sizeof l2, "ping %d ms   players %d   bots %d", perf_.ping_ms, perf_.players, perf_.bots);
++    std::snprintf(l3, sizeof l3, "tracers %d   impacts %d   tags %d", perf_.tracers, perf_.impacts, perf_.tags);
++    const float tx = x0 + 10.0f * L.s;
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, tx, y0 + 6.0f * L.s, ui::col(pal.gold_bright), l1, ui::Align::Left, false);
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, tx, y0 + 22.0f * L.s, ui::col(pal.text), l2, ui::Align::Left, false);
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, tx, y0 + 38.0f * L.s, ui::col(pal.text_dim), l3, ui::Align::Left, false);
++}
++
+ // ── H, B and O ─────────────────────────────────────────────────────────────────
+ 
+ // What H or B just did, the original's way ("[Blood effect off]"): a line at the top left for a few
