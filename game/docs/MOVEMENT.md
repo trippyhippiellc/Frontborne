@@ -4,7 +4,8 @@ Patches **1580-1587** (`Shared/Game/Protocol.hpp`, `Shared/Game/Movement.hpp/.cp
 `Server/Source/Match.hpp/.cpp`, `Client/Source/Game/World/GameWorld.hpp/.cpp`, `Hud.cpp`) and
 `fork/devcontent/WeaponMotion.hpp` (copied to `Shared/Game/WeaponMotion.hpp` by
 `Get-Source.ps1`). New self-test: `game/fork/movement_selftest.cpp`.
-Protocol stays **28**: all new button and flag bits fit in the existing `u16` fields of `Input`.
+Protocol stays **28** at this round; all new button and flag bits fit in the existing `u16` fields
+of `Input`. The current protocol on `main` is 38 (see `README.md`).
 
 ## Controls (what the player presses)
 
@@ -59,7 +60,7 @@ Slide starts only on the ground while holding Shift in run mode with forward inp
 
 ## Server authority
 
-The client still predicts its own position and sends it in `Input` (protocol 28, same packet).
+The client still predicts its own position and sends it in `Input` (protocol 38, same packet).
 The server checks new claims with the same shared code the client uses.
 
 - `Input::buttons` gains `kButtonSprint` (raw Shift), and uses the existing `kButtonFire` /
