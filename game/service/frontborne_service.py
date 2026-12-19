@@ -506,7 +506,10 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.fail(409 if "already" in text or "not complete" in text else 400, text)
             return True
-        if path == "/v1/queue/quick" and method == "POST":
+        if path == "/v1/queue/quick" and method in ("POST", "GET"):
+            if method == "GET":
+                self.send_json(200, matchmaking.quick_queue_payload(s, acc["id"]))
+                return True
             if not self.rate_guard("queue", acc["id"]):
                 return True
             matchmaking.handle_quick_queue(self, acc, body)
@@ -543,6 +546,8 @@ class Handler(BaseHTTPRequestHandler):
             progression.ensure_account(acc)
             self.send_json(200, {"ok": True, "loadout": list(acc["loadout"]), "owned": list(acc["owned"]),
                                  "owned_forces": list(acc.get("owned_forces", [])), "owned_items": list(acc.get("owned_items", [])),
+                                 "owned_attachments": list(acc.get("owned_attachments", [])),
+                                 "attachments": {code: dict(slots) for code, slots in acc.get("attachments", {}).items()},
                                  "force": int(acc.get("force", 0)), "equipped_items": list(acc.get("equipped_items", [])),
                                  "me": progression._account_me(s, acc)})
             return True
@@ -550,9 +555,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self.rate_guard("loadout", acc["id"]):
                 return True
             weapons = body.get("weapons", body.get("loadout", body.get("slots")))
-            ok, text = progression.save_loadout(s, acc, weapons, body.get("force"), body.get("equipped"))
+            ok, text = progression.save_loadout(s, acc, weapons, body.get("force"), body.get("equipped"), body.get("attachments"))
             if ok:
-                self.send_json(200, {"ok": True, "text": text, "loadout": list(acc["loadout"]), "me": progression._account_me(s, acc)})
+                self.send_json(200, {"ok": True, "text": text, "loadout": list(acc["loadout"]),
+                                     "attachments": {code: dict(slots) for code, slots in acc.get("attachments", {}).items()},
+                                     "me": progression._account_me(s, acc)})
             else:
                 self.fail(400, text)
             return True
