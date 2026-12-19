@@ -1,0 +1,12 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -54,7 +54,8 @@
+     {"spray", "SPRAY", "Spray", 'T', 0},
+     {"drop_weapon", "WEAPON_DROP", "Drop the weapon (hold)", 'F', 0},
+     {"pick_up", "ACQUIRE_WEAPON", "Pick up a weapon", 'K', 0},
+-    {"throw_frag", "THROW_FRAG", "Throw frag (hold to cook)", 'G', eng::kPadStart},
++    {"throw_frag", "THROW_FRAG", "Throw selected throwable (hold to cook frag)", 'G', eng::kPadStart},
++    {"throw_cycle", "THROW_CYCLE", "Next throwable (frag, smoke, flash)", 'J', 0},
+     {"objective", "OBJECTIVE", "The mission (hold)", 'O', 0},
+     {"hide_hud", "HIDE_HUD", "Hide the HUD", 'H', 0},
+     {"blood", "BLOOD", "Blood on / off", 'B', 0},

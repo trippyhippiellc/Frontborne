@@ -1,0 +1,12 @@
+--- a/Client/Source/Game/Settings.hpp
++++ b/Client/Source/Game/Settings.hpp
+@@ -86,7 +86,8 @@
+     // shared F with LAST_USED_WEAPON): on the same key as Last weapon, a tap is that and a hold drops.
+     DropWeapon,
+     PickUpWeapon,             // config.cfg ACQUIRE_WEAPON: the gun at your feet into its slot (yours goes down for it)
+-    ThrowFrag,                // the built-in frag grenade: hold to cook, release to throw (Game/Frag.hpp)
++    ThrowFrag,                // the selected built-in throwable: hold to cook the frag, release to throw
++    ThrowCycle,               // next built-in throwable: frag, smoke, flash (Game/Throwables.hpp)
+     Objective,                // config.cfg OBJECTIVE: the mission's briefing while held
+     HideHud,                  // the original's H: the HUD off and on again
+     Blood,                    // the original's B: blood on and off

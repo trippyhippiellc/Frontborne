@@ -1,0 +1,44 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -22,6 +22,7 @@
+ #include "Game/Render/WorldRenderer.hpp"
+ #include "Game/Rules.hpp"
+ #include "Game/Frag.hpp"
++#include "Game/Throwables.hpp"
+ #include "Game/Attachments.hpp"
+ #include "Game/Cosmetics.hpp"
+ #include "Game/WeaponMotion.hpp"
+@@ -401,7 +402,7 @@
+     void update_remote(float dt);
+     void fire();
+     void throw_grenade();
+-    void send_frag_action(u8 op);
++    void send_frag_action(u8 op, u8 kind = 0);
+     void say_radio(u8 group, u8 line);
+     void spawn_local(const proto::Spawn& s);
+     eng::Vec3 spawn_point(Team team, u8 index) const;
+@@ -849,11 +850,22 @@
+         frag::State state{};
+         float tumble = 0;
+     };
+-    std::array<FragView, frag::kMaxLive> frag_fly_{};
+-    u8 frags_left_ = 0;
++    std::array<FragView, frag::kMaxLive * ::lsf::thrown::kKinds> frag_fly_{};
++    // Throwables round 2 (patches 2140-2179): one count per kind (frag, smoke, flash), which one
++    // is selected, and the server's smoke clouds (fixed cap, no heap).
++    std::array<u8, size_t(::lsf::thrown::kKinds)> throw_left_{1, 1, 1};
++    u8 throw_sel_ = 0;
+     bool frag_cooking_ = false;
+     double frag_cook_from_ = 0;
+     double frag_out_at_ = -10;
++    u8 throw_out_kind_ = 0;
++    struct SmokeView {
++        bool active = false;
++        u32 id = 0;
++        eng::Vec3 pos;
++        double from = 0, until = 0;
++    };
++    std::array<SmokeView, ::lsf::thrown::kMaxLive> smoke_clouds_{};
+     struct Smoke {
+         eng::Vec3 pos;
+         double until;

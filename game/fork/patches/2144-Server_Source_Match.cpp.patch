@@ -1,0 +1,469 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -56,6 +56,27 @@
+     return id;
+ }
+ 
++// The weapons the built-in smoke grenade and flashbang are told and counted as (m18, flashbang).
++u16 smoke_grenade_id() {
++    static const u16 id = [] {
++        if (const WeaponDef* m18 = weapon_by_model("m18")) return m18->id;
++        for (const WeaponDef& w : weapons())
++            if (w.grenade == GrenadeKind::Smoke) return w.id;
++        return kNoWeapon;
++    }();
++    return id;
++}
++
++u16 flash_grenade_id() {
++    static const u16 id = [] {
++        if (const WeaponDef* fb = weapon_by_model("flashbang")) return fb->id;
++        for (const WeaponDef& w : weapons())
++            if (w.grenade == GrenadeKind::Flash) return w.id;
++        return kNoWeapon;
++    }();
++    return id;
++}
++
+ }  // namespace
+ 
+ namespace {
+@@ -456,8 +477,11 @@
+     p.respawn_at = -1;
+     p.spawned_at = now;
+     p.frags = 1;   // one built-in frag each life (BR starts with one too)
++    p.smokes = ::lsf::thrown::kCarry;   // and one smoke and one flash (patches 2140-2179)
++    p.flashes = ::lsf::thrown::kCarry;
+     p.frag_cooking = false;
+-    p.frag_last_throw = -10;
++    p.frag_last_throw = p.smoke_last_throw = p.flash_last_throw = -10;
++    p.blind_until = 0;
+     p.damaged_by.clear();
+     p.velocity = {};
+     p.sees.clear();
+@@ -808,6 +832,8 @@
+                 if (!p.left && p.loaded && !p.alive && p.respawn_at > 0 && now >= p.respawn_at) spawn(p, now);
+             tick_frags(now);
+             if (phase_ != Phase::Live) return;   // a frag ended the round (or the game)
++            tick_throwables(now);
++            if (phase_ != Phase::Live) return;
+             mode_tick(now);
+             if (phase_ != Phase::Live) return;   // the game type ended the round (or the game)
+             if (lsf::dev::enabled()) dev_tick(now);
+@@ -1559,14 +1585,19 @@
+     fx.origin = at;
+     Player* by = player(owner);
+     fx.frags_left = by ? by->frags : 0;
++    fx.smokes_left = by ? by->smokes : 0;
++    fx.flashes_left = by ? by->flashes : 0;
+     to_all(encode(fx));
+     if (by && !by->left) frag_blast(*by, wid, at, now);
+ }
+ 
+ void Match::clear_frags() {
+     for (LiveFrag& f : frags_) f.active = false;
+-    for (auto& [id, p] : players_) p.frag_cooking = false;
++    for (LiveThrow& s : smokes_) s.active = false;
++    for (LiveThrow& f : flashes_) f.active = false;
++    for (auto& [id, p] : players_) p.frag_cooking = false, p.blind_until = 0;
+     frag_accum_ = 0.0;
++    throw_accum_ = 0.0;
+ }
+ 
+ void Match::on_frag_action(Player& p, const FragAction& m, double now) {
+@@ -1600,6 +1631,8 @@
+         fx.weapon = wid;
+         fx.origin = at;
+         fx.frags_left = p.frags;
++        fx.smokes_left = p.smokes;
++        fx.flashes_left = p.flashes;
+         to_all(encode(fx));
+         frag_blast(p, wid, at, now);
+         return;
+@@ -1641,6 +1674,8 @@
+     fx.velocity = f.state.vel;
+     fx.fuse = f.state.fuse;
+     fx.frags_left = p.frags;
++    fx.smokes_left = p.smokes;
++    fx.flashes_left = p.flashes;
+     to_all(encode(fx));
+ }
+ 
+@@ -1667,6 +1702,8 @@
+         fx.weapon = wid;
+         fx.origin = at;
+         fx.frags_left = p.frags;
++        fx.smokes_left = p.smokes;
++        fx.flashes_left = p.flashes;
+         to_all(encode(fx));
+         frag_blast(p, wid, at, now);
+         if (phase_ != Phase::Live) return;
+@@ -1698,6 +1735,226 @@
+     if (frag_accum_ > double(::lsf::frag::kStep) * 2.0) frag_accum_ = 0.0;
+ }
+ 
++// ── Smoke grenade and flashbang (patches 2140-2179, Game/Throwables.hpp) ───────
++
++// A line of sight through a live smoke sphere is blocked, for players, bots and the server's own
++// vision checks. Smoke does not block movement (nothing here touches the collision mesh).
++bool Match::smoke_blocks(const Vec3& a, const Vec3& b, double now) const {
++    if (snd_frozen(now)) return false;   // S&D freeze: no cloud blocks sight yet
++    for (const LiveThrow& s : smokes_) {
++        if (!s.active || !s.cloud || now < s.popped_at || now > s.until) continue;
++        if (::lsf::thrown::smoke_blocks(a, b, ::lsf::thrown::smoke_center(s.state.pos), float(now - s.popped_at))) return true;
++    }
++    return false;
++}
++
++void Match::on_smoke_action(Player& p, const FragAction& m, double now) {
++    if (phase_ != Phase::Live || !p.alive || p.downed || p.left || p.team == Team::Observer) return;
++    if (m.op != 1) return;   // no cooking: the throw is on release
++    if (now - p.smoke_last_throw < double(::lsf::thrown::kCooldown) || p.smokes == 0) return;
++    int live = 0, mine = 0;
++    LiveThrow* slot = nullptr;
++    for (LiveThrow& s : smokes_) {
++        if (!s.active) {
++            if (!slot) slot = &s;
++            continue;
++        }
++        ++live;
++        if (s.owner == p.id) ++mine;
++    }
++    if (live >= ::lsf::thrown::kMaxLive || mine >= ::lsf::thrown::kMaxPerPlayer || !slot) return;
++    const Vec3 eye = p.position + Vec3{0, eye_height_by_flags(move_def_, p.flags), 0};
++    const Vec3 aim = eng::angles_to_forward(p.yaw, p.pitch);
++    Vec3 origin = eye + aim * ::lsf::frag::kSpawnForward;
++    if (map_ && !map_->collision.empty()) {
++        const eng::TraceResult tr = map_->collision.trace_ray(eye, origin);
++        if (tr.hit() && !tr.start_solid) origin = eye + (origin - eye) * std::max(0.0f, tr.fraction - 0.02f);
++    }
++    LiveThrow& s = *slot;
++    s.active = true;
++    s.cloud = false;
++    s.id = ++next_frag_id_;
++    s.owner = p.id;
++    s.weapon = smoke_grenade_id();
++    s.state = {};
++    s.state.pos = origin;
++    s.state.vel = ::lsf::frag::throw_velocity(aim);
++    s.state.fuse = ::lsf::thrown::kSmokeFuse;
++    --p.smokes;
++    p.smoke_last_throw = now;
++    FragFx fx;
++    fx.id = s.id;
++    fx.owner = p.id;
++    fx.op = 0;
++    fx.kind = ::lsf::thrown::kKindSmoke;
++    fx.weapon = s.weapon;
++    fx.origin = origin;
++    fx.velocity = s.state.vel;
++    fx.fuse = s.state.fuse;
++    fx.frags_left = p.frags;
++    fx.smokes_left = p.smokes;
++    fx.flashes_left = p.flashes;
++    to_all(encode(fx));
++}
++
++void Match::on_flash_action(Player& p, const FragAction& m, double now) {
++    if (phase_ != Phase::Live || !p.alive || p.downed || p.left || p.team == Team::Observer) return;
++    if (m.op != 1) return;
++    if (now - p.flash_last_throw < double(::lsf::thrown::kCooldown) || p.flashes == 0) return;
++    int live = 0, mine = 0;
++    LiveThrow* slot = nullptr;
++    for (LiveThrow& f : flashes_) {
++        if (!f.active) {
++            if (!slot) slot = &f;
++            continue;
++        }
++        ++live;
++        if (f.owner == p.id) ++mine;
++    }
++    if (live >= ::lsf::thrown::kMaxLive || mine >= ::lsf::thrown::kMaxPerPlayer || !slot) return;
++    const Vec3 eye = p.position + Vec3{0, eye_height_by_flags(move_def_, p.flags), 0};
++    const Vec3 aim = eng::angles_to_forward(p.yaw, p.pitch);
++    Vec3 origin = eye + aim * ::lsf::frag::kSpawnForward;
++    if (map_ && !map_->collision.empty()) {
++        const eng::TraceResult tr = map_->collision.trace_ray(eye, origin);
++        if (tr.hit() && !tr.start_solid) origin = eye + (origin - eye) * std::max(0.0f, tr.fraction - 0.02f);
++    }
++    LiveThrow& f = *slot;
++    f.active = true;
++    f.cloud = false;
++    f.id = ++next_frag_id_;
++    f.owner = p.id;
++    f.weapon = flash_grenade_id();
++    f.state = {};
++    f.state.pos = origin;
++    f.state.vel = ::lsf::frag::throw_velocity(aim);
++    f.state.fuse = ::lsf::thrown::kFlashFuse;
++    --p.flashes;
++    p.flash_last_throw = now;
++    FragFx fx;
++    fx.id = f.id;
++    fx.owner = p.id;
++    fx.op = 0;
++    fx.kind = ::lsf::thrown::kKindFlash;
++    fx.weapon = f.weapon;
++    fx.origin = origin;
++    fx.velocity = f.state.vel;
++    fx.fuse = f.state.fuse;
++    fx.frags_left = p.frags;
++    fx.smokes_left = p.smokes;
++    fx.flashes_left = p.flashes;
++    to_all(encode(fx));
++}
++
++void Match::pop_smoke(LiveThrow& s, double now) {
++    s.state.resting = true;
++    s.cloud = true;
++    s.popped_at = now;
++    s.until = now + double(::lsf::thrown::kSmokeLife);
++    FragFx fx;
++    fx.id = s.id;
++    fx.owner = s.owner;
++    fx.op = 1;
++    fx.kind = ::lsf::thrown::kKindSmoke;
++    fx.weapon = s.weapon;
++    fx.origin = ::lsf::thrown::smoke_center(s.state.pos);
++    Player* by = player(s.owner);
++    fx.frags_left = by ? by->frags : 0;
++    fx.smokes_left = by ? by->smokes : 0;
++    fx.flashes_left = by ? by->flashes : 0;
++    to_all(encode(fx));
++}
++
++void Match::explode_flash(LiveThrow& f, double now) {
++    const u32 id = f.id, owner = f.owner;
++    const u16 wid = f.weapon;
++    const Vec3 at = f.state.pos;
++    f.active = false;
++    FragFx fx;
++    fx.id = id;
++    fx.owner = owner;
++    fx.op = 1;
++    fx.kind = ::lsf::thrown::kKindFlash;
++    fx.weapon = wid;
++    fx.origin = at;
++    Player* by = player(owner);
++    fx.frags_left = by ? by->frags : 0;
++    fx.smokes_left = by ? by->smokes : 0;
++    fx.flashes_left = by ? by->flashes : 0;
++    to_all(encode(fx));
++    if (by && !by->left) flash_blast(*by, wid, at, now);
++}
++
++// The flashbang going off: every soldier with a line of sight to it (walls and smoke block it)
++// is blinded for a time from distance and facing. The server decides and sends each soldier it.
++void Match::flash_blast(Player& by, u16 weapon_id, const Vec3& at, double now) {
++    (void)weapon_id;
++    if (phase_ != Phase::Live || snd_frozen(now)) return;
++    for (auto& [id, o] : players_) {
++        if (o.left || !o.alive || o.team == Team::Observer) continue;
++        const Vec3 eye = o.position + Vec3{0, eye_height_by_flags(move_def_, o.flags), 0};
++        const Vec3 aim = eng::angles_to_forward(o.yaw, o.pitch);
++        const Vec3 to = at - eye;
++        const float d = eng::length(to);
++        if (d > ::lsf::thrown::kFlashMaxDist) continue;
++        if (map_ && !map_->collision.empty()) {
++            const eng::TraceResult tr = map_->collision.trace_ray(at + Vec3{0, 2, 0}, eye);
++            if (tr.hit() && !tr.start_solid && tr.fraction < 0.999f) continue;
++        }
++        if (smoke_blocks(at, eye, now)) continue;
++        const Vec3 dir = d > 1e-3f ? to * (1.0f / d) : Vec3{0, 0, 1};
++        float secs = ::lsf::thrown::blind_seconds(d, eng::dot(aim, dir));
++        if (&o != &by && o.team == by.team) secs *= ::lsf::thrown::kFlashTeamScale;
++        if (secs <= 0.0f) continue;
++        o.blind_until = std::max(o.blind_until, now + double(secs));
++        if (!o.bot) {
++            FlashBlind fb;
++            fb.player = o.id;
++            fb.seconds = secs;
++            server_.send(o.id, encode(fb));
++        }
++    }
++}
++
++void Match::tick_throwables(double now) {
++    if (phase_ != Phase::Live) return;
++    if (throw_last_ <= 0.0) {
++        throw_last_ = now;
++        return;
++    }
++    double dt = now - throw_last_;
++    throw_last_ = now;
++    if (dt <= 0.0) return;
++    throw_accum_ += std::min(dt, 0.25);
++    int steps = 0;
++    while (throw_accum_ >= double(::lsf::frag::kStep) && steps < ::lsf::frag::kMaxSteps) {
++        throw_accum_ -= double(::lsf::frag::kStep);
++        ++steps;
++        for (LiveThrow& s : smokes_) {
++            if (!s.active || s.cloud) continue;
++            s.state.fuse -= ::lsf::frag::kStep;
++            const bool popped = s.state.fuse <= 0.0f;
++            ::lsf::frag::step(s.state, ::lsf::frag::kStep, [&](const Vec3& a, const Vec3& b, Vec3& h, Vec3& n) { return trace_frag(a, b, h, n); });
++            if (popped) {
++                pop_smoke(s, now);
++                if (phase_ != Phase::Live) return;
++            }
++        }
++        for (LiveThrow& f : flashes_) {
++            if (!f.active) continue;
++            f.state.fuse -= ::lsf::frag::kStep;
++            const bool exploded = f.state.fuse <= 0.0f;
++            ::lsf::frag::step(f.state, ::lsf::frag::kStep, [&](const Vec3& a, const Vec3& b, Vec3& h, Vec3& n) { return trace_frag(a, b, h, n); });
++            if (exploded) {
++                explode_flash(f, now);
++                if (phase_ != Phase::Live) return;
++            }
++        }
++    }
++    if (throw_accum_ > double(::lsf::frag::kStep) * 2.0) throw_accum_ = 0.0;
++    for (LiveThrow& s : smokes_) if (s.active && s.cloud && now > s.until) s.active = false;
++}
++
+ // ── Frag test hooks (fork/grenade_selftest.cpp) ───────────────────────────────
+ 
+ u32 Match::test_add_player(Team team) {
+@@ -1789,6 +2046,71 @@
+ void Match::test_set_frags(u32 id, int frags) {
+     if (Player* p = player(id)) p->frags = u8(std::clamp(frags, 0, 255));
+ }
++int Match::test_throw_count(u32 id, u8 kind) const {
++    auto it = players_.find(id);
++    if (it == players_.end()) return 0;
++    return kind == ::lsf::thrown::kKindSmoke ? it->second.smokes : kind == ::lsf::thrown::kKindFlash ? it->second.flashes : it->second.frags;
++}
++void Match::test_set_throw(u32 id, u8 kind, int n) {
++    if (Player* p = player(id)) {
++        if (kind == ::lsf::thrown::kKindSmoke) p->smokes = u8(std::clamp(n, 0, 255));
++        else if (kind == ::lsf::thrown::kKindFlash) p->flashes = u8(std::clamp(n, 0, 255));
++        else p->frags = u8(std::clamp(n, 0, 255));
++    }
++}
++int Match::test_live_smokes() const {
++    int n = 0;
++    for (const LiveThrow& s : smokes_) n += s.active ? 1 : 0;
++    return n;
++}
++int Match::test_live_flashes() const {
++    int n = 0;
++    for (const LiveThrow& f : flashes_) n += f.active ? 1 : 0;
++    return n;
++}
++bool Match::test_smoke_center(u32 owner, Vec3& center) const {
++    for (const LiveThrow& s : smokes_)
++        if (s.active && s.cloud && s.owner == owner) {
++            center = ::lsf::thrown::smoke_center(s.state.pos);
++            return true;
++        }
++    return false;
++}
++bool Match::test_smoke_blocks(const Vec3& a, const Vec3& b, double now) const { return smoke_blocks(a, b, now); }
++float Match::test_blind_left(u32 id, double now) const {
++    auto it = players_.find(id);
++    if (it == players_.end()) return 0.0f;
++    return float(std::max(0.0, it->second.blind_until - now));
++}
++bool Match::test_can_see(u32 viewer, u32 target, double now) const {
++    const Player* v = nullptr;
++    const Player* t = nullptr;
++    for (const auto& [id, p] : players_) {
++        if (id == viewer) v = &p;
++        if (id == target) t = &p;
++    }
++    if (!v || !t) return false;
++    if (!map_) return true;
++    return line_of_sight(*v, *t, now);
++}
++void Match::test_flash(u32 owner, const Vec3& at, double now) {
++    if (Player* p = player(owner)) flash_blast(*p, flash_grenade_id(), at, now);
++}
++u32 Match::test_add_bot(Team team) {
++    Player p;
++    p.id = 200u + u32(players_.size());
++    p.team = team;
++    p.name = "bot";
++    p.loaded = true;
++    p.health = kMaxHealth;
++    p.force = 0;
++    p.loadout = p.own_loadout = starter_loadout();
++    p.hand = 0;
++    p.bot = std::make_shared<BotBrain>();
++    const u32 id = p.id;
++    players_.emplace(id, std::move(p));
++    return id;
++}
+ void Match::test_plant_bomb(const Vec3& at) {
+     Obj b;
+     b.kind = Objective::Bomb;
+@@ -2173,12 +2495,12 @@
+                     bool point_open = false;
+                     if (!h.wall) {
+                         const eng::TraceResult sight = map_->sight.trace_ray(eye, point);
+-                        point_open = !sight.hit() || eng::length(sight.end - point) < 15.0f;
++                        point_open = (!sight.hit() || eng::length(sight.end - point) < 15.0f) && !smoke_blocks(eye, point, now);
+                     }
+-                    const bool open = !h.wall && (point_open || line_of_sight(*me, *victim) || told);
++                    const bool open = !h.wall && (point_open || line_of_sight(*me, *victim, now) || told);
+                     if (!open) {
+                         const float thick = limit > 0 ? wall_thickness(map_->collision, eye, point, limit) : -1.0f;
+-                        if (thick < 0 && !(h.wall && told && line_of_sight(*me, *victim))) {
++                        if (thick < 0 && !(h.wall && told && line_of_sight(*me, *victim, now))) {
+                             ++me->blocked;
+                             continue;
+                         }
+@@ -2213,7 +2535,10 @@
+         }
+         case Msg::FragAction: {
+             FragAction m;
+-            if (decode(data, m)) on_frag_action(*me, m, now);
++            if (!decode(data, m)) break;
++            if (m.kind == ::lsf::thrown::kKindSmoke) on_smoke_action(*me, m, now);
++            else if (m.kind == ::lsf::thrown::kKindFlash) on_flash_action(*me, m, now);
++            else if (m.kind == ::lsf::thrown::kKindFrag) on_frag_action(*me, m, now);
+             break;
+         }
+         case Msg::Throw: {
+@@ -2312,7 +2637,7 @@
+ 
+ // Whether an eye could see any part of a soldier: their head, chest, feet and both shoulders, from
+ // the eye and from a step to either side of it (the peek), through the map less its glass.
+-bool Match::line_of_sight(const Player& from, const Player& to) const {
++bool Match::line_of_sight(const Player& from, const Player& to, double now) const {
+     if (!map_) return true;
+     const Vec3 eye = from.position + Vec3{0, eye_height_by_flags(move_def_, from.flags), 0};
+     const float h = hull_height_by_flags(move_def_, to.flags);
+@@ -2326,6 +2651,7 @@
+         // An eye stepped into a wall sees nothing.
+         if (&e != &eyes[0] && map_->sight.trace_ray(eye, e).hit()) continue;
+         for (const Vec3& pt : points) {
++            if (smoke_blocks(e, pt, now)) continue;   // smoke blocks a sight line through it
+             const eng::TraceResult tr = map_->sight.trace_ray(e, pt);
+             if (!tr.hit() || eng::length(tr.end - pt) < 15.0f) return true;
+         }
+@@ -2345,13 +2671,22 @@
+     }
+     // One shared scan: the same ordered pairs and rules, squared-distance reject before any ray
+     // (Game/VisionScan.hpp), into the same sees[target.id] = now + 1.0 entries (patches 2060-2099).
++    // Smoke (patches 2140-2179) blocks the close-range rule too: a sight line through a cloud tells
++    // nothing, but a shot heard through it still does.
+     vision::scan(
+         vision_players_, now,
+         [](const Player& v) { return !v.left && v.loaded && v.alive && v.team != Team::Observer; },
+         [](const Player& t) { return !t.left && t.alive; },
+         [this](const Player& a, const Player& b) { return enemies(a, b); },
+-        [this](const Player& a, const Player& b) { return line_of_sight(a, b); },
+-        [now](Player& v, const Player& t) { v.sees[t.id] = now + 1.0; });
++        [this, now](const Player& a, const Player& b) { return line_of_sight(a, b, now); },
++        [this, now](Player& v, const Player& t) {
++            const Vec3 veye = v.position + Vec3{0, eye_height_by_flags(move_def_, v.flags), 0};
++            const Vec3 tbody = t.position + Vec3{0, hull_height_by_flags(move_def_, t.flags) * 0.65f, 0};
++            const float d = eng::length(t.position - v.position);
++            const bool heard = now - t.fired_at < vision::kShotWindow && d < vision::kShotRange;
++            if (!heard && smoke_blocks(veye, tbody, now)) return;
++            v.sees[t.id] = now + 1.0;
++        });
+ }
+ 
+ bool Match::tells(const Player& viewer, const Player& target, double now) const {

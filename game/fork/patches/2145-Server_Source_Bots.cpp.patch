@@ -1,0 +1,51 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -473,12 +473,17 @@
+     // ── What it can see and hear ──
+     // Battle Royale's drop grace: nobody fights while everyone lands and starts looting.
+     const bool br_quiet = battle_royale() && br_in_drop(now);
++    // A flashbang in the eyes (patches 2140-2179): no target and no shot until it clears.
++    const bool blinded = now < p.blind_until;
+     Player* enemy = nullptr;
+     float enemy_d = 1e30f;
+-    if (!br_quiet)
++    const Vec3 bot_eye = p.position + Vec3{0, eye_height_by_flags(move_def_, p.flags), 0};
++    if (!br_quiet && !blinded)
+     for (auto& [id, o] : players_) {
+         if (id == p.id || o.left || !o.alive || o.team == Team::Observer || !enemies(p, o)) continue;
+         const float d = eng::length(o.position - p.position);
++        // Smoke is a no-see zone: a sight line through the cloud hides the soldier.
++        if (smoke_blocks(bot_eye, o.position + Vec3{0, hull_height_by_flags(move_def_, o.flags) * 0.65f, 0}, now)) continue;
+         if (auto it = p.sees.find(id); it != p.sees.end() && it->second > now) {
+             if (d < enemy_d) enemy = &o, enemy_d = d;
+         } else if (k.hearing > 0 && now - o.fired_at < 0.2 && d < 3000.0f && float(b.rng.next() % 1000) < k.hearing * 60.0f) {
+@@ -486,7 +491,7 @@
+             b.lead_until = now + 4.0;
+         }
+     }
+-    if (br_quiet && b.target) b.target = 0;
++    if ((br_quiet || blinded) && b.target) b.target = 0;
+     if (enemy && b.target != enemy->id) {
+         b.target = enemy->id;
+         b.seen_since = now;
+@@ -569,7 +574,7 @@
+         const float h = b.head ? eye_height_by_flags(move_def_, enemy->flags) : hull_height_by_flags(move_def_, enemy->flags) * 0.6f;
+         const Vec3 point = enemy->position + Vec3{0, h, 0};
+         const Vec3 to = point - eye;
+-        clear = engaging && botm::fire_line_clear(map_->collision.trace_ray(eye, point).fraction);
++        clear = engaging && botm::fire_line_clear(map_->collision.trace_ray(eye, point).fraction) && !smoke_blocks(eye, point, now);
+         const float closing = std::max(0.25f, 1.0f - 0.75f * float(now - b.seen_since) / k.settle);
+         const float true_yaw = eng::forward_to_yaw(to), true_pitch = pitch_to(to);
+         b.yaw = approach(b.yaw, true_yaw + b.err_yaw * closing - b.recoil_yaw * k.recoil, k.turn * dt);
+@@ -595,6 +600,11 @@
+             if (fire) bot_fire(p, now);
+         }
+     }
++    if (blinded) {
++        // Blinded: the view wanders off the line until the white-out clears.
++        b.yaw = eng::wrap_degrees(b.yaw + 24.0f * dt * std::sin(float(now) * 5.3f));
++        b.pitch = std::clamp(b.pitch + 6.0f * dt * std::sin(float(now) * 7.1f), -89.0f, 89.0f);
++    }
+ 
+     // ── Scorestreak hazards: an enemy air strike's warning circle and an enemy sentry turret ──
+     // A bot walks out of a strike's circle (unless it is holding Use on an objective), and out of
