@@ -8,7 +8,6 @@ import base64
 import hashlib
 
 import ed25519
-import fairplay
 import progression
 import ranked_handlers
 from store import now
@@ -96,17 +95,9 @@ def handle_server(h, path, body):
         return
     if not h.rate_guard("server", sid):
         return
+    if path == "/v1/server/report" and not h.rate_guard("report", sid):
+        return
     ip = h.client_address[0] if h.client_address else ""
-    if path == "/v1/server/report":
-        if not h.rate_guard("report", sid):
-            return
-        if not h.rate_guard("report_ip", ip):
-            return
-        try:
-            fairplay.validate_report(s, body, sid)
-        except fairplay.ReportError as exc:
-            h.fail(exc.status, exc.message, exc.code)
-            return
     if path == "/v1/server/heartbeat":
         server["last_seen"] = now()
         server["name"] = str(body.get("name", server.get("name", "Frontborne Server")))[:48]
@@ -124,6 +115,12 @@ def handle_server(h, path, body):
         server["manifest"] = str(body.get("manifest", ""))[:80]
         server["pack_bytes"] = int(body.get("pack_bytes", 0) or 0)
         server["build"] = int(body.get("build", 0) or 0)
+        server["map"] = str(body.get("map", server.get("map", "")))[:32]
+        server["mode"] = str(body.get("mode", server.get("mode", "")))[:24]
+        server["state"] = str(body.get("state", server.get("state", "")))[:12]
+        code = "".join(ch for ch in str(body.get("join_code", server.get("join_code", ""))).upper() if ch.isalnum())[:8]
+        if code:
+            server["join_code"] = code
         listed = bool(server["listed"])
         why = "" if listed else "listed is off"
         s.save()

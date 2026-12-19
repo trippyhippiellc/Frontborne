@@ -21,6 +21,7 @@ public:
         std::string mode;                 // game type (shown on the list, e.g. TDM)
         eng::u16 port = 27240;             // UDP match port
         eng::u8 slots = 8;                 // player slots
+        bool listed = true;                // public on the service list; false: friends-only (join code)
         std::filesystem::path exe_dir;    // folder of Frontborne.exe and FrontborneServer.exe
         std::filesystem::path data_dir;   // the client's game data folder
     };
@@ -28,8 +29,10 @@ public:
         bool active = false;
         eng::u64 server_id = 0;
         std::string name, map, mode, ip, service;
+        std::string join_code;            // short code friends type on the Servers screen (Round 14)
         eng::u16 port = 27240;
         eng::u8 slots = 8;
+        bool listed = true;               // shown on the public server list
         bool local_service = false;       // this game started the local service for the host
     };
 
