@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -931,6 +931,8 @@
+ void GameWorld::draw_markers(double now) {
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
++    // Small living-teammate tags (World/Feedback.cpp), under the objective markers.
++    draw_teammate_tags(now);
+     const bool red = team_ == Team::Red;
+     const bool human = !me_undead();
+     auto label = [&](const Vec3& at, const std::string& text, VanU32 ink, const char* icon = nullptr, float lift = 70) {

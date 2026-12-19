@@ -1,0 +1,10 @@
+--- a/cmake/Sources.cmake
++++ b/cmake/Sources.cmake
+@@ -126,6 +126,7 @@
+     ${LSF_ROOT}/Client/Source/Game/Render/FramePipe.cpp
+     ${LSF_ROOT}/Client/Source/Game/Render/ModelStage.cpp
+     ${LSF_ROOT}/Client/Source/Game/World/GameWorld.cpp
++    ${LSF_ROOT}/Client/Source/Game/World/Feedback.cpp
+     ${LSF_ROOT}/Client/Source/Game/World/Hud.cpp
+     ${LSF_ROOT}/Client/Source/Game/World/KillEffects.cpp
+     ${LSF_ROOT}/Client/Source/Game/World/Effects.cpp

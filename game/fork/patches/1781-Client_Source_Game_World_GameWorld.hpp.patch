@@ -1,0 +1,50 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -14,6 +14,7 @@
+ 
+ #include "Game/DeathCam.hpp"
+ #include "Game/DevContent.hpp"
++#include "Game/Feedback.hpp"
+ #include "Game/Modes.hpp"
+ #include "Game/Movement.hpp"
+ #include "Game/Protocol.hpp"
+@@ -173,6 +174,8 @@
+         double muzzle_at = -10;
+         eng::Vec3 eject;             // his gun's ejection port as last drawn (spent cases leave from here)
+         bool has_eject = false;
++        // Client-only flinch on a hit: a short tilt of the drawn body, never of the hitboxes.
++        float flinch = 0.0f, flinch_side = 1.0f;
+         // An enemy the server will not say where (its sight cull, kFlagHidden): not drawn, not hit,
+         // not on the radar, no footsteps. `radar`: shown on the radar only (a Recon Drone).
+         bool hidden = false;
+@@ -559,6 +562,14 @@
+     void detonate(const eng::Vec3& at, u16 weapon);
+     void update_effects(float dt, double now);
+     void draw_effects(double now);
++    // Shot feedback (World/Feedback.cpp): pooled tracers, muzzle flashes and impact puffs, plus
++    // teammate tags. Fixed caps: 32 tracers, 32 impacts, 8 flashes (slot 0 is your own flash).
++    void draw_feedback(double now);
++    void draw_local_flash(double now);
++    void draw_teammate_tags(double now);
++    void spawn_wall_impact(const eng::Vec3& at, const eng::Vec3& normal, u8 surface);
++    void spawn_player_hit_impact(const eng::Vec3& at, const eng::Vec3& dir, proto::HitZone zone);
++    fb::Pool feedback_;   // no heap, updated by update_effects and drawn by render()
+     void draw_grenades(double now);
+     // The shade under each soldier's feet (Settings::Shadows), lighter where the sun casts as well.
+     void draw_feet_shadows(double now, bool cast);
+@@ -761,15 +772,6 @@
+         double born = 0;
+     };
+     std::vector<BallFx> balls_;
+-    // A bullet's streak (flare/tail.bmp), running from the muzzle to where it stopped. A local one
+-    // takes this frame's drawn barrel as its start, a remote one the shooter's drawn muzzle.
+-    struct Tracer {
+-        eng::Vec3 a, b;
+-        double time;
+-        bool from_barrel = false;   // yours: anchored to the view model's muzzle when first drawn
+-        u32 shooter = 0;            // someone else's: anchored to his gun's muzzle when drawn
+-    };
+-    std::vector<Tracer> tracers_;
+     double hit_marker_ = -10;
+     double damaged_at_ = -10;
+     eng::Vec3 damage_from_;

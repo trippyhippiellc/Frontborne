@@ -1,0 +1,223 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -52,15 +52,27 @@
+ // as though he faced +Z (as the match did before), every soldier ran a quarter turn sideways.
+ // Others are drawn this far behind the newest snapshot (they come twenty times a second).
+ constexpr double kInterpDelay = 0.1;
+-// A bullet's streak: how fast it runs and how long it is (cm).
+-constexpr float kTracerSpeed = 16000, kTracerLength = 260, kTracerWidth = 4.0f;
+-
+ float frand(std::mt19937& rng, float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(rng); }
+ 
+ std::mt19937 g_rng{12345};
+ 
+ float flat_speed(const Vec3& v) { return std::sqrt(v.x * v.x + v.z * v.z); }
+ 
++// Shot feedback (Game/Feedback.hpp) takes plain values; the pool never allocates.
++fb::V3 fb_v(const Vec3& v) { return {v.x, v.y, v.z}; }
++fb::TracerClass fb_class(const WeaponDef* w) {
++    if (!w) return fb::Other;
++    switch (w->klass) {
++        case WeaponClass::Rifle: return fb::Rifle;
++        case WeaponClass::Smg: return fb::SMG;
++        case WeaponClass::Shotgun: return fb::Shotgun;
++        case WeaponClass::Sniper: return fb::Sniper;
++        case WeaponClass::MachineGun: return fb::MG;
++        case WeaponClass::Pistol: return fb::Pistol;
++        default: return fb::Other;
++    }
++}
++
+ Vec3 origin_of(const Mat4& m) { return {m.m[3][0], m.m[3][1], m.m[3][2]}; }
+ 
+ // Turns `bone` about the model's up axis (yaw, degrees) and then about the axis across a body that
+@@ -832,7 +844,12 @@
+                 Vec3 at = move_.origin;
+                 bool woman = false;
+                 if (auto it = players_.find(m.victim); it != players_.end()) {
+-                    if (!you) at = it->second.position;
++                    if (!you) {
++                        at = it->second.position;
++                        // Cheap client-only flinch on a remote hit: a short tilt away from the shot.
++                        const float side = eng::dot(m.from - at, eng::yaw_to_right(it->second.yaw));
++                        it->second.flinch = 1.0f, it->second.flinch_side = side >= 0.0f ? 1.0f : -1.0f;
++                    }
+                     const ForceDef* f = force(it->second.force);
+                     woman = f && std::string_view(art_model(*f)) == "mulan";
+                 }
+@@ -845,6 +862,7 @@
+                     const float up = HitZone(m.zone) == HitZone::Head ? h - 14 : HitZone(m.zone) == HitZone::Legs ? h * 0.3f : h * 0.68f;
+                     const Vec3 hit = at + Vec3{0, up, 0};
+                     blood(hit, hit - m.from, !you || third_person_);
++                    spawn_player_hit_impact(hit, hit - m.from, HitZone(m.zone));
+                 }
+             }
+             break;
+@@ -996,9 +1014,12 @@
+             ShotFx m;
+             if (!decode(data, m)) break;
+             // From the shooter's drawn muzzle when it is drawn this frame; his eye otherwise.
+-            Tracer t{m.origin, m.end, now};
+-            t.shooter = m.shooter;
+-            tracers_.push_back(t);
++            u8 tteam = m.shooter == me_ ? fb::TracerLocal : fb::TracerEnemy;
++            if (auto it = players_.find(m.shooter); it != players_.end() && it->second.team == team_) tteam = fb::TracerAlly;
++            const WeaponDef* shot_weapon = weapon(m.weapon);
++            feedback_.spawn_tracer(fb_v(m.origin), fb_v(m.end), tteam, fb_class(shot_weapon), false, m.shooter);
++            const Vec3 shot_dir = m.end - m.origin;
++            if (eng::length_sq(shot_dir) > 1.0f) feedback_.spawn_flash(fb_v(m.origin), fb_v(eng::normalize(shot_dir)), tteam, 0, false, m.shooter);
+             if (auto it = players_.find(m.shooter); it != players_.end()) {
+                 PlayerView& p = it->second;
+                 if (now - p.pose.fired_at > 0.35) p.pose.burst_from = now;
+@@ -1177,8 +1198,6 @@
+     const float round_before = round_time_;
+     if (round_time_ > 0) round_time_ = std::max(0.0f, round_time_ - dt);
+     if (round_before > 10.0f && round_time_ <= 10.0f && round_time_ > 0.0f) audio_->countdown_10();
+-    // A streak is gone once its tail has reached where the bullet stopped.
+-    std::erase_if(tracers_, [&](const Tracer& t) { return float(now - t.time) * kTracerSpeed > eng::length(t.b - t.a) + kTracerLength || now - t.time > 1.5; });
+     std::erase_if(smokes_, [&](const Smoke& s) { return now > s.until; });
+     for (auto& g : grenades_) {
+         // Thrown grenades fly with gravity and bounce off the map.
+@@ -2104,6 +2123,7 @@
+     const float range = melee ? w->melee_range : w->range;
+     const int pellets = std::max<int>(1, w->pellets);
+     const float wall_limit = penetration_cm(*w);   // the wall this bullet goes through (0: none)
++    const Vec3 tracer_start = vm_posed_ ? vm_muzzle_ : shot_eye + fwd * 30.0f - Vec3{0, 6, 0};
+     for (int k = 0; k < pellets; ++k) {
+         // Anywhere in the cone, the nearer its middle the likelier (a bullet's distance from it is
+         // even over the cone's width, so they crowd the middle and thin out toward the edge).
+@@ -2147,6 +2167,7 @@
+                 s.hits.push_back({victim, u8(zone), at, thick > 0 ? u8(std::clamp(thick, 1.0f, 255.0f)) : u8(0)});
+                 // Blood where it went in (the server's word on the damage follows).
+                 if (k < 3) blood(at, dir, true);
++                if (k < 4) spawn_player_hit_impact(at, dir, zone);
+                 if (thick <= 0) {
+                     end = at;
+                     struck_map = false;
+@@ -2157,12 +2178,8 @@
+         if (struck_map && k < 3) audio_->impact(end, dir, melee);
+         if (struck_map && !melee) bullet_mark(end, normal, hit_surface);
+         if (k == 0) s.end = end;
+-        if (!melee && k < 4) {
+-            // A streak from the barrel: its start is this frame's drawn muzzle, set when drawn.
+-            Tracer t{vm_posed_ ? vm_muzzle_ : shot_eye + fwd * 30.0f - Vec3{0, 6, 0}, end, now};
+-            t.from_barrel = true;
+-            tracers_.push_back(t);
+-        }
++        // Every bullet gets a short pooled streak from the drawn muzzle to where it stopped.
++        if (!melee) feedback_.spawn_tracer(fb_v(tracer_start), fb_v(end), fb::TracerLocal, fb_class(w), true, 0);
+     }
+     if (!melee) {
+         // The spent case: from the drawn gun's port (seen from behind: your carried gun's).
+@@ -2178,13 +2195,13 @@
+         else if (frand(g_rng, 0, 1) < 0.2f) kick_side_ = -kick_side_;
+         muzzle_flash_at_ = now;
+         muzzle_star_ = int(g_rng() % 3);
++        Vec3 mouth = shot_eye + fwd * 60.0f - Vec3{0, 6, 0};
++        if (tp_blend_ > 0.02f && players_.contains(me_) && now - players_[me_].muzzle_at < 0.25) mouth = players_[me_].muzzle;
++        else if (vm_posed_) mouth = vm_muzzle_;
++        // Pooled short flash; slot 0 is yours, so a busy fight cannot push your own burst away.
++        feedback_.spawn_flash(fb_v(mouth), fb_v(fwd), fb::TracerLocal, u8(muzzle_star_), true);
+         // A thin wisp of propellant smoke leaves with the first shot of a burst.
+-        if (fresh_burst) {
+-            Vec3 mouth = shot_eye + fwd * 60.0f - Vec3{0, 6, 0};
+-            if (tp_blend_ > 0.02f && players_.contains(me_) && now - players_[me_].muzzle_at < 0.25) mouth = players_[me_].muzzle;
+-            else if (vm_posed_) mouth = vm_muzzle_;
+-            muzzle_smoke(mouth, fwd);
+-        }
++        if (fresh_burst) muzzle_smoke(mouth, fwd);
+         // Round 16: the same deterministic recoil pattern the bots and the tests use. First
+         // shot goes straight up (no side), then a fixed climb and side drift by burst shot;
+         // each shot adds a small short bloom to the cone and the crosshair.
+@@ -2300,6 +2317,7 @@
+             // Life is the server's word now, not a tenth of a second ago.
+             p.flags = u16((p.flags & ~kFlagAlive) | (p.alive ? kFlagAlive : 0));
+         }
++        if (p.flinch > 0.0f) p.flinch = std::max(0.0f, p.flinch - dt * 7.0f);
+         pose_body(p, dt);
+         if (p.alive && !p.hidden) {
+             const MatchAudio::Step step = audio_->track(id, p.position, p.velocity, p.flags & kFlagOnGround, p.flags & kFlagOnLadder,
+@@ -2518,8 +2536,11 @@
+     auto gpu = force_gpu_.find(p.look);
+     if (gpu == force_gpu_.end() || !gpu->second || p.body.skin.empty() || p.hidden || p.escaped) return;
+     if (!p.alive && now - p.snap_time > 5.0 && id != me_) return;
+-    // The models face +X in their own frame (kBodyFacing): turned onto his aim.
+-    const Mat4 world = Mat4::yaw(p.yaw - kSoldierBodyFacing) * Mat4::translation(p.position);
++    // The models face +X in their own frame (kBodyFacing): turned onto his aim. A remote hit
++    // adds a short client-only tilt (flinch <= 1, about 2.6 degrees at most); hitboxes untouched.
++    const Mat4 world = Mat4::yaw(p.yaw - kSoldierBodyFacing) * Mat4::translation(p.position) *
++                       Mat4::translation(Vec3{0, std::clamp(p.flinch, 0.0f, 1.0f) * 1.2f, 0}) *
++                       Mat4::rotation_z(p.flinch_side * std::clamp(p.flinch, 0.0f, 1.0f) * 2.6f * eng::kDegToRad);
+     const eng::Vec4 tint = mode_info(settings_.mode).teams && p.team == Team::Blue ? eng::Vec4{0.92f, 0.95f, 1.05f, 1} : eng::Vec4{1, 1, 1, 1};
+     ModelStyle look_style;   // his operator look recolours his uniform parts (patches 1060-1099)
+     look_style.look = p.op_look;
+@@ -2722,48 +2743,9 @@
+     }
+     draw_floor_weapons();
+     draw_cannon_models(now);
+-    // Your weapon for this frame first: the streaks you fire leave from its muzzle.
++    // Your weapon for this frame first: the pooled streaks leave from its drawn muzzle.
+     const bool view_model = pose_view_model() && !scoped_;
+-    for (Tracer& t : tracers_) {
+-        if (t.from_barrel) {
+-            // Yours: this frame's barrel, as drawn (seen from behind: your gun's muzzle).
+-            Vec3 from = t.a;
+-            if (tp_blend_ > 0.02f && players_.contains(me_) && now - players_[me_].muzzle_at < 0.25) from = players_[me_].muzzle;
+-            else if (vm_posed_) from = vm_muzzle_;
+-            // How far apart this frame's barrel and the streak's start are on screen (tests).
+-            if (vm_posed_ && !third_person_) {
+-                const eng::Vec4 a = camera_.view_proj.transform({vm_muzzle_.x, vm_muzzle_.y, vm_muzzle_.z, 1});
+-                const eng::Vec4 b = camera_.view_proj.transform({from.x, from.y, from.z, 1});
+-                if (a.w > 1e-3f && b.w > 1e-3f) {
+-                    const float dx = (a.x / a.w - b.x / b.w) * 0.5f * float(app_.picture_width());
+-                    const float dy = (a.y / a.w - b.y / b.w) * 0.5f * float(app_.picture_height());
+-                    tracer_gap_px_ = std::sqrt(dx * dx + dy * dy);
+-                }
+-            }
+-            t.a = from;
+-            t.from_barrel = false;
+-        } else if (t.shooter) {
+-            // Someone else's: his drawn muzzle, when his gun was drawn just now.
+-            if (auto it = players_.find(t.shooter); it != players_.end() && now - it->second.muzzle_at < 0.25) t.a = it->second.muzzle, ++tracers_muzzle_;
+-            else ++tracers_eye_;
+-            t.shooter = 0;
+-        }
+-        const Vec3 d = t.b - t.a;
+-        const float len = eng::length(d);
+-        if (len < 1.0f || !flare_.tail) continue;
+-        const Vec3 dir = d / len;
+-        const float head = std::min(len, float(now - t.time) * kTracerSpeed + kTracerLength * 0.35f);
+-        const float tail = std::max(0.0f, head - kTracerLength);
+-        if (head - tail > 1.0f) renderer_.beam(*flare_.tail, t.a + dir * tail, t.a + dir * head, kTracerWidth, 0xFFFFFFFFu);
+-    }
+-    // Others' muzzle flashes (flare/sf_point_fire01): a frame or two at each shot.
+-    for (auto& [id, p] : players_) {
+-        if (id == me_ && ((tp_blend_ <= 0.02f && !third_person_) || scoped_)) continue;
+-        if (!p.alive || now - p.pose.fired_at > 0.06 || now - p.muzzle_at > 0.25 || !flare_.point) continue;
+-        const WeaponDef* w = weapon(p.weapon);
+-        if (!w || w->klass == WeaponClass::Knife || w->klass == WeaponClass::Grenade) continue;
+-        renderer_.sprite(*flare_.point, p.muzzle + p.muzzle_dir * 6.0f, 34.0f, 0xFFFFFFFFu, frand(g_rng, 0, 6.28f));
+-    }
++    draw_feedback(now);
+     // The kill cam's replay: a shot of the killer's going off at the muzzle (cheap: the one
+     // flare sprite at the eye, from the shot times kept with his poses).
+     if (!alive_ && death_flow_.kill_cam(now) && flare_.point && killcam_play_.flash_at(now)) {
+@@ -2802,17 +2784,7 @@
+         vm_style.camo = camo_[size_t(slot_)];
+         vm_style.active = true;
+         renderer_.draw_model(*vm->gpu, vm_world_, &vm->skin, {1, 1, 1, 1}, 0.12f, 0, vm_style);
+-        if (now - muzzle_flash_at_ < 0.05) {
+-            const Vec3 at = vm_flame_ + vm_flame_dir_ * 3.0f;
+-            // A soft warm core behind the hard star, so the flash has a glow and not just a cut-out shape.
+-            if (flare_.point) renderer_.sprite(*flare_.point, at - vm_flame_dir_ * 2.0f, 38.0f, 0xFF8CC8FFu, frand(g_rng, 0, 6.28f));
+-            if (const TexInfo* star = flare_.star[size_t(muzzle_star_)]) renderer_.sprite(*star, at, 22.0f, 0xFFFFFFFFu, frand(g_rng, 0, 6.28f));
+-            if (flare_.side) {
+-                const float cell[4] = {0.0f, 0.0f, 0.5f, 1.0f / 6.0f};
+-                renderer_.beam(*flare_.side, at - vm_flame_dir_ * 2.0f, at + vm_flame_dir_ * 30.0f, 12.0f, 0xFFFFFFFFu, cell);
+-            }
+-            renderer_.flush_sprites(camera_);
+-        }
++        draw_local_flash(now);
+     }
+ }
+ 

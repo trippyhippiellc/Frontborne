@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/Watch.cpp
++++ b/Client/Source/Game/World/Watch.cpp
+@@ -60,7 +60,7 @@
+ 
+ void GameWorld::watch_reset() {
+     watch_inbox_.clear();
+-    tracers_.clear();
++    feedback_.clear();
+     grenades_.clear();
+     smokes_.clear();
+     cases_.clear();

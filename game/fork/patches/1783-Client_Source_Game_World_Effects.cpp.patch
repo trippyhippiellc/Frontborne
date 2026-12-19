@@ -1,0 +1,84 @@
+--- a/Client/Source/Game/World/Effects.cpp
++++ b/Client/Source/Game/World/Effects.cpp
+@@ -139,60 +139,8 @@
+         if (marks_.size() > kMaxMarks) marks_.pop_front();
+     }
+     if (!app_.settings().impact_dust) return;
+-    // What the surface throws off: soil off dirt and grass, pale sand off sand, pale grey off
+-    // stone and tile, a lighter touch off wood and metal; and sparks where steel or stone is hit.
+-    const sf::Surface s = sf::Surface(std::min<u8>(surface, u8(sf::Surface::Count) - 1));
+-    u32 dust_ink = abgr(200, 192, 180, 220), smoke_ink = abgr(170, 165, 158, 150);
+-    float dust_scale = 1.0f, smoke_scale = 1.0f;
+-    int sparks = 0;
+-    switch (s) {
+-        case sf::Surface::Metal: dust_ink = abgr(186, 186, 190, 150), smoke_ink = abgr(160, 160, 164, 90); dust_scale = 0.7f, smoke_scale = 0.55f; sparks = 5; break;
+-        case sf::Surface::Glass: dust_ink = abgr(214, 226, 234, 180); dust_scale = 0.7f, smoke_scale = 0.6f; break;
+-        case sf::Surface::Tile: dust_ink = abgr(214, 210, 204, 220); sparks = 2; break;
+-        case sf::Surface::Concrete: sparks = 2; break;
+-        case sf::Surface::Wood: dust_ink = abgr(186, 156, 116, 200), smoke_ink = abgr(158, 142, 124, 130); break;
+-        case sf::Surface::Dirt: dust_ink = abgr(132, 112, 86, 220), smoke_ink = abgr(122, 110, 94, 140); break;
+-        case sf::Surface::Grass: dust_ink = abgr(118, 126, 82, 200), smoke_ink = abgr(110, 112, 92, 120); break;
+-        case sf::Surface::Sand: dust_ink = abgr(212, 192, 152, 220), smoke_ink = abgr(196, 180, 152, 140); break;
+-        default: break;
+-    }
+-    // The chips and dust it knocks off, drifting out of the wall and up.
+-    Puff dust;
+-    dust.pos = at + normal * 2.0f;
+-    dust.vel = normal * 30.0f + Vec3{0, 12, 0};
+-    dust.tex = fx_.dust;
+-    dust.at = now;
+-    dust.life = 0.45f;
+-    dust.size0 = 6 * dust_scale, dust.size1 = 26 * dust_scale;
+-    dust.spin = frand(0, 6.28f);
+-    dust.colour = dust_ink;
+-    puffs_.push_back(dust);
+-    Puff smoke = dust;
+-    smoke.tex = fx_.impact_smoke;
+-    smoke.vel = normal * 18.0f + Vec3{0, 20, 0};
+-    smoke.life = 1.1f;
+-    smoke.size0 = 10 * smoke_scale, smoke.size1 = 48 * smoke_scale;
+-    smoke.spin_rate = frand(-0.6f, 0.6f);
+-    smoke.colour = smoke_ink;
+-    puffs_.push_back(smoke);
+-    if (sparks > 0 && (s == sf::Surface::Metal || (g_fx() & 1))) {
+-        // Drawn added (alpha false): a short bright streak of hot metal out along the surface.
+-        const Vec3 right = eng::normalize(eng::cross(std::fabs(normal.y) > 0.9f ? Vec3{1, 0, 0} : Vec3{0, 1, 0}, normal));
+-        const Vec3 up = eng::cross(normal, right);
+-        for (int i = 0; i < sparks; ++i) {
+-            Puff sp;
+-            sp.pos = at + normal * 2.0f;
+-            sp.vel = normal * frand(90, 220) + right * frand(-210, 210) + up * frand(-120, 200);
+-            sp.tex = fx_.spark ? fx_.spark : fx_.drop;
+-            sp.at = now;
+-            sp.life = frand(0.14f, 0.32f);
+-            sp.size0 = frand(2.4f, 3.6f), sp.size1 = 0.6f;
+-            sp.alpha = false;
+-            sp.colour = abgr(255, int(frand(190, 226)), int(frand(110, 160)), 255);
+-            puffs_.push_back(sp);
+-        }
+-    }
+-    if (puffs_.size() > kMaxPuffs) puffs_.erase(puffs_.begin(), puffs_.begin() + std::ptrdiff_t(puffs_.size() - kMaxPuffs));
++    // Small pooled dust/spark puff at the hit point (World/Feedback.cpp; cap 32).
++    spawn_wall_impact(at, normal, surface);
+ }
+ 
+ void GameWorld::muzzle_smoke(const Vec3& at, const Vec3& dir) {
+@@ -348,6 +296,7 @@
+ }
+ 
+ void GameWorld::update_effects(float dt, double now) {
++    feedback_.advance(dt);   // pooled tracers, muzzle flashes and impact puffs
+     // Cases fly, tumble, bounce and settle.
+     for (Case& c : cases_) {
+         if (c.resting) continue;
+@@ -528,8 +477,8 @@
+     std::string steps;
+     for (size_t m = 0; m < step_fx_.size(); ++m)
+         if (step_fx_[m]) steps += eng::str::format("%s%s %d", steps.empty() ? "" : ", ", sf::SoundTables::material_name(u8(m)), step_fx_[m]);
+-    return eng::str::format("%zu cases, %zu bullet marks, %zu blood marks, %zu puffs, %zu blasts, %zu grenades in the air, %zu smokes; footsteps seen: %s",
+-                            cases_.size(), holes, bloods, puffs_.size(), blasts_.size(), grenades_.size(), smokes_.size(),
++    return eng::str::format("%zu cases, %zu bullet marks, %zu blood marks, %zu puffs, %zu fx impacts, %zu blasts, %zu grenades in the air, %zu smokes; footsteps seen: %s",
++                            cases_.size(), holes, bloods, puffs_.size(), feedback_.impact_count(), blasts_.size(), grenades_.size(), smokes_.size(),
+                             steps.empty() ? "none" : steps.c_str());
+ }
+ 
