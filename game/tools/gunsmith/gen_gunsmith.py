@@ -5,7 +5,8 @@ Usage (from game/):
   py -3 tools/gunsmith/gen_gunsmith.py            write fork/devcontent/GunsmithParts.hpp
   py -3 tools/gunsmith/gen_gunsmith.py --check    exit 1 if the committed header is stale
 
-The JSON file is the one source of truth for the modular weapon (Gunsmith) slots and parts.
+The JSON files in data/ (gunsmith_parts.json plus gunsmith_parts_*.json part lists) are the one
+source of truth for the modular weapon (Gunsmith) slots and parts.
 The service (service/catalog_attachments.py) reads the same JSON at run time. This generator
 turns it into a constexpr header for the client and server. No third-party modules.
 """
@@ -15,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data" / "gunsmith_parts.json"
+PARTS_GLOB = "gunsmith_parts_*.json"
 OUT = ROOT / "fork" / "devcontent" / "GunsmithParts.hpp"
 STATS = ["damage", "accuracy", "recoil_control", "mobility", "handling", "ads_time", "reload_time", "magazine_capacity"]
 REQUIRED_SLOTS = ["receiver", "barrel", "muzzle", "handguard", "underbarrel", "rear_grip", "stock",
@@ -189,8 +191,18 @@ def render(data):
     return "\n".join(lines)
 
 
-def main():
+def load_data():
+    """The base file (version, limit, slots, platforms) plus every gunsmith_parts_*.json part list."""
     data = json.loads(DATA.read_text(encoding="utf-8"))
+    parts = list(data.get("parts", []))
+    for extra in sorted(DATA.parent.glob(PARTS_GLOB)):
+        parts.extend(json.loads(extra.read_text(encoding="utf-8")).get("parts", []))
+    data["parts"] = parts
+    return data
+
+
+def main():
+    data = load_data()
     errs = validate(data)
     if errs:
         for e in errs:
