@@ -1,0 +1,38 @@
+--- a/Client/Source/Game/Audio/Sounds.hpp
++++ b/Client/Source/Game/Audio/Sounds.hpp
+@@ -63,6 +63,11 @@
+         StreakRecon, StreakSupply, StreakAirstrike, StreakSentry,
+         ReviveProgress, ReviveDone, PickupItem, RadioBeep,
+         AmbienceValley,
++        AmbienceFoundry, AmbienceCity, AmbienceSnow, AmbienceCanal, AmbiencePower, AmbienceHighland,
++        AnnounceMatchStart, AnnounceCountdown10, AnnounceDoubleKill, AnnounceTripleKill, AnnounceRevenge, AnnounceHeadshotStreak,
++        AnnounceObjectiveCaptured, AnnounceObjectiveLost, AnnounceBombPlanted, AnnounceBombDefused, AnnounceStormWarning,
++        AnnounceVictory, AnnounceDefeat,
++        MusicMenu, MusicTension, MusicCountdown, MusicVictory, MusicDefeat,
+         MenuTheme,
+         Count
+     };
+@@ -101,6 +106,14 @@
+     void start_ambience(Cue c, float volume = 1, float fade = 1.5f);
+     void stop_ambience(float fade = 0.8f);
+     bool ambience_on() const { return ambience_ != 0; }
++    // The biome loop for a map id (audio pass 2): foundry, city, snow, canal, power or highland;
++    // Iron Valley and any other id keep the valley wind.
++    static Cue ambience_for_map(std::string_view map_id);
++    // The match tension loop on the Music bus, quiet, while a match runs. One voice; starting it
++    // again replaces the last. Stopped when the match ends (a victory or defeat sting follows).
++    void start_match_music(float volume = 1, float fade = 1.5f);
++    void stop_match_music(float fade = 0.8f);
++    bool match_music_on() const { return match_music_ != 0; }
+     // The lobby's music: fades in when on, out when off; the same track carries on between.
+     void set_music(bool on);
+     // The settings' volumes onto the mixer's buses.
+@@ -161,6 +174,8 @@
+     std::filesystem::path audio_dir_;
+     eng::audio::VoiceId music_ = 0;
+     eng::audio::VoiceId ambience_ = 0;
++    eng::audio::VoiceId match_music_ = 0;
++    float ambience_gain_ = 1.0f;   // the ambience slider (Settings::ambience_volume) on the loops
+     bool music_on_ = false;
+     int last_click_frame_ = -1;
+     int frame_ = 0;

@@ -1,0 +1,36 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -697,9 +697,9 @@
+                 announced_ = true;
+                 banner_ = mode_name(settings_.mode);
+                 banner_at_ = now;
+-                audio_->round_start(true);   // the match start sting
+-                // The match's ambience bed: a quiet looping wind and distant industrial hum.
+-                audio_->sounds().start_ambience(Sounds::Cue::AmbienceValley, 0.75f, 2.0f);
++                audio_->round_start(true);   // the match start sting, announcer call and tension loop
++                // The map's ambience bed: its biome's seamless loop, quiet under gunfire.
++                audio_->sounds().start_ambience(Sounds::ambience_for_map(settings_.map), 1.0f, 2.5f);
+             }
+             break;
+         }
+@@ -1103,6 +1103,9 @@
+                     for (const Reward& rw : m.rewards)
+                         if (rw.id == me_) banner_ = rw.won ? "YOU WIN" : "YOU LOSE";
+                 banner_at_ = now;
++                // Victory or defeat: the announcer's call and the music sting; the tension loop stops.
++                const bool won = banner_ == "YOU WIN" || banner_.rfind("VICTORY", 0) == 0;
++                audio_->match_over(won);
+             }
+             audio_->sounds().stop_ambience(1.2f);   // the match is over: the ambience bed fades out
+             if (watching_) break;   // a recording ends where it ends; the viewer stays
+@@ -1167,7 +1170,10 @@
+             (void)audio_->sounds().play_cue(Sounds::Cue::ReviveProgress, 0.62f, 1.0f + 0.25f * progress);
+         }
+     }
++    // Warm-up countdown: the announcer and sting once, as the round clock crosses ten seconds.
++    const float round_before = round_time_;
+     if (round_time_ > 0) round_time_ = std::max(0.0f, round_time_ - dt);
++    if (round_before > 10.0f && round_time_ <= 10.0f && round_time_ > 0.0f) audio_->countdown_10();
+     // A streak is gone once its tail has reached where the bullet stopped.
+     std::erase_if(tracers_, [&](const Tracer& t) { return float(now - t.time) * kTracerSpeed > eng::length(t.b - t.a) + kTracerLength || now - t.time > 1.5; });
+     std::erase_if(smokes_, [&](const Smoke& s) { return now > s.until; });

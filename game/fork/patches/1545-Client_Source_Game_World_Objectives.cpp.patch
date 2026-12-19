@@ -1,0 +1,31 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -214,11 +214,13 @@
+         case ModeEventKind::Planted:
+             mode_note(eng::str::format("The bomb is set at site %c: %.0f seconds!", 'A' + e.value, double(kFuseSeconds)), ui::col(pal.red));
+             banner_ = "BOMB PLANTED", banner_at_ = now;
++            audio_->bomb(true);   // the announcer: bomb planted
+             break;
+         case ModeEventKind::Defusing: mode_note(name(e.who) + " is making the bomb safe", ui::col(pal.blue)); break;
+         case ModeEventKind::Defused:
+             mode_note(name(e.who) + " made the bomb safe", ui::col(pal.blue));
+             banner_ = "BOMB DEFUSED", banner_at_ = now;
++            audio_->bomb(false);   // the announcer: bomb defused
+             break;
+         case ModeEventKind::Exploded:
+             detonate(e.at + Vec3{0, 60, 0}, kNoWeapon);
+@@ -246,9 +248,13 @@
+             }
+             if (e.who == me_) mode_note("You are a host zombie: spread it to every last human", ui::col(pal.bad));
+             break;
+-        case ModeEventKind::ConsoleTaken: mode_note(eng::str::format("Console %c taken", 'A' + e.value), ui::col(pal.red)); break;
++        case ModeEventKind::ConsoleTaken:
++            mode_note(eng::str::format("Console %c taken", 'A' + e.value), ui::col(pal.red));
++            audio_->objective(team_ == Team::Red);   // the attackers (Red) took it: yours, else lost
++            break;
+         case ModeEventKind::StrongholdTaken:
+             mode_note(std::string(Team(e.team) == Team::Red ? "The pirates" : "The marines") + " took " + stronghold_name(e.value), side_ink);
++            audio_->objective(Team(e.team) == team_);   // captured by your side, or lost to theirs
+             break;
+         case ModeEventKind::TreasureOpened:
+             if (e.value == 0) mode_note("A treasure box has washed up!", ui::col(pal.gold));

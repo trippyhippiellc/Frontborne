@@ -1,0 +1,144 @@
+--- a/Client/Source/Game/Audio/Sounds.cpp
++++ b/Client/Source/Game/Audio/Sounds.cpp
+@@ -97,6 +97,30 @@
+     {"pickup_item", "pickup_item.wav", eng::audio::Bus::Sfx, 0.7f, false, 0.12},
+     {"radio_beep", "radio_beep.wav", eng::audio::Bus::Sfx, 0.56f, false, 0.2},
+     {"ambience_valley", "ambience_valley.wav", eng::audio::Bus::Ambience, 0.32f, true, 0.0},
++    {"ambience_foundry", "music/ambience_foundry.wav", eng::audio::Bus::Ambience, 0.34f, true, 0.0},
++    {"ambience_city", "music/ambience_city.wav", eng::audio::Bus::Ambience, 0.32f, true, 0.0},
++    {"ambience_snow", "music/ambience_snow.wav", eng::audio::Bus::Ambience, 0.32f, true, 0.0},
++    {"ambience_canal", "music/ambience_canal.wav", eng::audio::Bus::Ambience, 0.34f, true, 0.0},
++    {"ambience_power", "music/ambience_power.wav", eng::audio::Bus::Ambience, 0.32f, true, 0.0},
++    {"ambience_highland", "music/ambience_highland.wav", eng::audio::Bus::Ambience, 0.32f, true, 0.0},
++    {"announce_match_start", "music/announce_match_start.wav", eng::audio::Bus::Dialogue, 0.82f, false, 1.0},
++    {"announce_countdown_10", "music/announce_countdown_10.wav", eng::audio::Bus::Dialogue, 0.8f, false, 2.0},
++    {"announce_double_kill", "music/announce_double_kill.wav", eng::audio::Bus::Dialogue, 0.84f, false, 0.6},
++    {"announce_triple_kill", "music/announce_triple_kill.wav", eng::audio::Bus::Dialogue, 0.86f, false, 0.8},
++    {"announce_revenge", "music/announce_revenge.wav", eng::audio::Bus::Dialogue, 0.84f, false, 0.8},
++    {"announce_headshot_streak", "music/announce_headshot_streak.wav", eng::audio::Bus::Dialogue, 0.84f, false, 0.8},
++    {"announce_objective_captured", "music/announce_objective_captured.wav", eng::audio::Bus::Dialogue, 0.82f, false, 0.8},
++    {"announce_objective_lost", "music/announce_objective_lost.wav", eng::audio::Bus::Dialogue, 0.82f, false, 0.8},
++    {"announce_bomb_planted", "music/announce_bomb_planted.wav", eng::audio::Bus::Dialogue, 0.86f, false, 1.0},
++    {"announce_bomb_defused", "music/announce_bomb_defused.wav", eng::audio::Bus::Dialogue, 0.82f, false, 1.0},
++    {"announce_storm_warning", "music/announce_storm_warning.wav", eng::audio::Bus::Dialogue, 0.84f, false, 1.5},
++    {"announce_victory", "music/announce_victory.wav", eng::audio::Bus::Dialogue, 0.86f, false, 1.0},
++    {"announce_defeat", "music/announce_defeat.wav", eng::audio::Bus::Dialogue, 0.84f, false, 1.0},
++    {"music_menu", "music/music_menu.wav", eng::audio::Bus::Music, 0.62f, true, 0.0},
++    {"music_tension", "music/music_tension.wav", eng::audio::Bus::Music, 0.40f, true, 0.0},
++    {"music_countdown", "music/music_countdown.wav", eng::audio::Bus::Music, 0.72f, false, 0.5},
++    {"music_victory", "music/music_victory.wav", eng::audio::Bus::Music, 0.78f, false, 1.0},
++    {"music_defeat", "music/music_defeat.wav", eng::audio::Bus::Music, 0.72f, false, 1.0},
+     {"menu_theme", "menu_theme.wav", eng::audio::Bus::Music, 0.8f, true, 0.0},
+ };
+ static_assert(std::size(kCues) == size_t(Sounds::Cue::Count));
+@@ -189,9 +213,12 @@
+         cues_[i].gap = kCues[i].gap;
+         files[i] = kCues[i].file;
+     }
+-    // The manifest may rename a file, change its bus, volume or loop flag.
++    // The manifests may rename a file, change its bus, volume or loop flag. manifest.json lists
++    // the sound-pass cues; music_manifest.json the music, per-map ambience and announcer cues.
+     if (!audio_dir_.empty()) {
+-        if (auto text = eng::fs::read_text_file(audio_dir_ / "manifest.json")) {
++        for (const char* manifest_name : {"manifest.json", "music_manifest.json"}) {
++            auto text = eng::fs::read_text_file(audio_dir_ / manifest_name);
++            if (!text) continue;
+             eng::json::Value root;
+             std::string err;
+             if (eng::json::parse(*text, root, &err) && root.is_object() && root["cues"].is_array()) {
+@@ -207,7 +234,7 @@
+                             break;
+                         }
+                 }
+-            } else {
++            } else if (std::string_view(manifest_name) == "manifest.json") {
+                 LOG_WARN("Sound manifest: %s", err.empty() ? "not a cue list" : err.c_str());
+             }
+         }
+@@ -326,7 +353,7 @@
+     p.bus = s.bus;
+     p.loop = s.loop;
+     p.fade_in = fade;
+-    p.volume = s.volume * volume;
++    p.volume = s.volume * volume * ambience_gain_;
+     ambience_ = mixer_->play(s.pcm, p);
+     if (logging_ && ambience_) LOG_INFO("Sound cue: %s looping, gain %.2f", kCues[size_t(c)].id, double(p.volume));
+ }
+@@ -334,6 +361,37 @@
+ void Sounds::stop_ambience(float fade) {
+     if (mixer_ && ambience_) mixer_->stop(ambience_, std::max(0.02f, fade));
+     ambience_ = 0;
++}
++
++Sounds::Cue Sounds::ambience_for_map(std::string_view map_id) {
++    // One biome loop per map id (game/maps/README.md): the six new beds, Iron Valley keeps the
++    // pass-1 valley wind, and an unknown id falls back to it too.
++    if (map_id == "foundry") return Cue::AmbienceFoundry;
++    if (map_id == "brickyard") return Cue::AmbienceCity;
++    if (map_id == "frost_harbor") return Cue::AmbienceSnow;
++    if (map_id == "old_canal") return Cue::AmbienceCanal;
++    if (map_id == "power_station") return Cue::AmbiencePower;
++    if (map_id == "highland_ridge") return Cue::AmbienceHighland;
++    if (map_id == "iron_valley") return Cue::AmbienceValley;
++    return Cue::AmbienceValley;   // an unknown map: the pass-1 valley wind
++}
++
++void Sounds::start_match_music(float volume, float fade) {
++    if (!mixer_ || match_music_) return;
++    CueState& s = cues_[size_t(Cue::MusicTension)];
++    if (!s.pcm) return;
++    eng::audio::PlayParams p;
++    p.bus = s.bus;
++    p.loop = s.loop;
++    p.fade_in = fade;
++    p.volume = s.volume * volume;
++    match_music_ = mixer_->play(s.pcm, p);
++    if (logging_ && match_music_) LOG_INFO("Sound cue: %s looping, gain %.2f", kCues[size_t(Cue::MusicTension)].id, double(p.volume));
++}
++
++void Sounds::stop_match_music(float fade) {
++    if (mixer_ && match_music_) mixer_->stop(match_music_, std::max(0.02f, fade));
++    match_music_ = 0;
+ }
+ 
+ void Sounds::set_music(bool on) {
+@@ -344,7 +402,17 @@
+             mixer_->set_volume(music_, 1.0f, 1.2f);
+             return;
+         }
+-        // The client's own BGM, else the original short theme (looped the same way).
++        // The pass-2 menu theme loop (60 s, 44.1 kHz), else the client's own BGM, else the
++        // original short theme (looped the same way).
++        if (CueState& s = cues_[size_t(Cue::MusicMenu)]; s.pcm) {
++            eng::audio::PlayParams p;
++            p.bus = eng::audio::Bus::Music;
++            p.loop = true;
++            p.fade_in = 1.5f;
++            p.volume = s.volume;
++            music_ = mixer_->play(s.pcm, p);
++            return;
++        }
+         if (auto pcm = get(kMusic)) {
+             eng::audio::PlayParams p;
+             p.bus = eng::audio::Bus::Music;
+@@ -364,9 +432,11 @@
+     mixer_->set_master(s.master_volume);
+     mixer_->set_bus_volume(eng::audio::Bus::Sfx, s.effects_volume);
+     mixer_->set_bus_volume(eng::audio::Bus::Ambience, s.effects_volume);
+-    mixer_->set_bus_volume(eng::audio::Bus::Dialogue, s.effects_volume);
++    // Dialogue carries only the announcer (sound pass 2): its own volume setting.
++    mixer_->set_bus_volume(eng::audio::Bus::Dialogue, s.announcer_volume);
+     mixer_->set_bus_volume(eng::audio::Bus::Music, s.music_volume);
+     mixer_->set_bus_volume(eng::audio::Bus::Ui, s.ui_volume);
++    ambience_gain_ = std::clamp(s.ambience_volume, 0.0f, 1.0f);
+ }
+ 
+ // ── The match ──────────────────────────────────────────────────────────────────
+@@ -490,6 +560,7 @@
+ 
+ void Sounds::stop_world() {
+     stop_ambience(0.15f);
++    stop_match_music(0.15f);
+     if (mixer_) mixer_->stop_bus(eng::audio::Bus::Sfx, 0.15f), mixer_->stop_bus(eng::audio::Bus::Ambience, 0.15f);
+ }
+ 

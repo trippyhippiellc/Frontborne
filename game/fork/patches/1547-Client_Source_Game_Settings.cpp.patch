@@ -1,0 +1,20 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -355,6 +355,8 @@
+     vol("effects_volume", effects_volume);
+     vol("music_volume", music_volume);
+     vol("ui_volume", ui_volume);
++    vol("ambience_volume", ambience_volume);
++    vol("announcer_volume", announcer_volume);
+     lobby_music = r.get_bool("lobby_music", lobby_music);
+     global_chat = r.get_bool("global_chat", global_chat);
+     room_invites = r.get_bool("room_invites", room_invites);
+@@ -533,6 +535,8 @@
+     r.set("effects_volume", eng::str::format("%.2f", double(effects_volume)));
+     r.set("music_volume", eng::str::format("%.2f", double(music_volume)));
+     r.set("ui_volume", eng::str::format("%.2f", double(ui_volume)));
++    r.set("ambience_volume", eng::str::format("%.2f", double(ambience_volume)));
++    r.set("announcer_volume", eng::str::format("%.2f", double(announcer_volume)));
+     flag("lobby_music", lobby_music);
+     flag("global_chat", global_chat);
+     flag("room_invites", room_invites);

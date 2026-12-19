@@ -1,0 +1,22 @@
+--- a/Client/Source/Game/World/MatchAudio.hpp
++++ b/Client/Source/Game/World/MatchAudio.hpp
+@@ -74,6 +74,11 @@
+     void round_end();
+     // Battle Royale's storm: the klaxon at a phase change, or the outside-zone reminder.
+     void storm_warning(float volume = 1.0f);
++    // Audio pass 2: the announcer's calls for the round clock, objectives and the match result.
++    void countdown_10();
++    void bomb(bool planted);
++    void objective(bool captured);
++    void match_over(bool won);
+ 
+     // Footsteps and landings for one soldier, every frame. `feet` is their origin. On a ladder a
+     // step is a rung, every so far climbed, in metal. What it played comes back, so the steps can be
+@@ -125,6 +130,7 @@
+     std::map<u32, std::vector<eng::audio::VoiceId>> shots_;
+     std::map<u32, eng::audio::VoiceId> draws_;   // each soldier's weapon being taken out
+     double now_ = 0;
++    int headshot_streak_ = 0;   // consecutive head shot kills (the announcer's headshot streak)
+     float jitter();
+     eng::u32 rng_ = 0x2545F491u;
+ };

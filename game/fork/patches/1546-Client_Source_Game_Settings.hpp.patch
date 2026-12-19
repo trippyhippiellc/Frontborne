@@ -1,0 +1,19 @@
+--- a/Client/Source/Game/Settings.hpp
++++ b/Client/Source/Game/Settings.hpp
+@@ -29,6 +29,7 @@
+ //   sensitivity = 1.0        # hip-fire mouse speed
+ //   invert_mouse = false
+ //   master_volume = 1.0, effects_volume = 1.0, music_volume = 0.7, ui_volume = 1.0
++//   ambience_volume = 0.7, announcer_volume = 0.8   # audio pass 2: per-map ambience bed, announcer calls
+ //   lobby_music = true       # the lobby's music (its sound switch)
+ //   global_chat = true       # global chat heard (and spoken on) everywhere, matches too
+ //   room_invites = true      # other soldiers may invite you to their rooms
+@@ -295,6 +296,8 @@
+     float sensitivity = 1.0f;                  // hip-fire mouse speed
+     bool invert_mouse = false;
+     float master_volume = 1.0f, effects_volume = 1.0f, music_volume = 0.7f, ui_volume = 1.0f;
++    float ambience_volume = 0.7f;              // audio pass 2: the ambience loop under effects (no options row yet)
++    float announcer_volume = 0.8f;             // audio pass 2: the announcer's calls (no options row yet)
+     bool lobby_music = true;   // the lobby's sound switch: its music on or off
+     bool global_chat = true;   // global chat: heard in the lobbies, rooms and matches
+     bool room_invites = true;  // invitations to rooms are taken (the lobby's Accept Invites plate)

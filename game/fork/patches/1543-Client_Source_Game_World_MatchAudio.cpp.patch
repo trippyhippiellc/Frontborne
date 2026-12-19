@@ -1,0 +1,73 @@
+--- a/Client/Source/Game/World/MatchAudio.cpp
++++ b/Client/Source/Game/World/MatchAudio.cpp
+@@ -263,6 +263,15 @@
+                        : flags & proto::kKillGrenade    ? "GrenadeKill"
+                                                         : nullptr;
+     if (call) (void)sounds_.play_named("Kill", call, nullptr);
++    // The announcer (audio pass 2): one call per kill, the rarest thing first. A head shot kill
++    // builds a streak; any other kill ends it.
++    const bool head = (flags & proto::kKillHeadshot) != 0;
++    headshot_streak_ = head ? headshot_streak_ + 1 : 0;
++    if (flags & proto::kKillMulti) (void)sounds_.play_cue(Sounds::Cue::AnnounceTripleKill, 0.9f);
++    else if (flags & proto::kKillDouble) (void)sounds_.play_cue(Sounds::Cue::AnnounceDoubleKill, 0.9f);
++    else if (flags & proto::kKillRevenge) (void)sounds_.play_cue(Sounds::Cue::AnnounceRevenge, 0.9f);
++    else if (head && headshot_streak_ >= 2)
++        (void)sounds_.play_cue(Sounds::Cue::AnnounceHeadshotStreak, 0.9f, 1.0f + 0.04f * float(std::min(headshot_streak_ - 2, 3)));
+ }
+ 
+ void MatchAudio::special_point() { (void)sounds_.play_named("Kill", "SpecialPoint", nullptr); }
+@@ -275,22 +284,51 @@
+ }
+ 
+ void MatchAudio::hurt(bool dead) {
+-    if (dead) (void)sounds_.play_cue(Sounds::Cue::Death, 0.8f, jitter());
++    if (dead) headshot_streak_ = 0, (void)sounds_.play_cue(Sounds::Cue::Death, 0.8f, jitter());
+     else (void)sounds_.play_cue(Sounds::Cue::Hurt, 0.75f, jitter());
+ }
+ 
+ void MatchAudio::death_at(const Vec3& at, bool you) {
+-    if (you) (void)sounds_.play_cue(Sounds::Cue::Death, 0.8f, jitter());
++    if (you) headshot_streak_ = 0, (void)sounds_.play_cue(Sounds::Cue::Death, 0.8f, jitter());
+     else (void)sounds_.play_cue_at(Sounds::Cue::Death, at, 2.0f, 28.0f, 0.8f, jitter());
+ }
+ 
+ void MatchAudio::round_start(bool match_begin) {
++    headshot_streak_ = 0;
+     (void)sounds_.play_cue(match_begin ? Sounds::Cue::MatchStart : Sounds::Cue::RoundStart, 0.85f);
++    if (match_begin) {
++        // The announcer's match-start call and the low tension loop for the whole match.
++        (void)sounds_.play_cue(Sounds::Cue::AnnounceMatchStart, 0.9f);
++        sounds_.start_match_music(1.0f, 1.5f);
++    }
+ }
+ 
+ void MatchAudio::round_end() { (void)sounds_.play_cue(Sounds::Cue::RoundEnd, 0.8f); }
+ 
+-void MatchAudio::storm_warning(float volume) { (void)sounds_.play_cue(Sounds::Cue::StormWarning, volume); }
++void MatchAudio::storm_warning(float volume) {
++    (void)sounds_.play_cue(Sounds::Cue::StormWarning, volume);
++    (void)sounds_.play_cue(Sounds::Cue::AnnounceStormWarning, 0.85f);
++}
++
++void MatchAudio::countdown_10() {
++    // Ten seconds on the round clock: the announcer's call over the countdown sting.
++    (void)sounds_.play_cue(Sounds::Cue::AnnounceCountdown10, 0.85f);
++    (void)sounds_.play_cue(Sounds::Cue::MusicCountdown, 0.7f);
++}
++
++void MatchAudio::bomb(bool planted) {
++    (void)sounds_.play_cue(planted ? Sounds::Cue::AnnounceBombPlanted : Sounds::Cue::AnnounceBombDefused, 0.9f);
++}
++
++void MatchAudio::objective(bool captured) {
++    (void)sounds_.play_cue(captured ? Sounds::Cue::AnnounceObjectiveCaptured : Sounds::Cue::AnnounceObjectiveLost, 0.9f);
++}
++
++void MatchAudio::match_over(bool won) {
++    sounds_.stop_match_music(0.6f);
++    (void)sounds_.play_cue(won ? Sounds::Cue::AnnounceVictory : Sounds::Cue::AnnounceDefeat, 0.9f);
++    (void)sounds_.play_cue(won ? Sounds::Cue::MusicVictory : Sounds::Cue::MusicDefeat, 0.9f);
++}
+ 
+ std::string MatchAudio::voiced(const std::string& file) const {
+     if (radio_folder_ == "eng" || !file.starts_with("radio_eng")) return file;
