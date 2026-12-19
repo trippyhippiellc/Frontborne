@@ -18,8 +18,13 @@ files into a data folder.
 | Old Canal | `old_canal` | 190 x 180 m | `Destroy` + 2 Bomb sites | Team Battle (S&D), TDM, Single Battle, Training |
 | Power Station | `power_station` | 200 x 190 m | `Destroy` + 2 Bomb sites | Team Battle (S&D), TDM, Single Battle, Training |
 
-All seven are in one archive, `area_900.sff` (35 files, 15.6 MB): each map has
+All seven are in one archive, `area_900.sff` (35 files, 18.0 MB): each map has
 `ground/sf_m_<id>/sf_m_<id>.{map,msf,xml}`, `_c.cft` and `world/sf_m_<id>.wld`.
+
+Every map is a full lane layout with flank routes, built cover (chest height 1.15-1.3 m and full
+height 1.85-2.6 m), enterable or roofless structures, raised platforms with ramps, and landmarks
+for callouts. Teams are mirror-fair (TDM / S&D, reflection across x = 0) or rotation-fair
+(Highland Ridge, 180 degrees), and no spawn looks straight at an enemy spawn.
 
 ## Install
 
@@ -37,12 +42,16 @@ Battle Royale numbers; `game/Get-Source.ps1` copies it beside the executables.
 ```
 game/tools/mapgen.py            CLI: --all, --only id, --install <data>, --verify-data <data>
 game/tools/mapgen_lib/          catalog.py (materials, props), builder_terrain.py, builder_structures.py,
-                                builder_objects.py (props/scatter), formats.py (file writers), pipeline.py, cli.py
+                                builder_extras.py (raised platforms with ramps), builder_objects.py
+                                (props/scatter), formats.py (file writers), pipeline.py, cli.py
 game/maps/iron_valley.json      manifest + iron_valley/*.json parts
 game/maps/frost_harbor.json     second Battle Royale map, frost_harbor/*.json parts
 game/maps/foundry.json, brickyard.json, highland_ridge.json, old_canal.json, power_station.json
 game/maps/out/                  generated archive, maps.json and BR spawn files (build output, not committed)
+game/maps/iron_valley/compounds.json, frost_harbor/compounds.json   between-POI compounds, pier links, cover
 game/tools/mapload_test.cpp     headless loader check (runs the game's own Shared/SF loader)
+game/tools/map_preview.py       top-down preview PNG per map + overview sheet (standard library only)
+game/tools/maplayout_check.py   source-level checks: spawn safety, connectivity, spawn sightlines
 game/fork/patches/0220..0223    Round 12 registration (archive load, map rules, App::maps_for)
 game/fork/patches/0860..0861    Battle Royale map rotation (server pick_map + Quick Play All Random)
 ```
@@ -60,6 +69,9 @@ optional `parts` (extra JSON files in the same folder whose list values are appe
 * `buildings` `{x, z, w, d, h, yaw, wall, roof, floor, thick, dy, doors: [{side, at, width, height}],
   open}` hollow buildings with door openings and a collision floor.
 * `cover` `{x, z, w, d, h, yaw, tex, dy}` boxes (containers, crates, barriers, stacked with `dy`).
+* `platforms` `{x, z, w, d, h, yaw, tex, side, ramp_tex, ramps: [{side, at, width, len}], rails,
+  rail_h, rail}` raised decks on posts with sloped ramps; the deck and ramps are render and
+  collision geometry, optional low rails close every edge that has no ramp.
 * `landmarks` composite structures built from boxes (no new art): `silo`, `water_tower`,
   `watchtower`, `crane`, `flare_stack`, `pipe_rack`, `gate`, `container_stack`. Each takes
   `x, z, yaw` plus its own sizes (`w`/`h`/`legs`/`jib`/`len`/`cols`/`rows`/`levels`) and
@@ -92,11 +104,34 @@ harbor town in the SW. Background `concrete` patches and `sand`/`dirt2` snow-dir
   20 m flare stacks, three pipe racks, two watchtowers, fluid tanks.
 * **Lookout Ridge** (0, 20): 44 m hill with a switchback road, station, 19 m tower, bunker, shed,
   two wooden watchtowers, concrete cover on the crest.
-* 14 outlying shacks, ring road with spurs, roadside barrier pairs every ~80 m, 458 props
-  (snow pines, harbor trees, rocks, lamps, containers, trucks, tanks), 97 loot spots, 120
+* **Six between-POI compounds** (`frost_harbor/compounds.json`, snow ground `sand` / frozen
+  `pavement`): Snowbound Cabins (-80, -330), Ice Fishing Camp (-470, 30), Frozen Depot
+  (60, 330), East Checkpoint (440, 40), Snow Farm (72, -338) and Pines Rest Stop (150, -300).
+  Each has two or three buildings (one roofless shell), a landmark (watchtower / container
+  stack / water tower / silos / gate), fences, chest cover, props and two loot spots, so
+  rotations between POIs have cover. Snow drifts (`sand`) and frozen flats (`pavement`) were
+  added around them, and the Container Port piers now reach the shore over two new wooden decks.
+* 14 outlying shacks, ring road with spurs, roadside barrier pairs every ~80 m, 497 props
+  (snow pines, harbor trees, rocks, lamps, containers, trucks, tanks), 109 loot spots, 120
   spread personal spawns, 24 red + 24 blue team spawns (Town / south of the Refinery gate).
-* 36,584 render tris in 95 batches, 36,068 collision tris, 46 buildings, 166 explicit covers,
-  32 landmarks, archive 6.0 MB.
+* 39,126 render tris in 104 batches, 38,506 collision tris, 61 buildings, 199 explicit covers,
+  45 landmarks, 24 walls, archive 6.4 MB.
+
+## Iron Valley (first Battle Royale map, 1200 x 1200 m)
+
+Five POIs as before (Town, Military Base, Farms, Radar Hill, Docks) with their original
+buildings, landmarks and loot. New in `iron_valley/compounds.json`:
+
+* **Six between-POI compounds**: Truck Stop (-90, -300), Quarry Camp (-470, 40), Rail Siding
+  (110, 300), Highway Checkpoint (430, 70), South Farmstead (60, -340) and Pump Station
+  (150, -130). Each has two or three buildings (one roofless shell), a landmark (water tower,
+  watchtower, silos, gate, container stack, pipe rack), walls or fences, chest cover, props
+  and two loot spots.
+* **Docks pier links**: three new wooden decks (x = 452-455, z = 300 / 345 / 392) join the bay
+  piers to the Docks shore, so the pier loot is reachable.
+* Extra roadside cover on the lanes and spurs, and one Town cover moved off the red spawn ring.
+* 36,382 render tris in 104 batches, 35,812 collision tris, 61 buildings, 169 covers, 45
+  landmarks, 20 walls, 467 props, 99 loot spots, archive 5.9 MB.
 
 ### `[map:frost_harbor]` in `game/br_maps.cfg`
 
@@ -113,70 +148,129 @@ Quick Play asks for All Random (patch `0861`, `Pages.cpp`) and `MapCache::pick_m
 there are any. Matches rotate between Iron Valley and Frost Harbor and never draw a small map.
 With one open map, or a map picked explicitly in the lobby, nothing changes.
 
+## Foundry (three-lane steelworks TDM, 220 x 200 m)
+
+* **Mid**: the walk-through Foundry Hall (72 x 36 m, five doors, six 13 m pillars and interior
+  cover) with the Hall Forecourt south of it and the walk-through Pump House at the south end.
+* **North lane**: between the Hall and the perimeter road: north shed, blast furnace tower
+  (26 m), brick chimney (36 m), container stack, platform deck (ramp south); **south lane**: pump
+  store, storehouse, admin, container stack and a platform deck (ramp east).
+* **East / West cross**: Smelter Shed, pipe-rack bridge landmark, loading-dock platform (ramp
+  west), water tower, flare stack, and the spawn-gate warehouses behind 3.4 m screen walls.
+* Red spawns at x = -101.5 m, blue at +101.5 m (16 each); 8 personal spawns. 7,422 render tris
+  in 27 batches, 7,142 collision tris, 90 covers (46 chest, 20 full), 6 platforms, 10
+  landmarks, 120 props, sky `afternoon2`.
+
 ## Brickyard (tight close-quarters TDM, 150 x 140 m)
 
-* Three lanes east-west (Mid Lane, North Lane, South Lane at z = 0, +40, -40) and two narrow
-  cross cuts at x = +-20.5 m. Ten brick buildings (three per lane row, two each at the north
-  and south ends, all with doors on the lane sides) plus outer walls form the lanes.
-* Containers, crates, barriers, drums and two stacked container landmarks sit in the lanes.
-* Red spawns a line at x = -72 m, blue at +72 m (12 each); 8 personal spawns. 3,042 render tris
-  in 18 batches, 2,934 collision tris, 38 covers, 89 props, sky `afternoon2`, dirt/pavement.
+* Three lanes east-west: **Mid Lane** (z = 0, with the walk-through brick kiln tower at the
+  centre), **North Lane** (z = +44) and **South Lane** (z = -44), joined by two cross streets
+  (x = +-23.5 m), two inner alleys and a 4 m centre gap between the inner blocks.
+* Rows of brick buildings with through doors and interior floors line the lanes; the north end
+  is a roofless drying shed. Spawn ends are brick warehouses; 3.2 m screen walls at x = +-58 m
+  keep spawns out of the lanes' sightlines.
+* Loaded north bay deck (ramp south) and corner scaffold decks (ramp west, rails), container
+  stack and water-tower landmarks, containers, crates, barriers and 73 covers in all.
+* Red spawns a line at x = -67 m, blue at +67 m (12 each); 8 personal spawns. 4,522 render tris
+  in 22 batches, 4,302 collision tris, 17 buildings, 3 platforms, 7 landmarks, 77 props, sky
+  `afternoon2`, dirt/pavement.
 
 ## Highland Ridge (mid-range TDM with verticality, 240 x 220 m)
 
-* 16 m central hill with a flat 15.2 m Summit pad: summit lodge (four doors), 15 m radio tower,
-  bunker, metal store, watchtower and concrete/wood covers on the crest.
+* 16 m central hill with a flat 15.2 m **Summit** pad: walk-through summit lodge (four doors),
+  15 m radio tower, bunker, store, watchtowers and concrete/wood covers on the crest.
 * Ring road around the hill with four climbing spurs; **West Yard** (red side) and **East
-  Depot** (blue side) each have two buildings, a watchtower, container stacks and a water tower
-  behind; **North Post** and **South Post** hold a shed and a watchtower.
-* Red spawns at x = -102 m, blue at +102 m (12 each); 8 personal spawns. 5,314 render tris in
-  26 batches, 5,146 collision tris, 46 covers, 180 props, 9 landmarks, sky `afternoon`.
+  Depot** (blue side) each have two buildings, a loading-dock platform (ramp, rails), a
+  watchtower, container stacks and a water tower behind; **North Post** and **South Post** hold
+  a walk-through shed, a second shed, a raised deck (ramp) and a watchtower, ringed by fences.
+* Red spawns at x = -102 m, blue at +102 m (12 each, backed by boundary walls); 8 personal
+  spawns. 6,742 render tris in 28 batches, 6,494 collision tris, 80 covers, 4 platforms, 12
+  landmarks, 176 props, sky `afternoon`.
+
+## Old Canal (Search & Destroy, 190 x 180 m, 2 bomb sites)
+
+The canal runs north-south down the centre line (x = 0), so the two banks are mirror images.
+
+* **Three bridges**: North Quay bridge (z = +56), Mid Street bridge (z = +8) and South Quay
+  bridge (z = -58), each with low parapets and cover on the deck; two wooden footbridges at
+  z = +-82 give the flank crossings. Lock walls run along both canal edges with gaps at the
+  bridge heads; canal-side land is blocked by water, so the crossings are the lanes.
+* **Site A** inside the West Warehouse at (-62, 70); **Site B** inside the East Warehouse at
+  (62, 70) (both on the north quay, with interior cover). Tannery, market shed, mid shop, south
+  warehouse, south shop, lock tower (14 m), far-south storehouse and cafe, pump house, roofless
+  north-east shell.
+* **Landmarks**: water tower, container stacks, watchtower, silo, loading-dock platforms with
+  ramps (south storehouse and bank yard).
+* Red spawns at x = -88 m, blue at +88 m (12 each) behind brick screen walls; 10 personal
+  spawns. 7,610 render tris in 26 batches, 7,262 collision tris, 129 covers, 4 platforms, 10
+  landmarks, 102 props, sky `afternoon`, objectives `Bomb_01.osf` at (-62, 70) and
+  `Bomb_02.osf` at (62, 70).
 
 ## Power Station (Search & Destroy, 200 x 190 m, 2 bomb sites)
 
-* **Site A** inside the Turbine Hall at (-6, 48), 40 x 24 m with north/south/east/west doors and
-  two interior covers (cover_metal). **Site B** in the walled Substation yard at (8, -48), walls
-  with north and east gates, transformer covers and containers.
-* **Mid**: control room with four doors, water towers and pipe racks east and west; side
-  buildings west (admin, generator room) and east (pump house, storehouse).
-* North/South lanes, west/east loops and mid stubs give both teams the same two rotations to
-  each site. Red spawns the west corridor, blue the east corridor (12 each); 10 personal spawns.
-* 5,152 render tris in 25 batches, 5,040 collision tris, 51 covers, 134 props, 12 landmarks,
-  objectives `Bomb_01.osf` at (-6, 48) and `Bomb_02.osf` at (8, -48).
+* **Site A** inside the walk-through Turbine Hall at (0, 52), 40 x 24 m with north/south/east/
+  west doors, turbine blocks and interior cover. **Site B** in the walled Substation yard at
+  (0, -52): 3.2 m concrete walls with a north opening and a south gate landmark, transformer
+  covers, containers and two raised decks inside.
+* **Mid**: walk-through control room at (0, 0) with four doors; north and south pipe-rack
+  bridges at z = +-26; a raised centre deck with ramps east and west.
+* North/South lanes, west/east loops (two gate landmarks on each loop), a cross street at
+  x = +-44 m and side buildings (admin, generator room, pump house, storehouse, switch house,
+  guard house), water towers, flare stacks, watchtowers, container stacks and loading-dock
+  platforms (ramp south).
+* Red spawns the west corridor at x = -90.5 m, blue the east corridor at x = +90.5 m (16 each)
+  behind 3.4 m screen walls; 10 personal spawns.
+* 7,106 render tris in 24 batches, 6,884 collision tris, 100 covers, 5 platforms, 20 landmarks,
+  154 props, sky `afternoon2`, objectives `Bomb_01.osf` at (0, 52) and `Bomb_02.osf` at
+  (0, -52).
 
 ## Cost (measured from the generator and the loader's report)
 
-| Map | Render tris | Batches | Props | Collision tris | Archive |
+| Map | Render tris (before -> after) | Batches | Props (before -> after) | Collision tris | Archive |
 |---|---|---|---|---|---|
-| Iron Valley | 33 992 | 89 | 435 | 33 518 | 5.6 MB |
-| Frost Harbor | 36 584 | 95 | 458 | 36 068 | 6.0 MB |
-| Foundry | 5 052 | 25 | 109 | 4 956 | 0.85 MB |
-| Brickyard | 3 042 | 18 | 89 | 2 934 | 0.52 MB |
-| Highland Ridge | 5 314 | 26 | 180 | 5 146 | 0.90 MB |
-| Old Canal | 4 656 | 25 | 88 | 4 460 | 0.78 MB |
-| Power Station | 5 152 | 25 | 134 | 5 040 | 0.87 MB |
-| all seven | | | | | 15.6 MB |
+| Iron Valley | 33 992 -> 36 382 | 104 | 435 -> 467 | 35 812 | 5.9 MB |
+| Frost Harbor | 36 584 -> 39 126 | 104 | 458 -> 497 | 38 506 | 6.4 MB |
+| Foundry | 5 052 -> 7 422 | 27 | 109 -> 120 | 7 142 | 1.0 MB |
+| Brickyard | 3 042 -> 4 522 | 22 | 89 -> 77 | 4 302 | 0.7 MB |
+| Highland Ridge | 5 314 -> 6 742 | 28 | 180 -> 176 | 6 494 | 1.0 MB |
+| Old Canal | 4 656 -> 7 610 | 26 | 88 -> 102 | 7 262 | 1.0 MB |
+| Power Station | 5 152 -> 7 106 | 24 | 134 -> 154 | 6 884 | 1.0 MB |
+| all seven | | | | | 18.0 MB |
 
 Shipped Crossroad for reference: 19 705 render tris, 227 batches, 283 props, 11 770 collision
 tris.
 
+## Previews and layout checks
+
+* `python3 game/tools/map_preview.py [--out DIR] [--only id]` builds each map with the generator
+  and writes a top-down preview PNG per map plus `overview.png` (palette PNGs, 4-10 KB each,
+  overview about 27 KB). Default folder `game/maps/out/previews` (build output, not committed).
+* `python3 game/tools/maplayout_check.py [--only id]` builds each map and checks: no team or
+  personal spawn inside a building, cover, wall, platform ramp or landmark foot; all spawns,
+  bomb sites, loot and building doors are reachable on one connected walkable grid (water
+  blocked except under piers/decks); and on the five TDM / S&D maps no red spawn sees a blue
+  spawn along a straight eye-height line. It prints cover counts (chest 1.0-1.5 m, full >= 2 m).
+
 ## Checks run here
 
 * `python3 game/tools/mapgen.py --all`: all seven maps build and pass the self-check (format
-  rules, counts, index ranges, archive round trip); `--install /tmp/inst` writes
-  `area/area_900.sff` (35 files, 15 557 940 bytes) and `frontborne/{maps.json,
-  iron_valley_br_spawns.json,frost_harbor_br_spawns.json}`.
+  rules, counts, index ranges, archive round trip); `--install /tmp/inst --no-textures` writes
+  `area/area_900.sff` (35 files, 18 043 104 bytes) and `frontborne/{maps.json,
+  iron_valley_br_spawns.json,frost_harbor_br_spawns.json}`. Two builds give the same SHA-256.
+* `python3 game/tools/maplayout_check.py`: all seven maps OK (spawn safety, connectivity,
+  spawn sightlines).
 * `game/tools/mapload_test.cpp` built with g++ 13.3 (`-std=c++23 -O1`) against the game's loader
   (`Shared/SF/{Data,Level,Image,Lma,Model,SoundTables,Tables}.cpp`, `Shared/Engine/Core/{Log,
-  Strings}.cpp`, `Shared/Engine/Asset/ImageDecode.cpp`, `Shared/Engine/Physics/CollisionMesh.cpp`,
-  `vendor/SFSDK/src/data/*.cpp`). All seven load: Iron Valley 9 sectors/33 992 tris, Frost
-  Harbor 9/36 584, Foundry 1/5 052, Brickyard 1/3 042, Highland Ridge 1/5 314, Old Canal
-  1/4 656 (2 Bomb objectives), Power Station 1/5 152 (2 Bomb objectives); spawns stand on
+  Strings}.cpp`,   `Shared/Engine/Asset/ImageDecode.cpp`, `Shared/Engine/Physics/CollisionMesh.cpp`,
+  `vendor/SFSDK/src/data/*.cpp`). All seven load: Iron Valley 9 sectors/36 382 tris, Frost
+  Harbor 9/39 126, Foundry 1/7 422, Brickyard 1/4 522, Highland Ridge 1/6 742, Old Canal
+  1/7 610 (2 Bomb objectives), Power Station 1/7 106 (2 Bomb objectives); spawns stand on
   collision geometry (168/168 Iron Valley, 168/168 Frost Harbor, 32/32 Brickyard, 32/32
-  Highland Ridge, 34/34 Power Station, 40/40 Foundry, 34/34 Old Canal). The test data folder
+  Highland Ridge, 34/34 Old Canal, 42/42 Power Station, 40/40 Foundry). The test data folder
   had no shipped data pack (textures, sky, prop .osf/.val), so the texture/sky existence checks
   and prop-mesh checks were reported as missing and `mapgen --verify-data` could not run; they
-  need the full data folder.
+  need the full data folder. `mapload_test` was built here from upstream 9c3c278 with
+  `-I vendor/stb` (the README command must add that include path for `ImageDecode.cpp`).
 * `game/br_maps.cfg` read with the Battle Royale rules' own parser (`Shared/Game/Rules.hpp`
   from patches 0182/0185): `[map:iron_valley]` and `[map:frost_harbor]` each give match 1800 s,
   drop 25 s, 60 participants, zone 640 m, final 35 m, 120 spawns, 5 POIs, 8 phases (1775 s
@@ -186,10 +280,8 @@ tris.
   written) to a clean upstream 9c3c278 tree: zero failed.
 * `g++ -std=c++23 -fsyntax-only` on the patched `Server/Source/Maps.cpp` and
   `Client/Source/Game/Screens/Pages.cpp`: no errors.
-* Source-level layout check of the four new maps: no cover or prop inside a building or across a
-  doorway, no wall across a doorway, no red/blue spawn inside or next to a cover, building, prop,
-  wall or landmark (Power Station has two deliberate covers inside the Turbine Hall, away from
-  its doors).
 * Not tested here (needs Windows + Visual Studio): the MSVC build, running the client, seeing the
   maps on screen, the 150 fps baseline, first-person near-plane clipping on the big maps, the BR
-  lobby / Quick Play rotation in a real match, bot navigation on the new collision.
+  lobby / Quick Play rotation in a real match, bot navigation on the new collision and ramps,
+  prop/player collision on the real player controller. The preview PNGs show the layouts but are
+  drawn by `map_preview.py`, not by the game renderer.
