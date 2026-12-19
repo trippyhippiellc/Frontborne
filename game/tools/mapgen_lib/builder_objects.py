@@ -72,7 +72,16 @@ class MapBuilder(MapBuilderExtras):
                 continue
             if any(math.hypot(x - px, z - pz) < min_dist for px, pz, _ in pts):
                 continue
-            # keep spawns out of building interiors too (blocked already) and off steep hills
+            # keep spawns out of building interiors too (blocked already) and off steep hills:
+            # a spawn on a rock ledge or cliff face is a spawn no one can walk away from.
+            h0 = self.height(x, z)
+            steep = False
+            for ox, oz in ((2.0, 0.0), (-2.0, 0.0), (0.0, 2.0), (0.0, -2.0)):
+                if abs(self.height(x + ox, z + oz) - h0) > 0.7:
+                    steep = True
+                    break
+            if steep:
+                continue
             pts.append((round(x, 2), round(z, 2), round(rng.uniform(0, 360) / 15) * 15 % 360))
         if len(pts) < count:
             self.warnings.append(f"spawn scatter: placed {len(pts)}/{count}")

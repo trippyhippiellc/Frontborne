@@ -1,0 +1,32 @@
+--- a/Server/Source/Maps.cpp
++++ b/Server/Source/Maps.cpp
+@@ -47,9 +47,27 @@
+     const double t1 = eng::time::now();
+     m->nav.build(m->collision, lsf::MovementDef{}, m->bounds);
+     const auto& ns = m->nav.stats();
+-    LOG_INFO("Server map %s: %zu triangles (%zu seen through), %zu spawns, nav %zu cells of %.0f cm (%zu in the largest region) in %.0f + %.0f ms",
++    // The bots' waypoint graph (Game/BotNav.hpp): the map's own spawns, objectives, named places and
++    // zones seed it, and a grid over the bounds fills the rest. Built here once, on this worker.
++    {
++        const lsf::MovementDef def{};
++        std::vector<eng::Vec3> seeds;
++        std::vector<u8> kinds;
++        seeds.reserve(m->spawns.size() + m->objectives.size() + m->places.size() + m->zones.size() + m->npc_spots.size() + m->ammo_spots.size());
++        kinds.reserve(seeds.capacity());
++        auto seed = [&](const eng::Vec3& at, u8 kind) { seeds.push_back(at), kinds.push_back(kind); };
++        for (const sf::LevelSpawn& sp : m->spawns) seed(sp.position, lsf::botnav::kNodeSpawn);
++        for (const sf::LevelObjective& ob : m->objectives) seed(ob.position, lsf::botnav::kNodeObjective);
++        for (const sf::LevelPlace& pl : m->places) seed(pl.position, lsf::botnav::kNodePlace);
++        for (const sf::LevelZone& zn : m->zones) seed(zn.position, lsf::botnav::kNodePlace);
++        for (const eng::Vec3& at : m->npc_spots) seed(at, lsf::botnav::kNodePlace);
++        for (const eng::Vec3& at : m->ammo_spots) seed(at, lsf::botnav::kNodePlace);
++        m->bot_nav.build(m->collision, def, m->bounds, seeds.data(), kinds.data(), int(seeds.size()));
++    }
++    const auto& bs = m->bot_nav.stats();
++    LOG_INFO("Server map %s: %zu triangles (%zu seen through), %zu spawns, nav %zu cells of %.0f cm (%zu in the largest region) in %.0f + %.0f ms, bot waypoints %zu nodes / %zu links in %.0f ms",
+              id.c_str(), m->collision.triangle_count(), m->collision.triangle_count() - m->sight.triangle_count(), m->spawns.size(), ns.nodes,
+-             double(ns.cell), ns.largest, (t1 - t0) * 1000.0, ns.build_ms);
++             double(ns.cell), ns.largest, (t1 - t0) * 1000.0, ns.build_ms, size_t(bs.nodes), size_t(bs.links), bs.build_ms);
+     return m;
+ }
+ 

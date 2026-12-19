@@ -1,0 +1,48 @@
+--- a/Server/Source/Bots.hpp
++++ b/Server/Source/Bots.hpp
+@@ -6,6 +6,7 @@
+ 
+ #include "Engine/Core/Hash.hpp"
+ #include "Engine/Core/Math.hpp"
++#include "Game/BotNav.hpp"
+ #include "Game/Combat.hpp"
+ #include "Game/Navigation.hpp"
+ #include "Game/Rules.hpp"
+@@ -20,8 +21,22 @@
+ 
+     // Getting about.
+     lsf::NavFollower follow;
++    // Round 3 (patches 1940-1979): the waypoint route from Game/BotNav.hpp, planned on the map's
++    // waypoint graph and kept until it is walked out, the goal moves or the bot is stuck.
++    lsf::botnav::Route route;
++    float heading = 0.0f;        // the way the route is heading (for the view when not fighting)
++    int nav_goal = -1;
++    eng::Vec3 nav_goal_pos{1e9f, 0, 0};
++    double nav_plan_at = 0;      // earliest next plan (kReplanSeconds apart)
++    bool force_replan = false;
++    double nudge_until = 0;
++    float nudge_side = 1.0f;
++    int last_at = -1;
++    float best_wp_dist = 1e9f;
++    double wp_progress_at = 0;
+     int goal = -1;
+     double repath_at = 0;
++    double fallback_at = 0;
+     eng::Vec3 last_pos;
+     double last_progress = 0;
+     int stuck = 0;
+@@ -84,6 +99,14 @@
+         burst_until = rest_until = 0;
+         lane_cell = -1;
+         lane_done = false;
++        route.clear();
++        follow.clear();
++        nav_goal = -1;
++        nav_goal_pos = eng::Vec3{1e9f, 0, 0};
++        force_replan = false;
++        nudge_until = 0;
++        last_at = -1;
++        best_wp_dist = 1e9f;
+     }
+ };
+ 

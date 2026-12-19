@@ -1,0 +1,18 @@
+--- a/Server/Source/Maps.hpp
++++ b/Server/Source/Maps.hpp
+@@ -12,6 +12,7 @@
+ 
+ #include "Engine/Core/Hash.hpp"
+ #include "Engine/Physics/CollisionMesh.hpp"
++#include "Game/BotNav.hpp"
+ #include "Game/Modes.hpp"
+ #include "Game/Navigation.hpp"
+ #include "SF/Data.hpp"
+@@ -34,6 +35,7 @@
+     std::vector<sf::LevelSpawn> spawns;
+     eng::Aabb bounds;
+     lsf::NavGraph nav;              // where a bot can walk (Game/Navigation.hpp)
++    lsf::botnav::Graph bot_nav;     // the waypoint routes bots plan on (Game/BotNav.hpp)
+     // The game types' pieces (Game/Modes.hpp): what the map offers, its mission objects, the zones
+     // each side is sent to, strongholds, supply and NPC spots, Horror Mode 2's own spawns.
+     lsf::MapRules rules;

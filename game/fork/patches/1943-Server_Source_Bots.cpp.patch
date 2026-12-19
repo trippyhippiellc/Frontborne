@@ -1,0 +1,169 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -602,22 +602,84 @@
+     }
+ 
+     // ── Where to go ──
++    // Round 3 (patches 1940-1979): the route comes from the map's waypoint graph (Game/BotNav.hpp).
++    // The game type's goal is refreshed about once a second; a plan is made when the route runs
++    // out, the goal moves or the bot is stuck, never more often than kReplanSeconds. With a clear
++    // line to the target the route is the target itself, so the bot steers straight. When the
++    // waypoint plan fails (or a map has no waypoint graph) the old grid follower is the fallback.
+     const NavGraph& g = map_->nav;
+     bool walking = false;
+     if (!g.empty() && !b.still) {
+-        if (!b.follow.active()) b.repath_at = std::min(b.repath_at, now + 0.4);
++        const lsf::botnav::Graph& bg = map_->bot_nav;
+         if (now >= b.repath_at) {
+             const int goal = bot_goal(p, now);
+-            const int here = g.locate(p.move.origin);
+-            std::vector<int> path;
+-            if (goal >= 0 && here >= 0 && goal != here && g.find_path(here, goal, path)) b.follow.start(std::move(path));
+-            else b.follow.clear();
++            if (goal != b.goal) b.force_replan = true;
+             b.goal = goal;
+-            b.repath_at = now + (b.follow.active() ? 6.0 : 2.5) + float(b.rng.next() % 2000) / 1000.0f;
++            b.repath_at = now + 1.0 + float(b.rng.next() % 500) / 1000.0f;
++        }
++        const bool goal_ok = b.goal >= 0;
++        const Vec3 target = goal_ok ? g.node(b.goal).pos : Vec3{};
++        if (!goal_ok) {
++            b.route.clear();
++            b.follow.clear();
++            b.nav_goal = -1;
++            b.force_replan = false;
++        } else {
++            const bool target_moved = b.goal != b.nav_goal || flat_dist(target, b.nav_goal_pos) > 60.0f;
++            if (!bg.empty() && (target_moved || b.force_replan || (!b.route.active() && !b.follow.active())) && now >= b.nav_plan_at) {
++                lsf::botnav::Route planned;
++                if (bg.plan(map_->collision, move_def_, p.move.origin, target, planned)) {
++                    b.route = planned;
++                    b.follow.clear();
++                    b.last_at = -1;
++                    b.best_wp_dist = 1e9f;
++                } else {
++                    b.route.clear();
++                }
++                b.nav_goal = b.goal;
++                b.nav_goal_pos = target;
++                b.force_replan = false;
++                b.nav_plan_at = now + lsf::botnav::kReplanSeconds;
++            }
++            if (!b.route.active() && now >= b.fallback_at) {
++                const int here = g.locate(p.move.origin);
++                std::vector<int> path;
++                if (here >= 0 && b.goal != here && g.find_path(here, b.goal, path)) b.follow.start(std::move(path));
++                else b.follow.clear();
++                b.fallback_at = now + (b.follow.active() ? 4.0 : 1.5) + float(b.rng.next() % 1000) / 1000.0f;
++            }
+         }
+         cmd.yaw = b.yaw;
+         cmd.pitch = b.pitch;
+-        walking = b.follow.steer(g, map_->collision, move_def_, p.move, cmd, false);
++        if (b.route.active()) {
++            bool done = false;
++            Vec3 dir = bg.steer(b.route, map_->collision, move_def_, p.move, done);
++            if (p.move.on_ladder) {
++                // A ladder is never part of a route (the graph does not link them): let go, step
++                // off the rungs and plan again from the floor.
++                const Vec3 out{p.move.ladder_normal.x, 0.0f, p.move.ladder_normal.z};
++                if (eng::length_sq(out) > 1e-4f) dir = out;
++                cmd.buttons |= u16(kButtonJump);
++                b.force_replan = true;
++            }
++            if (done || eng::length_sq(Vec3{dir.x, 0.0f, dir.z}) < 1e-6f) {
++                b.route.clear();
++                b.force_replan = true;
++                walking = false;
++            } else {
++                const float dl = std::sqrt(dir.x * dir.x + dir.z * dir.z);
++                dir = Vec3{dir.x / dl, 0.0f, dir.z / dl};
++                b.heading = eng::forward_to_yaw(dir);
++                const Vec3 fwd = eng::angles_to_forward(b.yaw, 0.0f);
++                const Vec3 right = eng::yaw_to_right(b.yaw);
++                cmd.forward = eng::dot(dir, fwd);
++                cmd.side = eng::dot(dir, right);
++                walking = true;
++            }
++        } else {
++            walking = b.follow.steer(g, map_->collision, move_def_, p.move, cmd, false);
++            if (walking) b.heading = b.follow.heading();
++        }
+         // A target walks, it does not run.
+         if (b.skill == BotSkill::Target) cmd.buttons |= kButtonWalk;
+     }
+@@ -688,7 +750,7 @@
+             cmd.side = float(b.strafe);
+         }
+     } else if (!engaging) {
+-        const float look = now < b.lead_until && !walking ? eng::forward_to_yaw(b.lead - p.position) : walking ? b.follow.heading() : b.yaw + 40.0f * dt;
++        const float look = now < b.lead_until && !walking ? eng::forward_to_yaw(b.lead - p.position) : walking ? b.heading : b.yaw + 40.0f * dt;
+         b.yaw = approach(b.yaw, look, k.turn * 0.5f * dt);
+         b.pitch = approach(b.pitch, 0.0f, k.turn * 0.5f * dt);
+     }
+@@ -696,24 +758,58 @@
+     cmd.pitch = b.pitch;
+ 
+     // ── Stuck ──
++    // No ground for kStuckSeconds (less than kStuckMoveCm moved), or no closer to the current
++    // waypoint in that time (circling something): nudge sideways for a moment, skip the waypoint
++    // when there is another, and plan a new route.
+     if (walking && !engaging) {
+-        if (eng::length(p.move.origin - b.last_pos) > 60.0f) {
++        bool stuck_now = false;
++        if (eng::length(p.move.origin - b.last_pos) > lsf::botnav::kStuckMoveCm) {
+             b.last_pos = p.move.origin;
+             b.last_progress = now;
+             b.stuck = 0;
+-        } else if (now - b.last_progress > 1.5) {
++        } else if (now - b.last_progress > lsf::botnav::kStuckSeconds) {
++            stuck_now = true;
++        }
++        if (b.route.active()) {
++            const float wd = flat_dist(p.move.origin, b.route.pts[b.route.at]);
++            if (b.route.at != b.last_at || wd < b.best_wp_dist - lsf::botnav::kStuckMoveCm) {
++                b.last_at = b.route.at;
++                b.best_wp_dist = wd;
++                b.wp_progress_at = now;
++            } else if (now - b.wp_progress_at > lsf::botnav::kStuckSeconds) {
++                stuck_now = true;
++            }
++        }
++        if (stuck_now) {
+             b.last_progress = now;
+-            if (++b.stuck > 4) {
+-                b.stuck = 0;
+-                b.wander_until = now + 12.0;
++            b.wp_progress_at = now;
++            if (b.route.active()) {
++                b.nudge_until = now + lsf::botnav::kNudgeSeconds;
++                b.nudge_side = -b.nudge_side;
++                b.force_replan = true;
++                if (b.route.at + 1 < b.route.count) ++b.route.at;
+             } else {
+-                b.follow.unstick((b.stuck & 1) != 0);
++                b.nudge_until = now + lsf::botnav::kNudgeSeconds;
++                b.nudge_side = -b.nudge_side;
++                if (++b.stuck > 4) {
++                    b.stuck = 0;
++                    b.wander_until = now + 12.0;
++                } else {
++                    b.follow.unstick((b.stuck & 1) != 0);
++                }
++                b.force_replan = true;
+             }
+-            b.repath_at = 0;
+         }
+     } else {
+         b.last_pos = p.move.origin;
+         b.last_progress = now;
++        b.wp_progress_at = now;
++    }
++
++    // A nudge sideways out of a stuck spot (before the pace test, which owns the keys itself).
++    if (now < b.nudge_until && !b.test_pace && !engaging) {
++        cmd.forward = 0.0f;
++        cmd.side = b.nudge_side;
+     }
+ 
+     // Tests (Match::test_bots_pace): side to side where it stands, crouched or running.
