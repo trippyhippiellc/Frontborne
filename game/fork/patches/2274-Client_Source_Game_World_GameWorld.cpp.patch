@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -1011,6 +1011,7 @@
+             }
+             if (m.player != me_) break;
+             loadout_[k] = m.weapon;
++            for (size_t i = 0; i < kAttachSlots; ++i) attach_[k * kAttachSlots + i] = m.attach[i];
+             if (m.weapon == kNoWeapon) {
+                 // Put down: in hand next whatever else is carried.
+                 if (slot_ == int(k))

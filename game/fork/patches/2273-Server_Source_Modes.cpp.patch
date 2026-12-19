@@ -1,0 +1,31 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -2041,14 +2041,26 @@
+         r.weapon = id;
+         r.clip = clip;
+         r.reserve = reserve;
++        for (size_t i = 0; i < kAttachSlots && slot < kLoadoutSlots; ++i) r.attach[i] = p.attach[slot * kAttachSlots + i];
+         to_all(encode(r));
+     };
+     switch (item) {
+         case BrItem::Weapon:
+             if (const WeaponDef* w = weapon(gun_id)) {
+-                give(0, gun_id, w->magazine, w->reserve);
++                // Modular parts from Battle Royale loot (Game/Attachments.hpp): a soldier's crate gun
++                // rolls up to two compatible gameplay parts; bots keep the plain gun.
++                const int limit = gunsmith_part_limit(Mode::BattleRoyale);
++                if (!p.bot) {
++                    u32 seed = rng_();
++                    AttachKit kit = roll_br_kit(*w, seed, limit);
++                    kit_to_wire(kit, p.attach, 0);
++                } else {
++                    for (size_t i = 0; i < kAttachSlots; ++i) p.attach[i] = 0;
++                }
++                const WeaponDef eff = p.bot ? *w : attach_weapon(*w, kit_from_wire(p.attach, 0), limit);
++                give(0, gun_id, eff.magazine, eff.reserve);
+                 p.gun_tier[0] = tier;
+-                if (p.bot) p.bot->clip = w->magazine, p.bot->reload_until = 0;
++                if (p.bot) p.bot->clip = eff.magazine, p.bot->reload_until = 0;
+             }
+             break;
+         case BrItem::Ammo:

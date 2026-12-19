@@ -1,0 +1,24 @@
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -137,8 +137,8 @@
+     std::array<std::string, 6> loadout{};           // weapon codes, empty slot = ""
+     std::vector<int> owned_forces;                  // force ids (0..11)
+     std::vector<std::string> owned_items;           // part and boost item codes
+-    std::vector<std::string> owned_attachments;     // attachment codes (AT101 .. AT406)
+-    std::map<std::string, std::array<std::string, 4>> attach_kits;   // weapon code -> optic, muzzle, underbarrel, magazine
++    std::vector<std::string> owned_attachments;     // Gunsmith part codes (AT101 .. GS192)
++    std::map<std::string, std::array<std::string, kAttachSlots>> attach_kits;   // weapon code -> one part code per slot (Game/Attachments.hpp order)
+     std::vector<std::string> owned_camos;            // camo codes (CAM01 .. CAM06)
+     std::map<std::string, std::string> camos;        // weapon code -> camo code
+     std::vector<std::string> owned_looks;            // operator look codes (LOOK01 .. LOOK06)
+@@ -257,8 +257,8 @@
+     void request_account_shop(bool force = false);
+     void buy_shop_item(const std::string& code);
+     void save_account_loadout(const std::array<std::string, 6>& codes);
+-    // Save one weapon's four attachment slots (optic, muzzle, underbarrel, magazine; "" clears a slot).
+-    void save_account_attachments(const std::string& weapon_code, const std::array<std::string, 4>& slots);
++    // Save one weapon's slots (Game/Attachments.hpp order; "" clears a slot).
++    void save_account_attachments(const std::string& weapon_code, const std::array<std::string, kAttachSlots>& slots);
+     void save_account_camo(const std::string& weapon_code, const std::string& camo_code);
+     void save_account_look(const std::string& look_code);
+     void save_account_gear(int force, const std::vector<std::string>& equipped);

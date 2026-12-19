@@ -1,0 +1,12 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -1509,7 +1509,8 @@
+     u8 slot = 0;
+     u16 weapon = kNoWeapon;
+     u16 clip = 0, reserve = 0;
+-    template <typename S> void serialize(S& s) { s.u32(player), s.u8(slot), s.u16(weapon), s.u16(clip), s.u16(reserve); }
++    std::array<u16, kAttachSlots> attach{};   // the cell's modular parts after the change (Game/Attachments.hpp)
++    template <typename S> void serialize(S& s) { s.u32(player), s.u8(slot), s.u16(weapon), s.u16(clip), s.u16(reserve), s.array(attach); }
+ };
+ 
+ // ── The ID card (gametext 283; locale_string_table IDCARD_*) ───────────────────

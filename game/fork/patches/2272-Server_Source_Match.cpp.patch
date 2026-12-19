@@ -1,0 +1,69 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -117,7 +117,8 @@
+             const WeaponDef* issue = weapon(starter[0]);
+             server_.notice(p.id, NoticeKind::Info, "This room takes no sniper rifles: your " + w->name + " stays behind, and you carry the " + (issue ? issue->name : std::string("issued rifle")) + ".");
+         }
+-    // Attachments (patches 0620-0659): the kit chosen for each weapon he owns, kept per cell.
++    // Modular weapon parts (Gunsmith, Game/Attachments.hpp): the saved kit for each weapon he
++    // owns, kept per cell and cleaned against the gun and the mode's gameplay part limit.
+     p.attach.fill(0);
+     for (size_t s = 0; s < kLoadoutSlots; ++s) {
+         const WeaponDef* w = weapon(p.loadout[s]);
+@@ -125,7 +126,7 @@
+         auto it = a.attachments.find(w->id);
+         if (it == a.attachments.end()) continue;
+         AttachKit kit = it->second;
+-        sanitize_kit(*w, kit);
++        sanitize_kit(*w, kit, gunsmith_part_limit(settings_.mode));
+         kit_to_wire(kit, p.attach, s);
+     }
+     // Camos and the operator look (patches 1060-1099): the chosen camo of each carried gun, kept per cell.
+@@ -419,8 +420,10 @@
+     return a.team != b.team;
+ }
+ 
+-// The gun in a cell as the account's attachments make it (patches 0620-0659). A gun picked up
+-// in the match (not the cell's own) keeps its plain stats.
++// The gun in a cell as the modular parts in p.attach make it (Gunsmith, Game/Attachments.hpp).
++// One place for every mode: the saved kit carried into the match (including a Battle Royale
++// crate roll or a saved kit on a picked-up gun of the same platform) is cleaned against the gun
++// now in the cell and the mode's gameplay part limit, then attach_weapon() applies the stats.
+ WeaponDef Match::effective_weapon(const Player& p, size_t slot) const {
+     const WeaponDef* base = slot < kLoadoutSlots ? weapon(p.loadout[slot]) : nullptr;
+     if (!base) {
+@@ -430,12 +433,12 @@
+         none.reserve = 0;
+         return none;
+     }
+-    if (slot < kLoadoutSlots && p.loadout[slot] == p.own_loadout[slot]) {
+-        AttachKit kit = kit_from_wire(p.attach, slot);
+-        sanitize_kit(*base, kit);
+-        return attach_weapon(*base, kit);
+-    }
+-    return *base;
++    if (slot >= kLoadoutSlots) return *base;
++    const int limit = gunsmith_part_limit(settings_.mode);
++    AttachKit kit = kit_from_wire(p.attach, slot);
++    sanitize_kit(*base, kit, limit);
++    if (kit_empty(kit)) return *base;
++    return attach_weapon(*base, kit, limit);
+ }
+ 
+ void Match::reset_ammo(Player& p) {
+@@ -2840,6 +2843,7 @@
+     p.reserve[size_t(slot)] = 0;
+     p.reload_done[size_t(slot)] = 0;
+     p.reload_seen[size_t(slot)] = 0;
++    for (size_t i = 0; i < kAttachSlots; ++i) p.attach[size_t(slot) * kAttachSlots + i] = 0;
+     Rearm r;
+     r.player = p.id;
+     r.slot = u8(slot);
+@@ -2868,6 +2872,7 @@
+     p.reserve[size_t(slot)] = std::min<u16>(taken.reserve, u16(std::min<int>(w->reserve + w->magazine * 2, 999)));
+     p.reload_done[size_t(slot)] = 0;
+     p.reload_seen[size_t(slot)] = 0;
++    for (size_t i = 0; i < kAttachSlots; ++i) p.attach[size_t(slot) * kAttachSlots + i] = 0;
+     Rearm r;
+     r.player = p.id;
+     r.slot = u8(slot);

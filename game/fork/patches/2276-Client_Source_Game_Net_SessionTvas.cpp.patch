@@ -1,0 +1,32 @@
+--- a/Client/Source/Game/Net/SessionTvas.cpp
++++ b/Client/Source/Game/Net/SessionTvas.cpp
+@@ -414,12 +414,11 @@
+     });
+ }
+ 
+-void Session::save_account_attachments(const std::string& weapon_code, const std::array<std::string, 4>& slots) {
++void Session::save_account_attachments(const std::string& weapon_code, const std::array<std::string, kAttachSlots>& slots) {
+     if (dev_profile_ || !tv.signed_in || weapon_code.empty()) return;
+-    static const char* const kSlotKeys[4] = {"optic", "muzzle", "underbarrel", "magazine"};
+     Json b;
+     Json& kit = b["attachments"][weapon_code];
+-    for (size_t i = 0; i < slots.size() && i < 4; ++i) kit[kSlotKeys[i]] = slots[i];
++    for (size_t i = 0; i < slots.size() && i < kAttachSlots; ++i) kit[attach_slot_id(AttachSlot(i))] = slots[i];
+     tv_post("/v1/loadout", b, [this, weapon_code, slots](const TvReply& r) {
+         account.message_ok = r.ok();
+         if (r.ok()) {
+@@ -683,11 +682,11 @@
+         account.attach_kits.clear();
+         for (const auto& [wcode, slots] : ak.items()) {
+             if (!slots.is_object()) continue;
+-            std::array<std::string, 4> kit{};
++            std::array<std::string, kAttachSlots> kit{};
+             for (const auto& [sname, acode] : slots.items()) {
+                 const std::string name = eng::str::lower(sname);
+-                const int idx = name == "optic" ? 0 : name == "muzzle" ? 1 : name == "underbarrel" ? 2 : name == "magazine" ? 3 : -1;
+-                if (idx >= 0 && acode.is_string()) kit[size_t(idx)] = acode.str();
++                for (size_t i = 0; i < kAttachSlots; ++i)
++                    if (name == attach_slot_id(AttachSlot(i)) && acode.is_string()) kit[i] = acode.str();
+             }
+             account.attach_kits[wcode] = kit;
+         }
