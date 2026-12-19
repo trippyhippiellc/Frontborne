@@ -1,0 +1,113 @@
+{
+ "generated_at": "2026-12-19T03:24:11",
+ "gun": "ZENITH AR-9",
+ "id": "zenith",
+ "original": true,
+ "format": "LMA (Shared/SF/Lma.cpp), gun mesh only, template rig/hands/clips borrowed on import",
+ "nodes": [
+  "SF_B_root",
+  "flame",
+  "cartridge"
+ ],
+ "muzzle_node_mm": [
+  518.0,
+  0.0,
+  0.0
+ ],
+ "eject_node_mm": [
+  104.0,
+  14.0,
+  24.0
+ ],
+ "native_units_per_mm": 0.429185,
+ "triangles": 4522,
+ "vertices": 8097,
+ "lma": {
+  "kind": "LMA",
+  "nodes": 3,
+  "meshes": 1,
+  "materials": 1,
+  "submeshes": 1,
+  "vertices": 8097,
+  "triangles": 4522,
+  "skinned": false,
+  "animations": 0
+ },
+ "size_mm": [
+  868.0,
+  372.9,
+  76.5
+ ],
+ "size_cm_in_game": [
+  86.8,
+  37.3,
+  7.7
+ ],
+ "bounds_mm": {
+  "min": [
+   -352.0,
+   -290.9,
+   -36.5
+  ],
+  "max": [
+   516.0,
+   82.0,
+   40.0
+  ]
+ },
+ "texture": {
+  "atlas_px": 512,
+  "bands": {
+   "POLY": [
+    0,
+    0,
+    512,
+    144
+   ],
+   "STEEL": [
+    0,
+    144,
+    512,
+    272
+   ],
+   "DARK": [
+    0,
+    272,
+    512,
+    368
+   ],
+   "RUBBER": [
+    0,
+    368,
+    512,
+    416
+   ],
+   "ACCENT": [
+    0,
+    416,
+    512,
+    448
+   ],
+   "DECAL": [
+    0,
+    448,
+    512,
+    512
+   ]
+  }
+ },
+ "old_gun": {
+  "source": "built-in low-poly stand-in (2002-style boxes, flat shading)",
+  "triangles": 160,
+  "vertices": 292
+ },
+ "files": {
+  "sf_a_g_zenith.lma": 346454,
+  "sf_a_g_zenith.png": 47731,
+  "sf_a_g_zenith.obj": 873464,
+  "sf_a_g_zenith.mtl": 174,
+  "sf_a_g_zenith.glb": 287808,
+  "preview_side.png": 31697,
+  "preview_firstperson.png": 46521
+ }
+}
