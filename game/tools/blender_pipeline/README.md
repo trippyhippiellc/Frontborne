@@ -353,6 +353,6 @@ OK:
    against real data.
 3. Confirm the desired weapon material/atlas convention for production (single 512-1024 px
    atlas, layer stem naming, material name `EMFX Default`) and whether custom skins should rely
-   on the in-slot camo params or on painted atlases.
+   on the in-shader camo params or on painted atlases.
 4. Decide whether `MODEL_FORMAT.md` should be updated by its owner with the weapon scale/frame,
    UV-set limit, texture lookup order and mesh-naming notes listed in section 7.
