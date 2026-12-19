@@ -17,7 +17,7 @@ QUICK_MODES = ("tdm", "sd", "ffa", "sniper", "br")
 QUICK_MODE_NAMES = {
     "tdm": "Team Deathmatch",
     "sd": "Search & Destroy",
-    "ffa": "Single Battle",
+    "ffa": "Free-for-All",
     "sniper": "Sniper",
     "br": "Battle Royale",
 }
@@ -26,6 +26,8 @@ QUICK_MODE_NAMES = {
 def quick_max_players(mode, team_size):
     if mode == "br":
         return 16
+    if mode == "ffa":
+        return 8   # solo free-for-all: up to 8 free agents, bots fill
     return max(2, 2 * (max(1, min(int(team_size or 1), 5)) + 1))
 
 
@@ -127,6 +129,8 @@ def quick_queue_join(store, acc, body):
         team_size = 0
     if team_size < 1 or team_size > 5:
         return 400, "Team size must be 1 to 5."
+    if mode == "ffa" and team_size != 1:
+        return 400, "Free-for-All is solo only: team size must be 1."
     try:
         view = int(body.get("view", 0) or 0)
     except (TypeError, ValueError):

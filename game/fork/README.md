@@ -20,6 +20,7 @@ WAV files, which `Get-Source.ps1` writes with `tools\gen_audio.py` and `tools\au
 | HUD (old layout) | `fork\hud_selftest.cpp` | `-IShared`; header only |
 | Rules (BR) | `fork\rules_selftest.cpp` | `-IShared`; header only; run with `br_maps.cfg` as the argument |
 | Match rules | `fork\matchrules_selftest.cpp` | `-IShared`; header only |
+| Free-for-All | `fork\ffa_selftest.cpp` | same sources as Bot modes (`-IShared -Ivendor/SFSDK/include`, the seven `Shared\Game\*.cpp`, `CollisionMesh.cpp`, the eight `Shared\Engine\Core\*.cpp`) |
 | Weapon motion | `fork\weaponmotion_selftest.cpp` | `-IShared`; header only |
 | Death cam | `fork\deathcam_selftest.cpp` | `-IShared`; header only |
 | Combat | `fork\combat_selftest.cpp` | `-IShared -Ivendor/SFSDK/include`; `Shared\Game\Rules.cpp DevContent.cpp Registry.cpp Shop.cpp Items.cpp Wear.cpp Movement.cpp`; `Shared\Engine\Physics\CollisionMesh.cpp`; `Shared\Engine\Core\Config.cpp Strings.cpp FileSystem.cpp Log.cpp Json.cpp Xml.cpp Time.cpp Crypto.cpp` |
