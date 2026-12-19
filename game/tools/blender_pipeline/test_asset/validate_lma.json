@@ -1,0 +1,115 @@
+{
+ "lma": {
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "stats": {
+   "nodes": 5,
+   "parts": 2,
+   "materials": 1,
+   "triangles": 232,
+   "vertices": 290,
+   "submeshes": 2
+  },
+  "info": {
+   "node_world": {
+    "SF_B_root": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "flame": [
+     62.6609,
+     8.5837,
+     2.5751
+    ],
+    "cartridge": [
+     8.5837,
+     13.7339,
+     14.5923
+    ],
+    "test_body": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "test_collar": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "roots": [
+    "SF_B_root"
+   ],
+   "layers": [
+    "pipeline_test_tex"
+   ],
+   "textures": [
+    {
+     "stem": "pipeline_test_tex",
+     "file": "/tmp/fbtest_final/export/pipeline_test_tex.png",
+     "bytes": 3064,
+     "ext": ".png",
+     "format": "png",
+     "width": 256,
+     "height": 256,
+     "bit_depth": 8,
+     "color_type": 2,
+     "opaque": true
+    }
+   ],
+   "flame": [
+    62.6609,
+    8.5837,
+    2.5751
+   ],
+   "cartridge": [
+    8.5837,
+    13.7339,
+    14.5923
+   ],
+   "bounds_file_units": {
+    "lo": [
+     -51.502,
+     0.858,
+     -13.734
+    ],
+    "hi": [
+     62.661,
+     16.309,
+     13.734
+    ],
+    "size": [
+     114.163,
+     15.451,
+     27.468
+    ],
+    "length_cm": 26.6
+   },
+   "parts": [
+    {
+     "object": "test_body (mesh 0)",
+     "node": "test_body",
+     "node_index": 3,
+     "triangles": 44,
+     "submeshes": 1
+    },
+    {
+     "object": "test_collar (mesh 1)",
+     "node": "test_collar",
+     "node_index": 4,
+     "triangles": 188,
+     "submeshes": 1
+    }
+   ],
+   "file": "/tmp/fbtest_final/export/pipeline_test.lma",
+   "bytes": 14555,
+   "header_version": [
+    1,
+    1,
+    1
+   ]
+  }
+ }
+}

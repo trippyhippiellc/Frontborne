@@ -1,0 +1,173 @@
+{
+ "format": "frontborne-blender-pipeline/1",
+ "names": {
+  "id": "pipeline_test",
+  "lma": "pipeline_test.lma",
+  "asset": "pipeline_test"
+ },
+ "source": {
+  "blend": "/tmp/fbtest_final/test_asset/pipeline_test.blend",
+  "exporter": "Blender 4.5.9 LTS / fb_export.py 1.0"
+ },
+ "scale": {
+  "cm_per_unit": 0.233,
+  "mm_per_unit": 2.33,
+  "blender_frame": "+X muzzle, +Z up, -Y weapon right (metres)",
+  "file_frame": "+X muzzle, +Y up, +Z weapon right (native units)"
+ },
+ "material_layer": "pipeline_test_tex",
+ "materials": [
+  {
+   "name": "EMFX Default",
+   "layers": [
+    "pipeline_test_tex"
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "stem": "pipeline_test_tex",
+   "file": "pipeline_test_tex.png",
+   "bytes": 3064,
+   "source": "/tmp/fbtest_final/test_asset/pipeline_test_tex.png"
+  }
+ ],
+ "nodes": [
+  {
+   "name": "SF_B_root",
+   "parent": "",
+   "file_pos": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "world_file_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "cm": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "flame",
+   "parent": "SF_B_root",
+   "file_pos": [
+    62.6609,
+    8.5837,
+    2.5751
+   ],
+   "world_file_pos": [
+    62.6609,
+    8.5837,
+    2.5751
+   ],
+   "cm": [
+    14.6,
+    2.0,
+    0.6
+   ]
+  },
+  {
+   "name": "cartridge",
+   "parent": "SF_B_root",
+   "file_pos": [
+    8.5837,
+    13.7339,
+    14.5923
+   ],
+   "world_file_pos": [
+    8.5837,
+    13.7339,
+    14.5923
+   ],
+   "cm": [
+    2.0,
+    3.2,
+    3.4
+   ]
+  },
+  {
+   "name": "test_body",
+   "parent": "SF_B_root",
+   "file_pos": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "world_file_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "cm": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "test_collar",
+   "parent": "SF_B_root",
+   "file_pos": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "world_file_pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "cm": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "parts": [
+  {
+   "object": "test_body",
+   "node": "test_body",
+   "triangles": 44,
+   "vertices": 96,
+   "materials": [
+    0
+   ],
+   "skinned": false
+  },
+  {
+   "object": "test_collar",
+   "node": "test_collar",
+   "triangles": 188,
+   "vertices": 194,
+   "materials": [
+    0
+   ],
+   "skinned": false
+  }
+ ],
+ "stats": {
+  "nodes": 5,
+  "parts": 2,
+  "materials": 1,
+  "triangles": 232,
+  "vertices": 290,
+  "submeshes": 2
+ },
+ "validation": {
+  "ok": true,
+  "errors": [],
+  "warnings": []
+ },
+ "lma": {
+  "file": "pipeline_test.lma",
+  "bytes": 14555,
+  "sha256": "41a3d7289cf44300b79acb67c3aa87c1901587273dcabf334d72b5bfa492cf5c"
+ },
+ "built_at": "2026-12-19T21:54:15"
+}

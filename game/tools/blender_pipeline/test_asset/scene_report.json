@@ -1,0 +1,91 @@
+{
+ "scene": {
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "stats": {
+   "parts": 2,
+   "triangles": 232,
+   "vertices": 120,
+   "materials": 1,
+   "armatures": 0
+  },
+  "info": {
+   "cm_per_unit": 0.233,
+   "pivots_blender_m": {
+    "SF_B_root": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "flame": [
+     0.146,
+     -0.006,
+     0.02
+    ],
+    "cartridge": [
+     0.02,
+     -0.034,
+     0.032
+    ]
+   },
+   "bounds_cm": {
+    "lo": [
+     -12.0,
+     -3.2,
+     0.2
+    ],
+    "hi": [
+     14.6,
+     3.2,
+     3.8
+    ],
+    "size": [
+     26.6,
+     6.4,
+     3.6
+    ]
+   },
+   "parts": [
+    {
+     "object": "test_body",
+     "node": "test_body",
+     "triangles": 44,
+     "size_cm": [
+      24.0,
+      6.4,
+      3.6
+     ]
+    },
+    {
+     "object": "test_collar",
+     "node": "test_collar",
+     "triangles": 188,
+     "size_cm": [
+      2.6,
+      3.34,
+      3.34
+     ]
+    }
+   ],
+   "materials": [
+    {
+     "material": "PT_Atlas",
+     "layer": "pipeline_test_tex",
+     "texture": "/tmp/fbtest_final/test_asset/pipeline_test_tex.png",
+     "uses": 2,
+     "image": {
+      "bytes": 3064,
+      "ext": ".png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "bit_depth": 8,
+      "color_type": 2,
+      "opaque": true
+     }
+    }
+   ]
+  }
+ }
+}
