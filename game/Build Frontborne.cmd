@@ -1,6 +1,6 @@
 @echo off
 setlocal
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Build-Frontborne.ps1"
-echo.
-pause
-endlocal
+set "RC=%ERRORLEVEL%"
+if not "%RC%"=="0" echo BUILD FAILED (exit code %RC%).
+endlocal & exit /b %RC%

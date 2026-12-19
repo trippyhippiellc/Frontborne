@@ -30,9 +30,22 @@ try {
     if (-not $cmake) {
         throw 'cmake was not found on PATH. Install CMake 3.28 or newer from https://cmake.org/download/ and tick "Add CMake to the system PATH", then open a new window and run Build Frontborne.cmd again.'
     }
-    $py = Get-Command 'py' -ErrorAction SilentlyContinue
-    if (-not $py) {
-        throw 'py (Python Launcher) was not found on PATH. Install Python 3 from https://www.python.org/downloads/windows/ with the "py launcher" option, then open a new window and run Build Frontborne.cmd again.'
+    $pyExe = $null
+    $pyArgs = @()
+    $pyLauncher = Get-Command 'py' -ErrorAction SilentlyContinue
+    if ($pyLauncher) {
+        & $pyLauncher.Source -3 --version *> $null
+        if ($LASTEXITCODE -eq 0) { $pyExe = $pyLauncher.Source; $pyArgs = @('-3') }
+    }
+    if (-not $pyExe) {
+        $pythonCmd = Get-Command 'python' -ErrorAction SilentlyContinue
+        if ($pythonCmd) {
+            & $pythonCmd.Source --version *> $null
+            if ($LASTEXITCODE -eq 0) { $pyExe = $pythonCmd.Source; $pyArgs = @() }
+        }
+    }
+    if (-not $pyExe) {
+        throw 'Python 3 was not found on PATH (tried "py -3" and "python"). Install Python 3 from https://www.python.org/downloads/windows/, then open a new window and run Build Frontborne.cmd again.'
     }
     & cmake --version | Select-Object -First 1
 
@@ -123,6 +136,30 @@ try {
         Write-Host 'WARNING: game data was not found.' -ForegroundColor Yellow
         Write-Host 'Run play-soldier-front\Play Soldier Front.cmd once to download the data (about 1.3 GB),'
         Write-Host 'then run Build Frontborne.cmd again, or copy the data folder to bin\data yourself.'
+    }
+
+    # Optional content packs (maps, pack guns, soldier looks) go into the same data folder.
+    # A failed or skipped pack never hides the build result.
+    if (Test-Path -LiteralPath (Join-Path $BinData 'weapon')) {
+        Write-Host ''
+        Write-Host 'Installing optional content packs (maps, guns, soldier looks)...'
+        $installFailed = $false
+        try {
+            $installScript = Join-Path $Root 'tools\install_all.py'
+            if ($pyArgs.Count -gt 0) { & $pyExe @pyArgs $installScript }
+            else { & $pyExe $installScript }
+            if ($LASTEXITCODE -ne 0) { $installFailed = $true }
+        } catch {
+            $installFailed = $true
+            Write-Host ('install_all.py could not run: ' + $_.Exception.Message) -ForegroundColor Yellow
+        }
+        if ($installFailed) {
+            Write-Host ''
+            Write-Host 'WARNING: optional content install did not finish. The game build itself is OK.' -ForegroundColor Yellow
+            Write-Host 'Run Build Frontborne.cmd again, or run from game\:  py -3 tools\install_all.py'
+        } else {
+            Write-Host 'Optional content packs are installed.'
+        }
     }
 
     Write-Host ''
