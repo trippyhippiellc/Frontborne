@@ -8,6 +8,7 @@ import base64
 import hashlib
 
 import ed25519
+import fairplay
 import progression
 import ranked_handlers
 from store import now
@@ -95,9 +96,17 @@ def handle_server(h, path, body):
         return
     if not h.rate_guard("server", sid):
         return
-    if path == "/v1/server/report" and not h.rate_guard("report", sid):
-        return
     ip = h.client_address[0] if h.client_address else ""
+    if path == "/v1/server/report":
+        if not h.rate_guard("report", sid):
+            return
+        if not h.rate_guard("report_ip", ip):
+            return
+        try:
+            fairplay.validate_report(s, body, sid)
+        except fairplay.ReportError as exc:
+            h.fail(exc.status, exc.message, exc.code)
+            return
     if path == "/v1/server/heartbeat":
         server["last_seen"] = now()
         server["name"] = str(body.get("name", server.get("name", "Frontborne Server")))[:48]
