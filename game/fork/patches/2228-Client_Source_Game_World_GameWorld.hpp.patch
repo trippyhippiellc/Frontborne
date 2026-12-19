@@ -1,0 +1,13 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -761,6 +761,10 @@
+     // the value changes), plus the reused row scratch list. No renderer or look changes.
+     perf::Overlay perf_;
+     perf::IntText red_score_text_, blue_score_text_, hp_text_;
++    // Free-for-All top bar (patches 2220-2259): your kills and the leader's, rebuilt only when one changes.
++    std::string ffa_top_text_, ffa_top_name_;
++    u32 ffa_top_me_ = ~0u, ffa_top_lead_ = ~0u;
++    u16 ffa_top_you_ = 0xFFFF, ffa_top_kills_ = 0xFFFF;
+     perf::WrapText round_text_, armor_text_, next_streak_text_, throw_count_text_;
+     perf::PairText ammo_text_;
+     perf::IntText ammo_single_text_;

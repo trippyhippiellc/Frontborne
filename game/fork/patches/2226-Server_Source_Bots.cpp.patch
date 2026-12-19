@@ -1,0 +1,15 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -480,7 +480,11 @@
+     const Vec3 bot_eye = p.position + Vec3{0, eye_height_by_flags(move_def_, p.flags), 0};
+     if (!br_quiet && !blinded)
+     for (auto& [id, o] : players_) {
+-        if (id == p.id || o.left || !o.alive || o.team == Team::Observer || !enemies(p, o)) continue;
++        // Free-for-All: every other living soldier, bot or human, is a valid target (BotModes.hpp);
++        // the other game types keep their own enemy test. Either way the nearest one is taken.
++        const bool hostile = settings_.mode == Mode::FreeForAll ? botm::ffa_target_valid(p.id, id, o.alive, o.team == Team::Observer)
++                                                               : (id != p.id && o.alive && o.team != Team::Observer && enemies(p, o));
++        if (o.left || !hostile) continue;
+         const float d = eng::length(o.position - p.position);
+         // Smoke is a no-see zone: a sight line through the cloud hides the soldier.
+         if (smoke_blocks(bot_eye, o.position + Vec3{0, hull_height_by_flags(move_def_, o.flags) * 0.65f, 0}, now)) continue;

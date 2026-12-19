@@ -1,0 +1,21 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -576,7 +576,7 @@
+     }
+     // Scorestreaks (Team Deathmatch and Team Battle): one key cycles the selected ready slot, one
+     // calls it in; the server decides what it does. The air strike lands where you look.
+-    if (alive_ && (settings_.mode == Mode::TeamDeathmatch || settings_.mode == Mode::TeamBattle)) {
++    if (alive_ && (settings_.mode == Mode::TeamDeathmatch || settings_.mode == Mode::TeamBattle || settings_.mode == Mode::FreeForAll)) {
+         if (binding_pressed(Action::StreakCycle)) {
+             UseStreak m;
+             m.op = 0;
+@@ -665,7 +665,8 @@
+             }
+         case Mode::TeamDeathmatch:
+         case Mode::TeamSlayer: return eng::str::format("First side to %u points", unsigned(settings_.goal));
+-        case Mode::SingleBattle: return eng::str::format("First to %u kills", unsigned(settings_.goal));
++        case Mode::SingleBattle:
++        case Mode::FreeForAll: return eng::str::format("First to %u kills", unsigned(settings_.goal));
+         case Mode::Sniper: return eng::str::format("First side to %u kills", unsigned(settings_.goal));
+         case Mode::CaptureTheCaptain: return role_of(me_) && MatchRole(role_of(me_)->role) == MatchRole::Captain ? "You are the captain: stay alive" : "Bring down their captain";
+         case Mode::Captain: {

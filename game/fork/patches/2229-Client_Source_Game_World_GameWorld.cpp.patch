@@ -1,0 +1,13 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -127,6 +127,10 @@
+     skill_key_code_.fill(~0u);
+     mode_line_key_.clear();
+     mode_line_text_.clear();
++    ffa_top_me_ = ffa_top_lead_ = ~0u;
++    ffa_top_you_ = ffa_top_kills_ = 0xFFFF;
++    ffa_top_text_.clear();
++    ffa_top_name_.clear();
+     offline_ = offline;
+     me_ = load.you;
+     seed_ = load.seed;

@@ -1,0 +1,44 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -409,6 +409,8 @@
+ 
+ bool Match::enemies(const Player& a, const Player& b) const {
+     if (a.id == b.id) return false;
++    // Free-for-All: every other soldier is an enemy, bots and humans alike; there are no team mates.
++    if (settings_.mode == Mode::FreeForAll) return ffa_are_enemies(a.id, b.id);
+     if (!mode_.teams) {
+         // Battle Royale squads: teammates are not enemies; everyone else is.
+         if (battle_royale() && a.squad && b.squad) return a.squad != b.squad;
+@@ -895,11 +897,13 @@
+             if (mode_.goal == GoalKind::TeamPoints || mode_.goal == GoalKind::TeamKills) {
+                 if (red_ >= settings_.goal || blue_ >= settings_.goal) finish(now);
+             } else if (mode_.goal == GoalKind::PlayerKills) {
+-                for (auto& [id, p] : players_)
+-                    if (!p.left && p.kills >= settings_.goal) {
++                for (auto& [id, p] : players_) {
++                    const bool reached = settings_.mode == Mode::FreeForAll ? ffa_goal_reached(p.kills, settings_.goal) : p.kills >= settings_.goal;
++                    if (!p.left && reached) {
+                         finish(now);
+                         break;
+                     }
++                }
+             }
+         }
+         return;
+@@ -1060,6 +1064,16 @@
+                 else if (!p.br_placement && !best) best = id;
+             }
+         }
++    } else if (settings_.mode == Mode::FreeForAll) {
++        // Free-for-All: one winner, the best standing (kills, then score, then fewer deaths, then
++        // the lower id) when the kill goal is reached or the clock runs out.
++        FfaStanding top;
++        bool have = false;
++        for (auto& [id, p] : players_) {
++            if (p.left) continue;
++            const FfaStanding st{p.id, p.kills, p.deaths, p.score};
++            if (!have || ffa_better(st, top)) top = st, best = id, have = true;
++        }
+     } else {
+         for (auto& [id, p] : players_) {
+             if (p.left) continue;

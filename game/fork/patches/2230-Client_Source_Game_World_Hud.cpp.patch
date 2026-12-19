@@ -1,0 +1,52 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -254,6 +254,23 @@
+         ui::text(dl, ui::font_heading(), 28, cx + hw - 22, top + 10, ui::col(pal.blue), blue_score_text_.get(blue_score_), ui::Align::Right);
+         if (mode_info(settings_.mode).rounds)
+             ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx, top + 38, ui::col(pal.text_dim), round_text_.get("ROUND ", int(round_)), ui::Align::Center);
++    } else if (settings_.mode == Mode::FreeForAll) {
++        // Free-for-All: your kills and the leader's, in the line the other modes name themselves.
++        // The text is rebuilt only when your kills or the leader changes (patches 2220-2259).
++        u16 mine = 0;
++        if (const auto it = players_.find(me_); it != players_.end()) mine = it->second.kills;
++        const PlayerView* lead = nullptr;
++        for (const auto& [id, p] : players_) {
++            if (p.team == Team::Observer) continue;
++            const FfaStanding st{id, p.kills, p.deaths, p.score};
++            if (!lead || ffa_better(st, FfaStanding{lead->id, lead->kills, lead->deaths, lead->score})) lead = &p;
++        }
++        if (lead && (ffa_top_me_ != me_ || ffa_top_you_ != mine || ffa_top_lead_ != lead->id || ffa_top_kills_ != lead->kills || ffa_top_name_ != lead->name)) {
++            ffa_top_me_ = me_, ffa_top_you_ = mine, ffa_top_lead_ = lead->id, ffa_top_kills_ = lead->kills, ffa_top_name_ = lead->name;
++            ffa_top_text_ = lead->id == me_ ? eng::str::format("YOU %u   LEADING", unsigned(mine))
++                                            : eng::str::format("YOU %u   LEADER %s %u", unsigned(mine), lead->name.c_str(), unsigned(lead->kills));
++        }
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx, top + 36, ui::col(pal.gold_bright), ffa_top_text_, ui::Align::Center);
+     } else {
+         ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx, top + 36, ui::col(pal.gold_bright), eng::str::upper(mode_name(settings_.mode)), ui::Align::Center);
+     }
+@@ -1004,12 +1021,12 @@
+     }
+ }
+ 
+-// Team Deathmatch and Team Battle: your three scorestreak slots (MatchRules.hpp), the selected
+-// one framed in gold, each empty one showing the score of the next streak.
++// Team Deathmatch, Team Battle and Free-for-All: your three scorestreak slots (MatchRules.hpp),
++// the selected one framed in gold, each empty one showing the score of the next streak.
+ void GameWorld::draw_streaks(double now) {
+     (void)now;
+     const Mode mode = settings_.mode;
+-    if (mode != Mode::TeamDeathmatch && mode != Mode::TeamBattle) return;
++    if (mode != Mode::TeamDeathmatch && mode != Mode::TeamBattle && mode != Mode::FreeForAll) return;
+     if (watching_ || match_over_) return;
+     const auto& m = mode_state_;
+     const bool any = m.streak_slots[0] || m.streak_slots[1] || m.streak_slots[2];
+@@ -1277,7 +1294,8 @@
+     switch (m) {
+         case Mode::TeamDeathmatch:
+         case Mode::TeamSlayer: return kDeathmatchTab;
+-        case Mode::SingleBattle: return kPrivTab;
++        case Mode::SingleBattle:
++        case Mode::FreeForAll: return kPrivTab;   // one list of every soldier: name, kills, deaths, ping
+         case Mode::Training: return kPracTab;
+         case Mode::CaptureTheCaptain:
+         case Mode::Captain: return kCtcTab;

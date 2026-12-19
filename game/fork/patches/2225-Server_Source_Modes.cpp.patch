@@ -1,0 +1,24 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -696,6 +696,10 @@
+                 attacker.extra[0] = attacker.points;
+             }
+             break;
++        case Mode::FreeForAll:
++            // No team score and no team kill: Match::kill already credited the kill and its score
++            // to the killer alone (every other soldier is an enemy: Match::enemies).
++            break;
+         default:
+             break;
+     }
+@@ -2662,6 +2666,10 @@
+             }
+             return false;
+         }
++        case Mode::FreeForAll:
++            // No objective: bots hunt with the shared bot AI (Bots.cpp); the target loop picks the
++            // nearest living soldier, bot or human, and every one of them is an enemy.
++            return false;
+         default:
+             return false;
+     }
