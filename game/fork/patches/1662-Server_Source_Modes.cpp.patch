@@ -1,0 +1,260 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -23,6 +23,7 @@
+ 
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
++#include "Game/BotModes.hpp"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -2253,32 +2254,43 @@
+             apply_damage(p, p, int(br_damage_), HitZone::Chest, kNoWeapon, false, now, 0);
+         }
+     }
+-    // Bots take what they walk onto, and use a heal when hurt and not in a fight.
+-    for (auto& [id, p] : players_) {
+-        if (!p.bot || p.left || !p.alive || p.downed) continue;
+-        u16 take = 0xFFFF;
+-        for (const Obj& o : objs_)
+-            if (o.kind == Objective::Crate && flat_distance(p.position, o.at) <= kBrPickupReach + 20.0f && std::fabs(p.position.y - o.at.y) <= 180.0f) {
+-                if (BrItem(o.state) == BrItem::Throwable) continue;   // bots leave throwables to the humans
+-                take = o.index;
+-                break;
++        // Bots take what they walk onto, take a floor gun when they have none, and use a heal when
++        // hurt and out of a fight (the same rules as a player's: half health, no enemy seen, the
++        // large medkit when it would help most).
++        for (auto& [id, p] : players_) {
++            if (!p.bot || p.left || !p.alive || p.downed) continue;
++            u16 take = 0xFFFF;
++            for (const Obj& o : objs_)
++                if (o.kind == Objective::Crate && flat_distance(p.position, o.at) <= kBrPickupReach + 20.0f && std::fabs(p.position.y - o.at.y) <= 180.0f) {
++                    if (BrItem(o.state) == BrItem::Throwable) continue;   // bots leave throwables to the humans
++                    take = o.index;
++                    break;
++                }
++            if (take != 0xFFFF) br_take_crate(p, take, now);
++            // Ground loot: a gun lying on the floor (a dead soldier's) when the bot has no primary.
++            if (botm::br_wants_ground_gun(weapon(p.loadout[0]) != nullptr)) {
++                bool lying = false;
++                for (const Obj& o : objs_)
++                    if (o.kind == Objective::Weapon && flat_distance(p.position, o.at) <= kPickUpReach && std::fabs(p.position.y - o.at.y) <= 180.0f) {
++                        lying = true;
++                        break;
++                    }
++                if (lying) pick_up(p, PickUpWeapon{}, now);
+             }
+-        if (take != 0xFFFF) br_take_crate(p, take, now);
+-        if (!drop && !p.medkit_using && p.health > 0 && p.health <= p.health_max / 2) {
+-            const bool want_large = p.medkits_large > 0 && (p.medkits == 0 || p.health + kBrMedkitHeal <= p.health_max);
+-            if (want_large || p.medkits > 0) {
+-                bool seen = false;
+-                for (const auto& [tid, until] : p.sees)
+-                    if (until > now) { seen = true; break; }
+-                if (!seen) {
+-                    p.medkit_using = true;
+-                    p.heal_kind = want_large ? 2 : 1;
+-                    p.heal_total = want_large ? kBrMedkitSeconds : kBrBandageSeconds;
+-                    p.medkit_until = now + double(p.heal_total);
++            bool seen = false;
++            for (const auto& [tid, until] : p.sees)
++                if (until > now) {
++                    seen = true;
++                    break;
+                 }
++            if (botm::br_should_heal(drop, p.health, p.health_max, p.medkits > 0 || p.medkits_large > 0, seen, p.medkit_using)) {
++                const bool want_large = botm::br_want_large_heal(p.health, p.health_max, p.medkits_large > 0, p.medkits > 0);
++                p.medkit_using = true;
++                p.heal_kind = want_large ? 2 : 1;
++                p.heal_total = want_large ? kBrMedkitSeconds : kBrBandageSeconds;
++                p.medkit_until = now + double(p.heal_total);
+             }
+         }
+-    }
+     mode_dirty_ = true;
+ }
+ 
+@@ -2427,8 +2439,20 @@
+ // ── Bots ──────────────────────────────────────────────────────────────────────
+ 
+ bool Match::bot_mode_goal(Player& p, Vec3& goal, bool& use, double now) {
+-    (void)now;
+     use = false;
++    // The nearest living attacker to `at` (Red side): the dropped bomb goes to him (patches 1660-1669).
++    auto nearest_attacker = [&](const Vec3& at, const Player& self) {
++        float best_d = flat_distance(self.position, at);
++        bool nearest = true;
++        for (const auto& [oid, o] : players_) {
++            if (&o == &self || o.left || !o.alive || o.team != Team::Red) continue;
++            if (flat_distance(o.position, at) < best_d) {
++                nearest = false;
++                break;
++            }
++        }
++        return nearest;
++    };
+     auto near_obj = [&](Objective kind, auto&& accept) -> const Obj* {
+         const Obj* best = nullptr;
+         float best_d = 1e30f;
+@@ -2454,19 +2478,47 @@
+         case Mode::TeamBattle: {
+             const Mission mission = map_ ? map_->rules.mission : Mission::Elimination;
+             if (mission == Mission::Blast) {
++                // Search & Destroy (patches 1660-1669): bots play the bomb. Attackers take up a
++                // dropped bomb if nearest, carry it to a site by a route, plant as a player does
++                // (kPlantSeconds), and defend the planted bomb. Defenders hold sites, react to the
++                // plant, and defuse as a player does (kKitDefuseSeconds) once the site is clear or
++                // the fuse forces it. Nothing happens outside the live round, and Bots.cpp holds
++                // Use only with a clear line to the mark.
++                const bool live = phase_ == Phase::Live;
+                 const Obj* bomb = find_obj(Objective::Bomb);
+                 const bool set = bomb && (bomb->state == 2 || bomb->state == 3);
++                const bool planting = bomb && bomb->state == 1;
++                const bool dropped = bomb && bomb->state == 6;
+                 if (p.team == Team::Red) {
+-                    if (set) return go(bomb->at, false, kDefuseReach);
+-                    // A plant under way: its planter keeps at it, the rest cover him. Else a site each,
+-                    // by the bot's number, so both are tried.
+-                    if (bomb) return go(bomb->at, bomb->who == p.id, kSiteReach);
++                    if (dropped && botm::sd_bot_goes_for_bomb(live, true, true, false, nearest_attacker(bomb->at, p))) return go(bomb->at, false, 0);
++                    if (set) return go(bomb->at, false, kDefuseReach);   // defend the planted bomb
++                    if (planting) return go(bomb->at, bomb->who == p.id, kSiteReach);   // planter keeps at it, the rest cover him
+                     const Obj* site = near_obj(Objective::Site, [&](const Obj& o) { return o.index == (p.id & 1); });
+                     if (!site) site = near_obj(Objective::Site, [](const Obj&) { return true; });
+-                    if (site) return go_to(*site, true, kSiteReach);
++                    if (site) {
++                        const bool in_reach = within(p.position, site->at, kSiteReach * 0.8f);
++                        return go_to(*site, botm::sd_attacker_holds_use(live, true, p.carrier, in_reach, true), kSiteReach);
++                    }
+                 } else {
+-                    if (set) return go(bomb->at, true, kDefuseReach);
++                    if (planting) return go(bomb->at, false, 0);   // attacker on the site: go and fight him
++                    if (set) {
++                        const bool in_reach = within(p.position, bomb->at, kDefuseReach * 0.8f);
++                        bool enemy_near = false;
++                        for (const auto& [oid, o] : players_) {
++                            if (o.left || !o.alive || o.team != Team::Red || flat_distance(o.position, bomb->at) > 700.0f) continue;
++                            auto it = p.sees.find(oid);
++                            if (it != p.sees.end() && it->second > now) {
++                                enemy_near = true;
++                                break;
++                            }
++                        }
++                        const float fuse_left = bomb->until > now ? float(bomb->until - now) : 0.0f;
++                        const bool clearing = !enemy_near;
++                        const bool defuse = botm::sd_defender_defuses(live, true, in_reach, true, clearing, double(fuse_left), bomb->state == 3 && bomb->who == p.id);
++                        return go(bomb->at, defuse, kDefuseReach);
++                    }
+                     if (const Obj* site = near_obj(Objective::Site, [&](const Obj& o) { return o.index == ((p.id >> 1) & 1); })) return go_to(*site, false, 0);
++                    if (const Obj* site = near_obj(Objective::Site, [](const Obj&) { return true; })) return go_to(*site, false, 0);
+                 }
+                 return false;
+             }
+@@ -2515,38 +2567,65 @@
+                 if (const Obj* g = find_obj(Objective::Girl); g && g->state == 0) return go_to(*g, true, g->radius);
+             return false;
+         case Mode::BattleRoyale: {
+-            // A BR player's loop: survive the storm (get inside the next circle first), loot what
+-            // helps (a gun if empty-handed, ammo, armour, medkits, better guns), then move around
+-            // inside the safe circle. No running across the map at enemy spawns.
++            // A BR player's loop (patches 1660-1669): revive a downed squad mate when it is safe,
++            // survive the storm (rotate toward the next circle in time), loot what helps (a gun or
++            // a floor gun if unarmed, ammo, armour, medkits, better guns), then move around inside
++            // the safe circle. No running across the map at enemy spawns.
++            const bool live = phase_ == Phase::Live;
+             const bool drop = br_in_drop(now);
+-            // A downed squad mate: go to him and hold Use to revive.
+-            if (p.squad)
+-                for (const auto& [mid, m] : players_)
+-                    if (mid != p.id && !m.left && m.alive && m.downed && m.squad == p.squad) {
+-                        goal = m.position;
+-                        use = within(p.position, m.position, kBrReviveReach * 0.8f);
++            // A downed squad mate: go to him and hold Use to revive when it is safe (no enemy seen
++            // near him, or his bleed timer forces it). Bots.cpp checks the line on Use.
++            if (p.squad) {
++                const Player* mate = nullptr;
++                float mate_d = 1e30f;
++                for (const auto& [mid, m] : players_) {
++                    if (mid == p.id || m.left || !m.alive || !m.downed || m.squad != p.squad) continue;
++                    const float d = flat_distance(m.position, p.position);
++                    if (d < mate_d) mate_d = d, mate = &m;
++                }
++                if (mate) {
++                    bool enemy_near = false;
++                    for (const auto& [eid, e] : players_) {
++                        if (e.left || !e.alive || e.squad == p.squad || flat_distance(e.position, mate->position) > 1200.0f) continue;
++                        auto it = p.sees.find(eid);
++                        if (it != p.sees.end() && it->second > now) {
++                            enemy_near = true;
++                            break;
++                        }
++                    }
++                    const bool in_reach = within(p.position, mate->position, kBrReviveReach * 0.8f);
++                    const float bleed_left = float(std::max(0.0, mate->bleed_until - now));
++                    const bool hold = botm::br_should_revive(live, drop, true, in_reach, true, enemy_near, bleed_left);
++                    if (in_reach ? hold : botm::br_go_to_revive(live, drop, true, in_reach, enemy_near, bleed_left)) {
++                        goal = mate->position;
++                        use = hold;
+                         return true;
+                     }
++                }
++            }
+             const Vec3 safe_c = br_next_radius_ > 1.0f ? br_next_center_ : br_center_;
+             const float safe_r = br_next_radius_ > 1.0f ? br_next_radius_ : br_radius_;
+-            if (!drop && safe_r > 1.0f && flat_distance(p.position, safe_c) > safe_r * 0.80f) {
++            // Rotate in time: when to start walking is the policy's (br_rotate_now), from the
++            // shrinking plan and the bot's run pace (about 600 cm/s with a rifle in hand).
++            double shrink_left = 1e9;
++            if (mode_phase_ < br_steps_.size() * 2) {
++                const size_t st = size_t(mode_phase_ / 2);
++                shrink_left = std::max(0.0, mode_phase_ends_ - now) + ((mode_phase_ & 1) == 0 ? br_steps_[st].shrink : 0.0);
++            }
++            if (botm::br_rotate_now(drop, flat_distance(p.position, safe_c), safe_r, flat_distance(p.position, br_center_), br_radius_, shrink_left, 600.0f)) {
+                 goal = safe_c;
+                 return true;
+             }
+             const WeaponDef* cur = weapon(p.loadout[0]);
++            const float cur_power = cur ? cur->damage * cur->rpm : 0.0f;
+             auto helps = [&](const Obj& o) {
+                 const BrItem it = BrItem(o.state);
+-                if (it == BrItem::Throwable) return false;   // bots leave throwables to the humans
+-                if (it == BrItem::Weapon) {
+-                    const WeaponDef* nw = weapon(u16(o.who));
+-                    if (!nw) return false;
+-                    if (!cur) return true;
+-                    return nw->damage * nw->rpm > cur->damage * cur->rpm * 1.15f;
+-                }
+-                if (it == BrItem::Ammo) return cur && int(p.clip[0]) + int(p.reserve[0]) < int(cur->magazine) + int(cur->reserve);
+-                if (it == BrItem::Armor) return p.armor < kBrArmorMax;
+-                if (it == BrItem::Medkit) return p.medkits < 3;
+-                return false;
++                const WeaponDef* nw = it == BrItem::Weapon ? weapon(u16(o.who)) : nullptr;
++                const float new_power = nw ? nw->damage * nw->rpm * br_tier_mult(o.tier) : 0.0f;
++                const BrAmmo want = BrAmmo(std::min<u8>(o.aux, u8(BrAmmo::Count) - 1));
++                const bool takes = cur && it == BrItem::Ammo && br_ammo_for(cur->klass) == want;
++                return botm::br_crate_helps(it, cur != nullptr, cur_power, new_power, takes, int(p.clip[0]) + int(p.reserve[0]),
++                                            cur ? int(cur->magazine) + int(cur->reserve) : 0, int(p.armor), int(p.medkits), int(p.medkits_large));
+             };
+             const Obj* target = nullptr;
+             float best = cur ? 3200.0f : br_start_radius_ * 1.6f;
+@@ -2557,7 +2636,19 @@
+                 const float d = flat_distance(o.at, p.position);
+                 if (d < best) best = d, target = &o;
+             }
+-            if (target) return go_to(*target, false, 0);
++            // Ground loot: a gun lying on the floor (a dead soldier's), when the bot has no primary.
++            if (botm::br_wants_ground_gun(cur != nullptr)) {
++                for (const Obj& o : objs_) {
++                    if (o.kind != Objective::Weapon) continue;
++                    if (!drop && safe_r > 1.0f && flat_distance(o.at, safe_c) > safe_r * 0.95f) continue;
++                    const float d = flat_distance(o.at, p.position);
++                    if (d < best) best = d, target = &o;
++                }
++            }
++            if (target) {
++                goal = target->at;
++                return true;
++            }
+             if (drop) {
+                 // Still in the drop: head for the map's middle, or the next crate if there is one.
+                 if (const Obj* c = near_obj(Objective::Crate, [](const Obj&) { return true; })) return go_to(*c, false, 0);
