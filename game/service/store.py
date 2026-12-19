@@ -3,6 +3,7 @@
 import base64
 import datetime
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -103,20 +104,55 @@ class Store:
         self.rate_limits = {
             "register": (20, 60),
             "login": (20, 60),
+            "login_account": (10, 60),
             "queue": (30, 60),
+            "queue_ip": (60, 60),
             "report": (120, 60),
+            "report_ip": (300, 60),
             "server": (600, 60),
             "redeem": (20, 60),
             "reset": (10, 60),
             "shop": (60, 60),
+            "shop_ip": (120, 60),
             "loadout": (60, 60),
             "reward": (60, 60),
+            "challenge": (30, 60),
+            "challenge_ip": (60, 60),
+            "leaderboard": (120, 60),
+            "leaderboard_ip": (240, 60),
+            "admin_ip": (120, 60),
         }
         self._rate_buckets = {}
         self._nonces = {}
+        # Simple login backoff: failed attempts per account name, until blocked.
+        self._login_fails = {}
+        self._login_blocks = {}
         self.db = self._load_db()
         self.key_id = 1
         self.seed, self.pub = self._load_key()
+        self.admin_token = self._load_admin_token()
+
+    def _load_admin_token(self):
+        path = self.dir / "admin_token.txt"
+        if path.exists():
+            try:
+                token = path.read_text(encoding="utf-8").strip()
+                if len(token) >= 32:
+                    return token
+            except OSError:
+                pass
+        token = secrets.token_hex(32)
+        path.write_text(token + "\n", encoding="utf-8")
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        return token
+
+    def check_admin_token(self, token):
+        if not token or not isinstance(token, str):
+            return False
+        return hmac.compare_digest(token.strip(), self.admin_token)
 
     def _load_key(self):
         if self.key_file.exists():
@@ -184,8 +220,14 @@ class Store:
     def rate_allowed(self, scope, key, limit, window):
         t = time.time()
         cutoff = t - float(window)
-        if len(self._rate_buckets) > 4096:
-            self._rate_buckets = {k: v for k, v in self._rate_buckets.items() if v and v[-1] > cutoff}
+        if len(self._rate_buckets) > 2048:
+            max_age = max(float(window), 3600.0)
+            self._rate_buckets = {k: v for k, v in self._rate_buckets.items() if v and v[-1] > t - max_age}
+        bucket_key = (scope, str(key))
+        if bucket_key not in self._rate_buckets and len(self._rate_buckets) >= 4096:
+            items = sorted(self._rate_buckets.items(), key=lambda kv: kv[1][-1] if kv[1] else 0.0)
+            for old_key, _ in items[:len(self._rate_buckets) - 4095]:
+                self._rate_buckets.pop(old_key, None)
         bucket = self._rate_buckets.setdefault((scope, str(key)), [])
         bucket[:] = [x for x in bucket if x > cutoff]
         if len(bucket) >= int(limit):
@@ -193,10 +235,57 @@ class Store:
         bucket.append(t)
         return True
 
+    # -- login backoff ------------------------------------------------------
+    def login_backoff(self, key):
+        key = str(key or "").strip().lower()
+        t = time.time()
+        if len(self._login_blocks) > 1024:
+            self._login_blocks = {k: v for k, v in self._login_blocks.items() if v > t}
+        if len(self._login_blocks) >= 2048:
+            items = sorted(self._login_blocks.items(), key=lambda kv: kv[1])
+            for old_key, _ in items[:len(self._login_blocks) - 2047]:
+                self._login_blocks.pop(old_key, None)
+        try:
+            return max(0.0, float(self._login_blocks.get(key, 0.0)) - t)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def login_failed(self, key):
+        """Record a bad password. After 5 failures the account waits 30 s, doubling to 15 min."""
+        key = str(key or "").strip().lower()
+        t = time.time()
+        if len(self._login_fails) > 1024:
+            self._login_fails = {k: v for k, v in self._login_fails.items() if t - float(v.get("t", 0) or 0) < 3600.0}
+        if len(self._login_fails) >= 2048:
+            items = sorted(self._login_fails.items(), key=lambda kv: float(kv[1].get("t", 0) or 0))
+            for old_key, _ in items[:len(self._login_fails) - 2047]:
+                self._login_fails.pop(old_key, None)
+        rec = self._login_fails.get(key) or {"n": 0, "t": t}
+        if t - float(rec.get("t", 0) or 0) > 3600.0:
+            rec = {"n": 0, "t": t}
+        rec["n"] = int(rec.get("n", 0)) + 1
+        rec["t"] = t
+        self._login_fails[key] = rec
+        if rec["n"] >= 5:
+            shift = min(rec["n"] - 5, 5)
+            delay = min(900.0, 30.0 * (2 ** shift))
+            self._login_blocks[key] = t + delay
+            return delay
+        return 0.0
+
+    def login_succeeded(self, key):
+        key = str(key or "").strip().lower()
+        self._login_fails.pop(key, None)
+        self._login_blocks.pop(key, None)
+
     def nonce_used(self, server_id, nonce):
         t = time.time()
         if len(self._nonces) > 4096:
             self._nonces = {k: v for k, v in self._nonces.items() if v > t}
+        if len(self._nonces) >= 8192:
+            items = sorted(self._nonces.items(), key=lambda kv: kv[1])
+            for old_key, _ in items[:len(self._nonces) - 8191]:
+                self._nonces.pop(old_key, None)
         key = (int(server_id), str(nonce))
         if self._nonces.get(key, 0) > t:
             return True
@@ -235,6 +324,60 @@ class Store:
             if acc["username"].lower() == wanted or acc["code_name"].lower() == wanted:
                 return acc
         return None
+
+    def find_account_ref(self, ref):
+        """Find an account by numeric id or by username/code name."""
+        text = str(ref if ref is not None else "").strip()
+        if not text:
+            return None
+        if text.isdigit():
+            acc = self.db["accounts"].get(str(int(text)))
+            if acc:
+                return acc
+        return self.find_account(text)
+
+    def is_banned(self, account):
+        return bool(isinstance(account, dict) and account.get("banned"))
+
+    def set_ban(self, account, banned, reason=""):
+        aid = int(account["id"])
+        account["banned"] = bool(banned)
+        if banned:
+            account["ban_reason"] = str(reason or "")[:200]
+            account["banned_at"] = now()
+            self.db["presence"].pop(str(aid), None)
+            self.db["ranked_queue"] = [e for e in self.db.get("ranked_queue", []) if int(e.get("account", 0)) != aid]
+            self.db["quick_queue"] = [e for e in self.db.get("quick_queue", []) if int(e.get("account", 0)) != aid]
+        else:
+            account["ban_reason"] = ""
+            account["banned_at"] = 0
+        account["rev"] = int(account.get("rev", 1)) + 1
+        return account
+
+    def kick_account(self, account):
+        aid = int(account["id"])
+        tokens = [t for t, s in self.db["sessions"].items() if int(s.get("account", 0)) == aid]
+        for tok in tokens:
+            self.db["sessions"].pop(tok, None)
+        self.db["presence"].pop(str(aid), None)
+        self.db["ranked_queue"] = [e for e in self.db.get("ranked_queue", []) if int(e.get("account", 0)) != aid]
+        self.db["quick_queue"] = [e for e in self.db.get("quick_queue", []) if int(e.get("account", 0)) != aid]
+        self.notify_friends(aid)
+        return len(tokens)
+
+    def banned_accounts(self):
+        out = []
+        for acc in self.db["accounts"].values():
+            if acc.get("banned"):
+                out.append({
+                    "account": int(acc["id"]),
+                    "name": acc.get("code_name", ""),
+                    "username": acc.get("username", ""),
+                    "reason": acc.get("ban_reason", ""),
+                    "banned_at": int(acc.get("banned_at", 0) or 0),
+                })
+        out.sort(key=lambda r: (r["banned_at"], r["account"]))
+        return out
 
     def online(self, account_id):
         aid = int(account_id)
@@ -319,7 +462,8 @@ class Store:
             "clan": clan_obj,
             "blocks": account.get("blocks", []),
             "record": account.get("record", default_record()),
-            "banned": False,
+            "banned": bool(account.get("banned", False)),
+            "ban_reason": account.get("ban_reason", ""),
         }
 
     def friend_entries(self, account):
