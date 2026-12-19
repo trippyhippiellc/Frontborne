@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-19T03:24:11",
+ "generated_at": "2026-12-19T03:52:17",
  "gun": "ZENITH AR-9",
  "id": "zenith",
  "original": true,
@@ -107,7 +107,7 @@
   "sf_a_g_zenith.obj": 873464,
   "sf_a_g_zenith.mtl": 174,
   "sf_a_g_zenith.glb": 287808,
-  "preview_side.png": 31697,
-  "preview_firstperson.png": 46521
+  "preview_side.png": 6936,
+  "preview_firstperson.png": 9467
  }
 }
