@@ -9,7 +9,9 @@ the game reads in dev mode.
   (dark gunmetal + orange, no CDN).
 - Files: `app.py` (server + UI), `launcher.py` (Windows start), `offline.html` ("console not
   running" page), `sfexport.py` + `sfcore/sfgeo/sfdata/sfregistry.py` (formats, export,
-  import, registry), `blender/` (bpy scripts), `tests/` (unit + server tests, loader check).
+  import, registry), `blender/` (bpy scripts), `tests/` (unit + server tests, loader check),
+  `sfmodel.py` (+ `sfmodel_write.py`, `sfmodel_io.py`), `sfrender.py`, `lma_tool.py` and
+  `sample_soldier/` (see §7).
 
 ## Start it (Windows)
 
@@ -67,9 +69,16 @@ Each model (`.lma`, `.fxa`, `.fxm`) becomes, in `<out>\`:
 - **Textures**: TGA, BMP and DDS (DXT1/DXT3/DXT5, uncompressed RGB/RGBA) are decoded to PNG
   with the stdlib; PNG is copied; JPEG stays `.jpg` and the MTL points at it.
 - **Sidecar JSON** (`<name>.json`): source key/archive/bytes, type, scale, Blender preset,
-  bones (name and parent for every node), textures, materials, stats.
+  bones (name and parent for every node), `rig` (bind-pose head of every bone, native units,
+  for tools that rebuild the armature), `skin` (per-original-vertex weights with bone names,
+  for the OBJ import to restore), textures, materials, stats.
 - Textures export as `<name>.png` + sidecar. Sounds export as their original file (`.wav`
   etc.). Maps export the `.map` plus a list of neighbouring keys in the sidecar.
+
+On import, a character piece's OBJ sidecar is read back: its `scale.export_scale` converts
+the metres to native units, and its `skin` table restores the weights by bind position, so
+an export -> edit -> import round trip keeps the skeleton and the skin. Material tables stay
+index for index (an edited piece keeps `EMFX Default` at index 0 and its texture layers).
 
 ## 2. Edit in Blender 4.x (no add-ons)
 
@@ -79,13 +88,17 @@ Each model (`.lma`, `.fxa`, `.fxm`) becomes, in `<out>\`:
 2. Pick the exported `sf_a_g_ak74.obj` (or `.gltf`/`.glb`). It arrives in metres, Y up, with
    its MTL, PNG texture and sidecar scale. Edit the mesh, or build a new one around the same rig.
    To keep the game's size, do not rescale the imported object; use **S** only for a real
-   size change.
+   size change. For a character piece the sidecar also carries the skeleton (`rig`, `bones`)
+   and weights (`skin`): the importer builds a `FB_Rig_<name>` armature at the bones'
+   bind-pose positions, adds vertex groups from the weights and parents the mesh with an
+   Armature modifier (bone local axes are not the game's, the positions are).
 3. Open `game\devconsole\blender\fb_export.py` > **Run Script**. The export picker opens
    (or **File > Export > Frontborne Asset (.obj + sidecar)**).
 4. Save as `<name>.obj` beside the textures. It writes `<name>.obj`, `<name>.mtl`, copies
    textures beside it and writes `<name>.json`. A scene that came in through `fb_import.py`
-   keeps the source key and export scale; a fresh scene is written at metres and the console
-   divides by its template's scale on import.
+   keeps the source key, export scale, skeleton, skin weights and material table (they are
+   read back from the scene, so the export can go to a different folder); a fresh scene is
+   written at metres and the console divides by its template's scale on import.
 
 Blender's own **File > Import > Wavefront (.obj)** (default Y up, -Z forward) and **glTF 2.0**
 also open the console's exports.
@@ -211,6 +224,32 @@ set FRONTBORNE_DATA=C:\path\to\play-soldier-front\data
 py -3 -m unittest discover -s devconsole\tests -v
 ```
 
+## 7. Model format, helper CLI and sample soldier
+
+`MODEL_FORMAT.md` at the repo root documents the whole LMA/FXA/FXM format from
+`Shared/SF/Lma.cpp` and `Model.cpp`: chunks, fields, skeleton diagram and bone table,
+textures/UVs, frame and scale; `MODEL_ANIMATIONS.md` lists all 293 shipped clips with
+duration and frame count.
+
+- `sfmodel.py` reads/writes LMA, FXA and FXM (`write_model` in `sfmodel_write.py`), compares
+  two models field by field, poses and skins on the CPU; the editable-JSON and skin-sidecar
+  helpers live in `sfmodel_io.py` and are re-exported by `sfmodel.py`. `sfrender.py` is a
+  pure-Python software renderer (z-buffer, textures, PNG output, poses with a clip).
+- `lma_tool.py` (also plain Python, no server):
+  `summary <file>` (human-readable bones / vertices / triangles / materials / animations),
+  `export-json <file> <json>`, `rebuild <json> <file>`, `compare <a> <b>`, `roundtrip <file>`.
+- `tests/check_real_roundtrip.py --data <data> [--lma-check <exe>]` round-trips every model
+  and motion clip of a real data folder (JSON between read and write) and compares bones,
+  weights, triangles, materials and every track; with `--lma-check` the game's own loader
+  (`tests/lma_check.cpp` compiled against `Shared/SF/Lma.cpp`) must accept each rebuilt file.
+- `sample_soldier/` holds the refined v2 soldier sample: `build_soldier.py` (with
+  `soldier_parts.py`: mesh builder and procedural textures) writes the 13,436-tri `.lma`,
+  seven 256x256 textures and `export/` OBJ/glTF; `render_previews.py` renders previews
+  (optionally old-vs-new with `--real-data`); `delta_skeleton.json` is the 51-bone Delta
+  skeleton; `manifest.json` and `README.md` describe the sample. Generated binaries are
+  rebuilt by those scripts and are not stored in git. It is a sample only and is not the
+  game's default model.
+
 ## Limits (not done yet)
 
 - Dev-added weapons with `replace` use a base slot you already carry (e.g. `A013` AK-74);
@@ -223,4 +262,8 @@ py -3 -m unittest discover -s devconsole\tests -v
   not consume dev sounds yet. A weapon's registry `sounds` map is stored, not played.
 - The console's UI (drag-and-drop, registry editor, shortcuts) was checked by API tests and a
   headless page fetch, not by clicking in a browser. The Windows `.cmd`/launcher path and the
-  Blender scripts were reviewed, not run on Windows or in Blender in this workspace.
+  Blender scripts were reviewed, not run on Windows or in Blender in this workspace. The armature and vertex-
+group code in `fb_import.py` / `fb_export.py` was syntax-checked only: Blender is not
+installed in this workspace, so the scripts still need one real run in Blender on the
+owner's PC. `sample_soldier/preview/` was rendered with `sfrender.py`; the model itself has
+not been loaded in Frontborne.exe.
