@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Render/WorldRenderer.cpp
++++ b/Client/Source/Game/Render/WorldRenderer.cpp
+@@ -683,6 +683,8 @@
+     }
+     const CamoDef* camo = st.camo ? camo_def(st.camo) : nullptr;
+     const LookDef* look = st.soldier && st.look ? look_def(st.look) : nullptr;
++    // A look with its own body model (patches 2180-2219) is drawn with its own textures, never recoloured.
++    if (look && look->model) look = nullptr;
+     auto rgb = [](float* dst, u32 c) {
+         dst[0] = float((c >> 16) & 0xFF) / 255.0f, dst[1] = float((c >> 8) & 0xFF) / 255.0f, dst[2] = float(c & 0xFF) / 255.0f, dst[3] = 0.0f;
+     };

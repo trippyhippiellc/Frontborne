@@ -1,0 +1,15 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -415,8 +415,10 @@
+     const SoldierHitMesh* hit_mesh_for(const std::string& look) const;
+     Animated* view_model_for(u16 weapon);
+     // A force in character parts (Game/Items.hpp): its model, and the key the match keeps it by.
+-    std::shared_ptr<sf::Model> load_force_model(u8 force, const std::vector<u16>& parts);
+-    static std::string look_of(u8 force, const std::vector<u16>& parts);
++    // A look with its own soldier model (Game/Cosmetics.hpp look_model, patches 2180-2219) loads
++    // that body instead of the force's, on the same rig and with the same worn gear.
++    std::shared_ptr<sf::Model> load_force_model(u8 force, const std::vector<u16>& parts, u8 look = 0);
++    static std::string look_of(u8 force, const std::vector<u16>& parts, u8 look = 0);
+     const sf::ModelAnimation* motion(const std::string& clip, const std::string& look) const;
+     void pose_body(PlayerView& p, float dt);
+     Carried* carried_for(u16 weapon);

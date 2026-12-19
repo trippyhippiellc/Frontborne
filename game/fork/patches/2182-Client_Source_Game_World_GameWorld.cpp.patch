@@ -1,0 +1,83 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -2187,13 +2187,15 @@
+     return nullptr;
+ }
+ 
+-std::string GameWorld::look_of(u8 force, const std::vector<u16>& parts) {
++std::string GameWorld::look_of(u8 force, const std::vector<u16>& parts, u8 look) {
+     // A force in character parts (DevContent): its model and the parts worn on it.
+     const ForceDef* def = force_def(force);
+     std::string key = def ? std::string(def->model) : std::string("f") + std::to_string(force);
+     for (u16 p : parts) key += "," + std::to_string(p);
++    // A look with its own soldier model (Cosmetics.hpp look_model, patches 2180-2219): the look id
++    // is part of the key, so its own body is loaded and cached apart from the bare force.
++    if (look_model(look)) key += ",l" + std::to_string(look);
+     return key;
+ }
+ 
+-std::shared_ptr<sf::Model> GameWorld::load_force_model(u8 force, const std::vector<u16>& parts) {
++std::shared_ptr<sf::Model> GameWorld::load_force_model(u8 force, const std::vector<u16>& parts, u8 look) {
+     const ForceDef* def = force_def(force);
+     if (!def) return nullptr;
+     std::vector<std::string> worn;
+@@ -2207,7 +2209,10 @@
+     for (const auto& [slot, by_outfit] : parts_info.by_slot) {
+         if (slot.empty()) continue;
+         // The bare look (outfit "") is the one worn or the default one.
+-        const auto& choice = parts_info.worn.count(slot) ? parts_info.worn.at(slot) : (parts_info.all.count(slot) ? parts_info.all.at(slot).front() : std::string());
++        static const std::string kEmpty;
++        const std::string& want = parts_info.worn.count(slot) ? parts_info.worn.at(slot) : (parts_info.all.count(slot) ? parts_info.all.at(slot).front() : kEmpty);
++        if (!want.empty()) worn.push_back(want);
+@@ -2240,7 +2245,9 @@
+     std::string err;
+-    std::shared_ptr<sf::Model> model = sf::load_force(data_dir, *set, "", worn, &err);
++    // The look's own body archive folder (e.g. v3recon -> sf_c_v3recon), on the same rig and gear.
++    const std::string want = look_model(look) ? std::string(look_model(look)) : std::string(def->model);
++    std::shared_ptr<sf::Model> model = sf::load_force(data_dir, *set, want, worn, &err);
+     if (!model) {
+         log_warn("model", "load_force_model: " + err);
+         return nullptr;
+@@ -3569,7 +3576,7 @@
+             if (!mp.loaded || mp.look != want) {
+                 // A changed look (a new look chosen in the armory, a respawn) reloads the body.
+                 std::string key = look_of(mp.force, mp.parts);
+-                auto it = force_models_.find(key);
++                auto it = force_models_.find(key);
+@@ -4573,7 +4580,7 @@
+             mp.parts = parts;
+             mp.force = force;
+             mp.force = force;
+-            const std::string want = look_of(mp.force, mp.parts);
++            const std::string want = look_of(mp.force, mp.parts, mp.look);
+             if (!mp.loaded || mp.look != want) {
+                 auto it = force_models_.find(want);
+                 if (it != force_models_.end()) {
+@@ -4613,7 +4620,7 @@
+         if (!mp.loaded || mp.look != want || mp.reload) {
+             // The look changed while the player was spawned: load the new body once.
+             mp.look = want;
+-            auto it = force_models_.find(want);
++            auto it = force_models_.find(want);
+@@ -7642,7 +7649,7 @@
+                 for (u16 part : p.parts) {
+                     (void)part;
+                 }
+-                p2.look = look_of(p.force, p.parts);
++                p2.look = look_of(p.force, p.parts, p.op_look);
+                 p2.op_look = p.op_look;
+             }
+         }
+@@ -8010,7 +8017,7 @@
+         sn.parts = sp.parts;
+         sn.force = sp.force;
+-        sn.look = look_of(sp.force, sp.parts);
++        sn.look = look_of(sp.force, sp.parts, sp.look);
+         sn.op_look = sp.look;
+         sn.pos = sp.pos;
+         sn.vel = sp.vel;
+@@ -8265,7 +8272,7 @@
+         const std::string key = look_of(sp.force, sp.parts);
++        const std::string key2 = look_of(sp.force, sp.parts, sp.look);
+         if (key2 != sp.look) sp.look = key2;
+*** End Patch
