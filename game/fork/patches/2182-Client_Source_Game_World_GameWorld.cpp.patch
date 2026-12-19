@@ -1,83 +1,94 @@
 --- a/Client/Source/Game/World/GameWorld.cpp
 +++ b/Client/Source/Game/World/GameWorld.cpp
-@@ -2187,13 +2187,15 @@
-     return nullptr;
+@@ -147,11 +147,11 @@
+         p.marks = mp.marks;
+         p.squad = mp.squad;
+         p.parts = mp.parts;
+-        p.look = look_of(mp.force, mp.parts);
+         p.own = p.brought = mp.loadout;
+         p.spray = mp.spray;
+         p.camo = mp.camo;
+         p.op_look = mp.look;
++        p.look = look_of(mp.force, mp.parts, mp.look);
+         players_[p.id] = std::move(p);
+         if (mp.id == me_) {
+             team_ = Team(mp.team);
+@@ -175,22 +175,28 @@
+     return status_;
  }
  
 -std::string GameWorld::look_of(u8 force, const std::vector<u16>& parts) {
 +std::string GameWorld::look_of(u8 force, const std::vector<u16>& parts, u8 look) {
-     // A force in character parts (DevContent): its model and the parts worn on it.
-     const ForceDef* def = force_def(force);
-     std::string key = def ? std::string(def->model) : std::string("f") + std::to_string(force);
-     for (u16 p : parts) key += "," + std::to_string(p);
-+    // A look with its own soldier model (Cosmetics.hpp look_model, patches 2180-2219): the look id
-+    // is part of the key, so its own body is loaded and cached apart from the bare force.
+     std::vector<u16> mine;
+     for (u16 p : parts)
+         if (const ItemDef* d = item(p); d && d->kind == ItemKind::Part && d->force == force) mine.push_back(p);
+     std::sort(mine.begin(), mine.end());
+     std::string key = std::to_string(force);
+     for (u16 p : mine) key += "," + std::to_string(p);
++    // A look with its own body model (patches 2180-2219): the look id is part of the key, so its
++    // body is cached and hit-tested apart from the force's own.
 +    if (look_model(look)) key += ",l" + std::to_string(look);
      return key;
  }
  
--std::shared_ptr<sf::Model> GameWorld::load_force_model(u8 force, const std::vector<u16>& parts) {
-+std::shared_ptr<sf::Model> GameWorld::load_force_model(u8 force, const std::vector<u16>& parts, u8 look) {
-     const ForceDef* def = force_def(force);
-     if (!def) return nullptr;
+-std::shared_ptr<sf::Model> GameWorld::load_force_model(u8 id, const std::vector<u16>& parts) {
++std::shared_ptr<sf::Model> GameWorld::load_force_model(u8 id, const std::vector<u16>& parts, u8 look) {
+     const ForceDef* def = force(id);
      std::vector<std::string> worn;
-@@ -2207,7 +2209,10 @@
-     for (const auto& [slot, by_outfit] : parts_info.by_slot) {
-         if (slot.empty()) continue;
-         // The bare look (outfit "") is the one worn or the default one.
--        const auto& choice = parts_info.worn.count(slot) ? parts_info.worn.at(slot) : (parts_info.all.count(slot) ? parts_info.all.at(slot).front() : std::string());
-+        static const std::string kEmpty;
-+        const std::string& want = parts_info.worn.count(slot) ? parts_info.worn.at(slot) : (parts_info.all.count(slot) ? parts_info.all.at(slot).front() : kEmpty);
-+        if (!want.empty()) worn.push_back(want);
-@@ -2240,7 +2245,9 @@
-     std::string err;
--    std::shared_ptr<sf::Model> model = sf::load_force(data_dir, *set, "", worn, &err);
-+    // The look's own body archive folder (e.g. v3recon -> sf_c_v3recon), on the same rig and gear.
+     for (u16 p : parts)
+         if (const ItemDef* d = item(p); d && d->kind == ItemKind::Part && d->force == id) worn.push_back(sf::lower(d->model));
+     if (!def) def = &forces()[0];
++    // A look with its own body model (patches 2180-2219): the force archive folder named by the look
++    // ("v3recon" -> sf_c_v3recon in force_900.sff); the same 51-bone rig and the same worn gear.
 +    const std::string want = look_model(look) ? std::string(look_model(look)) : std::string(def->model);
-+    std::shared_ptr<sf::Model> model = sf::load_force(data_dir, *set, want, worn, &err);
-     if (!model) {
-         log_warn("model", "load_force_model: " + err);
-         return nullptr;
-@@ -3569,7 +3576,7 @@
-             if (!mp.loaded || mp.look != want) {
-                 // A changed look (a new look chosen in the armory, a respawn) reloads the body.
-                 std::string key = look_of(mp.force, mp.parts);
--                auto it = force_models_.find(key);
-+                auto it = force_models_.find(key);
-@@ -4573,7 +4580,7 @@
-             mp.parts = parts;
-             mp.force = force;
-             mp.force = force;
--            const std::string want = look_of(mp.force, mp.parts);
-+            const std::string want = look_of(mp.force, mp.parts, mp.look);
-             if (!mp.loaded || mp.look != want) {
-                 auto it = force_models_.find(want);
-                 if (it != force_models_.end()) {
-@@ -4613,7 +4620,7 @@
-         if (!mp.loaded || mp.look != want || mp.reload) {
-             // The look changed while the player was spawned: load the new body once.
-             mp.look = want;
--            auto it = force_models_.find(want);
-+            auto it = force_models_.find(want);
-@@ -7642,7 +7649,7 @@
-                 for (u16 part : p.parts) {
-                     (void)part;
-                 }
--                p2.look = look_of(p.force, p.parts);
-+                p2.look = look_of(p.force, p.parts, p.op_look);
-                 p2.op_look = p.op_look;
-             }
-         }
-@@ -8010,7 +8017,7 @@
-         sn.parts = sp.parts;
-         sn.force = sp.force;
--        sn.look = look_of(sp.force, sp.parts);
-+        sn.look = look_of(sp.force, sp.parts, sp.look);
-         sn.op_look = sp.look;
-         sn.pos = sp.pos;
-         sn.vel = sp.vel;
-@@ -8265,7 +8272,7 @@
-         const std::string key = look_of(sp.force, sp.parts);
-+        const std::string key2 = look_of(sp.force, sp.parts, sp.look);
-         if (key2 != sp.look) sp.look = key2;
-*** End Patch
+     // The forces as they are now: a server's own come and go with it (MT-4).
+     static std::mutex m;
+     static std::vector<sf::ForceSet> sets;
+@@ -200,7 +206,7 @@
+         if (sets.empty() || epoch != app_.content_epoch()) sets = sf::discover_forces(app_.data()), epoch = app_.content_epoch();
+     }
+     for (const sf::ForceSet& s : sets)
+-        if (s.id == def->model) {
++        if (s.id == want) {
+             std::string err;
+             if (auto model = sf::load_force(app_.data(), s, "", worn, &err)) return std::make_shared<sf::Model>(std::move(*model));
+             LOG_WARN("Force %s: %s", def->name, err.c_str());
+@@ -263,11 +269,17 @@
+ 
+     say(0.5f, "Dressing the soldiers");
+     // One model a look: a force, in whatever parts its soldier wears.
+-    std::map<std::string, std::pair<u8, std::vector<u16>>> looks_needed;
+-    for (const auto& [id, p] : players_) looks_needed.emplace(p.look.empty() ? look_of(p.force, {}) : p.look, std::make_pair(p.force, p.parts));
++    struct BodyLook {
++        u8 force = 0;
++        std::vector<u16> parts;
++        u8 look = 0;   // the operator look, when its own body model is drawn (patches 2180-2219)
++    };
++    std::map<std::string, BodyLook> looks_needed;
++    for (const auto& [id, p] : players_)
++        looks_needed.emplace(p.look.empty() ? look_of(p.force, {}, p.op_look) : p.look, BodyLook{p.force, p.parts, p.op_look});
+     std::map<std::string, std::shared_ptr<sf::Model>> force_models;
+     for (const auto& [key, look] : looks_needed)
+-        if (auto m = load_force_model(look.first, look.second)) force_models[key] = m;
++        if (auto m = load_force_model(look.force, look.parts, look.look)) force_models[key] = m;
+ 
+     say(0.65f, "Checking the weapons");
+     const auto sets = sf::discover_weapons(app_.data());
+@@ -494,7 +506,7 @@
+     flare_.tail = &tc.get(sf::Pack::Weapon, std::nullopt, "flare/tail.bmp");
+     load_effect_art();
+     for (auto& [id, p] : players_) {
+-        if (p.look.empty()) p.look = look_of(p.force, p.parts);
++        if (p.look.empty()) p.look = look_of(p.force, p.parts, p.op_look);
+         auto it = force_models_.find(p.look);
+         if (it == force_models_.end()) continue;
+         p.body.model = it->second;
+@@ -761,7 +773,7 @@
+             // His body: his force's, or the undead one the game type made him (World/Objectives.cpp).
+             {
+                 const RoleNow* r = role_of(m.player);
+-                const std::string look = r && Undead(r->undead) != Undead::None ? std::string("undead:") + undead_def(Undead(r->undead)).model : look_of(p.force, p.parts);
++                const std::string look = r && Undead(r->undead) != Undead::None ? std::string("undead:") + undead_def(Undead(r->undead)).model : look_of(p.force, p.parts, p.op_look);
+                 if (look != p.look || !p.body.model) {
+                     p.look = look;
+                     if (auto it = force_models_.find(p.look); it != force_models_.end()) p.body.model = it->second;

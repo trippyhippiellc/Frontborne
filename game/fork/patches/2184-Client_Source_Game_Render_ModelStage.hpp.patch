@@ -1,0 +1,36 @@
+--- a/Client/Source/Game/Render/ModelStage.hpp
++++ b/Client/Source/Game/Render/ModelStage.hpp
+@@ -37,14 +37,14 @@
+     ui::Picture photo(u8 force);
+     // The force turning (the shop's details, the room) in the parts `parts`: drawn again on every
+     // call, `yaw` degrees beyond its three-quarters.
+-    ui::Picture live(u8 force, float yaw, std::span<const u16> parts = {});
++    ui::Picture live(u8 force, float yaw, std::span<const u16> parts = {}, u8 look = 0);
+     // A weapon turning in a viewer: its first-person model (data/weapon), framed whole.
+     ui::Picture weapon_live(u16 weapon_id, float yaw);
+     // Asked for and not here yet.
+-    bool loading(u8 force, std::span<const u16> parts = {}) const;
++    bool loading(u8 force, std::span<const u16> parts = {}, u8 look = 0) const;
+     bool weapon_loading(u16 weapon_id) const;
+     // Loaded and failed: the viewer can say so instead of waiting on a picture that will not come.
+-    bool failed(u8 force, std::span<const u16> parts = {}) const;
++    bool failed(u8 force, std::span<const u16> parts = {}, u8 look = 0) const;
+     bool weapon_failed(u16 weapon_id) const;
+     // The device could not give the stage a renderer at all (no 3D picture from any screen).
+     bool renderer_failed() const { return renderer_tried_ && !renderer_ok_; }
+@@ -75,12 +75,13 @@
+     struct Look {
+         u8 force = 0;
+         std::vector<u16> parts;
++        u8 look = 0;   // the operator look previewed (a look with its own body model, patches 2180-2219)
+     };
+-    static std::string look_key(u8 force, std::span<const u16> parts);
++    static std::string look_key(u8 force, std::span<const u16> parts, u8 look = 0);
+     bool ready();
+     Soldier* soldier(const std::string& key);
+     void pose(const Soldier& s, float t, std::vector<eng::Mat4>& skin) const;
+-    void request(const std::string& key, u8 force, std::span<const u16> parts);
++    void request(const std::string& key, u8 force, std::span<const u16> parts, u8 look = 0);
+     void load_thread();
+     Shot& shot_for(std::map<std::string, Shot>& shots, const std::string& key, int w, int h);
+     void draw(Soldier& s, Shot& shot, float yaw, double time, bool weapon = false);

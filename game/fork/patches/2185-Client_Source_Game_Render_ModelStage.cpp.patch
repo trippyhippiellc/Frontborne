@@ -1,0 +1,90 @@
+--- a/Client/Source/Game/Render/ModelStage.cpp
++++ b/Client/Source/Game/Render/ModelStage.cpp
+@@ -1,6 +1,7 @@
+ #include "Game/Render/ModelStage.hpp"
+ 
+ #include "Game/App.hpp"
++#include "Game/Cosmetics.hpp"
+ #include "Game/Items.hpp"
+ #include "Game/Rules.hpp"
+ 
+@@ -53,26 +54,28 @@
+     return renderer_ok_;
+ }
+ 
+-std::string ModelStage::look_key(u8 force, std::span<const u16> parts) {
++std::string ModelStage::look_key(u8 force, std::span<const u16> parts, u8 look) {
+     std::vector<u16> sorted(parts.begin(), parts.end());
+     std::sort(sorted.begin(), sorted.end());
+     std::string key = std::to_string(force);
+     for (u16 p : sorted) key += "," + std::to_string(p);
++    // A look with its own body model (patches 2180-2219) is a model of its own.
++    if (look_model(look)) key += ",l" + std::to_string(look);
+     return key;
+ }
+ 
+-void ModelStage::request(const std::string& key, u8 force, std::span<const u16> parts) {
++void ModelStage::request(const std::string& key, u8 force, std::span<const u16> parts, u8 look) {
+     std::lock_guard lock(mutex_);
+     if (asked_[key]) return;
+     asked_[key] = true;
+-    looks_[key] = {force, {parts.begin(), parts.end()}};
++    looks_[key] = {force, {parts.begin(), parts.end()}, look};
+     queue_.push_back(key);
+     wake_.notify_one();
+ }
+ 
+-bool ModelStage::loading(u8 force, std::span<const u16> parts) const {
+-    std::lock_guard lock(mutex_);
+-    auto it = soldiers_.find(look_key(force, parts));
++bool ModelStage::loading(u8 force, std::span<const u16> parts, u8 look) const {
++    std::lock_guard lock(mutex_);
++    auto it = soldiers_.find(look_key(force, parts, look));
+     return it == soldiers_.end() || (!it->second.gpu && !it->second.failed);
+ }
+ 
+@@ -82,9 +85,9 @@
+     return it == soldiers_.end() || (!it->second.gpu && !it->second.failed);
+ }
+ 
+-bool ModelStage::failed(u8 force, std::span<const u16> parts) const {
+-    std::lock_guard lock(mutex_);
+-    auto it = soldiers_.find(look_key(force, parts));
++bool ModelStage::failed(u8 force, std::span<const u16> parts, u8 look) const {
++    std::lock_guard lock(mutex_);
++    auto it = soldiers_.find(look_key(force, parts, look));
+     return it != soldiers_.end() && it->second.failed;
+ }
+ 
+@@ -140,8 +143,10 @@
+         for (u16 id : look.parts)
+             if (const ItemDef* d = item(id); d && d->kind == ItemKind::Part && d->force == look.force) worn.push_back(sf::lower(d->model));
+         if (const ForceDef* def = force(look.force)) {
++            // A look with its own body model (patches 2180-2219): the folder named by the look.
++            const std::string want = look_model(look.look) ? std::string(look_model(look.look)) : std::string(def->model);
+             for (const sf::ForceSet& s : sets) {
+-                if (s.id != def->model) continue;
++                if (s.id != want) continue;
+                 std::string err;
+                 if (auto m = sf::load_force(app_.data(), s, "", worn, &err)) out.model = std::make_shared<sf::Model>(std::move(*m));
+                 else LOG_WARN("Model stage: %s: %s", def->name, err.c_str());
+@@ -350,14 +355,15 @@
+     return {shot.picture->ui_id(), float(shot.w), float(shot.h)};
+ }
+ 
+-ui::Picture ModelStage::live(u8 force, float yaw, std::span<const u16> parts) {
++ui::Picture ModelStage::live(u8 force, float yaw, std::span<const u16> parts, u8 look) {
+     if (!ready()) return {};
+-    const std::string id = look_key(force, parts);
+-    request(id, force, parts);
++    const std::string id = look_key(force, parts, look);
++    request(id, force, parts, look);
+     Soldier* s = soldier(id);
+     if (!s) {
+         // The new look is on its way: the soldier as he was, meanwhile, rather than nothing.
+-        if (!parts.empty()) return live(force, yaw, {});
++        if (!parts.empty()) return live(force, yaw, {}, look);
++        if (look_model(look)) return live(force, yaw, {});
+         return {};
+     }
+     // One turning picture a force: the look drawn into it is whichever was asked for last.

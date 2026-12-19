@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -167,7 +167,7 @@
+     for (auto& [id, p] : players_) {
+         const RoleNow* r = role_of(id);
+         const bool dead_body = r && Undead(r->undead) != Undead::None;
+-        const std::string look = dead_body ? std::string("undead:") + undead_def(Undead(r->undead)).model : look_of(p.force, p.parts);
++        const std::string look = dead_body ? std::string("undead:") + undead_def(Undead(r->undead)).model : look_of(p.force, p.parts, p.op_look);
+         if (look != p.look) {
+             p.look = look;
+             auto it = force_models_.find(look);
