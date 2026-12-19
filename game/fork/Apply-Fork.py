@@ -108,6 +108,15 @@ def apply_hunk(lines, hunk, patch_name):
             if found is not None:
                 break
     if found is None:
+        # Get-Source.ps1 can run again on an existing tree. Files owned by the fork layer
+        # (launcher/FrontborneLauncher.ps1) are not reset by it, so a hunk that already holds
+        # its new text is left as it is instead of failing the whole setup.
+        if lines[start:start + len(new)] == new:
+            return lines
+        for off in range(1, 2000):
+            for cand in (start - off, start + off):
+                if cand >= 0 and lines[cand:cand + len(new)] == new:
+                    return lines
         raise ValueError(
             f"{patch_name}: hunk at line {hunk['old_start']} does not match the file.\n"
             "The source tree is not the pinned upstream commit or was already patched."
