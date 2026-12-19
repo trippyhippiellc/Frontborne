@@ -8,7 +8,7 @@
 +            char squad_hdr[64];
 +            std::snprintf(squad_hdr, sizeof squad_hdr, "SQUAD  /  %s", br_squad_mode_name(mode_state_.br_squad));
 +            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, r.x0 + 10, r.y0 + 4, ui::col(pal.text_dim), squad_hdr);
-             const float row = r.h() / float(std::max(1, n));
+             const float row = R.h() / float(std::max(1, n));
              float sy = r.y0 + 23.0f * s;
              for (int i = 0; i < n; ++i) {
                  const BrMateNow& mate = mode_state_.br_mates[size_t(i)];
@@ -27,41 +27,3 @@
                      if (mate.revive > 0.0f) dl->AddRectFilled(ui::stage(r.x0 + 34.0f * s, sy + 15.0f * s), ui::stage(r.x0 + 34.0f * s + (r.w() - 48.0f * s) * std::clamp(mate.revive, 0.0f, 1.0f), sy + 18.0f * s), ui::col(pal.good));
                  } else if (mate.flags & 1) {
                      const float hp = std::clamp(float(mate.health) / float(kMaxHealth), 0.0f, 1.0f);
-@@ -860,17 +864,27 @@
-                 if (Objective(o.kind) == Objective::Crate)
-                     if (const float d = eng::length(o.at - move_.origin); d <= best_d) best_d = d, nearby = &o;
-            if (nearby) {
-+                // The prompt text is cached, keyed on every input it reads (patches 2060-2099).
-                 const BrItem item = BrItem(nearby->state);
--                std::string what = br_item_name(item);
--                if (item == BrItem::Weapon || item == BrItem::Throwable) {
--                    if (const WeaponDef* w = weapon(u16(nearby->who))) what = w->name;
--                } else if (item == BrItem::Ammo) what = std::string(br_ammo_name(nearby->aux)) + " Ammo";
--                else if (item == BrItem::Medkit) what = "Bandage";
--                else if (item == BrItem::MedkitLarge) what = "Large Medkit";
--                else if (item == BrItem::Armor) what = std::string(br_tier_name(nearby->tier)) + " Armor";
--                if (item == BrItem::Weapon) what = std::string(otrier_name(nearby->tier)) + " " + what;
--                const std::string key = prompt_label(Action::Use);
--                const std::string take = (key.empty() ? std::string() : key + "   ") + "TAKE " + eng::str::upper(what);
-+                const unsigned pad_code = app_.settings().pad.binds[size_t(Action::Use)];
-+                const int pad_kind = app_.pad_in_hand() ? int(app_.pad_in_hand()->kind()) : -1;
-+                char pkey[256];
-+                std::snprintf(pkey, sizeof pkey, "%u|%u|%u|%u|%u|%n-%d|%u|%.80s", unsigned(nearby->state), unsigned(nearby->who), unsigned(nearby->aux),
-+                              unsigned(nearby->tier), app_.settings().bind(Action::Use), pad_code, pad_kind, unsigned(settings_.mode), settings_.map.c_str());
-+                if (crate_prompt_key_ != pkey) {
-+                    crate_prompt_key_ = pkey;
-+                    std::string what = br_item_name(item);
-+                    if (item == BrItem::Weapon || item == BrItem::Throwable) {
-+                        if (const WeaponDef* w = weapon(u16(nearby->who))) what = w->name;
-+                    } else if (item == BrItem::Ammo) what = std::string(br_ammo_name(nearby->aux)) + " Ammo";
-+                    else if (item == BrItem::Medkit) what = "Bandage";
-+                    else if (item == BrItem::MedkitLarge) what = "Large Medkit";
-+                    else if (item == BrItem::Armor) what = std::string(br_tier_name(nearby->tier)) + " Armor";
-+                    if (item == BrItem::Weapon) what = std::string(br_tier_name(nearby->tier)) + " " + what;
-+                    const std::string key = prompt_label(Action::Use);
-+                    crate_prompt_text_ = (key.empty() ? std::string() : key + "   ") + "TAKE " + eng::str::upper(what);
-+                }
-+                const std::string& take = crate_prompt_text_;
-                 // In the bottom interaction prompt box (clear of the objective box and the crosshair).
-                 const float py = L.prompt.y0;
-                 const float tw = std::min(ui::text_size(ui::font_bold(), hudv2::kFontBody, take).x / ui::scale() + 44.0f, L.prompt.w());
