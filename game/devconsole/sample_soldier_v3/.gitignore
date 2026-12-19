@@ -1,8 +1,10 @@
 # Generated files: run "py -3 build_v3.py" and "py -3 render_previews_v3.py" to create them.
-# The preview PNGs under preview/ ARE committed (they are small and quantized); the model,
-# textures, exports and stats dumps are not.
+# The preview PNGs under preview/ are generated too (about 45-54 KB each); they are left
+# out of git so the repo stays small. The model, textures, exports and stats dumps are not
+# stored either.
 shared_tex/
 standard/
+preview/
 operators/*/frontborne_*.lma
 operators/*/frontborne_*.json
 operators/*/fb_*.png

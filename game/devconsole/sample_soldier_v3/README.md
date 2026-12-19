@@ -35,8 +35,8 @@ Sample v2 (`../sample_soldier/`) is still there and still works; this folder is 
 
 ## Files
 
-The generated binaries (`.lma`, `*.png` textures, `export/`, `shared_tex/`, `standard/`)
-are **not stored in git**. One command set recreates them with the Python standard library
+The generated binaries (`.lma`, `*.png` textures, the preview PNGs in `preview/`, `export/`,
+`shared_tex/`, `standard/`) are **not stored in git**. One command set recreates them with the Python standard library
 only, exactly as listed in `manifest.json`:
 
 ```powershell
@@ -47,6 +47,8 @@ py -3 render_previews_v3.py     # preview\<look>_front.png, _three_quarter.png (
 
 Build one look only with `--look standard|recon|heavy|urban`; `--tex-size 512` makes quick
 previews; `--no-tex` / `--no-export` skip steps; `--force-tex` rebuilds textures.
+`render_previews_v3.py` renders each preview from the built `.lma` and the generated textures
+(about 45-54 KB per PNG); the image files are left out of git so the repository stays small.
 
 | file | what it is |
 |---|---|
@@ -59,8 +61,8 @@ previews; `--no-tex` / `--no-export` skip steps; `--force-tex` rebuilds textures
 | `render_previews_v3.py` | committed: studio preview renderer (uses `../sfrender.py`) |
 | `delta_skeleton.json` | committed: the 51 bones copied from real `sf_c_deltaforce_bone.lma` (same file as v2's) |
 | `manifest.json` | committed: summary of all four looks (stats, paths, previews) |
-| `preview/` | committed: `standard_front.png`, `standard_three_quarter.png`, `standard_head.png`, `recon_front.png`, `recon_three_quarter.png`, `heavy_front.png`, `heavy_three_quarter.png`, `urban_front.png`, `urban_three_quarter.png` |
-| `operators/<look>/` | committed: `README.md`, `manifest.json`; generated here: `frontborne_<look>_v3.lma/.json`, `fb_<look>_*.png`, `export/`; the look's front and three-quarter previews are in `preview/` under the look name (`recon_*`, `heavy_*`, `urban_*`) |
+| `preview/` | generated only (left out of git): `standard_front.png`, `standard_three_quarter.png`, `standard_head.png`, `recon_front.png`, `recon_three_quarter.png`, `heavy_front.png`, `heavy_three_quarter.png`, `urban_front.png`, `urban_three_quarter.png` |
+| `operators/<look>/` | committed: `README.md`, `manifest.json`; generated here: `frontborne_<look>_v3.lma/.json`, `fb_<look>_*.png`, `export/`; the look's front and three-quarter previews are written to `preview/` under the look name (`recon_*`, `heavy_*`, `urban_*`) |
 | `standard/` | generated only: the base soldier's `.lma`, `.json`, textures, `export/` |
 | `shared_tex/` | generated only: textures all looks share (`fb_v3_face`, `fb_v3_skin`, `fb_v3_pads`, `fb_v3_boots`) |
 
