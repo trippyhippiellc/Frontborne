@@ -71,10 +71,10 @@ inline float snap(float v, Range r) {
 }
 
 // One resettable part of the Options screen (the Default button resets the page in front).
-enum class Section { Display, Graphics, Sound, Game, Crosshair, Fidelity, Keys, Controller, Radio, MatchKeys, Touch, Macro };
+enum class Section { Display, Graphics, Sound, Game, Crosshair, Fidelity, Keys, Controller, Radio, MatchKeys, Touch, Keybinds, Macro };
 
 // Which section a page is: tab 0 = System (Display, Graphics, Sound, Game, Crosshair, Fidelity),
-// tab 1 = Controls (Keys, Controller, Radio, Match, Touch), tab 2 = Macro.
+// tab 1 = Controls (Keys, Controller, Radio, Match, Touch, Keybinds), tab 2 = Macro.
 inline Section section_of(int tab, int system_sub, int settings_sub) {
     if (tab == 0) {
         switch (system_sub) {
@@ -92,7 +92,8 @@ inline Section section_of(int tab, int system_sub, int settings_sub) {
             case 1: return Section::Controller;
             case 2: return Section::Radio;
             case 3: return Section::MatchKeys;
-            default: return Section::Touch;
+            case 4: return Section::Touch;
+            default: return Section::Keybinds;
         }
     }
     return Section::Macro;
@@ -136,8 +137,88 @@ inline void reset_section(Settings& e, Section s) {
                 e.binds[size_t(a)] = d.binds[size_t(a)];
             break;
         case Section::Touch: e.touch = d.touch; break;
+        case Section::Keybinds: e.binds = d.binds; break;   // the keys only, not the mouse or the pad
         case Section::Macro: e.macros = d.macros, e.global_chat = d.global_chat; break;
     }
+}
+
+// ── Keybinds (Options > Controls > Keybinds) ────────────────────────────────────
+// Every action has one key (Action in Settings.hpp). A binding code is a virtual key
+// (1..0xFE, not the general Shift / Ctrl / Alt) or a mouse button (0x100 + button). 0 is no key.
+inline constexpr unsigned kBindNone = 0;
+inline constexpr unsigned kBindMouseLast = 0x104;   // 0x104 = the fifth mouse button
+inline constexpr unsigned kBindGenericShift = 0x10, kBindGenericControl = 0x11, kBindGenericAlt = 0x12;
+
+inline bool valid_keybind(unsigned code) {
+    if (code == kBindNone || code > kBindMouseLast) return false;
+    // Shift, Ctrl and Alt arrive as both the general key and its side: only the side is a binding.
+    if (code == kBindGenericShift || code == kBindGenericControl || code == kBindGenericAlt) return false;
+    return true;
+}
+
+// The pairs that share a key out of the box, on purpose: Last weapon and Drop (a tap and a hold on
+// F, the original's) and Shoulder swap / Scorestreak: next (V). Every other key belongs to one
+// action. A rebind never creates a new share: the key goes to the action picked and every action
+// that had it gives it up.
+inline bool default_alias(Action a, Action b) {
+    auto pair = [&](Action x, Action y) { return (a == x && b == y) || (a == y && b == x); };
+    return pair(Action::LastWeapon, Action::DropWeapon) || pair(Action::ShoulderSwap, Action::StreakCycle);
+}
+
+enum class BindResult { Bound, Swapped, Rejected };
+
+// Give action a the key code. The action that had the key gets a's old key when a had one (the two
+// swap); with a second holder (a default pair) or with a unbound, that holder has no key. An
+// invalid code (none, a general modifier, out of range) changes nothing and returns Rejected.
+// `displaced` (when given) is the first action that lost the key, or Action::Count when none did.
+inline BindResult bind_key(Settings& e, Action a, unsigned code, Action* displaced = nullptr) {
+    if (displaced) *displaced = Action::Count;
+    if (!valid_keybind(code) || int(a) < 0 || int(a) >= int(Action::Count)) return BindResult::Rejected;
+    const size_t at = size_t(a);
+    const unsigned old = e.binds[at];
+    if (old == code) return BindResult::Bound;
+    bool swapped = false, gave = false;
+    for (size_t k = 0; k < e.binds.size(); ++k) {
+        if (k == at || e.binds[k] != code) continue;
+        if (!swapped && displaced) *displaced = Action(k);
+        if (!gave && old != kBindNone) e.binds[k] = old, gave = true;
+        else e.binds[k] = kBindNone;
+        swapped = true;
+    }
+    e.binds[at] = code;
+    return swapped ? BindResult::Swapped : BindResult::Bound;
+}
+
+// RESTORE DEFAULT KEYBINDS: the keys alone, as the game first has them. The rest of the options
+// (sensitivity, the mouse, the controller, the volumes ...) stay as they are.
+inline void restore_default_binds(Settings& e) { e.binds = default_binds(); }
+
+// What a settings file is allowed to hold: an invalid code is dropped (no key), and a key held
+// twice is kept by the first action only -- except the two default pairs on their own default
+// keys. A hand-edited file cannot give two actions one key.
+inline Binds sanitize_binds(const Binds& in) {
+    const Binds def = default_binds();
+    Binds out = in;
+    std::array<int, kBindMouseLast + 1> owner;
+    owner.fill(-1);
+    for (size_t i = 0; i < out.size(); ++i) {
+        const unsigned code = out[i];
+        if (code == kBindNone) continue;
+        if (!valid_keybind(code)) {
+            out[i] = kBindNone;
+            continue;
+        }
+        int& at = owner[code];
+        if (at >= 0) {
+            const bool alias = default_alias(Action(i), Action(size_t(at))) && code == def[i] && code == def[size_t(at)];
+            if (!alias) {
+                out[i] = kBindNone;
+                continue;
+            }
+        }
+        at = int(i);
+    }
+    return out;
 }
 
 // The Options dialog's stage boxes (1600x900 units, fitted like the rest of the menu). The dialog
