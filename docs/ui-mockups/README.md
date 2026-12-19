@@ -1,14 +1,13 @@
 # Home menu layout mockups (UI polish)
 
 These are flat layout sketches, not engine renders. The real look is checked on the owner's PC.
-Each image shows the 1600x900 stage at 1280x720 (scale 0.8) with the old layout on the left and
-the new layout on the right. `make_mockups.py` draws them with Python and Pillow.
+Each screen is shown as two images at the 1600x900 stage fitted to 1280x720 (scale 0.8): the old
+layout (`*_before.png`) and the new layout (`*_after.png`). Drawn with Python and Pillow.
 
-| Image | Worst problem shown |
+| Screen | Worst problem shown |
 |---|---|
-| `loadout_before_after.png` | 58 px cell pitch, 44 px buttons with clipped `CUSTOMIZE` / `CLEAR KIT` labels, 10-12 px card text, cramped owned list. |
-| `customize_before_after.png` | 10-12 px text, 140x56 camo cards with no room for names, 4th camo column 32 px past the panel edge, no dim layer behind the picker. |
-| `quickplay_before_after.png` | 12 px labels, blocks 10-20 px apart, mixed 54/58/72 px controls, summary card misaligned with the controls. |
+| Loadout (`loadout_before.png` / `loadout_after.png`) | 58 px cell pitch, 44 px buttons with clipped `CUSTOMIZE` / `CLEAR KIT` labels, 10-12 px card text, cramped owned list. |
+| Quick Play (`quickplay_before.png` / `quickplay_after.png`) | 12 px labels, blocks 10-20 px apart, mixed 54/58/72 px controls, summary card misaligned with the controls. |
 
 ## What changed
 
@@ -23,11 +22,9 @@ the new layout on the right. `make_mockups.py` draws them with Python and Pillow
   body and caption text is 13-15 instead of 10-12, and long names are clipped inside their cards.
 - Selected tabs, chips and footer buttons get a brighter fill, a 1.8 unit orange border and a
   4-5 unit orange edge, so the active item is obvious.
-- The landing cards keep the icon clear of the title (the small cards moved the icon right), and
-  the landing grid uses one 20 unit gap.
-- Attach and Customize open over a dim scrim inside the account panel.
-- Customize is a 4x2 camo grid inside the panel with readable cards; the operator look grid,
-  soldier preview, weapon preview and info column line up on the same top edge.
+- Attach and Customize open over a dim scrim inside the account panel. Customize is a 4x2 camo
+  grid inside the panel with readable cards; the operator look grid, soldier preview, weapon
+  preview and info column line up on the same top edge.
 - The Home-only patch files (0195, 0391, 0553, 0664, 0783, 0786-0794, 1075) were folded into
   `game/fork/home/Home.cpp.1..3`, so Home is once again only the three parts. `Get-Source.ps1`
   now also copies `Cosmetics.hpp` and `UiLayout.hpp` into `Shared/Game`.
