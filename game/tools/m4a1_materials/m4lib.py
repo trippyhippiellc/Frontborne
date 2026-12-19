@@ -24,7 +24,6 @@ import struct
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
 
 from m4dds import dds_memory_bytes, encode_dds_bc1, save_png
 
@@ -370,6 +369,7 @@ def ensure_font(name: str) -> Path:
 
 
 def _font(name, size):
+    from PIL import ImageFont  # only needed for stencil markings, not for the model bake
     return ImageFont.truetype(str(ensure_font(name)), size)
 
 
@@ -388,6 +388,7 @@ def _draw_tracked(draw, xy, text, font, fill, tracking=0):
 
 def paint_marking_band(h, w, seed):
     """Dark anodized plate with original M4A1 stencils. Returns uint8 (h, w, 3)."""
+    from PIL import Image, ImageDraw  # marking-band stencils are a dev-tool feature only
     anod = _band_anodized(h, w, seed + 5, base_override=(39, 42, 46))
     # Slightly calmer background under the markings so the stencils stay readable in 1P.
     calm = _band_anodized(h, w, seed + 5, base_override=(39, 42, 46))
