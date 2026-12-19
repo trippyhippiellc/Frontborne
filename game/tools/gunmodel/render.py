@@ -72,10 +72,10 @@ def camera(pos, target, fov_deg, W, H):
     return {"pos": pos, "right": right, "up": up, "fwd": fwd, "f": f, "W": W, "H": H}
 
 
-def render(mb, atlas, cam, W, H, ss=2, ambient=0.47, flat=False):
+def render(mb, atlas, cam, W, H, ss=2, ambient=0.47, flat=False, bg="glow"):
     """Render MeshBuilder `mb` into a packed RGBA bytearray of W x H pixels."""
     w, h = W * ss, H * ss
-    img = _background(w, h)
+    img = _background(w, h) if bg == "glow" else bytearray(bytes((23, 27, 33, 255)) * (w * h))
     depth = array("f", [0.0]) * (w * h)
     right, up, fwd, f = cam["right"], cam["up"], cam["fwd"], cam["f"] * ss
     px_, py_, pz_ = cam["pos"]
