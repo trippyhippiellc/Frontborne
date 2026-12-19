@@ -1,0 +1,13 @@
+--- a/Shared/Game/HudFeedback.hpp
++++ b/Shared/Game/HudFeedback.hpp
+@@ -70,6 +70,10 @@
+ inline constexpr float kWeaponBarPanelW = 230.0f, kWeaponBarPanelH = 76.0f, kWeaponBarGap = 6.0f, kWeaponBarStackH = 80.0f;
+ inline constexpr float kPromptW = 400.0f, kPromptH = 26.0f;
+ inline constexpr float kCaptureW = 320.0f, kCaptureH = 10.0f, kCaptureCaptionH = 16.0f;
++// Throwable counts (World/Hud.cpp draw_frag_hud): four short rows above the ammo plate.
++inline constexpr float kThrowRowPitch = 15.0f;
++inline constexpr float kThrowRowLift = 68.0f;   // top of the first row above the ammo plate top
++inline constexpr int kThrowRowCount = 4;        // FRAG, SMOKE, FLASH, cycle key hint
+ inline constexpr float kHitZoneTopFrac = 0.34f;
+ 
+ // Scoreboard (World/Hud.cpp): the original's board pixels on the 900-high stage.

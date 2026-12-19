@@ -1,0 +1,28 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -755,6 +755,7 @@
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     VanDrawList* fg = VanGui::GetForegroundDrawList();
+     const float x1 = L.ammo.x1, y0 = L.ammo.y0;
++    const float s = H / hudv2::kDesignH;
+     const std::string key = prompt_label(Action::ThrowFrag);
+     const std::string cycle = prompt_label(Action::ThrowCycle);
+     static constexpr const char* kName[::lsf::thrown::kKinds] = {"FRAG", "SMOKE", "FLASH"};
+@@ -765,11 +766,14 @@
+         if (sel && !key.empty()) line += "  " + key;
+         const VanU32 ink = sel ? ui::col(n > 0 ? pal.gold_bright : pal.text_dim, n > 0 ? 0.98f : 0.6f)
+                                : ui::col(n > 0 ? pal.text : pal.text_dim, n > 0 ? 0.85f : 0.5f);
+-        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x1 - 18, y0 + 44 + 15.0f * k, ink, line.c_str(), ui::Align::Right);
++        const float ry = y0 - (hudv2::kThrowRowLift - hudv2::kThrowRowPitch * float(k)) * s;
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x1 - 18.0f * s, ry, ink, line.c_str(), ui::Align::Right);
+     }
+-    if (!cycle.empty())
+-        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x1 - 18, y0 + 44 + 15.0f * ::lsf::thrown::kKinds, ui::col(pal.text_mute, 0.75f),
++    if (!cycle.empty()) {
++        const float ry = y0 - (hudv2::kThrowRowLift - hudv2::kThrowRowPitch * float(::lsf::thrown::kKinds)) * s;
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, x1 - 18.0f * s, ry, ui::col(pal.text_mute, 0.75f),
+                  eng::str::format("%s: next", cycle.c_str()).c_str(), ui::Align::Right);
++    }
+     if (frag_cooking_) {
+         const float rem = std::max(0.0f, frag::kFuse - float(now - frag_cook_from_));
+         const float f = std::clamp(rem / frag::kFuse, 0.0f, 1.0f);
