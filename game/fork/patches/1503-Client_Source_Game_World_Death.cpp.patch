@@ -1,0 +1,80 @@
+--- a/Client/Source/Game/World/Death.cpp
++++ b/Client/Source/Game/World/Death.cpp
+@@ -18,6 +18,7 @@
+ #include "Game/World/GameWorld.hpp"
+ 
+ #include "Game/App.hpp"
++#include "Game/HudFeedback.hpp"
+ #include "Game/Screens/Screens.hpp"
+ #include "Game/Settings.hpp"
+ #include "Game/ThirdPersonCamera.hpp"
+@@ -256,14 +257,17 @@
+     VanDrawList* dl = VanGui::GetForegroundDrawList();
+     const ui::Palette& pal = ui::pal();
+     const float W = ui::stage_w(), H = ui::stage_h();
+-    const float bar = H * 0.07f;
++    // HUD v2 (HudFeedback.hpp): the kill cam bars, spectate banner, orbit banner and death card
++    // use their own boxes, clear of the objective line, the pop-up box and the aim.
++    const hudv2::Frame L = hudv2::frame(W, H, mode_info(settings_.mode).teams, 0);
++    const float bar = hudv2::kKillcamBarFrac * H;
+ 
+     // The kill cam: letterbox bars and a calm slate (killer, weapon, distance); Space or click skips.
+     if (death_flow_.kill_cam(now)) {
+         dl->AddRectFilled(ui::stage(0, 0), ui::stage(W, bar), VAN_COL32(0, 0, 0, 235));
+         dl->AddRectFilled(ui::stage(0, H - bar), ui::stage(W, H), VAN_COL32(0, 0, 0, 235));
+         const DeathInfo d = death_.value_or(DeathInfo{});
+-        const float pw = 640, ph = 84, px = W * 0.5f - pw * 0.5f, py = H - bar - ph - 18;
++        const float px = L.killcam_panel.x0, py = L.killcam_panel.y0, pw = L.killcam_panel.w(), ph = L.killcam_panel.h();
+         ui::panel(dl, px, py, pw, ph, nullptr);
+         ui::text(dl, ui::font_bold(), 12, px + 18, py + 10, ui::col(pal.text_dim), "KILL CAM");
+         ui::text(dl, ui::font_display(), 26, px + 18, py + 24, ui::col(pal.text), d.name.empty() ? std::string("?") : d.name);
+@@ -282,27 +286,29 @@
+         const auto it = players_.find(spectating_);
+         const std::string who = it != players_.end() ? it->second.name : std::string("?");
+         const bool squad_alive = is_battle_royale() && br_squad_mode();
+-        const float ph = squad_alive ? 76.0f : 52.0f;
+-        ui::panel(dl, W * 0.5f - 250, 96, 500, ph, nullptr);
+-        ui::text(dl, ui::font_bold(), 17, W * 0.5f, 102, ui::col(pal.gold_bright), "SPECTATING  " + who, ui::Align::Center);
+-        float ly = 126;
++        // Between the medal pop-up box and the aim: clear of the objective line (was at y 96).
++        const float sx = L.spectate.x0, sy = L.spectate.y0, sw = L.spectate.w(), ph = squad_alive ? 72.0f : L.spectate.h();
++        ui::panel(dl, sx, sy, sw, ph, nullptr);
++        ui::text(dl, ui::font_bold(), 17, sx + sw * 0.5f, sy + 6, ui::col(pal.gold_bright), "SPECTATING  " + who, ui::Align::Center);
++        float ly = sy + 30;
+         if (squad_alive) {
+-            ui::text(dl, ui::font_bold(), 13, W * 0.5f, ly, ui::col(pal.lime), "SQUAD STILL ALIVE", ui::Align::Center);
++            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, sx + sw * 0.5f, ly, ui::col(pal.lime), "SQUAD STILL ALIVE", ui::Align::Center);
+             ly += 20;
+         }
+         const char* view = spec_view_ == WatchView::Eyes ? "their eyes" : "behind them";
+         const std::string hint = touch_.shown() ? std::string("FIRE: next   JUMP: ") + view
+                                                 : std::string("Arrows / click: next   Space: ") + view;
+-        ui::text(dl, ui::font_body(), 12, W * 0.5f, ly, ui::col(pal.text_dim), hint, ui::Align::Center);
++        ui::text(dl, ui::font_body(), hudv2::kFontSmall, sx + sw * 0.5f, ly, ui::col(pal.text_dim), hint, ui::Align::Center);
+     } else if (orbiting) {
+-        ui::panel(dl, W * 0.5f - 250, 96, 500, 52, nullptr);
+-        ui::text(dl, ui::font_bold(), 17, W * 0.5f, 102, ui::col(pal.gold_bright), "DEATH CAM   ORBITING", ui::Align::Center);
+-        ui::text(dl, ui::font_body(), 12, W * 0.5f, 126, ui::col(pal.text_dim), "Circling where you fell until the match ends", ui::Align::Center);
++        const float sx = L.spectate.x0, sy = L.spectate.y0, sw = L.spectate.w();
++        ui::panel(dl, sx, sy, sw, L.spectate.h(), nullptr);
++        ui::text(dl, ui::font_bold(), 17, sx + sw * 0.5f, sy + 6, ui::col(pal.gold_bright), "DEATH CAM   ORBITING", ui::Align::Center);
++        ui::text(dl, ui::font_body(), hudv2::kFontSmall, sx + sw * 0.5f, sy + 30, ui::col(pal.text_dim), "Circling where you fell until the match ends", ui::Align::Center);
+     }
+     // The panel: full while the death is fresh, a strip along the bottom while spectating.
+     const bool strip = spectating || orbiting;
+-    const float w = 560, h = strip ? 58.0f : 132.0f;
+-    const float x = W * 0.5f - w * 0.5f, y = strip ? H - 190.0f : H * 0.58f;
++    const float w = L.death_panel.w(), h = strip ? L.death_strip.h() : L.death_panel.h();
++    const float x = strip ? L.death_strip.x0 : L.death_panel.x0, y = strip ? L.death_strip.y0 : L.death_panel.y0;
+     ui::panel(dl, x, y, w, h, nullptr);
+     const DeathInfo d = death_.value_or(DeathInfo{});
+     const VanU32 team_ink = ui::col(d.team == Team::Blue ? pal.blue : d.team == Team::Red ? pal.red : pal.gold_bright);
+@@ -342,7 +348,7 @@
+     else if (undead_back) back = eng::str::format("Back in %.1f s", std::max(0.0, double(kUndeadRespawn) - (now - died_at_)));
+     else if (mode_info(settings_.mode).respawn && !out) back = eng::str::format("Back in %.1f s", std::max(0.0, kRespawnSeconds - (now - died_at_)));
+     else back = "Waiting for the next round";
+-    ui::text(dl, ui::font_bold(), 14, x + w - 16, y + h - 22, ui::col(pal.lime), back, ui::Align::Right);
++    ui::text(dl, ui::font_heading(), 18, x + w - 16, y + h - 26, ui::col(pal.lime), back, ui::Align::Right);
+ }
+ 
+ void GameWorld::test_death() {
