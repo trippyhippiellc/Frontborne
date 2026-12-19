@@ -1,0 +1,178 @@
+--- a/Shared/Game/Rules.cpp
++++ b/Shared/Game/Rules.cpp
+@@ -553,41 +553,61 @@
+     w.grip = grip_for(c);
+     switch (c) {
+         case WeaponClass::Rifle:
++            // Modern rifle feel (patches 1340-1379): four body shots, 0.25-0.33 s TTK, two head
++            // shots. First shot exact; recoil a short vertical climb with a slight side drift.
++            w.damage = 26, w.head_multiplier = 2.5f, w.leg_multiplier = 0.75f;
++            w.range = 9000, w.falloff_start = 3000, w.falloff_min = 0.72f;
++            w.rpm = 680, w.automatic = true, w.magazine = 30, w.reserve = 90, w.reload_time = 2.4f, w.draw_time = 0.55f;
++            w.spread_stand = 0.10f, w.spread_crouch = 0.06f, w.spread_move = 1.6f, w.spread_move_rate = 3.2f,
++            w.spread_per_shot = 0.20f, w.spread_max = 2.2f, w.spread_recover = 9;
++            w.run_spread = 1.8f, w.air_spread = 2.2f, w.walk_spread = 1.15f;
++            w.recoil_up = 0.34f, w.recoil_up_max = 4.2f, w.recoil_side = 0.16f, w.recoil_recover = 16, w.recoil_side_max = 1.5f;
++            w.move_speed = 0.95f;
+             break;
+         case WeaponClass::Smg:
+-            w.damage = 26, w.head_multiplier = 3.6f, w.leg_multiplier = 0.8f, w.range = 6000, w.falloff_start = 1800, w.falloff_min = 0.6f;
++            w.damage = 22, w.head_multiplier = 2.8f, w.leg_multiplier = 0.8f, w.range = 6000, w.falloff_start = 1800, w.falloff_min = 0.65f;
+             w.rpm = 850, w.reserve = 120, w.reload_time = 2.1f, w.draw_time = 0.45f;
+-            w.spread_stand = 0.4f, w.spread_crouch = 0.26f, w.spread_move = 1.8f, w.spread_per_shot = 0.15f,
+-            w.spread_max = 3.6f, w.spread_recover = 8;
+-            w.recoil_up = 0.28f, w.recoil_up_max = 4.4f, w.recoil_side = 0.2f, w.recoil_recover = 16, w.move_speed = 1.0f;
++            w.spread_stand = 0.30f, w.spread_crouch = 0.18f, w.spread_move = 1.4f, w.spread_move_rate = 3.0f,
++            w.spread_per_shot = 0.15f, w.spread_max = 2.6f, w.spread_recover = 10;
++            w.run_spread = 1.7f, w.air_spread = 2.0f, w.walk_spread = 1.1f;
++            w.recoil_up = 0.24f, w.recoil_up_max = 3.4f, w.recoil_side = 0.13f, w.recoil_recover = 18, w.recoil_side_max = 1.3f;
++            w.move_speed = 1.0f;
+             break;
+         case WeaponClass::Sniper:
+             w.damage = 95, w.head_multiplier = 2.5f, w.leg_multiplier = 0.6f, w.range = 14000, w.falloff_start = 8000, w.falloff_min = 0.9f;
+             w.rpm = 50, w.automatic = false, w.magazine = 10, w.reserve = 30, w.reload_time = 3.2f, w.draw_time = 0.9f;
+-            w.spread_stand = 4, w.spread_crouch = 3, w.spread_move = 8, w.spread_per_shot = 1.2f, w.spread_max = 8,
+-            w.spread_recover = 3;
+-            w.recoil_up = 1.6f, w.recoil_up_max = 8, w.recoil_side = 0.3f, w.recoil_recover = 8, w.move_speed = 0.85f, w.scoped = true;
++            w.spread_stand = 2.5f, w.spread_crouch = 1.8f, w.spread_move = 6.0f, w.spread_move_rate = 2.5f,
++            w.spread_per_shot = 1.0f, w.spread_max = 8.0f, w.spread_recover = 3;
++            w.run_spread = 1.6f, w.air_spread = 2.0f, w.walk_spread = 1.2f;
++            w.recoil_up = 1.4f, w.recoil_up_max = 6.5f, w.recoil_side = 0.20f, w.recoil_recover = 10, w.recoil_side_max = 1.0f;
++            w.move_speed = 0.85f, w.scoped = true;
+             break;
+         case WeaponClass::MachineGun:
+-            w.damage = 34, w.head_multiplier = 3.4f, w.leg_multiplier = 0.8f, w.falloff_start = 3500, w.rpm = 650, w.magazine = 100,
+-            w.reserve = 200, w.reload_time = 5, w.draw_time = 1;
+-            w.spread_stand = 0.6f, w.spread_crouch = 0.3f, w.spread_move = 3.5f, w.spread_per_shot = 0.2f,
+-            w.spread_max = 4.5f, w.spread_recover = 6;
+-            w.recoil_up = 0.45f, w.recoil_up_max = 7, w.recoil_side = 0.3f, w.recoil_recover = 11, w.move_speed = 0.8f;
++            w.damage = 27, w.head_multiplier = 2.4f, w.leg_multiplier = 0.8f, w.range = 9000, w.falloff_start = 3500, w.falloff_min = 0.72f;
++            w.rpm = 650, w.magazine = 100, w.reserve = 200, w.reload_time = 5, w.draw_time = 1;
++            w.spread_stand = 0.45f, w.spread_crouch = 0.24f, w.spread_move = 2.8f, w.spread_move_rate = 2.4f,
++            w.spread_per_shot = 0.18f, w.spread_max = 3.6f, w.spread_recover = 7;
++            w.run_spread = 1.9f, w.air_spread = 2.2f, w.walk_spread = 1.2f;
++            w.recoil_up = 0.30f, w.recoil_up_max = 5.5f, w.recoil_side = 0.15f, w.recoil_recover = 12, w.recoil_side_max = 1.8f;
++            w.move_speed = 0.8f;
+             break;
+         case WeaponClass::Shotgun:
+             w.damage = 22, w.head_multiplier = 2, w.leg_multiplier = 0.85f, w.range = 3000, w.falloff_start = 700, w.falloff_min = 0.25f,
+             w.pellets = 8, w.rpm = 90, w.automatic = false, w.magazine = 8, w.reserve = 32, w.reload_time = 3.4f, w.draw_time = 0.7f;
+-            w.spread_stand = 2.6f, w.spread_crouch = 2, w.spread_move = 4, w.spread_per_shot = 0.6f, w.spread_max = 5,
++            w.spread_stand = 2.6f, w.spread_crouch = 2, w.spread_move = 4, w.spread_move_rate = 3.5f, w.spread_per_shot = 0.6f, w.spread_max = 5,
+             w.spread_recover = 5;
+-            w.recoil_up = 1.4f, w.recoil_up_max = 7, w.recoil_side = 0.3f, w.recoil_recover = 9, w.move_speed = 0.9f;
++            w.run_spread = 1.5f, w.air_spread = 2.0f, w.walk_spread = 1.0f;
++            w.recoil_up = 1.0f, w.recoil_up_max = 4.0f, w.recoil_side = 0.20f, w.recoil_recover = 10, w.recoil_side_max = 1.2f;
++            w.move_speed = 0.9f;
+             break;
+         case WeaponClass::Pistol:
+-            w.damage = 28, w.head_multiplier = 4, w.leg_multiplier = 0.8f, w.range = 4500, w.falloff_start = 1500, w.falloff_min = 0.6f,
++            w.damage = 30, w.head_multiplier = 2.5f, w.leg_multiplier = 0.8f, w.range = 4500, w.falloff_start = 1500, w.falloff_min = 0.6f,
+             w.rpm = 400, w.automatic = false, w.magazine = 15, w.reserve = 60, w.reload_time = 1.8f, w.draw_time = 0.35f;
+-            w.spread_stand = 0.5f, w.spread_crouch = 0.32f, w.spread_move = 1.6f, w.spread_per_shot = 0.35f,
+-            w.spread_max = 3, w.spread_recover = 9;
+-            w.recoil_up = 0.5f, w.recoil_up_max = 4, w.recoil_side = 0.25f, w.recoil_recover = 15, w.move_speed = 1.05f;
++            w.spread_stand = 0.28f, w.spread_crouch = 0.16f, w.spread_move = 1.2f, w.spread_move_rate = 2.8f, w.spread_per_shot = 0.28f,
++            w.spread_max = 2.2f, w.spread_recover = 10;
++            w.run_spread = 1.6f, w.air_spread = 2.0f, w.walk_spread = 1.1f;
++            w.recoil_up = 0.42f, w.recoil_up_max = 3.4f, w.recoil_side = 0.16f, w.recoil_recover = 17, w.recoil_side_max = 1.2f;
++            w.move_speed = 1.05f;
+             break;
+         case WeaponClass::Knife:
+             w.damage = 55, w.head_multiplier = 1.6f, w.leg_multiplier = 1, w.range = 150, w.rpm = 120, w.automatic = false, w.magazine = 0,
+@@ -758,7 +778,6 @@
+     w.move_speed = r.weapon_speed;
+     w.grip = u8(r.grip);
+     w.carried = r.carried;
+-    w.run_spread = r.add_run, w.air_spread = r.add_jump, w.walk_spread = r.add_walk;
+     // A scope where the table gives a magnification (sniper rifles without one fall back to the class's).
+     if (r.zoom > 0) {
+         w.scoped = true, w.zoom = r.zoom, w.scope_image = r.scope_image, w.scope_move = r.scope_move > 0 ? r.scope_move : 1.5f;
+@@ -774,28 +793,9 @@
+     // "snipers still isn't shooting enough damage"). The other guns' DAMAGE (the M4A1's 60, the AK-74's
+     // 80) is reckoned some other way the table does not say, and is not read.
+     if (r.damage_type == 2 && r.damage > 0) w.damage = r.damage, w.leg_multiplier = 0.35f;
+-    if (r.dome_max <= 0 && r.dome_default <= 0) return;
+-    // The kick: the view climbs INCLINE a shot and wanders sideways within IMPACT_LIMIT_WIDTH.
+-    if (r.incline > 0) w.recoil_up = r.incline;
+-    if (r.limit_width > 0) w.recoil_side = r.limit_width * 0.06f, w.recoil_side_max = r.limit_width * 0.5f;
+-    w.spread_stand = r.dome_default;
+-    w.spread_crouch = r.dome_default * 0.7f;
+-    w.spread_per_shot = r.dome_inc;
+-    w.spread_max = std::max(r.dome_max, r.dome_default);
+-    w.spread_recover = r.dome_dec * 10.0f;
+-    w.spread_move = r.moving_max;
+-    w.spread_move_rate = r.moving_inc * 10.0f;
+-}
+-
+-// Every gun's cone and kick a little wider and harder than the tables have them (players,
+-// 2026-10-05: "loosen up the fire spread and recoil by 5%"): the cone at rest, crouched, moving,
+-// each shot's step and its widest, and the view's kick up and sideways with their limits. How fast
+-// each settles back is left as it is.
+-constexpr float kLooseHandling = 1.05f;
+-
+-void loosen(WeaponDef& w, float k) {
+-    w.spread_stand *= k, w.spread_crouch *= k, w.spread_move *= k, w.spread_per_shot *= k, w.spread_max *= k;
+-    w.recoil_up *= k, w.recoil_up_max *= k, w.recoil_side *= k, w.recoil_side_max *= k;
++    // Round 16 (patches 1340-1379): the cone and kick come from the class's learnable combat
++    // profile (Game/Combat.hpp, base_for), not from the 2002 recoil.kst columns. Move speed,
++    // carry model, scope and the sniper rifles' damage still come from the client's tables.
+ }
+ 
+ }  // namespace
+@@ -822,37 +822,41 @@
+             if (m == "rgd5") w.fuse = 1.6f;   // "a shorter fuse ... explodes faster than the M67"
+             // Variants handle like the gun they dress up.
+             auto is = [&](const char* base) { return m == base || m.ends_with(std::string("_") + base); };
+-            if (is("ak74") || is("an94") || is("ak47s") || is("g3a3") || is("fn_fal") || is("scar_h")) w.damage = 36, w.recoil_up = 0.46f;
+-            if (is("m4a1") || is("g36c")) w.rpm = 780;
+-            if (m == "m16") w.rpm = 650, w.damage = 34;
+-            if (m == "famas") w.rpm = 900;
++            // Round 16 balance: heavy rifles hit harder at a slower 600 rpm (4 body shots, 0.30 s),
++            // the carbines 720 rpm at 26 (M4A1: 0.25 s), the G36C five shots (0.33 s), the burst
++            // rifles stay inside 0.25-0.30 s on a held trigger. Head shots are always two hits
++            // for these guns (2.5x), one for a sniper rifle.
++            if (is("ak74") || is("an94") || is("ak47s") || is("g3a3") || is("fn_fal") || is("scar_h")) w.damage = 30, w.rpm = 600, w.recoil_up = 0.40f;
++            if (is("m4a1")) w.rpm = 720;
++            if (m == "g36c") w.rpm = 720, w.damage = 23;
++            if (m == "m16") w.rpm = 650, w.damage = 26;
++            if (m == "famas") w.rpm = 900, w.damage = 22;
+             // Per-class fire modes (patches 0620-0659): these fire a burst, and the bolt-action
+             // sniper rifles work the bolt after each shot.
+             if (is("an94")) w.burst = 2;
+             if (is("m16") || is("famas") || is("l85a2")) w.burst = 3;
+             if (m == "awp" || m == "frf2" || m == "dsr1" || m == "m200") w.bolt_time = 1.05f;
+-            if (m == "deserteagle") w.damage = 48, w.magazine = 7, w.reserve = 35, w.rpm = 240;
++            if (m == "deserteagle") w.damage = 40, w.magazine = 7, w.reserve = 35, w.rpm = 240;
+             if (m == "awp") w.double_zoom = true;
+             if (is("psg1") || is("dragunov") || m == "m110") w.rpm = 180;
+             // Five rounds a magazine, thirty spare: weapon.kst's ROUND and BULLET for every PSG-1
+             // (players, 2026-10-05: "the PSG-1 should only have 5 bullets, not 10").
+             if (is("psg1")) w.magazine = 5, w.reserve = 30;
+-            if (m == "m945c") w.magazine = 8, w.reserve = 40, w.damage = 34;
++            if (m == "m945c") w.magazine = 8, w.reserve = 40, w.damage = 30;
+             if (is("desperado")) w.magazine = 6, w.reserve = 30;
+             if (m == "shovel" || m == "ax_hatchet" || m == "large_scissors") w.damage = 65, w.rpm = 90;
+-            if (m == "hk416") w.rpm = 750;
+-            if (m == "stg44") w.rpm = 550, w.damage = 38;
+-            if (m == "mac10") w.rpm = 1000, w.damage = 24;
++            if (m == "hk416") w.rpm = 700, w.damage = 25;
++            if (m == "stg44") w.rpm = 550, w.damage = 30;
++            if (m == "mac10") w.rpm = 1000, w.damage = 19;
+             if (m == "thompson") w.rpm = 700, w.damage = 30, w.magazine = 30;
+-            if (m == "kriss") w.rpm = 1100, w.damage = 25, w.magazine = 25, w.reserve = 125;
++            if (m == "kriss") w.rpm = 900, w.damage = 20, w.magazine = 25, w.reserve = 125;
+             if (m == "wa2000") w.rpm = 180;
+-            if (m == "m134") w.rpm = 1100, w.damage = 28, w.magazine = 200, w.reserve = 200, w.reload_time = 6, w.draw_time = 1.4f;
+-            if (m == "colt45") w.magazine = 7, w.reserve = 35, w.damage = 34;
+-            if (m == "luger") w.magazine = 8, w.reserve = 40, w.damage = 30;
++            if (m == "m134") w.rpm = 900, w.damage = 20, w.magazine = 200, w.reserve = 200, w.reload_time = 6, w.draw_time = 1.4f;
++            if (m == "colt45") w.magazine = 7, w.reserve = 35, w.damage = 30;
++            if (m == "luger") w.magazine = 8, w.reserve = 40, w.damage = 28;
+             // The client's own tables: move speed, the cone and how it is carried.
+             if (const SfRow* sf = sf_row(m)) apply_sf_row(w, *sf);
+             if (w.klass == WeaponClass::Knife || w.klass == WeaponClass::Grenade) w.move_speed = std::max(w.move_speed, kLightCarry);
+-            else loosen(w, kLooseHandling);
+             out.push_back(std::move(w));
+         }
+         return out;

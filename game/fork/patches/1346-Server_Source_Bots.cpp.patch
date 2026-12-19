@@ -1,0 +1,302 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -21,6 +21,7 @@
+ 
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
++#include "Game/Combat.hpp"
+ #include "Game/Smoothness.hpp"
+ 
+ #include <algorithm>
+@@ -34,24 +35,18 @@
+ 
+ namespace {
+ 
+-struct SkillProfile {
+-    float reaction;   // seconds from first sight to first shot
+-    float turn;       // degrees a second the view can swing
+-    float error;      // degrees the first aim is off by
+-    float settle;     // seconds for that error to close to a quarter
+-    float recoil;     // share of the recoil it takes back out
+-    float head;       // chance an engagement aims for the head
+-    float burst;      // seconds of held trigger
+-    float rest;       // seconds between bursts
+-    float hearing;    // how readily it turns toward a shot
+-};
+-
+-constexpr SkillProfile kSkills[] = {
+-        {0.62f, 240.0f, 7.0f, 1.4f, 0.00f, 0.05f, 0.25f, 0.45f, 0.4f},   // Easy
+-    {0.36f, 420.0f, 4.0f, 1.0f, 0.45f, 0.15f, 0.35f, 0.30f, 0.8f},   // Normal
+-    {0.24f, 720.0f, 2.4f, 0.7f, 0.80f, 0.35f, 0.50f, 0.18f, 1.0f},   // Hard
+-    {1e9f, 120.0f, 0.0f, 1.0f, 0.00f, 0.00f, 0.00f, 1.00f, 0.0f},    // Target: never fires back
+-};
++// The skill tier's numbers (Game/Combat.hpp bot_skill_params) with the bot's role on top
++// (patches 1340-1379): a rusher reacts faster and bursts shorter, an anchor holds longer bursts,
++// a flanker is steadier. The difficulty tier comes from the room's bot_skill setting as before.
++combat::BotSkillParams bot_params(const BotBrain& b) {
++    combat::BotSkillParams k = combat::bot_skill_params(b.skill);
++    const combat::BotRoleParams rp = combat::bot_role_params(b.role);
++    k.reaction *= rp.reaction_mul;
++    k.error *= rp.error_mul;
++    k.burst *= rp.burst_mul;
++    k.rest *= rp.rest_mul;
++    return k;
++}
+ 
+ constexpr const char* kNames[] = {"Viper", "Hawk", "Raven", "Cobra", "Wolf", "Falcon", "Mamba", "Ghost", "Talon", "Saber",
+                                   "Jackal", "Lynx", "Fox", "Bison", "Orca", "Kestrel", "Shrike", "Puma", "Badger", "Condor"};
+@@ -107,6 +102,8 @@
+         p.loaded = true;
+         p.bot = std::make_shared<BotBrain>();
+         p.bot->skill = skill;
++        // Round 16: roles cycle through rusher, anchor and flanker across the bots in a match.
++        p.bot->role = combat::BotRole(size_t(k) % combat::kBotRoleCount);
+         p.bot->rng = eng::Rng(seed_ ^ (u64(p.id) * 0x9E3779B97F4A7C15ull));
+         p.bot->still = skill == BotSkill::Target && (k % 2) == 0;
+         players_[p.id] = std::move(p);
+@@ -260,8 +257,75 @@
+                     break;
+                 }
+         }
++        // Round 16 roles: rusher goes straight for the objective, anchor stages short of it and
++        // holds an angle, flanker takes a side lane once and then turns in. The staging and lane
++        // cells are worked out once when the objective moves, so the cost stays a short search.
++        if (b.objective_cell >= 0 && b.role == combat::BotRole::Anchor && !there) {
++            Vec3 stage = objective;
++            Vec3 d{objective.x - p.position.x, 0.0f, objective.z - p.position.z};
++            const float dl = eng::length(d);
++            if (dl > 1200.0f) stage = objective - d * (700.0f / dl);
++            if (eng::length(stage - b.lane_objective) > 80.0f || b.lane_cell < 0) {
++                b.lane_objective = stage;
++                b.lane_cell = -1;
++                std::vector<int> path;
++                for (int c : g.nearest_cells(stage, g.node(here).component, 500.0f, 250.0f, 10))
++                    if (c == here || g.find_path(here, c, path)) {
++                        b.lane_cell = c;
++                        break;
++                    }
++            }
++            if (b.lane_cell >= 0) return b.lane_cell;
++        }
++        if (b.objective_cell >= 0 && b.role == combat::BotRole::Flanker) {
++            if (eng::length(objective - b.lane_objective) > 150.0f) {
++                b.lane_objective = objective;
++                b.lane_cell = -1;
++                b.lane_done = false;
++                Vec3 d{objective.x - p.position.x, 0.0f, objective.z - p.position.z};
++                const float dl = eng::length(d);
++                if (dl > 600.0f) {
++                    const Vec3 dir = d * (1.0f / dl);
++                    const Vec3 side{-dir.z, 0.0f, dir.x};
++                    const float sgn = (p.id & 1) ? 1.0f : -1.0f;
++                    const Vec3 lane = p.position + d * 0.45f + side * (sgn * 800.0f);
++                    std::vector<int> path;
++                    for (int c : g.nearest_cells(lane, g.node(here).component, 600.0f, 300.0f, 12))
++                        if (c == here || g.find_path(here, c, path)) {
++                            b.lane_cell = c;
++                            break;
++                        }
++                }
++            }
++            if (!b.lane_done) {
++                if (b.lane_cell >= 0 && flat_dist(g.node(b.lane_cell).pos, p.position) > 220.0f) return b.lane_cell;
++                b.lane_done = true;
++            }
++        }
+         if (b.objective_cell >= 0) return b.objective_cell;
+     }
++    // Anchor in a mode with no objective (Team Deathmatch / Single Battle): hold a post near its
++    // own side's approach for a few seconds, then pick another. Rushers and flankers hunt.
++    if (!has_objective && b.role == combat::BotRole::Anchor && mode_.teams && map_) {
++        if (now > b.hold_until) {
++            b.lane_cell = -1;
++            b.hold_until = now + 7.0 + float(b.rng.next() % 4000) / 1000.0f;
++            std::vector<const sf::LevelSpawn*> own;
++            for (const sf::LevelSpawn& s : map_->spawns)
++                if (p.team == Team::Red ? s.team == sf::Team::Red : s.team == sf::Team::Blue) own.push_back(&s);
++            if (!own.empty()) {
++                const sf::LevelSpawn* sp = own[b.rng.next() % own.size()];
++                std::vector<int> path;
++                for (int c : g.nearest_cells(sp->position + Vec3{0, 20, 0}, g.node(here).component, 1200.0f, 350.0f, 10))
++                    if (c == here || g.find_path(here, c, path)) {
++                        b.lane_cell = c;
++                        break;
++                    }
++            }
++        }
++        if (b.lane_cell >= 0)
++            return flat_dist(g.node(b.lane_cell).pos, p.position) > 160.0f ? b.lane_cell : here;
++    }
+     // An undead smells the nearest human out.
+     if (undead(p)) {
+         const Player* prey = nullptr;
+@@ -292,25 +356,42 @@
+     if (b.clip <= 0) {
+         b.reload_until = now + w->reload_time;
+         b.clip = w->magazine;
++        b.reload_from = now;
+         return;
+     }
++    const combat::BotSkillParams k = bot_params(b);
+     --b.clip;
+-    b.next_shot = now + 60.0 / std::max(1.0f, w->rpm);
++    b.next_shot = now + combat::fire_interval(*w);
+     p.fired_at = now;
+     if (now - p.pose.fired_at > 0.35) p.pose.burst_from = now;
+     p.pose.fired_at = now;
+     ++p.pose.swings;
+     p.last_shot[0] = now;
+     ++p.shots;
+-    // The cone and the kick as a player's (Game/Rules.hpp's numbers), on the bot's own view.
++    // The cone, recoil, ADS and moving bloom as a player's (Game/Combat.hpp): the bot aims down
++    // its sight over 0.20 s and the first still shot is exact.
+     const Vec3 eye = eye_position(move_def_, p.move);
+-    const float cone = w->spread_stand + b.cone;
+-    b.cone = std::min(w->spread_max, b.cone + w->spread_per_shot);
++    combat::ConeInput ci;
++    ci.crouched = p.move.ducked;
++    ci.on_ground = p.move.on_ground;
++    ci.walking = (p.flags & kFlagWalking) != 0;
++    ci.scoped = w->scoped && b.ads > 0.6f;
++    ci.ads = w->scoped ? 0.0f : b.ads;
++    const float flat = std::sqrt(p.move.velocity.x * p.move.velocity.x + p.move.velocity.z * p.move.velocity.z);
++    ci.speed = flat;
++    ci.bloom = b.cone;
++    ci.move_bloom = b.move_cone;
++    ci.burst_shot = b.burst_shot;
++    const float cone = combat::cone_degrees(*w, ci);
++    b.cone = combat::bloom_after_shot(*w, b.cone, ci.ads);
+     const float a = float(b.rng.next() % 6283) / 1000.0f, r = std::sqrt(float(b.rng.next() % 1000) / 1000.0f) * cone * eng::kDegToRad;
+-    const Vec3 fwd = eng::angles_to_forward(b.yaw, b.pitch + b.recoil);
++    const Vec3 fwd = eng::angles_to_forward(b.yaw + b.recoil_yaw, b.pitch + b.recoil);
+     const Vec3 right = eng::yaw_to_right(b.yaw), up = eng::cross(fwd, right);
+     const Vec3 dir = eng::normalize(fwd + right * (std::cos(a) * std::tan(r)) + up * (std::sin(a) * std::tan(r)));
+-    b.recoil = std::min(w->recoil_up_max, b.recoil + w->recoil_up * (1.0f - kSkills[size_t(b.skill)].recoil));
++    const combat::RecoilKick kick = combat::recoil_kick(*w, b.burst_shot, ci.ads);
++    b.recoil = std::min(w->recoil_up_max, b.recoil + kick.up * (1.0f - k.recoil));
++    b.recoil_yaw = std::clamp(b.recoil_yaw + kick.side * (1.0f - k.recoil), -w->recoil_side_max, w->recoil_side_max);
++    ++b.burst_shot;
+     float wall = w->range;
+     Vec3 end = eye + dir * w->range;
+     if (const eng::TraceResult tr = map_->collision.trace_ray(eye, end); tr.hit()) wall = w->range * tr.fraction, end = tr.end;
+@@ -334,14 +415,18 @@
+ 
+ void Match::bot_think(Player& p, float dt, double now) {
+     BotBrain& b = *p.bot;
+-    const SkillProfile& k = kSkills[std::min<size_t>(size_t(b.skill), std::size(kSkills) - 1)];
++    const combat::BotSkillParams k = bot_params(b);
++    const combat::BotRoleParams rp = combat::bot_role_params(b.role);
+     const WeaponDef* w = weapon(p.loadout[0]);
+     MoveCmd cmd;
+     cmd.yaw = b.yaw;
+     cmd.pitch = b.pitch;
+     const Vec3 eye = eye_position(move_def_, p.move);
+-    b.recoil = std::max(0.0f, b.recoil - (w ? w->recoil_recover : 10.0f) * dt);
+-    if (w) b.cone = std::max(0.0f, b.cone - w->spread_recover * dt);
++    if (w) {
++        combat::recoil_recover_step(b.recoil, b.recoil_yaw, *w, dt, b.ads);
++        const float flat_now = std::sqrt(p.move.velocity.x * p.move.velocity.x + p.move.velocity.z * p.move.velocity.z);
++        combat::bloom_step(*w, b.cone, b.move_cone, flat_now > combat::kStillSpeed, b.ads, dt);
++    }
+ 
+     // ── What it can see and hear ──
+     // Battle Royale's drop grace: nobody fights while everyone lands and starts looting.
+@@ -375,12 +460,16 @@
+     const bool engaging = enemy && b.skill != BotSkill::Target;
+     const bool low_health = p.health > 0 && p.health_max > 0 && p.health * 100 <= p.health_max * 35;
+     const bool sniper = w && w->klass == WeaponClass::Sniper;
++    // Round 16: aim down the sight (or scope) while fighting, 0.20 s in and out as the client.
++    const bool want_ads = engaging && enemy != nullptr && !br_quiet;
++    b.ads = combat::ads_step(b.ads, want_ads, dt, w ? w->ads_speed : 1.0f);
+     // Round 13: a hurt bot falls back to cover (a nav cell away from the enemy, out of its sight
+     // when there is one), and a sniper gives ground when a fight closes inside its scope range.
+     // Reconsidered twice a second at most: one small search, no pathfinding.
+     if (engaging && now >= b.tactic_at) {
+         b.tactic_at = now + 0.5 + float(b.rng.next() % 400) / 1000.0f;
+-        const bool wants_cover = enemy && enemy_d < 2800.0f && (low_health || (sniper && enemy_d < 1900.0f));
++        const bool low_ammo = w && w->magazine > 0 && b.clip <= std::max(1, int(w->magazine) / 4);
++        const bool wants_cover = enemy && enemy_d < 2800.0f && (low_health || low_ammo || (sniper && enemy_d < 1900.0f));
+         if (wants_cover && !map_->nav.empty()) {
+             const NavGraph& ng = map_->nav;
+             const int here = ng.locate(p.move.origin);
+@@ -401,7 +490,7 @@
+                     if (d_enemy <= enemy_d + 120.0f) continue;   // not nearer to the enemy
+                     const Vec3 cover_eye = np + Vec3{0, move_def_.stand_eye * 0.9f, 0};
+                     const bool covered = map_->sight.trace_ray(enemy_eye, cover_eye).hit();
+-                    const float score = d_enemy + (covered ? 900.0f : 0.0f) - 0.3f * flat_dist(np, p.position);
++                    const float score = d_enemy + (covered ? 900.0f + rp.cover_bias : 0.0f) - 0.3f * flat_dist(np, p.position);
+                     if (score > best_score) best_score = score, best = c;
+                 }
+                 if (best >= 0) {
+@@ -441,20 +530,23 @@
+         clear = engaging && map_->collision.trace_ray(eye, point).fraction >= 0.999f;
+         const float closing = std::max(0.25f, 1.0f - 0.75f * float(now - b.seen_since) / k.settle);
+         const float true_yaw = eng::forward_to_yaw(to), true_pitch = pitch_to(to);
+-        b.yaw = approach(b.yaw, true_yaw + b.err_yaw * closing, k.turn * dt);
++        b.yaw = approach(b.yaw, true_yaw + b.err_yaw * closing - b.recoil_yaw * k.recoil, k.turn * dt);
+         b.pitch = std::clamp(b.pitch + std::clamp(true_pitch + b.err_pitch * closing - b.recoil * k.recoil - b.pitch, -k.turn * dt, k.turn * dt), -89.0f, 89.0f);
+         if (engaging && now >= b.shoot_from) {
+-            const float off_yaw = std::fabs(eng::wrap_degrees(b.yaw - true_yaw));
++            const float off_yaw = std::fabs(eng::wrap_degrees(b.yaw + b.recoil_yaw - true_yaw));
+             const float off_pitch = std::fabs(b.pitch + b.recoil - true_pitch);
+             const float tolerance = std::max(1.0f, std::atan2(30.0f, enemy_d) / eng::kDegToRad * 1.5f);
+-            const bool on = clear && off_yaw < tolerance && off_pitch < tolerance;
++            // Wait for the sight to come up: a bot shoots accurately, not from the hip mid-raise.
++            const bool on = clear && b.ads >= 0.6f && off_yaw < tolerance && off_pitch < tolerance;
+             bool fire = false;
+             if (now < b.burst_until) {
+                 fire = on;
+             } else if (b.burst_until != 0) {
+                 b.rest_until = now + k.rest * (0.6f + 0.8f * float(b.rng.next() % 1000) / 1000.0f);
+                 b.burst_until = 0;
++                b.burst_shot = 0;
+             } else if (now >= b.rest_until && on) {
++                b.burst_shot = 0;
+                 b.burst_until = now + k.burst * (0.6f + 0.8f * float(b.rng.next() % 1000) / 1000.0f);
+                 fire = true;
+             }
+@@ -516,7 +608,9 @@
+             cmd.forward = give_ground ? -1.0f : 0.0f;
+             cmd.side = float(b.strafe);
+         }
+-        cmd.buttons &= u16(~kButtonCrouch);
++        // An anchor holds its angle crouched, which also tightens the cone (Game/Combat.hpp).
++        if (b.role == combat::BotRole::Anchor && enemy_d > 900.0f) cmd.buttons |= u16(kButtonCrouch);
++        else cmd.buttons &= u16(~kButtonCrouch);
+     } else if (engaging && enemy && !clear) {
+         // Seen but no line yet: step side to side to find an angle (a peek), or give ground when
+         // the enemy is already in arm's reach or the scope needs room.
+@@ -566,12 +660,14 @@
+         cmd.buttons = b.test_pace == 1 ? u16(kButtonCrouch) : u16(0);
+     }
+ 
+-    // ── A quiet moment: top the magazine up before the next fight (Round 13) ──
+-    if (!engaging && w && w->magazine > 0 && b.clip > 0 && b.clip <= int(w->magazine) / 3 && now >= b.reload_until &&
++    // ── A quiet moment (or behind cover): top the magazine up before the next fight ──
++    const bool in_cover = b.cover_cell >= 0 && now < b.retreat_until;
++    if ((!engaging || in_cover) && w && w->magazine > 0 && b.clip > 0 && b.clip <= int(w->magazine) / 3 && now >= b.reload_until &&
+         w->klass != WeaponClass::Knife && w->klass != WeaponClass::Grenade) {
+         b.reload_until = now + w->reload_time;
+         b.clip = w->magazine;
+         b.reload_from = now;
++        b.burst_shot = 0;
+     }
+ 
+     // ── Never clump: push away from any soldier standing too close (the player first) ──
+@@ -597,7 +693,7 @@
+     }
+ 
+     // ── Move, with the code a client moves with ──
+-    float speed = (w ? w->move_speed : 0.95f) * (force(p.force) ? force(p.force)->speed : 1.0f);
++    float speed = (w ? w->move_speed : 0.95f) * (force(p.force) ? force(p.force)->speed : 1.0f) * combat::move_speed_scale(b.ads);
+     if (undead(p)) speed = undead_def(p.undead).speed * (now < p.speed_until ? 1.5f : 1.0f);
+     simulate_move(p.move, cmd, dt, move_def_, map_->collision, speed);
+     p.position = p.move.origin;
+@@ -607,6 +703,7 @@
+     p.hand = 0;
+     p.flags = u16(kFlagAlive | (p.move.on_ground ? kFlagOnGround : 0) | (p.move.ducked ? kFlagCrouched : 0) | (p.move.on_ladder ? kFlagOnLadder : 0) |
+                  ((cmd.buttons & kButtonWalk) ? kFlagWalking : 0) | (now - p.fired_at < 0.15 ? kFlagFiring : 0) |
++                 (b.ads > 0.5f ? kFlagAiming : 0) | ((w && w->scoped && b.ads > 0.6f) ? kFlagScoped : 0) |
+                  (now < b.reload_until ? kFlagReloading : 0));
+     p.last_input = now;
+     track_fall(p, p.position, p.move.on_ground, p.move.on_ladder, now);
