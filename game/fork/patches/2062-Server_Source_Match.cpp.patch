@@ -1,0 +1,103 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -10,6 +10,7 @@
+ #include "Game/Combat.hpp"
+ #include "Game/DevContent.hpp"
+ #include "Game/Wear.hpp"
++#include "Game/VisionScan.hpp"
+ 
+ #include <algorithm>
+ #include <ctime>
+@@ -445,6 +446,7 @@
+     p.damaged_by.clear();
+     p.velocity = {};
+     p.sees.clear();
++    if (p.sees.bucket_count() < players_.size() + 1) p.sees.reserve(players_.size() + 1);
+     Spawn s;
+     s.player = p.id;
+     // Each side's spawn points taken in turn, starting from the seat, so nobody lands on anybody.
+@@ -1971,15 +1973,21 @@
+ // second more, so somebody stepping out from a corner is not late on everyone's screen.
+ void Match::update_vision(double now) {
+     if (!map_) return;
+-    for (auto& [vid, v] : players_) {
+-        if (v.left || !v.loaded || !v.alive || v.team == Team::Observer) continue;
+-        for (auto& [tid, t] : players_) {
+-            if (tid == vid || t.left || !t.alive || !enemies(v, t)) continue;
+-            const float d = eng::length(t.position - v.position);
+-            const bool seen = d < 600.0f || (now - t.fired_at < 1.5 && d < 3000.0f) || line_of_sight(v, t);
+-            if (seen) v.sees[tid] = now + 1.0;
+-        }
++    vision_players_.clear();
++    if (vision_players_.capacity() < players_.size()) vision_players_.reserve(players_.size());
++    for (auto& [id, p] : players_) {
++        (void)id;
++        vision_players_.push_back(&p);
+     }
++    // One shared scan: the same ordered pairs and rules, squared-distance reject before any ray
++    // (Game/VisionScan.hpp), into the same sees[target.id] = now + 1.0 entries (patches 2060-2099).
++    vision::scan(
++        vision_players_, now,
++        [](const Player& v) { return !v.left && v.loaded && v.alive && v.team != Team::Observer; },
++        [](const Player& t) { return !t.left && t.alive; },
++        [this](const Player& a, const Player& b) { return enemies(a, b); },
++        [this](const Player& a, const Player& b) { return line_of_sight(a, b); },
++        [now](Player& v, const Player& t) { v.sees[t.id] = now + 1.0; });
+ }
+ 
+ bool Match::tells(const Player& viewer, const Player& target, double now) const {
+@@ -2001,9 +2009,15 @@
+ // cut down to the fact that they are alive, and no enemy's health.
+ void Match::send_snapshot(double now) {
+     update_vision(now);
+-    Snapshot snap;
++    // The shared snapshot and one viewer's masked copy are reused members; the parallel source
++    // list saves a players_.at lookup per viewer and target (patches 2060-2099). Bytes unchanged.
++    Snapshot& snap = snapshot_;
+     snap.tick = tick_;
+     snap.round_time = float(std::max(0.0, round_ends_ - now));
++    snap.players.clear();
++    snap_sources_.clear();
++    if (snap.players.capacity() < players_.size()) snap.players.reserve(players_.size());
++    if (snap_sources_.capacity() < players_.size()) snap_sources_.reserve(players_.size());
+     for (auto& [id, p] : players_) {
+         if (p.left || !p.loaded) continue;
+         PlayerSnap ps;
+@@ -2016,27 +2030,23 @@
+         ps.health = u16(std::clamp(p.health, 0, 65535));
+         ps.weapon = p.loadout[std::min<size_t>(p.hand, kLoadoutSlots - 1)];
+         snap.players.push_back(ps);
++        snap_sources_.push_back(&p);
+     }
+-    record(encode(snap));
++    encode_into(snap, snap_writer_, snap_bytes_);
++    record(snap_bytes_);
+     for (auto& [vid, v] : players_) {
+         if (v.left || v.bot) continue;
+         if (!map_) {
+             server_.send(vid, encode(snap), false);
+             continue;
+         }
+-        Snapshot mine = snap;
+-        for (PlayerSnap& ps : mine.players) {
+-            const Player& t = players_.at(ps.id);
+-            if (!enemies(v, t) || v.team == Team::Observer) continue;
+-            ps.health = u16(t.alive ? 100 : 0);
+-            if (tells(v, t, now)) continue;
+-            ps.flags = u16(kFlagHidden | (t.alive ? kFlagAlive : 0));
+-            ps.velocity = {};
+-            ps.yaw = ps.pitch = 0;
+-            ps.weapon = kNoWeapon;
+-            // A Recon Drone acting for the viewer: the enemy's place goes to the radar only.
+-            if (now < v.recon_until && t.alive) ps.flags |= kFlagRadar;
+-            else ps.position = {};
++        Snapshot& mine = viewer_snapshot_;
++        mine.tick = snap.tick;
++        mine.round_time = snap.round_time;
++        mine.players.assign(snap.players.begin(), snap.players.end());
++        for (size_t i = 0; i < mine.players.size(); ++i) {
++            vision::mask_unseen(mine.players[i], v, *snap_sources_[i], now, [this](const Player& a, const Player& b) { return enemies(a, b); },
++                                [this](const Player& a, const Player& b, double at) { return tells(a, b, at); });
+         }
+         server_.send(vid, encode(mine), false);
+     }
