@@ -388,6 +388,16 @@ def ambience_valley_snd(rng):
     return seamless_loop(sig, loop_s, tail_s)
 
 
+def frag_explode_snd(rng):
+    # Frag grenade blast: a hard low thump and crack over a short rumble tail (no archive needed).
+    s = gunshot(0.95, rng, sweep=(105.0, 34.0), body_tau=0.12, crack_hz=780.0, crack_tau=0.07, crack_amp=0.9,
+                sub_hz=34.0, sub_tau=0.22, tail_tau=0.32, tail_amp=0.36, drive=2.2, transient=1.2)
+    rumble = lowpass(noise(n_of(1.1), rng), 160.0, 2)
+    rumble = [x * e for x, e in zip(rumble, env_exp(1.1, 0.32))]
+    mix(s, rumble, 0.015, 0.55)
+    return normalize(fade_edges(s, 1.0, 45.0), 0.98)
+
+
 def extra_cues(g):
     """Bind gen_audio.py's DSP helpers and return the sound-pass cue rows."""
     globals().update(g)
@@ -420,6 +430,7 @@ def extra_cues(g):
         ("revive_done", revive_done_snd, "sfx", 0.82, False, "Revive complete chime"),
         ("pickup_item", pickup_item_snd, "sfx", 0.7, False, "Item or weapon picked up"),
         ("radio_beep", radio_beep_snd, "sfx", 0.56, False, "Radio line intro beep"),
+        ("frag_explode", frag_explode_snd, "sfx", 1.0, False, "Frag grenade explosion"),
         ("ambience_valley", ambience_valley_snd, "ambience", 0.32, True, "Wind and distant industrial hum (loops)"),
     ]
     return out
