@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import secrets
 
+import challenges
 import progression
 from store import NAME_RE, PBKDF2_ROUNDS, clean_mark, default_record, default_stats
 
@@ -191,6 +192,27 @@ class AccountHandlers:
                                      "me": progression._account_me(s, acc)})
             else:
                 self.fail(400, text)
+            return True
+        if path == "/v1/challenges" and method == "GET":
+            self.send_json(200, progression.challenges_payload(acc))
+            return True
+        if path == "/v1/challenges/claim" and method == "POST":
+            cid = str(body.get("id", "")).strip()
+            if cid not in challenges.BY_ID:
+                self.fail(400, "That challenge is not in the rotation.")
+                return True
+            ok, text, reward = progression.claim_challenge(s, acc, cid)
+            if ok:
+                self.send_json(200, {"ok": True, "text": text, "reward": reward, "challenges": progression.challenges_payload(acc), "me": progression._account_me(s, acc)})
+            else:
+                self.fail(409, text)
+            return True
+        if path == "/v1/queue/quick" and method in ("POST", "GET"):
+            import matchmaking
+            if method == "GET":
+                self.send_json(200, matchmaking.quick_queue_payload(s, acc["id"]))
+            else:
+                matchmaking.handle_quick_queue(self, acc, body)
             return True
         if path == "/v1/account/delete" and method == "POST":
             if not self.rate_guard("reset", acc["id"]):
