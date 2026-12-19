@@ -34,7 +34,7 @@
      bool dev_bots = false;
 +    std::string mode = "tdm", mode_name;
 +    int team_size = 1, view = 0, max_players = 2;
-+};
+ };
 +
 +// One daily or weekly challenge from /v1/me and /v1/challenges.
 +struct ChallengeEntry {
