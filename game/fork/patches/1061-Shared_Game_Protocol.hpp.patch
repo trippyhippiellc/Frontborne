@@ -1,0 +1,31 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -919,9 +919,11 @@
+     u16 marks = 0;             // what marks his row on the Tab board (Game/Items.hpp RowMark)
+     u8 squad = 0;              // Battle Royale squad (0 solo; squads share a colour, placement and victory)
+     std::array<u16, kAttachWire> attach{};   // the kit's attachments, per loadout cell (Game/Attachments.hpp)
++    std::array<u8, kLoadoutSlots> camo{};    // the camo chosen for each loadout cell's gun (Game/Cosmetics.hpp)
++    u8 look = 0;                             // the operator look (Game/Cosmetics.hpp; 0 none)
+     template <typename S> void serialize(S& s) {
+         s.u32(id), s.str(name, kNameMax), s.u8(team), s.u8(force), s.array(loadout), s.u32(xp), s.u8(name_colour), s.words(parts, 32);
+-        s.u16(spray), s.u16(marks), s.u8(squad), s.array(attach);
++        s.u16(spray), s.u16(marks), s.u8(squad), s.array(attach), s.array(camo), s.u8(look);
+     }
+ };
+ 
+@@ -1070,12 +1072,14 @@
+     u8 force = 0;
+     Loadout loadout = kNoLoadout;
+     std::array<u16, kAttachWire> attach{};   // the soldier's attachments, per loadout cell
++    std::array<u8, kLoadoutSlots> camo{};    // the soldier's camo, per loadout cell
++    u8 look = 0;                             // the soldier's operator look
+     // Horror: an infected soldier rises where he fell, not at a spawn point.
+     bool here = false;
+     Vec3 at;
+     float yaw = 0;
+     template <typename S> void serialize(S& s) {
+-        s.u32(player), s.u8(team), s.u8(index), s.u16(health), s.u8(force), s.array(loadout), s.array(attach), s.boolean(here), s.vec3(at), s.angle(yaw);
++        s.u32(player), s.u8(team), s.u8(index), s.u16(health), s.u8(force), s.array(loadout), s.array(attach), s.array(camo), s.u8(look), s.boolean(here), s.vec3(at), s.angle(yaw);
+     }
+ };
+ 

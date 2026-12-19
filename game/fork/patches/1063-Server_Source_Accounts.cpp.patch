@@ -1,0 +1,22 @@
+--- a/Server/Source/Accounts.cpp
++++ b/Server/Source/Accounts.cpp
+@@ -347,6 +347,19 @@
+             if (std::any_of(kit.ids.begin(), kit.ids.end(), [](u16 id) { return id != 0; })) a.attachments[w->id] = kit;
+         }
+     }
++    // Weapon camos and the operator look (patches 1060-1099): record.camos = { weapon code: camo code },
++    // record.look = look code. Unknown codes and weapons are ignored.
++    a.camos.clear();
++    if (r["camos"].is_object()) {
++        for (const auto& [wcode, ccode] : r["camos"].items()) {
++            const WeaponDef* w = weapon_by_code(wcode);
++            const CamoDef* c = ccode.is_string() ? camo_from_code(ccode.str()) : nullptr;
++            if (w && c) a.camos[w->id] = c->id;
++        }
++    }
++    a.operator_look = 0;
++    if (r["look"].is_string())
++        if (const LookDef* l = look_from_code(r["look"].str())) a.operator_look = l->id;
+     a.sprays.clear();
+     for (const auto& s : r["sprays"].elements()) a.sprays.push_back({clamp16(s["id"].as_uint()), s["exp"].as_uint(), 0});
+     a.spray = clamp16(r["spray"].as_uint());

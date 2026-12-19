@@ -1,0 +1,45 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -94,6 +94,15 @@
+         sanitize_kit(*w, kit);
+         kit_to_wire(kit, p.attach, s);
+     }
++    // Camos and the operator look (patches 1060-1099): the chosen camo of each carried gun, kept per cell.
++    p.camo.fill(0);
++    for (size_t s = 0; s < kLoadoutSlots; ++s) {
++        const WeaponDef* w = weapon(p.loadout[s]);
++        if (!w) continue;
++        auto it = a.camos.find(w->id);
++        if (it != a.camos.end()) p.camo[s] = it->second;
++    }
++    p.operator_look = a.operator_look;
+     p.parts = a.worn(a.force, now);
+     p.name_colour = a.name_colour;
+     p.shown_xp = a.shown_xp(now);
+@@ -213,6 +222,8 @@
+         mp.force = p.force;
+         mp.loadout = p.loadout;
+         mp.attach = p.attach;
++        mp.camo = p.camo;
++        mp.look = p.operator_look;
+         mp.xp = p.shown_xp;
+         mp.name_colour = p.name_colour;
+         mp.parts = p.parts;
+@@ -427,6 +438,8 @@
+     s.force = p.force;
+     s.loadout = p.own_loadout;
+     s.attach = p.attach;
++    s.camo = p.camo;
++    s.look = p.operator_look;
+     s.health = kMaxHealth;
+     // The game type's: the health, what is carried, a team changed, where (Server/Modes.cpp).
+     mode_spawn(p, s, now);
+@@ -1430,6 +1443,8 @@
+                     s.force = other.force;
+                     s.loadout = other.loadout;
+                     s.attach = other.attach;
++                    s.camo = other.camo;
++                    s.look = other.operator_look;
+                     server_.send(peer_id, encode(s));
+                 }
+                 if (mode_.respawn || phase_ == Phase::RoundOver) me->respawn_at = now + 1.0;

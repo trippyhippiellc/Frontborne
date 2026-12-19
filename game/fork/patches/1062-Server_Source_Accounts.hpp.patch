@@ -1,0 +1,19 @@
+--- a/Server/Source/Accounts.hpp
++++ b/Server/Source/Accounts.hpp
+@@ -11,6 +11,7 @@
+ #include "ServerOnly.hpp"
+ 
+ #include "Game/Attachments.hpp"
++#include "Game/Cosmetics.hpp"
+ #include "Game/Events.hpp"
+ #include "Game/Wear.hpp"
+ #include "Game/Items.hpp"
+@@ -47,6 +48,8 @@
+     Loadout loadout = starter_loadout();   // universal, with this server's overrides on top (D16)
+     Loadout universal_loadout = starter_loadout();
+     std::map<u16, AttachKit> attachments;   // weapon id -> its chosen attachments (universal record)
++    std::map<u16, u8> camos;     // weapon id -> its chosen camo id (patches 1060-1099: Game/Cosmetics.hpp)
++    u8 operator_look = 0;        // the chosen operator look id (0: none)
+     std::vector<u16> weapons;    // owned: base (universal) and this server's own (D12)
+     std::vector<u8> forces;
+     u8 sp_charge = 0;

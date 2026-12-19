@@ -1,0 +1,11 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -62,6 +62,8 @@
+         Loadout loadout = kNoLoadout;       // carried now
+         Loadout own_loadout = kNoLoadout;   // the account's (a zombie's claws are not)
+         std::array<u16, kAttachWire> attach{};   // the account's attachment kits, per loadout cell
++        std::array<u8, kLoadoutSlots> camo{};    // the account's camo per loadout cell (Game/Cosmetics.hpp)
++        u8 operator_look = 0;                  // the account's operator look
+         bool loaded = false;
+         bool alive = false;
+         bool left = false;
