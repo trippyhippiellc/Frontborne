@@ -1,0 +1,195 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -220,2 +220,5 @@
+         p.zone_hurt_at = 0;
++        p.plate = 0;
++        p.recon_until = 0;
++        p.carrier = false;
+         p.br_placement = 0;
+@@ -425,2 +428,11 @@
+     }
++    // Non-BR rules: no strike or turret outlives its round; S&D's attackers start with the bomb
++    // on one of them (he plants it at a site; if he falls it drops there for another to take up).
++    strikes_.clear();
++    sentries_.clear();
++    if (settings_.mode == Mode::TeamBattle && map_ && map_->rules.mission == Mission::Blast && !side[0].empty()) {
++        Player& c = *side[0][size_t(rng_() % side[0].size())];
++        c.carrier = true;
++        mode_event(ModeEventKind::CarrierSet, c.id, Team::Red, 0, c.position);
++    }
+     if (settings_.mode == Mode::BattleRoyale) br_start(now);
+@@ -518,2 +530,17 @@
+     std::erase_if(objs_, [](const Obj& o) { return o.kind == Objective::Bomb && o.state == 0xFF; });
++    // The S&D bomb carrier fell before the plant: the bomb drops where he did, for an attacker
++    // to walk over and take up again.
++    if (victim.carrier) {
++        victim.carrier = false;
++        if (settings_.mode == Mode::TeamBattle && map_ && map_->rules.mission == Mission::Blast && !find_obj(Objective::Bomb)) {
++            Obj b;
++            b.kind = Objective::Bomb;
++            b.state = 6;   // dropped, waiting for an attacker
++            b.at = victim.died_at;
++            b.radius = kBombPickupReach;
++            b.since = now;
++            objs_.push_back(b);
++            mode_event(ModeEventKind::CarrierDown, victim.id, Team::Red, 0, victim.died_at);
++        }
++    }
+ 
+@@ -821,6 +848,18 @@
+             Obj* bomb = find_obj(Objective::Bomb);
++            // A dropped bomb: an attacker walks over it to take it up again.
++            if (bomb && bomb->state == 6) {
++                for (auto& [id, p] : players_)
++                    if (p.alive && p.team == Team::Red && !p.carrier && within(p.position, bomb->at, kBombPickupReach)) {
++                        p.carrier = true;
++                        mode_event(ModeEventKind::CarrierTaken, id, Team::Red, 0, bomb->at);
++                        std::erase_if(objs_, [](const Obj& o) { return o.kind == Objective::Bomb && o.state == 6; });
++                        bomb = nullptr;
++                        mode_dirty_ = true;
++                        break;
++                    }
++            }
+             if (!bomb || bomb->state == 1) {
+-                // A plant: an attacker at a site with Use held, five seconds.
++                // A plant: the bomb's carrier at a site with Use held, five seconds.
+                 for (auto& [id, p] : players_) {
+-                    if (!p.alive || p.team != Team::Red || p.use_from <= 0) continue;
++                    if (!p.alive || p.team != Team::Red || !p.carrier || p.use_from <= 0) continue;
+                     if (bomb && bomb->who != id) continue;
+@@ -848,2 +887,3 @@
+                             p.use_from = 0;
++                            p.carrier = false;
+                             mode_event(ModeEventKind::Planted, id, Team::Red, bomb->index, bomb->at);
+@@ -880,3 +920,4 @@
+                 if (defuser) {
+-                    bomb->progress = float(std::min(1.0, (now - defuser->use_from) / kDefuseSeconds));
++                    // Every defender carries a defuse kit (MatchRules.hpp): 3.5 s instead of 7.
++                    bomb->progress = float(std::min(1.0, (now - defuser->use_from) / kKitDefuseSeconds));
+                     mode_dirty_ = true;
+@@ -1208,2 +1249,3 @@
+ 
++    if (streaks_allowed()) tick_streaks(now);
+     if (mode_dirty_ ? now - mode_sent_ >= 0.1 : now - mode_sent_ >= kStateEvery) send_mode_state(now);
+@@ -1951,2 +1993,6 @@
+         s.rage = u8(std::min(v.rage, 255));
++        s.streak_slots = v.streak_slots;
++        s.streak_sel = v.streak_sel;
++        s.streak_score = v.streak_score;
++        s.recon_left = float(std::max(0.0, v.recon_until - now));
+         if (battle_royale()) {
+@@ -2115,2 +2161,117 @@
+ }
++
++// ── Scorestreaks (Team Deathmatch and Team Battle only; Game/MatchRules.hpp) ──
++
++void Match::on_streak(Player& p, const UseStreak& m, double now) {
++    if (!streaks_allowed() || p.left || p.team == Team::Observer) return;
++    if (m.op == 0) {
++        p.streak_sel = cycle_streak_slot(p.streak_slots, p.streak_sel);
++        mode_dirty_ = true;
++        return;
++    }
++    if (m.op != 1 || p.streak_sel >= u8(kStreakSlots)) return;
++    const Streak kind = Streak(p.streak_slots[p.streak_sel]);
++    if (kind == Streak::None || kind >= Streak::Count) return;
++    Vec3 at = p.position;
++    switch (kind) {
++        case Streak::Recon:
++            p.recon_until = now + kReconSeconds;
++            break;
++        case Streak::Supply:
++            refill_ammo(p);
++            p.plate = u16(std::min<int>(kPlateMax, int(p.plate) + kSupplyPlate));
++            break;
++        case Streak::AirStrike:
++            at = strike_target(p.position, m.aim);
++            strikes_.push_back({p.id, p.team, at, now + kStrikeWarn});
++            mode_event(ModeEventKind::AirStrikeInbound, p.id, p.team, 0, at);
++            break;
++        case Streak::Sentry:
++            sentries_.push_back({p.id, p.team, p.position, now + kSentrySeconds, now + 1.0});
++            mode_event(ModeEventKind::SentryPlaced, p.id, p.team, 0, p.position);
++            break;
++        default:
++            return;
++    }
++    p.streak_slots[p.streak_sel] = u8(Streak::None);
++    p.streak_sel = cycle_streak_slot(p.streak_slots, p.streak_sel);
++    mode_event(ModeEventKind::StreakUsed, p.id, p.team, u8(kind), at);
++    LOG_INFO("Match %u: %s called in %s", id_, p.name.c_str(), streak_name(kind));
++    mode_dirty_ = true;
++}
++
++// Every live tick: air strikes whose warning is over blast the enemies round their mark (the same
++// damage path as every other hit, the true body's zone for the turret), and each sentry turret
++// shoots the nearest enemy in its range and sight once every kSentryInterval.
++void Match::tick_streaks(double now) {
++    bool dirty = false;
++    for (auto it = strikes_.begin(); it != strikes_.end();) {
++        if (now < it->hit_at) {
++            ++it;
++            continue;
++        }
++        const u32 by = it->by;
++        const Team team = it->team;
++        const Vec3 at = it->at;
++        Player* owner = player(by);
++        mode_event(ModeEventKind::AirStrikeHit, by, team, 0, at);
++        if (owner) {
++            std::vector<u32> near;
++            for (auto& [pid, o] : players_)
++                if (pid != owner->id && !o.left && o.alive && enemies(*owner, o) && within(o.position, at, kStrikeRadius)) near.push_back(pid);
++            for (u32 pid : near) {
++                Player* o = player(pid);
++                if (!o || !o->alive) continue;
++                const int dmg = strike_damage_at(eng::length(o->position - at));
++                if (dmg <= 0) continue;
++                const float h = hull_height_by_flags(move_def_, o->flags);
++                // A roof or wall over him stops the blast; in the open it reaches him.
++                if (map_ && map_->collision.trace_ray(at + Vec3{0, 80, 0}, o->position + Vec3{0, h * 0.55f, 0}).hit()) continue;
++                apply_damage(*owner, *o, dmg, HitZone::Chest, kNoWeapon, true, now, kKillStrike);
++            }
++        }
++        dirty = true;
++        it = strikes_.erase(it);
++    }
++    for (auto it = sentries_.begin(); it != sentries_.end();) {
++        if (now >= it->until) {
++            dirty = true;
++            it = sentries_.erase(it);
++            continue;
++        }
++        if (now < it->next_shot) {
++            ++it;
++            continue;
++        }
++        it->next_shot = now + double(kSentryInterval);
++        Player* target = nullptr;
++        float best = kSentryRange;
++        const Vec3 from = it->at + Vec3{0, 100, 0};
++        if (Player* owner = player(it->by)) {
++            for (auto& [pid, o] : players_) {
++                if (pid == owner->id || o.left || !o.alive || !enemies(*owner, o)) continue;
++                const float d = eng::length(o.position - it->at);
++                if (d > kSentryRange || d >= best) continue;
++                const float h = hull_height_by_flags(move_def_, o.flags);
++                if (map_ && map_->collision.trace_ray(from, o.position + Vec3{0, h * 0.65f, 0}).hit()) continue;
++                best = d;
++                target = &o;
++            }
++            if (target) {
++                // The same body ray the server checks a shot with: the zone hit is the true hitbox's.
++                const float h = hull_height_by_flags(move_def_, target->flags);
++                const Vec3 dir = eng::normalize(target->position + Vec3{0, h * 0.6f, 0} - from);
++                HitZone zone = HitZone::None;
++                float dist = 0;
++                if (hit_ray(*target, from, dir, kSentryRange + 100, zone, dist))
++                    apply_damage(*owner, *target, kSentryDamage, zone, kNoWeapon, false, now, 0);
++            }
++        }
++        ++it;
++    }
++    if (dirty) mode_dirty_ = true;
++}
+ 

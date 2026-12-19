@@ -1,0 +1,66 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -19,2 +19,3 @@
+ #include "Game/Attachments.hpp"
++#include "Game/MatchRules.hpp"
+ #include "Game/Shop.hpp"
+@@ -98,2 +99,3 @@
+     StaffShopSave,       // Game Master: the shop, edited (Game/Shop.hpp)
++    UseStreak,           // in a match: cycle the selected scorestreak (op 0) or call it in (op 1, aim)
+ 
+@@ -969,2 +971,5 @@
+     kFlagDowned = 1 << 10,    // Battle Royale squad: downed, crawling, waiting for a revive
++    // Sent with kFlagHidden: a Recon Drone shows this enemy on your radar only (position only,
++    // still not drawn, not hit, not heard).
++    kFlagRadar = 1 << 11,
+ };
+@@ -1095,3 +1100,5 @@
+     kKillHeadshot = 1, kKillGrenade = 2, kKillKnife = 4, kKillSuicide = 8, kKillDouble = 16, kKillMulti = 32, kKillSpecialForce = 64,
+-    kKillRevenge = 128, kKillWall = 256, kKillRage = 512, kKillCaptain = 1024, kKillBomb = 2048, kKillTeam = 4096, kKillFall = 8192
++    kKillRevenge = 128, kKillWall = 256, kKillRage = 512, kKillCaptain = 1024, kKillBomb = 2048, kKillTeam = 4096, kKillFall = 8192,
++    kKillStrike = 16384,   // the air strike's blast (MatchRules.hpp)
++    kKillComeback = 32768  // brought down a soldier who had killed you twice or more before
+ };
+@@ -1139,3 +1146,5 @@
+     u8 red_wins = 0, blue_wins = 0;
+-    template <typename S> void serialize(S& s) { s.u8(winner), s.u8(reason), s.u8(red_wins), s.u8(blue_wins); }
++    u32 mvp = 0;               // the round's best soldier (0: none)
++    u8 mvp_kills = 0;          // his kills in the round
++    template <typename S> void serialize(S& s) { s.u8(winner), s.u8(reason), s.u8(red_wins), s.u8(blue_wins), s.u32(mvp), s.u8(mvp_kills); }
+ };
+@@ -1241,4 +1250,8 @@
+     bool no_progress = false;  // "This PC": nothing counted (D41)
++    u32 mvp = 0;               // the match's top soldier by score (0: none, Battle Royale)
++    u32 best_play = 0;         // the soldier with the longest multi-kill (0: none)
++    u8 best_play_kills = 0;    // how many kills that multi-kill had
+     template <typename S> void serialize(S& s) {
+         s.u8(winner), s.u32(winner_player), s.list(rows, kMaxMatchPlayers), s.list(rewards, kMaxMatchPlayers), s.u32(match), s.boolean(no_progress);
++        s.u32(mvp), s.u32(best_play), s.u8(best_play_kills);
+     }
+@@ -1337,2 +1350,9 @@
+     std::vector<BrMateNow> br_mates;   // your squad, for the HUD team list
++    // Your own scorestreaks (MatchRules.hpp), Team Deathmatch and Team Battle only: the streak in
++    // each of your three slots (0: empty), which slot is selected, your score toward the next,
++    // and the seconds your Recon Drone has left on your radar.
++    std::array<u8, u8(kStreakSlots)> streak_slots{};
++    u8 streak_sel = 0;
++    u16 streak_score = 0;
++    float recon_left = 0;
+     template <typename S> void serialize(S& s) {
+@@ -1350,2 +1370,3 @@
+         s.u8(br_armor_tier), s.u8(br_gun_tier), s.list(br_mates, kMaxMatchPlayers);
++        s.array(streak_slots), s.u8(streak_sel), s.u16(streak_score), s.f32(recon_left);
+     }
+@@ -1384,2 +1405,12 @@
+ };
++
++// Scorestreaks (MatchRules.hpp): op 0 cycles which of your ready slots is selected, op 1 calls
++// the selected streak in. `aim` is only read by the Air Strike (its target on the caller's level;
++// the server clamps it to kStrikeMinRange..kStrikeMaxRange).
++struct UseStreak {
++    static constexpr Msg kId = Msg::UseStreak;
++    u8 op = 0;
++    Vec3 aim;
++    template <typename S> void serialize(S& s) { s.u8(op), s.vec3(aim); }
++};
+ 

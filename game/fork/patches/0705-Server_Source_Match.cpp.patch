@@ -1,0 +1,93 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -667,3 +667,3 @@
+     round_first_kill_ = false;
+-    for (auto& [id, p] : players_) p.round_kills = p.round_sidearm = 0, p.round_knife = false, p.round_killer = 0;
++    for (auto& [id, p] : players_) p.round_kills = p.round_sidearm = 0, p.round_knife = false, p.round_killer = 0, p.best_multi_round = 0;
+     if (round_ == 1) mode_begin(now);
+@@ -827,2 +827,12 @@
+         }
++    // The round's MVP (Search & Destroy and the other round game types): the winning side's top
++    // killer of the round, or the round's top killer when the winner made none; 0 for no kills.
++    u32 mvp = 0, mvp_any = 0;
++    u16 best_win = 0, best_any = 0;
++    for (auto& [id, p] : players_) {
++        if (p.left || !p.loaded || p.team == Team::Observer || p.round_kills == 0) continue;
++        if (p.round_kills > best_any) best_any = p.round_kills, mvp_any = id;
++        if (mode_.rounds && mode_.teams && (winner == Team::Red || winner == Team::Blue) && p.team == winner && p.round_kills > best_win) best_win = p.round_kills, mvp = id;
++    }
++    if (mvp == 0 && best_win == 0) mvp = mvp_any, best_win = best_any;
+     phase_ = Phase::RoundOver;
+@@ -834,2 +844,4 @@
+     re.blue_wins = u8(std::min<u16>(blue_, 255));
++    re.mvp = mvp;
++    re.mvp_kills = u8(std::min<u16>(best_win, 255));
+     to_all(encode(re));
+@@ -940,2 +952,16 @@
+     over.winner_player = mode_.teams ? 0 : best;
++    // Non-BR cards: the match's MVP (top score, then kills, then assists, then fewer deaths) and
++    // the best play (the longest multi-kill of the match).
++    if (!battle_royale()) {
++        u32 mvp = 0, bp = 0;
++        u8 bpk = 0;
++        for (auto& [id, p] : players_) {
++            if (p.left || !p.loaded || p.team == Team::Observer) continue;
++            const Player* m = mvp ? player(mvp) : nullptr;
++            if (!m || p.score > m->score || (p.score == m->score && (p.kills > m->kills || (p.kills == m->kills && (p.assists > m->assists || (p.assists == m->assists && p.deaths < m->deaths)))))) mvp = id;
++            if (p.best_multi > bpk) bpk = p.best_multi, bp = id;
++        }
++        over.mvp = mvp;
++        if (bpk >= 2) over.best_play = bp, over.best_play_kills = bpk;
++    }
+     over.match = recording_.is_open() ? id_ : 0;
+@@ -1165,3 +1191,8 @@
+         if (attacker.streak >= 2) ++attacker.multi_kills;
++        if (attacker.streak > attacker.best_multi) attacker.best_multi = attacker.streak;
++        if (attacker.streak > attacker.best_multi_round) attacker.best_multi_round = attacker.streak;
+         if (const WeaponDef* w = weapon(weapon_id); w && w->klass < WeaponClass::Count) ++attacker.class_kills[size_t(w->klass)];
++        // A comeback kill: the victim had brought this soldier down kComebackKills times or more.
++        if (comeback_kill(attacker.nemesis[victim.id])) flags |= kKillComeback;
++        ++victim.nemesis[attacker.id];
+         if (attacker.last_killer == victim.id) flags |= kKillRevenge, attacker.last_killer = 0;
+@@ -1200,2 +1231,14 @@
+         attacker.score = u16(attacker.score + points);
++        // Scorestreaks (Team Deathmatch and Team Battle only): the score that crosses a threshold
++        // puts that streak in the first free slot; with all three full it is lost.
++        if (streaks_allowed()) {
++            const u16 before = attacker.streak_score;
++            attacker.streak_score = u16(std::min<int>(65535, int(attacker.streak_score) + points));
++            if (const Streak gained = streak_on_score(before, attacker.streak_score); gained != Streak::None)
++                if (const int slot = free_streak_slot(attacker.streak_slots); slot >= 0) {
++                    attacker.streak_slots[size_t(slot)] = u8(gained);
++                    mode_event(ModeEventKind::StreakEarned, attacker.id, attacker.team, u8(gained));
++                    mode_dirty_ = true;
++                }
++        }
+         // An assist for everyone else who did real damage.
+@@ -1260,2 +1303,8 @@
+         }
++        // Supply Drop's armour plate (MatchRules.hpp): takes half the hit until it is spent.
++        if (!battle_royale() && victim.plate > 0 && &attacker != &victim) {
++            const int absorbed = std::min<int>(victim.plate, std::max(1, amount / 2));
++            victim.plate = u16(victim.plate - u16(absorbed));
++            amount = std::max(1, amount - absorbed);
++        }
+         // The force's armour (an undead has none).
+@@ -1495,2 +1544,7 @@
+         }
++        case Msg::UseStreak: {
++            UseStreak m;
++            if (decode(data, m) && me->alive && phase_ == Phase::Live) on_streak(*me, m, now);
++            break;
++        }
+         case Msg::DropWeapon: {
+@@ -1872,3 +1926,2 @@
+             ps.flags = u16(kFlagHidden | (t.alive ? kFlagAlive : 0));
+-            ps.position = {};
+             ps.velocity = {};
+@@ -1876,2 +1929,5 @@
+             ps.weapon = kNoWeapon;
++            // A Recon Drone acting for the viewer: the enemy's place goes to the radar only.
++            if (now < v.recon_until && t.alive) ps.flags |= kFlagRadar;
++            else ps.position = {};
+         }

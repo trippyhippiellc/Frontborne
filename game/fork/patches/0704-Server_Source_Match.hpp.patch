@@ -1,0 +1,42 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -192,2 +192,14 @@
+         u32 damage_dealt = 0;   // Battle Royale's end screen: damage done to other soldiers
++        // Non-BR match rules (Game/MatchRules.hpp): scorestreaks earned by score, the selected
++        // slot, the Recon Drone's radar window, Supply Drop's armour plate; the S&D bomb carrier;
++        // how many times each other soldier has killed this one (a comeback kill); the longest
++        // multi-kill of the match and of the round (the best play card, the round's MVP).
++        u16 streak_score = 0;
++        std::array<u8, kStreakSlots> streak_slots{};
++        u8 streak_sel = 0;
++        double recon_until = 0;
++        u16 plate = 0;
++        bool carrier = false;
++        std::map<u32, u16> nemesis;
++        u8 best_multi = 0, best_multi_round = 0;
+         // Battle Royale squads and loot quality (phase 30): squad id (0 solo), the downed state
+@@ -276,2 +288,19 @@
+     };
++    // Scorestreaks (Team Deathmatch and Team Battle only: never in Battle Royale or Training):
++    // the caller's request, the earned score's threshold, the air strike and sentry's ticking.
++    struct Strike {
++        u32 by = 0;
++        Team team = Team::Red;
++        eng::Vec3 at;
++        double hit_at = 0;
++    };
++    struct Sentry {
++        u32 by = 0;
++        Team team = Team::Red;
++        eng::Vec3 at;
++        double until = 0, next_shot = 0;
++    };
++    bool streaks_allowed() const { return settings_.mode == Mode::TeamDeathmatch || settings_.mode == Mode::TeamBattle; }
++    void on_streak(Player& p, const proto::UseStreak& m, double now);
++    void tick_streaks(double now);
+     bool undead(const Player& p) const { return p.role == MatchRole::Host || p.role == MatchRole::Zombie; }
+@@ -415,2 +444,4 @@
+     std::vector<Ball> balls_;   // Pirate Mode: cannon balls in the air
++    std::vector<Strike> strikes_;   // air strikes called in, waiting out their warning
++    std::vector<Sentry> sentries_;  // sentry turrets standing
+     u8 mode_phase_ = 0;
