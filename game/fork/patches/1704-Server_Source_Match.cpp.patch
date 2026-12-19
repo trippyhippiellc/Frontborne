@@ -1,0 +1,454 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -44,6 +44,17 @@
+     return skin;
+ }
+ 
++// The weapon the built-in frag is told and counted as: the M67, else the first frag kind.
++u16 frag_grenade_id() {
++    static const u16 id = [] {
++        if (const WeaponDef* m67 = weapon_by_model("m67")) return m67->id;
++        for (const WeaponDef& w : weapons())
++            if (w.grenade == GrenadeKind::Frag) return w.id;
++        return kNoWeapon;
++    }();
++    return id;
++}
++
+ }  // namespace
+ 
+ namespace {
+@@ -324,6 +335,7 @@
+     }
+     p.left = true;
+     p.alive = false;
++    p.frag_cooking = false;
+     // The last soldier gone: nobody is left to play it out, so it ends now and its report goes
+     // (the forfeits and the guns' wear in it) instead of running on empty to its clock.
+     bool anyone = false, ever = false;
+@@ -442,6 +454,9 @@
+     p.sprayed = false;
+     p.respawn_at = -1;
+     p.spawned_at = now;
++    p.frags = 1;   // one built-in frag each life (BR starts with one too)
++    p.frag_cooking = false;
++    p.frag_last_throw = -10;
+     p.damaged_by.clear();
+     p.velocity = {};
+     p.sees.clear();
+@@ -695,6 +710,7 @@
+     phase_at_ = round_started_ = now;
+     round_ends_ = now + double(std::max<int>(1, settings_.minutes)) * 60.0;
+     round_first_kill_ = false;
++    clear_frags();
+     for (auto& [id, p] : players_) p.round_kills = p.round_sidearm = 0, p.round_knife = false, p.round_killer = 0, p.best_multi_round = 0;
+     if (round_ == 1) mode_begin(now);
+     mode_round_start(now);
+@@ -749,6 +765,8 @@
+             // Back in: whoever the game type said comes back, when it said (Modes.cpp mode_kill).
+             for (auto& [id, p] : players_)
+                 if (!p.left && p.loaded && !p.alive && p.respawn_at > 0 && now >= p.respawn_at) spawn(p, now);
++            tick_frags(now);
++            if (phase_ != Phase::Live) return;   // a frag ended the round (or the game)
+             mode_tick(now);
+             if (phase_ != Phase::Live) return;   // the game type ended the round (or the game)
+             if (lsf::dev::enabled()) dev_tick(now);
+@@ -837,6 +855,7 @@
+ }
+ 
+ void Match::end_round(Team winner, RoundReason reason, double now) {
++    clear_frags();   // no live or cooking frag survives a round's end
+     if (winner == Team::Red) ++red_;
+     if (winner == Team::Blue) ++blue_;
+     // The round's own challenges: won inside a minute (everyone on that side), and seven rounds all.
+@@ -913,6 +932,7 @@
+ 
+ void Match::finish(double now) {
+     if (phase_ == Phase::Over || phase_ == Phase::Done) return;
++    clear_frags();   // no damage after the match ends
+     for (auto& [id, p] : players_)
+         if (!p.left) review_outliers(p);
+     phase_ = Phase::Over;
+@@ -1139,6 +1159,7 @@
+ }
+ 
+ void Match::kill(Player& attacker, Player& victim, u16 weapon_id, u16 flags, double now) {
++    victim.frag_cooking = false;   // a dead or downed soldier has nothing in hand
+     // What the game type adds to how it was made: a captain brought down, Team Slayer's rage.
+     if (victim.role == MatchRole::Captain && attacker.id != victim.id) flags |= kKillCaptain;
+     if (settings_.mode == Mode::TeamSlayer && now < attacker.rage_until && attacker.id != victim.id) flags |= kKillRage;
+@@ -1291,7 +1312,8 @@
+     send_score();
+ }
+ 
+-void Match::apply_damage(Player& attacker, Player& victim, int amount, HitZone zone, u16 weapon_id, bool grenade, double now, u16 how) {
++void Match::apply_damage(Player& attacker, Player& victim, int amount, HitZone zone, u16 weapon_id, bool grenade, double now, u16 how,
++                         const Vec3* from) {
+     if (!victim.alive || amount <= 0) return;
+     if (now - victim.spawned_at < kSpawnProtection && &attacker != &victim) return;
+     // Battle Royale squad: a downed soldier has no health left. Hits shorten his bleed-out; the
+@@ -1364,7 +1386,7 @@
+     d.amount = u16(std::min(amount, 65535));
+     d.health = u16(std::clamp(victim.health, 0, 65535));
+     d.zone = u8(zone);
+-    d.from = attacker.position;
++    d.from = from ? *from : attacker.position;
+     to_all(encode(d));
+     if (victim.health <= 0) {
+         u16 flags = how;
+@@ -1403,6 +1425,343 @@
+     }
+ }
+ 
++// ── Frag grenade (patches 1700-1739) ──────────────────────────────────────────
++
++// The map's collision plus its bounds box: a frag never leaves the map through a wall, floor or edge.
++bool Match::trace_frag(const Vec3& from, const Vec3& to, Vec3& hit, Vec3& normal) const {
++    if (map_ && !map_->collision.empty()) {
++        const eng::TraceResult tr = map_->collision.trace_ray(from, to);
++        if (tr.hit()) {
++            hit = tr.end;
++            normal = tr.start_solid ? Vec3{0, 1, 0} : tr.normal;
++            return true;
++        }
++    }
++    if (!map_ || !map_->bounds.valid()) return false;
++    const auto& b = map_->bounds;
++    const float r = ::lsf::frag::kSphere;
++    float t_hit = 1.0f;
++    bool any = false;
++    Vec3 n{0, 1, 0};
++    const auto test = [&](float a, float d, float lo, float hi, const Vec3& neg, const Vec3& pos) {
++        if (d > 1e-6f && a < lo + r) {
++            const float t = (lo + r - a) / d;
++            if (t >= 0.0f && t < t_hit) t_hit = t, n = neg, any = true;
++        }
++        if (d < -1e-6f && a > hi - r) {
++            const float t = (hi - r - a) / d;
++            if (t >= 0.0f && t < t_hit) t_hit = t, n = pos, any = true;
++        }
++    };
++    test(from.x, to.x - from.x, b.min.x, b.max.x, Vec3{1, 0, 0}, Vec3{-1, 0, 0});
++    test(from.y, to.y - from.y, b.min.y, b.max.y, Vec3{0, 1, 0}, Vec3{0, -1, 0});
++    test(from.z, to.z - from.z, b.min.z, b.max.z, Vec3{0, 0, 1}, Vec3{0, 0, -1});
++    if (!any) return false;
++    hit = from + (to - from) * t_hit;
++    normal = n;
++    return true;
++}
++
++// S&D freeze time: the opening seconds of an assault round, before anyone may be hurt.
++bool Match::snd_frozen(double now) const {
++    return settings_.mode == Mode::TeamBattle && map_ && map_->rules.mission == Mission::Blast && now - round_started_ < kSpawnProtection;
++}
++
++// The explosion: distance falloff (Game/Frag.hpp), map walls block, exact proto::HitZone body
++// hitboxes with no padding, the thrower hurt by his own frag (less), no damage while frozen or
++// after the round or match, and the planted bomb untouched (only players are hurt here).
++void Match::frag_blast(Player& by, u16 weapon_id, const Vec3& at, double now) {
++    if (phase_ != Phase::Live || snd_frozen(now)) return;
++    for (auto& [id, o] : players_) {
++        if (o.left || !o.alive || o.team == Team::Observer) continue;
++        // Nearest point on the victim's exact body mesh along rays from the blast: chest, head, feet.
++        float best = -1.0f;
++        HitZone best_zone = HitZone::None;
++        Vec3 best_point{};
++        const float h = hull_height_by_flags(move_def_, o.flags);
++        const Vec3 targets[3] = {o.position + Vec3{0, h * 0.55f, 0}, o.position + Vec3{0, h - 12.0f, 0}, o.position + Vec3{0, 15.0f, 0}};
++        for (int k = 0; k < 3; ++k) {
++            const Vec3 v = targets[k] - at;
++            const float len = eng::length(v);
++            if (len < 1e-3f) continue;
++            HitZone z = HitZone::None;
++            float d = 0.0f;
++            Vec3 p{};
++            if (hit_ray(o, at, v * (1.0f / len), ::lsf::frag::kRadius, z, d, &p) && (best < 0.0f || d < best)) {
++                best = d;
++                best_zone = z;
++                best_point = p;
++            }
++        }
++        if (best < 0.0f || best > ::lsf::frag::kRadius) continue;
++        int amount = ::lsf::frag::damage_at(best);
++        if (amount <= 0) continue;
++        if (&o == &by) amount = std::max(1, int(std::lround(float(amount) * ::lsf::frag::kSelfScale)));
++        // A wall between the blast and the point hit on the body stops the blast entirely.
++        if (map_ && !map_->collision.empty()) {
++            const eng::TraceResult tr = map_->collision.trace_ray(at + Vec3{0, 2, 0}, best_point);
++            if (tr.hit() && !tr.start_solid && tr.fraction < 0.999f) continue;
++        }
++        apply_damage(by, o, amount, best_zone == HitZone::None ? HitZone::Chest : best_zone, weapon_id, true, now, 0, &at);
++    }
++}
++
++void Match::explode_frag(LiveFrag& f, const Vec3& at, double now) {
++    const u32 id = f.id, owner = f.owner;
++    const u16 wid = f.weapon;
++    f.active = false;
++    FragFx fx;
++    fx.id = id;
++    fx.owner = owner;
++    fx.op = 1;
++    fx.weapon = wid;
++    fx.origin = at;
++    Player* by = player(owner);
++    fx.frags_left = by ? by->frags : 0;
++    to_all(encode(fx));
++    if (by && !by->left) frag_blast(*by, wid, at, now);
++}
++
++void Match::clear_frags() {
++    for (LiveFrag& f : frags_) f.active = false;
++    for (auto& [id, p] : players_) p.frag_cooking = false;
++    frag_accum_ = 0.0;
++}
++
++void Match::on_frag_action(Player& p, const FragAction& m, double now) {
++    if (phase_ != Phase::Live || !p.alive || p.downed || p.left || p.team == Team::Observer) return;
++    if (m.op == 0) {
++        // Start cooking: the server starts the fuse clock; no grenade, a live one already cooking
++        // or the throw cooldown rejects it.
++        if (p.frag_cooking || p.frags == 0) return;
++        if (now - p.frag_last_throw < double(::lsf::frag::kThrowCooldown)) return;
++        p.frag_cooking = true;
++        p.frag_cook_from = now;
++        return;
++    }
++    if (m.op != 1 || !p.frag_cooking) return;   // release without a cook started is ignored
++    p.frag_cooking = false;
++    if (now - p.frag_last_throw < double(::lsf::frag::kThrowCooldown)) return;
++    if (p.frags == 0) return;   // no grenade left: a second throw is rejected
++    const float cooked = float(std::clamp(now - p.frag_cook_from, 0.0, double(::lsf::frag::kFuse)));
++    const Vec3 eye = p.position + Vec3{0, eye_height_by_flags(move_def_, p.flags), 0};
++    const Vec3 aim = eng::angles_to_forward(p.yaw, p.pitch);
++    const u16 wid = frag_grenade_id();
++    if (cooked >= ::lsf::frag::kFuse - 1e-4f) {
++        // The fuse ran out in hand: it goes off at the thrower.
++        --p.frags;
++        p.frag_last_throw = now;
++        const Vec3 at = p.position + Vec3{35.0f, hull_height_by_flags(move_def_, p.flags) * 0.45f, 0};
++        FragFx fx;
++        fx.id = ++next_frag_id_;
++        fx.owner = p.id;
++        fx.op = 1;
++        fx.weapon = wid;
++        fx.origin = at;
++        fx.frags_left = p.frags;
++        to_all(encode(fx));
++        frag_blast(p, wid, at, now);
++        return;
++    }
++    int live = 0, mine = 0;
++    LiveFrag* slot = nullptr;
++    for (LiveFrag& f : frags_) {
++        if (!f.active) {
++            if (!slot) slot = &f;
++            continue;
++        }
++        ++live;
++        if (f.owner == p.id) ++mine;
++    }
++    if (live >= ::lsf::frag::kMaxLive || mine >= ::lsf::frag::kMaxPerPlayer || !slot) return;
++    // The hand lets go a short way ahead of the eye; a wall at arm's reach keeps it at the eye.
++    Vec3 origin = eye + aim * ::lsf::frag::kSpawnForward;
++    if (map_ && !map_->collision.empty()) {
++        const eng::TraceResult tr = map_->collision.trace_ray(eye, origin);
++        if (tr.hit() && !tr.start_solid) origin = eye + (origin - eye) * std::max(0.0f, tr.fraction - 0.02f);
++    }
++    LiveFrag& f = *slot;
++    f.active = true;
++    f.id = ++next_frag_id_;
++    f.owner = p.id;
++    f.weapon = wid;
++    f.state = {};
++    f.state.pos = origin;
++    f.state.vel = ::lsf::frag::throw_velocity(aim);
++    f.state.fuse = ::lsf::frag::fuse_left(cooked);
++    --p.frags;
++    p.frag_last_throw = now;
++    FragFx fx;
++    fx.id = f.id;
++    fx.owner = p.id;
++    fx.op = 0;
++    fx.weapon = wid;
++    fx.origin = origin;
++    fx.velocity = f.state.vel;
++    fx.fuse = f.state.fuse;
++    fx.frags_left = p.frags;
++    to_all(encode(fx));
++}
++
++void Match::tick_frags(double now) {
++    if (phase_ != Phase::Live) return;
++    // Cooked too long: it goes off in hand (and the hand is empty afterwards).
++    for (auto& [id, p] : players_) {
++        if (!p.frag_cooking) continue;
++        if (p.left || !p.alive || p.downed) {
++            p.frag_cooking = false;
++            continue;
++        }
++        if (now - p.frag_cook_from < double(::lsf::frag::kFuse) - 1e-4) continue;
++        p.frag_cooking = false;
++        if (p.frags == 0) continue;
++        --p.frags;
++        p.frag_last_throw = now;
++        const Vec3 at = p.position + Vec3{35.0f, hull_height_by_flags(move_def_, p.flags) * 0.45f, 0};
++        const u16 wid = frag_grenade_id();
++        FragFx fx;
++        fx.id = ++next_frag_id_;
++        fx.owner = p.id;
++        fx.op = 1;
++        fx.weapon = wid;
++        fx.origin = at;
++        fx.frags_left = p.frags;
++        to_all(encode(fx));
++        frag_blast(p, wid, at, now);
++        if (phase_ != Phase::Live) return;
++    }
++    if (frag_last_ <= 0.0) {
++        frag_last_ = now;
++        return;
++    }
++    double dt = now - frag_last_;
++    frag_last_ = now;
++    if (dt <= 0.0) return;
++    frag_accum_ += std::min(dt, 0.25);
++    int steps = 0;
++    while (frag_accum_ >= double(::lsf::frag::kStep) && steps < ::lsf::frag::kMaxSteps) {
++        frag_accum_ -= double(::lsf::frag::kStep);
++        ++steps;
++        for (LiveFrag& f : frags_) {
++            if (!f.active) continue;
++            f.state.fuse -= ::lsf::frag::kStep;
++            const bool exploded = f.state.fuse <= 0.0f;
++            ::lsf::frag::step(f.state, ::lsf::frag::kStep, [&](const Vec3& a, const Vec3& b, Vec3& h, Vec3& n) { return trace_frag(a, b, h, n); });
++            if (exploded) {
++                const Vec3 at = f.state.pos;
++                explode_frag(f, at, now);
++                if (phase_ != Phase::Live) return;
++            }
++        }
++    }
++    if (frag_accum_ > double(::lsf::frag::kStep) * 2.0) frag_accum_ = 0.0;
++}
++
++// ── Frag test hooks (fork/grenade_selftest.cpp) ───────────────────────────────
++
++u32 Match::test_add_player(Team team) {
++    Player p;
++    p.id = 100u + u32(players_.size());
++    p.team = team;
++    p.loaded = true;
++    p.health = kMaxHealth;
++    p.force = 0;
++    const u32 id = p.id;
++    players_.emplace(id, std::move(p));
++    return id;
++}
++
++void Match::test_set_map(std::shared_ptr<const ServerMap> map) { map_ = std::move(map); }
++
++void Match::test_start(double now) {
++    ++round_;
++    phase_ = Phase::Live;
++    phase_at_ = round_started_ = now;
++    round_ends_ = now + 600.0;
++    round_first_kill_ = false;
++    clear_frags();
++    mode_begin(now);
++    mode_round_start(now);
++    for (auto& [id, p] : players_)
++        if (!p.left && p.loaded) spawn(p, now);
++}
++
++void Match::test_place(u32 id, const Vec3& feet, float yaw, float pitch, u16 flags) {
++    if (Player* p = player(id)) {
++        p->position = feet;
++        p->move.origin = feet;
++        p->yaw = yaw;
++        p->pitch = pitch;
++        p->flags = flags;
++        p->velocity = {};
++    }
++}
++
++void Match::test_spawn(u32 id, double now) {
++    if (Player* p = player(id)) spawn(*p, now);
++}
++
++void Match::test_explode(u32 owner, const Vec3& at, double now) {
++    if (Player* p = player(owner)) frag_blast(*p, frag_grenade_id(), at, now);
++}
++
++void Match::test_finish(double now) {
++    phase_ = Phase::Over;
++    phase_at_ = now;
++    clear_frags();
++}
++
++int Match::test_health(u32 id) const {
++    auto it = players_.find(id);
++    return it == players_.end() ? 0 : it->second.health;
++}
++int Match::test_frags(u32 id) const {
++    auto it = players_.find(id);
++    return it == players_.end() ? 0 : it->second.frags;
++}
++int Match::test_score(u32 id) const {
++    auto it = players_.find(id);
++    return it == players_.end() ? 0 : it->second.score;
++}
++int Match::test_kills(u32 id) const {
++    auto it = players_.find(id);
++    return it == players_.end() ? 0 : it->second.kills;
++}
++int Match::test_live_frags() const {
++    int n = 0;
++    for (const LiveFrag& f : frags_) n += f.active ? 1 : 0;
++    return n;
++}
++bool Match::test_frag_state(u32 owner, Vec3& pos, Vec3& vel, float& fuse) const {
++    for (const LiveFrag& f : frags_)
++        if (f.active && f.owner == owner) {
++            pos = f.state.pos;
++            vel = f.state.vel;
++            fuse = f.state.fuse;
++            return true;
++        }
++    return false;
++}
++void Match::test_set_downed(u32 id, bool downed) {
++    if (Player* p = player(id)) p->downed = downed;
++}
++void Match::test_set_frags(u32 id, int frags) {
++    if (Player* p = player(id)) p->frags = u8(std::clamp(frags, 0, 255));
++}
++void Match::test_plant_bomb(const Vec3& at) {
++    Obj b;
++    b.kind = Objective::Bomb;
++    b.state = 2;
++    b.at = b.home = at;
++    b.until = 1e9;
++    objs_.push_back(b);
++}
++int Match::test_bombs() const {
++    int n = 0;
++    for (const Obj& o : objs_) n += o.kind == Objective::Bomb ? 1 : 0;
++    return n;
++}
++
+ // A bullet the shooter's game reported as hitting nobody, followed on through what it can pass
+ // (Game/Ballistics.hpp): the soldiers the shooter was not told of are tried, the nearest along the
+ // line taken, and the wall takes its share of the damage. Without this a wall could only be shot
+@@ -1811,6 +2170,11 @@
+             if (s.hits.empty() && w->pellets <= 1 && shot_len > 1.0f) blind_wall_shot(*me, *w, eye, eye + shot_dir * shot_len, now);
+             break;
+         }
++        case Msg::FragAction: {
++            FragAction m;
++            if (decode(data, m)) on_frag_action(*me, m, now);
++            break;
++        }
+         case Msg::Throw: {
+             Throw t;
+             if (!decode(data, t) || !me->alive || me->downed) break;
