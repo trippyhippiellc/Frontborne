@@ -231,17 +231,66 @@ SIDE_CAM = dict(pos=(84.0, -30.0, 1560.0), target=(78.0, -54.0, 0.0), fov=22.0)
 FP_CAM = dict(pos=(-420.0, 152.0, 215.0), target=(150.0, -52.0, 0.0), fov=46.0)
 
 
-def render_pair(new_mb, new_atlas, old_mb, old_atlas, side, W=860, H=280):
+def render_pair(new_mb, new_atlas, old_mb, old_atlas, side, W, H):
     c = SIDE_CAM if side else FP_CAM
     cam = rr.camera(c["pos"], c["target"], c["fov"], W, H)
-    p_old = rr.render(old_mb, old_atlas, cam, W, H, ss=2)
-    p_new = rr.render(new_mb, new_atlas, cam, W, H, ss=2)
-    view = "SIDE VIEW" if side else "FIRST-PERSON-LIKE VIEW"
-    rr.label(p_old, W, H, f"OLD LOW-POLY GUN - {old_mb.tri_count()} TRIS",
-             f"{view} - FLAT SHADING - BUILT-IN STAND-IN UNLESS --old-lma WAS USED")
-    rr.label(p_new, W, H, f"ZENITH AR-9 - NEW ORIGINAL - {new_mb.tri_count()} TRIS",
-             f"{view} - BEVELED - SMOOTH NORMALS - ATLAS - {len(new_mb.verts)} VERTS")
+    p_old = rr.render(old_mb, old_atlas, cam, W, H, ss=2, bg="flat")
+    p_new = rr.render(new_mb, new_atlas, cam, W, H, ss=2, bg="flat")
+    if side:
+        view = "SIDE VIEW"
+        rr.label(p_old, W, H, f"OLD LOW-POLY GUN - {old_mb.tri_count()} TRIS",
+                 f"{view} - FLAT SHADING - BUILT-IN STAND-IN UNLESS --old-lma WAS USED")
+        rr.label(p_new, W, H, f"ZENITH AR-9 - NEW ORIGINAL - {new_mb.tri_count()} TRIS",
+                 f"{view} - BEVELED - SMOOTH NORMALS - ATLAS - {len(new_mb.verts)} VERTS")
+    else:
+        # short captions so the text fits the small first-person panel
+        rr.label(p_old, W, H, f"OLD LOW-POLY GUN - {old_mb.tri_count()} TRIS",
+                 "FP VIEW - FLAT SHADING - STAND-IN (SEE README)")
+        rr.label(p_new, W, H, f"NEW ZENITH AR-9 - {new_mb.tri_count()} TRIS",
+                 f"FP VIEW - BEVELED - SMOOTH NORMALS - {len(new_mb.verts)} VERTS")
     return rr.stack([p_old, p_new], W, H, gap=6)
+
+
+# fixed 8-colour palette for the small first-person preview (median-cut turned the old
+# olive stand-in orange when only 8 colours were allowed)
+FP_PALETTE = [(23, 27, 33), (38, 43, 50), (62, 68, 74), (98, 104, 110),
+              (150, 155, 159), (214, 132, 48), (100, 107, 92), (226, 229, 232)]
+
+
+def save_png_fixed_palette(path, rgba, width, height, palette):
+    """Indexed PNG with a fixed palette (nearest colour), zlib level 9."""
+    import struct
+    import zlib
+    cache = {}
+    idx = bytearray(width * height)
+    for i in range(width * height):
+        o = i * 4
+        key = (rgba[o] >> 2, rgba[o + 1] >> 2, rgba[o + 2] >> 2)
+        ci = cache.get(key)
+        if ci is None:
+            r, g, b = rgba[o], rgba[o + 1], rgba[o + 2]
+            bd, ci = 1 << 30, 0
+            for pi, (pr, pg, pb) in enumerate(palette):
+                d = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2
+                if d < bd:
+                    bd, ci = d, pi
+            cache[key] = ci
+        idx[i] = ci
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        raw += idx[y * width:(y + 1) * width]
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+
+    blob = (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0))
+            + chunk(b"PLTE", b"".join(bytes(c) for c in palette))
+            + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+            + chunk(b"IEND", b""))
+    Path(path).write_bytes(blob)
+    return len(blob)
 
 
 def main(argv):
@@ -300,11 +349,14 @@ def main(argv):
         manifest["files"][p.name] = p.stat().st_size
 
     if not no_images:
-        # small indexed PNGs (24 colours) so the previews fit the GitHub upload limit used here
-        for fn, side, w, h in (("preview_side.png", True, 860, 280), ("preview_firstperson.png", False, 720, 234)):
-            img, Ht = render_pair(new_mb, new_atlas, old_mb, old_atlas, side, w, h)
-            gl.save_png_pal(out / fn, img, w, Ht, colors=24)
-            manifest["files"][fn] = (out / fn).stat().st_size
+        # small flat-background indexed PNGs: side 16 colours (median cut), first-person 8
+        # fixed colours, so the previews stay small in git
+        img, Ht = render_pair(new_mb, new_atlas, old_mb, old_atlas, True, 660, 190)
+        gl.save_png_pal(out / "preview_side.png", img, 660, Ht, colors=16)
+        manifest["files"]["preview_side.png"] = (out / "preview_side.png").stat().st_size
+        img, Ht = render_pair(new_mb, new_atlas, old_mb, old_atlas, False, 460, 150)
+        save_png_fixed_palette(out / "preview_firstperson.png", img, 460, Ht, FP_PALETTE)
+        manifest["files"]["preview_firstperson.png"] = (out / "preview_firstperson.png").stat().st_size
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
 
     print(f"ZENITH AR-9: {new_mb.tri_count()} tris, {len(new_mb.verts)} verts, "
