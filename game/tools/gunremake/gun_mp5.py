@@ -74,7 +74,7 @@ def build_mp5():
         for sz in (1, -1):
             add_recess(mb, (hx, -8, sz * 26.3), (10, 24, 1.6))                    # finger grooves
     add_box(mb, (268, -6, 0), (10, 48, 50), bevel=3, band="STEEL")                # handguard front cap
-    add_box(mb, (114, -6, 0), (10, 46, 48), bevel=3, band="STEEL")                 # handguard rear cap
+    add_box(mb, (114, -6, 0), (10, 46, 48), bevel=3, band="STEEL")                # handguard rear cap
 
     # ── stock: retractable twin-strut stock ───────────────────────────────────
     mb.use("stock")
