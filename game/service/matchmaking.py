@@ -115,6 +115,8 @@ def quick_queue_payload(store, aid):
 
 def quick_queue_join(store, acc, body):
     """Returns (status, error text or payload)."""
+    if store.is_banned(acc):
+        return 403, "This account is banned from matchmaking."
     aid = int(acc["id"])
     mode = str(body.get("mode", "tdm") or "tdm").strip().lower()
     if mode not in QUICK_MODES:
