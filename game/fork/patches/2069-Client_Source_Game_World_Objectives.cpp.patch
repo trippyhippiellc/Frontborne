@@ -1,0 +1,79 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -957,23 +971,25 @@
+     draw_teammate_tags(now);
+     const bool red = team_ == Team::Red;
+     const bool human = !me_undead();
+-    auto label = [&](const Vec3& at, const std::string& text, VanU32 ink, const char* icon = nullptr, float lift = 70) {
++    auto label = [&](const Vec3& at, std::string_view text, VanU32 ink, const char* icon = nullptr, float lift = 70) {
+         VanVec2 s;
+         if (!to_screen(at + Vec3{0, lift, 0}, s)) return;
+         const float d = eng::length(at - camera_.eye) / 100.0f;
++        char dist_buf[24];
++        std::snprintf(dist_buf, sizeof dist_buf, "%.0fm", double(d));
+         if (icon && art_at(dl, icon, s.x, s.y - 10, 26)) {
+         } else {
+             dl->AddCircleFilled(ui::stage(s.x, s.y - 8), ui::px(11), VAN_COL32(0, 0, 0, 160), 20);
+             dl->AddCircle(ui::stage(s.x, s.y - 8), ui::px(11), ink, 20, 2.0f);
+             if (text.size() == 1) {
+                 ui::text(dl, ui::font_bold(), 14, s.x, s.y - 16, ink, text, ui::Align::Center);
+-                ui::text(dl, ui::font_body(), 11, s.x, s.y + 6, ui::col(pal.text_dim), eng::str::format("%.0fm", double(d)), ui::Align::Center);
++                ui::text(dl, ui::font_body(), 11, s.x, s.y + 6, ui::col(pal.text_dim), dist_buf, ui::Align::Center);
+                 return;
+             }
+         }
+         ui::text(dl, ui::font_bold(), 13, s.x + 1, s.y - 37, VAN_COL32(0, 0, 0, 200), text, ui::Align::Center);
+         ui::text(dl, ui::font_bold(), 13, s.x, s.y - 38, ink, text, ui::Align::Center);
+-        ui::text(dl, ui::font_body(), 11, s.x, s.y + 6, ui::col(pal.text_dim), eng::str::format("%.0fm", double(d)), ui::Align::Center);
++        ui::text(dl, ui::font_body(), 11, s.x, s.y + 6, ui::col(pal.text_dim), dist_buf, ui::Align::Center);
+     };
+     const Mission mission = level_ ? map_rules(*level_).mission : Mission::Elimination;
+     for (const ObjectiveNow& o : mode_state_.objectives) {
+@@ -983,11 +999,18 @@
+                 bool planted = false;
+                 for (const ObjectiveNow& b : mode_state_.objectives)
+                     if (Objective(b.kind) == Objective::Bomb && b.index == o.index && b.state >= 2) planted = true;
+-                if (!planted) label(o.at, std::string(1, char('A' + o.index)), red ? ui::col(pal.red) : ui::col(pal.blue));
++                if (!planted) {
++                    const char site = char('A' + o.index);
++                    label(o.at, std::string_view(&site, 1), red ? ui::col(pal.red) : ui::col(pal.blue));
++                }
+                 break;
+             }
+             case Objective::Bomb:
+-                if (o.state >= 2 && o.state <= 3) label(o.at, eng::str::format("0:%02d", int(std::ceil(o.timer))), ui::col(pal.red), "inf/bomb.bmp", 40);
++                if (o.state >= 2 && o.state <= 3) {
++                    char bomb_txt[24];
++                    std::snprintf(bomb_txt, sizeof bomb_txt, "0:%02d", int(std::ceil(o.timer)));
++                    label(o.at, bomb_txt, ui::col(pal.red), "inf/bomb.bmp", 40);
++                }
+                 else if (o.state == 6) label(o.at, "BOMB", ui::col(pal.gold), nullptr, 40);
+                 break;
+             case Objective::Item: {
+@@ -1003,9 +1026,12 @@
+                     (mission == Mission::Capture && red && Team(o.team) == Team::Red))
+                     label(o.at, mission == Mission::Escape ? "ESCAPE" : "BASE", ui::col(pal.good), mission == Mission::Escape ? "inf/escape.bmp" : nullptr, 60);
+                 break;
+-            case Objective::Console:
+-                label(o.at, std::string("Console ") + char('A' + o.index), Team(o.team) == Team::Red ? ui::col(pal.red) : ui::col(pal.text), nullptr, 120);
++            case Objective::Console: {
++                char console_txt[16];
++                std::snprintf(console_txt, sizeof console_txt, "Console %c", char('A' + o.index));
++                label(o.at, console_txt, Team(o.team) == Team::Red ? ui::col(pal.red) : ui::col(pal.text), nullptr, 120);
+                 break;
++            }
+             case Objective::Stronghold: {
+                 const VanU32 ink = Team(o.team) == Team::Red ? ui::col(pal.red) : Team(o.team) == Team::Blue ? ui::col(pal.blue) : ui::col(pal.text);
+                 label(o.at, o.index == 1 ? "CENTRE" : o.index == 0 ? "PIRATES'" : "MARINES'", ink, "ui/texture/icon/ui_icon_piratemode_3dpos_capture.tga", 120);
+@@ -1031,9 +1057,9 @@
+             case Objective::Crate:
+                 if (eng::length(o.at - camera_.eye) < 1600.0f) {
+                     const BrItem item = BrItem(o.state);
+-                    std::string what = br_item_name(item);
++                    const char* what = br_item_name(item);
+                     if (item == BrItem::Weapon || item == BrItem::Throwable)
+-                        if (const WeaponDef* w = weapon(u16(o.who))) what = w->name;
++                        if (const WeaponDef* w = weapon(u16(o.who))) what = w->name.c_str();
+                     label(o.at, what, ui::col(pal.gold), nullptr, 70);
+                 }
+                 break;

@@ -1,0 +1,38 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -1163,9 +1189,10 @@
+     // The class and its rank over the skills; the skills along the bottom right, where a gun's box is.
+     float x = W - 30;
+     const float y = H - 96;
+-    std::string title = d.name;
+-    if (settings_.mode == Mode::Horror2) title += eng::str::format("   rank %u", unsigned(mine->rank));
+-    if (MatchRole(mine->role) == MatchRole::Host) title = "Host Zombie";
++    char title[96];
++    if (MatchRole(mine->role) == MatchRole::Host) std::snprintf(title, sizeof title, "Host Zombie");
++    else if (settings_.mode == Mode::Horror2) std::snprintf(title, sizeof title, "%s   rank %u", d.name, unsigned(mine->rank));
++    else std::snprintf(title, sizeof title, "%s", d.name);
+     ui::text(dl, ui::font_heading(), 20, W - 30, y - 34, ui::col(pal.bad), title, ui::Align::Right);
+     for (int k = 4; k >= 0; --k) {
+         const Skill s = Skill(d.skills[size_t(k)]);
+@@ -1176,13 +1203,19 @@
+         if (!art_at(dl, skill_icon(s), x + 28, y + 28, 50, cool > 0 ? VAN_COL32(110, 110, 110, 255) : 0xFFFFFFFF))
+             ui::text(dl, ui::font_bold(), 11, x + 28, y + 22, ui::col(pal.text), skill_def(s).name, ui::Align::Center);
+         if (cool > 0) {
+-            ui::text(dl, ui::font_heading(), 22, x + 28, y + 15, ui::col(pal.text), eng::str::format("%.0f", double(std::ceil(cool))), ui::Align::Center);
++            char cool_txt[16];
++            std::snprintf(cool_txt, sizeof cool_txt, "%.0f", double(std::ceil(cool)));
++            ui::text(dl, ui::font_heading(), 22, x + 28, y + 15, ui::col(pal.text), cool_txt, ui::Align::Center);
+         } else if ((mine->flags & (kRoleSpeed | kRoleJump)) && (s == Skill::Speed || s == Skill::Jump)) {
+             dl->AddRect(ui::stage(x, y), ui::stage(x + 56, y + 56), ui::col(pal.good), ui::px(4), 0, 2.0f);
+         }
+         // Its key, as bound.
+         const unsigned code = app_.settings().bind(kSkillKeys[size_t(k)]);
+-        ui::text(dl, ui::font_bold(), 11, x + 4, y + 2, ui::col(pal.gold), code ? eng::Input::binding_name(code) : std::string("-"), ui::Align::Left);
++        if (skill_key_code_[size_t(k)] != code) {
++            skill_key_code_[size_t(k)] = code;
++            skill_key_text_[size_t(k)] = code ? eng::Input::binding_name(code) : std::string("-");
++        }
++        ui::text(dl, ui::font_bold(), 11, x + 4, y + 2, ui::col(pal.gold), skill_key_text_[size_t(k)], ui::Align::Left);
+         ui::text(dl, ui::font_body(), 11, x + 28, y + 58, ui::col(pal.text_dim), skill_def(s).name, ui::Align::Center);
+     }
+ }
