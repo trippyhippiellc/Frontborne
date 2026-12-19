@@ -1,0 +1,13 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -390,6 +390,10 @@
+     void bot_think(Player& p, float dt, double now);
+     int bot_goal(Player& p, double now);
+     void bot_fire(Player& p, double now);
++    // Patches 1660-1669: a clear line from the bot to an objective's mark before Use, and a downed
++    // Battle Royale bot crawling toward a squadmate or the safe circle.
++    bool bot_use_clear(const Player& p, const eng::Vec3& at) const;
++    void bot_crawl(Player& p, float dt, double now);
+     eng::Vec3 spawn_position(const Player& p, u8 index) const;
+     // Round 13: a bot's spawn point away from the soldiers already standing, and warming the
+     // soldier looks during the loading phase (not on the first live tick).
