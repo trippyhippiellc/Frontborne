@@ -349,7 +349,7 @@ int main(int argc, char** argv) {
         }
     };
     Vec3 apos = a.snaps[aid].position;
-    Vec3 bpos = a.snaps[bid].position;
+    Vec3 bpos = b.snaps[bid].position;
     std::printf("  Alpha spawn=(%.1f,%.1f,%.1f) Bravo spawn=(%.1f,%.1f,%.1f) dist=%.1f\n", apos.x, apos.y, apos.z, bpos.x, bpos.y, bpos.z, double(length(bpos - apos)));
 
     // Movement test: Alpha moves forward in small steps for 1.2 s.
