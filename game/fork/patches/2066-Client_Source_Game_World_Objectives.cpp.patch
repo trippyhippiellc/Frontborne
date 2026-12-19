@@ -40,13 +40,13 @@
 -                else if (item == BrItem::Medkit) what = "Bandage";
 -                else if (item == BrItem::MedkitLarge) what = "Large Medkit";
 -                else if (item == BrItem::Armor) what = std::string(br_tier_name(nearby->tier)) + " Armor";
--                if (item == BrItem::Weapon) what = std::string(br_tier_name(nearby->tier)) + " " + what;
+-                if (item == BrItem::Weapon) what = std::string(otrier_name(nearby->tier)) + " " + what;
 -                const std::string key = prompt_label(Action::Use);
 -                const std::string take = (key.empty() ? std::string() : key + "   ") + "TAKE " + eng::str::upper(what);
 +                const unsigned pad_code = app_.settings().pad.binds[size_t(Action::Use)];
 +                const int pad_kind = app_.pad_in_hand() ? int(app_.pad_in_hand()->kind()) : -1;
 +                char pkey[256];
-+                std::snprintf(pkey, sizeof pkey, "%u|%u|%u|%u|%u|%u|%u|%d|%u|%.80s", unsigned(nearby->state), unsigned(nearby->who), unsigned(nearby->aux),
++                std::snprintf(pkey, sizeof pkey, "%u|%u|%u|%u|%u|%n-%d|%u|%.80s", unsigned(nearby->state), unsigned(nearby->who), unsigned(nearby->aux),
 +                              unsigned(nearby->tier), app_.settings().bind(Action::Use), pad_code, pad_kind, unsigned(settings_.mode), settings_.map.c_str());
 +                if (crate_prompt_key_ != pkey) {
 +                    crate_prompt_key_ = pkey;
