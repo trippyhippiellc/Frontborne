@@ -9,10 +9,13 @@ metres, Y up / -Z forward, triangulated, with materials and copied texture files
 beside the OBJ. Writes <name>.json beside it; when the scene came from fb_import.py
 the sidecar keeps the original source key and export scale so the console's Import
 puts the mesh back at the game's native size (weapon 0.233 cm/unit, character/prop
-0.5 cm/unit).
+0.5 cm/unit).  When the scene came from fb_import.py the sidecar's skeleton ("rig",
+"bones"), skin weights ("skin") and material table are carried through unchanged so
+the console's Import can rebuild the skinned LMA.
 """
 bl_info = {"name": "Frontborne Asset Export", "blender": (4, 0, 0), "category": "Import-Export"}
 
+import json
 import sys
 from pathlib import Path
 
@@ -111,8 +114,18 @@ class FB_OT_export_asset(bpy.types.Operator, ExportHelper):
                 except Exception:
                     pass
 
-        # Sidecar: keep what fb_import.py recorded when the scene came from an export.
-        old = read_sidecar(path)
+        # Sidecar: keep what fb_import.py recorded when the scene came from an export.  The
+        # imported sidecar is stored on the scene (the export usually goes to another folder),
+        # so the rig, skin weights and materials travel through an edit untouched.
+        old = None
+        saved_json = scene.get("fb_sidecar_json", "")
+        if saved_json:
+            try:
+                old = json.loads(saved_json)
+            except (TypeError, ValueError):
+                old = None
+        if old is None:
+            old = read_sidecar(path)
         explicit = bool(scene.get("fb_export_scale_explicit", False))
         base_scale = fallback_scale_for(old)
         scene_scale = float(scene.get("fb_export_scale", 0) or 0)
@@ -139,6 +152,18 @@ class FB_OT_export_asset(bpy.types.Operator, ExportHelper):
                       "triangles": sum(len(o.data.polygons) for o in meshes)},
             "exported_by": f"Blender {bpy.app.version_string} / fb_export.py {VERSION}",
         }
+        # Carry the skeleton, skin weights, material table and rig through from the import so
+        # the console's character/prop Import can rebuild a skinned LMA from the edited OBJ.
+        for keep in ("skin", "bones", "rig", "materials", "magic"):
+            if old and keep in old:
+                side[keep] = old[keep]
+        if old and (old.get("type") in ("character", "weapon")):
+            side["type"] = old["type"]
+        armatures = [o for o in scene.objects if getattr(o, "type", "") == "ARMATURE"]
+        side["blender"]["armatures"] = len(armatures)
+        side["blender"]["vertex_groups"] = sum(len(o.vertex_groups) for o in meshes)
+        if armatures:
+            side["blender"]["armature_bones"] = sum(len(a.data.bones) for a in armatures)
         write_sidecar(path.with_suffix(".json"), side)
         self.report({"INFO"}, f"Frontborne: exported {name} ({len(meshes)} meshes, export scale {scale:g})")
         return {"FINISHED"}
