@@ -1,0 +1,4 @@
+# Dev-time only (texture painting and bake tools). Not shipped or needed to run the game.
+# The Blender preview script uses Blender's bundled Python and needs no pip packages.
+numpy>=1.26
+Pillow>=10.0
