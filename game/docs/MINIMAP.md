@@ -61,8 +61,8 @@ What data the client already had:
   other. Objective markers stay as they were (site letters, bomb, items, etc.).
 - **Battle Royale**: the dial range is wider, the storm and next circle are clipped to the dial
   (an intersecting check skips circles that do not touch it), supply drops stay. A new
-  whole-island overlay is toggled with **M** (checked in `Settings.cpp`: M is not bound to any
-  action; the key is fixed, no Options/bind row was added). The overlay is opaque, centred,
+  whole-island overlay is toggled with **M** (`Action::BigMap`, `bind_br_map`; default M, and
+  rebindable on Options > Controls > Keybinds). The overlay is opaque, centred,
   600 stage units square, and draws: the whole cached map north-up, the storm circle and next
   circle clipped to the map rectangle, POI names (loaded once), supply drops, squad/team
   markers, the player arrow, the map name, and `ZONE <n>m` when outside. There is no drop line

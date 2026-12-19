@@ -23,20 +23,25 @@ WAV files, which `Get-Source.ps1` writes with `tools\gen_audio.py` and `tools\au
 | Free-for-All | `fork\ffa_selftest.cpp` | same sources as Bot modes (`-IShared -Ivendor/SFSDK/include`, the seven `Shared\Game\*.cpp`, `CollisionMesh.cpp`, the eight `Shared\Engine\Core\*.cpp`) |
 | Weapon motion | `fork\weaponmotion_selftest.cpp` | `-IShared`; header only |
 | Death cam | `fork\deathcam_selftest.cpp` | `-IShared`; header only |
+| Gun pack (6 new guns) | `fork\gunpack_selftest.cpp` | `-I. -IShared`; `Shared\Game\Rules.cpp DevContent.cpp Registry.cpp Items.cpp Shop.cpp Wear.cpp`; `Shared\Engine\Core\Config.cpp Strings.cpp FileSystem.cpp Log.cpp Json.cpp Xml.cpp Time.cpp Crypto.cpp` |
 | Combat | `fork\combat_selftest.cpp` | `-IShared -Ivendor/SFSDK/include`; `Shared\Game\Rules.cpp DevContent.cpp Registry.cpp Shop.cpp Items.cpp Wear.cpp Movement.cpp`; `Shared\Engine\Physics\CollisionMesh.cpp`; `Shared\Engine\Core\Config.cpp Strings.cpp FileSystem.cpp Log.cpp Json.cpp Xml.cpp Time.cpp Crypto.cpp` |
 | UI layout | `fork\ui_layout_selftest.cpp` | `-IShared` (C++17 is enough); header only |
 | HUD v2 | `fork\hud_v2_selftest.cpp` | `-IShared` (C++17 is enough); header only |
+| Minimap | `fork\minimap_selftest.cpp` | `-IShared`; header only |
+| Perf budget and overlay | `fork\perf_selftest.cpp` | `-IShared`; header only |
+| Perf round 2 | `fork\perf_round2_selftest.cpp` | `-IShared`; header only (includes `fork\perf_round2_scenario.hpp`) |
 | Movement | `fork\movement_selftest.cpp` | `-IShared -Ivendor/SFSDK/include`; `Shared\Game\Movement.cpp Shared\Engine\Physics\CollisionMesh.cpp` |
 | Options | `fork\options_selftest.cpp` | `-IShared -IClient/Source -Ivendor/SFSDK/include`; `Client\Source\Game\Settings.cpp`; `Client\Source\Engine\Platform\Input.cpp Gamepad.cpp`; `Shared\Engine\Core\Config.cpp Strings.cpp FileSystem.cpp Log.cpp` |
 | Keybinds | `fork\keybinds_selftest.cpp` | same sources and flags as Options |
 | Bot modes | `fork\bot_modes_selftest.cpp` | same sources as Combat (`-IShared -Ivendor/SFSDK/include`, the seven `Shared\Game\*.cpp`, `CollisionMesh.cpp`, the eight `Shared\Engine\Core\*.cpp`) |
-| Frag grenade | `fork\grenade_selftest.cpp` | `-IShared -IServer/Source -Ivendor/SFSDK/include -Ivendor`; the eleven `Server\Source\*.cpp` (not `main.cpp`), `Shared\Game`, `Shared\Engine` and `Shared\SF` `*.cpp` (not `CrashHandler.cpp`, `Embedded.cpp`), `vendor\SFSDK\src\**\*.cpp` |
+| Frag grenade | `fork\grenade_selftest.cpp` | `-IShared -IServer/Source -Ivendor/SFSDK/include -Ivendor -Ivendor/stb`; the eleven `Server\Source\*.cpp` (not `main.cpp`), `Shared\Game`, `Shared\Engine` and `Shared\SF` `*.cpp` (not `CrashHandler.cpp`, `Embedded.cpp`), `vendor\SFSDK\src\**\*.cpp` |
 | Throwables (smoke, flash) | `fork\throwables_selftest.cpp` | same sources as Frag grenade |
 | Shot feedback | `fork\feedback_selftest.cpp` | `-IShared`; header only |
 | Aim assist / controller | `fork\aimassist_selftest.cpp` | same sources as Options (`-IShared -IClient/Source -Ivendor/SFSDK/include`) |
 | Transitions | `fork\transitions_selftest.cpp` | `-IShared` (C++17 is enough); header only |
 | Online LAN discovery | `fork\online_selftest.cpp` | `-IShared\Game`; header only (uses Winsock on Windows) |
-| Map load | `tools\mapload_test.cpp` | `-IShared -Ivendor/SFSDK/include -Ivendor -Ivendor/stb`; `Shared\SF\Data.cpp Level.cpp Image.cpp Lma.cpp Model.cpp SoundTables.cpp Tables.cpp`; `Shared\Engine\Core\Log.cpp Strings.cpp`; `Shared\Engine\Physics\CollisionMesh.cpp`; `Shared\Engine\Asset\ImageDecode.cpp`; `vendor\SFSDK\src\data\*.cpp`; run with a data folder argument |
+| Map load | `tools\mapload_test.cpp` | `-IShared -Ivendor/SFSDK/include -Ivendor -Ivendor/stb`; `Shared\SF\Data.cpp Level.cpp Image.cpp Lma.cpp Model.cpp SoundTables.cpp Tables.cpp`; `Shared\Engine\Core\Log.cpp Strings.cpp`; `Shared\Engine\Physics\CollisionMesh.cpp`; `Shared\Engine\Asset\ImageDecode.cpp`; `vendor\SFSDK\src\data\*.cpp`; run with a data folder argument (it needs `area/` and `lobby/` folders) |
+| Map nav (bots round 3) | `tools\map_nav_test.cpp` | `-IShared -Ivendor/SFSDK/include -Ivendor -Ivendor/stb`; `Shared\Game\Movement.cpp`; `Shared\Engine\Physics\CollisionMesh.cpp`; `Shared\SF\Data.cpp Level.cpp Image.cpp Lma.cpp Model.cpp SoundTables.cpp Tables.cpp`; `Shared\Engine\Core\Log.cpp Strings.cpp Time.cpp`; `Shared\Engine\Asset\ImageDecode.cpp`; `vendor\SFSDK\src\data\*.cpp`; run with a data folder argument (maps from `tools\mapgen.py --all --install`) |
 
 ## Python checks
 
@@ -53,3 +58,17 @@ py -3 tools\maplayout_check.py
 `audio_check.py` checks the base cues (`audio\manifest.json`), `audio_check2.py` checks music,
 ambience and announcer cues (`audio\music_manifest.json`), and `maplayout_check.py` checks the
 generated map layouts (spawns, walkable connectivity, sightlines, cover).
+
+More checks, from `game\` on the prepared tree (after `Get-Source.ps1` / Apply-Fork):
+
+```powershell
+py -3 tools\gunmodel\check_guns.py --tree .
+py -3 fork\consistency_check.py
+py -3 -m unittest discover -s service -p "test_*.py"
+```
+
+`check_guns.py` builds a synthetic data folder, runs the six-gun installer twice and checks the
+archive, Rules rows, service catalog and audio cues. `consistency_check.py` cross-checks the
+protocol number, devcontent copy list, patch prefixes, sounds/manifest/WAVs, weapon rows vs shop
+catalog, keybind docs, HUD throwable row constants, throwable server guards and BotNav array
+bounds. `service` tests run the account/shop/ranked service unit tests.
