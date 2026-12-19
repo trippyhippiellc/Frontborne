@@ -447,6 +447,41 @@ def shot_kestrel_snd(rng):
 
 
 
+def smoke_pop_snd(rng):
+    # Smoke grenade canister pop: a dull metallic thud and a short burst of gas.
+    secs = 0.55
+    n = n_of(secs)
+    thud = [x * e for x, e in zip(lowpass(noise(n, rng), 320.0, 1), env_exp(secs, 0.05))]
+    crack = [x * e for x, e in zip(highpass(noise(n, rng), 900.0, 1), env_exp(secs, 0.035))]
+    gas = [x * e for x, e in zip(highpass(noise(n, rng), 2400.0, 1), env_exp(secs, 0.16))]
+    s = [0.9 * a + 0.5 * b + 0.35 * c for a, b, c in zip(thud, crack, gas)]
+    return normalize(fade_edges(s, 1.5, 30.0), 0.9)
+
+
+def smoke_hiss_snd(rng):
+    # Smoke cloud billowing out: a soft band-passed hiss fading over 2.5 s.
+    secs = 2.5
+    body = lowpass(highpass(noise(n_of(secs), rng), 700.0, 1), 4200.0, 1)
+    env = env_exp(secs, 0.9, attack=0.08)
+    s = [x * e * 0.65 for x, e in zip(body, env)]
+    return normalize(fade_edges(s, 8.0, 160.0), 0.62)
+
+
+def flash_bang_snd(rng):
+    # Flashbang detonation: a hard bright crack over a short low thump.
+    s = gunshot(0.8, rng, sweep=(150.0, 45.0), body_tau=0.07, crack_hz=1600.0, crack_tau=0.05, crack_amp=1.0,
+                sub_hz=40.0, sub_tau=0.16, tail_tau=0.22, tail_amp=0.28, drive=2.0, transient=1.4)
+    return normalize(fade_edges(s, 0.8, 40.0), 0.95)
+
+
+def flash_ring_snd(rng):
+    # Blinded: a high tinnitus ring that settles over 1.6 s.
+    secs = 1.6
+    ring = partials(secs, [(3150.0, 1.0, 0.9), (4720.0, 0.35, 0.5), (6300.0, 0.15, 0.35)], attack=0.01)
+    hiss = [x * e * 0.25 for x, e in zip(lowpass(noise(n_of(secs), rng), 6000.0, 1), env_exp(secs, 0.5))]
+    s = [a * 0.5 + b for a, b in zip(ring, hiss)]
+    return normalize(fade_edges(s, 2.0, 220.0), 0.55)
+
 
 def extra_cues(g):
     """Bind gen_audio.py's DSP helpers and return the sound-pass cue rows."""
@@ -488,6 +523,10 @@ def extra_cues(g):
         ("pickup_item", pickup_item_snd, "sfx", 0.7, False, "Item or weapon picked up"),
         ("radio_beep", radio_beep_snd, "sfx", 0.56, False, "Radio line intro beep"),
         ("frag_explode", frag_explode_snd, "sfx", 1.0, False, "Frag grenade explosion"),
+        ("smoke_pop", smoke_pop_snd, "sfx", 0.9, False, "Smoke grenade canister pop"),
+        ("smoke_hiss", smoke_hiss_snd, "sfx", 0.62, False, "Smoke cloud hiss"),
+        ("flash_bang", flash_bang_snd, "sfx", 0.95, False, "Flashbang detonation"),
+        ("flash_ring", flash_ring_snd, "sfx", 0.55, False, "Flashbang blinding ring"),
         ("ambience_valley", ambience_valley_snd, "ambience", 0.32, True, "Wind and distant industrial hum (loops)"),
     ]
     return out
