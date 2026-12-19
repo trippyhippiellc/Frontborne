@@ -1,0 +1,116 @@
+{
+ "generated_at": "2026-12-19T04:52:49",
+ "gun": "POCKET-9",
+ "id": "pocket",
+ "klass": "Pistol",
+ "role": "Compact semi-auto pistol, slide, 3-dot sights",
+ "original": true,
+ "format": "LMA (Shared/SF/Lma.cpp), gun mesh only, template rig/hands/clips borrowed on import",
+ "generator": "game/tools/gunmodel/gen_pack.py",
+ "template": {
+  "id": "glock23",
+  "replace_code": "A002",
+  "slot": "Secondary",
+  "klass": "Pistol"
+ },
+ "nodes": [
+  "SF_B_root",
+  "flame",
+  "cartridge"
+ ],
+ "muzzle_node_mm": [
+  102.0,
+  0.0,
+  0.0
+ ],
+ "eject_node_mm": [
+  34.0,
+  12.0,
+  14.5
+ ],
+ "native_units_per_mm": 0.429185,
+ "triangles": 2752,
+ "vertices": 5370,
+ "lma": {
+  "kind": "LMA",
+  "nodes": 3,
+  "meshes": 1,
+  "materials": 1,
+  "submeshes": 1,
+  "vertices": 5370,
+  "triangles": 2752,
+  "skinned": false,
+  "animations": 0
+ },
+ "size_mm": [
+  196.5,
+  179.0,
+  36.4
+ ],
+ "size_cm_in_game": [
+  19.6,
+  17.9,
+  3.6
+ ],
+ "bounds_mm": {
+  "min": [
+   -94.5,
+   -147.0,
+   -18.2
+  ],
+  "max": [
+   102.0,
+   32.0,
+   18.2
+  ]
+ },
+ "texture": {
+  "atlas_px": 512,
+  "style": "polymer",
+  "bands": {
+   "POLY": [
+    0,
+    0,
+    512,
+    144
+   ],
+   "STEEL": [
+    0,
+    144,
+    512,
+    272
+   ],
+   "DARK": [
+    0,
+    272,
+    512,
+    368
+   ],
+   "RUBBER": [
+    0,
+    368,
+    512,
+    416
+   ],
+   "ACCENT": [
+    0,
+    416,
+    512,
+    448
+   ],
+   "DECAL": [
+    0,
+    448,
+    512,
+    512
+   ]
+  }
+ },
+ "files": {
+  "sf_a_g_pocket.lma": 227042,
+  "sf_a_g_pocket.png": 88846,
+  "sf_a_g_pocket.obj": 569689,
+  "sf_a_g_pocket.mtl": 174,
+  "sf_a_g_pocket.glb": 189924
+ }
+}
