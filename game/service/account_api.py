@@ -292,6 +292,10 @@ def handle_account_path(self, method, path, body, acc):
                              "owned_forces": list(acc.get("owned_forces", [])), "owned_items": list(acc.get("owned_items", [])),
                              "owned_attachments": list(acc.get("owned_attachments", [])),
                              "attachments": {code: dict(slots) for code, slots in acc.get("attachments", {}).items()},
+                             "owned_camos": list(acc.get("owned_camos", [])),
+                             "camos": dict(acc.get("camos", {})),
+                             "owned_looks": list(acc.get("owned_looks", [])),
+                             "look": str(acc.get("look", "LOOK01") or "LOOK01"),
                              "force": int(acc.get("force", 0)), "equipped_items": list(acc.get("equipped_items", [])),
                              "me": progression._account_me(s, acc)})
         return True
@@ -299,10 +303,12 @@ def handle_account_path(self, method, path, body, acc):
         if not self.rate_guard("loadout", acc["id"]):
             return True
         weapons = body.get("weapons", body.get("loadout", body.get("slots")))
-        ok, text = progression.save_loadout(s, acc, weapons, body.get("force"), body.get("equipped"), body.get("attachments"))
+        ok, text = progression.save_loadout(s, acc, weapons, body.get("force"), body.get("equipped"), body.get("attachments"),
+                                       body.get("camos"), body.get("look"))
         if ok:
             self.send_json(200, {"ok": True, "text": text, "loadout": list(acc["loadout"]),
                                  "attachments": {code: dict(slots) for code, slots in acc.get("attachments", {}).items()},
+                                 "camos": dict(acc.get("camos", {})), "look": str(acc.get("look", "LOOK01") or "LOOK01"),
                                  "me": progression._account_me(s, acc)})
         else:
             self.fail(400, text)
