@@ -99,7 +99,7 @@ The engine reads archives highest number first; `weapon_900.sff` holds pack guns
 | `fb_pack.py` | Python 3 | pack export folder into a `.sff` archive, optionally borrowing rig/hands/clips/`.sfc`/`.sfm` from a template weapon |
 | `fb_make_test_asset.py` | Blender | builds the labelled pipeline test asset |
 | `check_pipeline.py` | Python 3 | runs the whole chain end to end and prints a pass/fail summary |
-| `test_asset/` | — | small Blender-made **pipeline test** fixture, not game content (see its README) |
+| `test_asset/` | — | small Blender-made **pipeline test** fixture reports, not game content (see its README) |
 
 All scripts are command-line only, meant to run headless:
 `blender -b --python-exit-code 1 <file.blend> --python <script.py> -- <args>`.
@@ -280,13 +280,15 @@ rather than modelling. That approach is not reused here.
 
 ## 8. Test asset and what was tested
 
-`test_asset/` holds the small Blender-made fixture: `pipeline_test.lma` (bevelled block +
+`test_asset/` holds the small Blender-made fixture reports: `manifest.json`,
+`validate_lma.json` and `scene_report.json` for the pipeline test asset (bevelled block +
 bevelled collar, 2 parts, 232 triangles, 290 exported vertices, 5 nodes, 1 atlas material,
-sockets `SF_B_root`, `flame`, `cartridge`), `pipeline_test_tex.png` (generated 256x256 atlas),
-`manifest.json`, `validate_lma.json` and `scene_report.json`. It is clearly a pipeline test,
-not a game asset. The source `.blend` (with the hidden FONT label "PIPELINE TEST ASSET - NOT A
-GAME ASSET"), the full-size renders and `sheet.png` are rebuilt by `check_pipeline.py` into its
-build folder and are not committed, to keep the repo small.
+sockets `SF_B_root`, `flame`, `cartridge`; material `EMFX Default`, layer `pipeline_test_tex`).
+It is clearly a pipeline test, not a game asset. The source `.blend` (with the hidden FONT label
+"PIPELINE TEST ASSET - NOT A GAME ASSET"), the exported `pipeline_test.lma` (14,555 bytes,
+sha256 in the manifest), the generated 256x256 `pipeline_test_tex.png`, the renders and
+`sheet.png` are rebuilt by `check_pipeline.py` into its build folder and are not committed,
+to keep the repo small.
 
 `check_pipeline.py` was run end to end with Blender 4.5.9 and `lma_check`, every step reported
 OK:
@@ -351,6 +353,6 @@ OK:
    against real data.
 3. Confirm the desired weapon material/atlas convention for production (single 512-1024 px
    atlas, layer stem naming, material name `EMFX Default`) and whether custom skins should rely
-   on the in-shader camo params or on painted atlases.
+   on the in-slot camo params or on painted atlases.
 4. Decide whether `MODEL_FORMAT.md` should be updated by its owner with the weapon scale/frame,
    UV-set limit, texture lookup order and mesh-naming notes listed in section 7.
