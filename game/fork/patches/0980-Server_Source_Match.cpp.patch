@@ -1,0 +1,29 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -1448,6 +1448,13 @@
+                 ++me->bad_actions;
+                 break;
+             }
++            // View angles: the client's own look clamps pitch to +-88 degrees, so a pitch outside
++            // +-90 is impossible. Ignore the input and count it for review (the next honest packet
++            // carries on).
++            if (in.pitch < -90.0f || in.pitch > 90.0f || std::fabs(in.yaw) > 720.0f) {
++                ++me->bad_actions;
++                break;
++            }
+             // A soldier cannot outrun kMaxSpeed (a downed one crawls): an impossible velocity report
+             // is ignored (and the next honest packet carries on).
+             const float move_cap = me->downed ? kBrCrawlSpeed : kMaxSpeed;
+@@ -1737,8 +1744,10 @@
+             for (auto& [vid, hurt] : total)
+                 if (Player* victim = player(vid)) apply_damage(*me, *victim, hurt.amount, hurt.zone, s.weapon, false, now, hurt.how);
+             // Nobody reported hit: the bullet is followed through the walls it can pass, for a
+-            // soldier the shooter was never told of.
+-            if (s.hits.empty() && w->pellets <= 1 && eng::length(s.end - s.origin) > 1.0f) blind_wall_shot(*me, *w, eye, eye + (s.end - s.origin), now);
++            // soldier the shooter was never told of. The direction comes from the shot's own
++            // server-checked direction, never from the reported end point alone.
++            const float shot_len = std::min(eng::length(s.end - eye), w->range);
++            if (s.hits.empty() && w->pellets <= 1 && shot_len > 1.0f) blind_wall_shot(*me, *w, eye, eye + shot_dir * shot_len, now);
+             break;
+         }
+         case Msg::Throw: {
