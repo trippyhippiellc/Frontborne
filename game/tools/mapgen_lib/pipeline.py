@@ -42,6 +42,7 @@ def build_map(src_path, verify=None):
         b.build_wall(wl)
     for cv in b.covers:
         b.build_cover(cv)
+    b.build_platforms()
     for lm in b.landmarks:
         b.build_landmark(lm)
     spawns = b.resolve_spawns()
@@ -67,6 +68,7 @@ def build_map(src_path, verify=None):
         "batches_render": _count_batches(b),
         "materials": len(b.mats_used), "props": len(b.props),
         "buildings": len(b.buildings), "covers": len(b.covers), "walls": len(b.walls), "landmarks": len(b.landmarks),
+        "platforms": len(b.src.get("platforms", [])),
         "roads": len(b.roads), "loot_spots": len(src.get("loot", [])),
         "spawns": {"red": len(spawns["red"]), "blue": len(spawns["blue"]), "personal": len(spawns["personal"])},
         "bounds_cm": {"min": [-b.hx * 100, 0, -b.hz * 100], "max": [b.hx * 100, 60 * 100, b.hz * 100]},

@@ -2,11 +2,41 @@
  "id": "iron_valley",
  "title": "Iron Valley",
  "objective": "BattleRoyale",
- "modes": ["battleroyale", "teamdeathmatch", "singlebattle"],
- "size": [1200, 1200],
+ "modes": [
+  "battleroyale",
+  "teamdeathmatch",
+  "singlebattle"
+ ],
+ "size": [
+  1200,
+  1200
+ ],
  "grid": 10,
  "background": "grass",
  "sky": "morning2",
- "sun": {"dir": [-0.38, -0.82, 0.43], "colour": [0.82, 0.78, 0.7], "ambient": [0.55, 0.56, 0.6]},
- "parts": ["iron_valley/terrain.json", "iron_valley/buildings.json", "iron_valley/cover.json", "iron_valley/props.json", "iron_valley/loot.json"]
+ "sun": {
+  "dir": [
+   -0.38,
+   -0.82,
+   0.43
+  ],
+  "colour": [
+   0.82,
+   0.78,
+   0.7
+  ],
+  "ambient": [
+   0.55,
+   0.56,
+   0.6
+  ]
+ },
+ "parts": [
+  "iron_valley/terrain.json",
+  "iron_valley/buildings.json",
+  "iron_valley/cover.json",
+  "iron_valley/props.json",
+  "iron_valley/loot.json",
+  "iron_valley/compounds.json"
+ ]
 }

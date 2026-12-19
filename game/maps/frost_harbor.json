@@ -36,6 +36,7 @@
   "frost_harbor/buildings.json",
   "frost_harbor/cover.json",
   "frost_harbor/props.json",
-  "frost_harbor/loot.json"
+  "frost_harbor/loot.json",
+  "frost_harbor/compounds.json"
  ]
 }
