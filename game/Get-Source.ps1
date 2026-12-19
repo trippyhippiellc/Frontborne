@@ -49,4 +49,191 @@ function Move-Dir([string]$From, [string]$To) {
     try {
         Move-Item -LiteralPath $From -Destination $To -Force
     } catch {
-        # Works when TEMP and t
+        # Works when TEMP and the game folder are on different drives.
+        Copy-Item -LiteralPath $From -Destination $To -Recurse -Force
+        Remove-Item -LiteralPath $From -Recurse -Force
+    }
+}
+
+if (Test-SourceReady) {
+    Write-Host 'Frontborne source tree and build dependencies are already prepared.'
+    exit 0
+}
+
+# Setup is about to run: drop any old ready marker so a failed run never looks finished.
+Remove-Item -LiteralPath (Join-Path $Root 'fork\.ready') -Force -ErrorAction SilentlyContinue
+
+$py = Get-Command 'py' -ErrorAction SilentlyContinue
+if (-not $py) {
+    Write-Host 'ERROR: py (Python Launcher) was not found on PATH.' -ForegroundColor Red
+    Write-Host 'Install Python 3 from https://www.python.org/downloads/windows/ with the "py launcher" option.'
+    exit 1
+}
+
+Write-Host "Frontborne fork setup: pinned OpenSF base $ClientCommit"
+if (-not (Test-Path -LiteralPath $Zip)) {
+    Write-Host 'Downloading the pinned upstream source archive...'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $ZipUrl -OutFile $Zip -UseBasicParsing
+}
+if (-not (Test-Path -LiteralPath $Zip) -or ((Get-Item -LiteralPath $Zip).Length -lt 1000000)) {
+    Write-Host 'ERROR: the source archive download failed or is too small.' -ForegroundColor Red
+    Write-Host "Download it by hand from $ZipUrl and save it as $Zip, then run this script again."
+    exit 1
+}
+
+$Stage = Join-Path $env:TEMP ("frontborne-stage-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $Stage -Force | Out-Null
+try {
+    Write-Host 'Extracting the upstream source...'
+    $TarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
+    $Extracted = $null
+    if (Test-Path -LiteralPath $TarExe) {
+        & $TarExe -xf $Zip -C $Stage
+        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $Stage $ZipRoot))) {
+            $Extracted = Join-Path $Stage $ZipRoot
+        }
+    }
+    if (-not $Extracted) {
+        if (Test-Path -LiteralPath (Join-Path $Stage $ZipRoot)) {
+            $Extracted = Join-Path $Stage $ZipRoot
+        } else {
+            # Windows tar failed or is missing: use PowerShell's slower Expand-Archive.
+            Expand-Archive -LiteralPath $Zip -DestinationPath $Stage -Force
+            $Extracted = Join-Path $Stage $ZipRoot
+        }
+    }
+    if (-not (Test-Path -LiteralPath $Extracted)) {
+        throw 'The pinned source archive did not extract as expected.'
+    }
+    $ExtractedFull = (Resolve-Path -LiteralPath $Extracted).Path
+
+    # Top-level names owned by the Frontborne fork layer: never overwrite them.
+    $KeepTop = @(
+        'README.md', '.gitignore', '.gitattributes',
+        'Build Frontborne.cmd', 'Play Frontborne.cmd', 'Build-Frontborne.ps1',
+        'Get-Source.ps1', 'fork', 'launcher', 'service', 'devconsole', 'Dev Console.cmd'
+    )
+    $SkipDirs = @('vendor', 'Client/Content')
+    $copied = 0
+    Write-Host 'Copying the pinned source tree into game\...'
+    foreach ($f in Get-ChildItem -LiteralPath $Extracted -Recurse -File -Force) {
+        $rel = $f.FullName.Substring($ExtractedFull.Length + 1).Replace('\', '/')
+        $top = $rel.Split('/')[0]
+        if ($KeepTop -contains $top) { continue }
+        $skip = $false
+        foreach ($d in $SkipDirs) {
+            if ($rel -eq $d -or $rel.StartsWith($d + '/')) { $skip = $true; break }
+        }
+        if ($skip) { continue }
+        $dest = Join-Path $Root ($rel.Replace('/', '\'))
+        $destDir = Split-Path -Parent $dest
+        if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+        Copy-Item -LiteralPath $f.FullName -Destination $dest -Force
+        $copied++
+    }
+    Write-Host "  copied $copied upstream files."
+
+    # Build dependencies and the two fidelity art files.
+    if (-not (Test-Path -LiteralPath (Join-Path $Root 'vendor\VanGUI\cmake'))) {
+        Write-Host 'Installing vendor/ (prebuilt third-party SDKs, about 130 MB)...'
+        Move-Dir (Join-Path $Extracted 'vendor') (Join-Path $Root 'vendor')
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $Root 'Client\Content\fidelity'))) {
+        Write-Host 'Installing Client\Content\fidelity...'
+        $contentSrc = Join-Path $Extracted 'Client\Content'
+        if (Test-Path -LiteralPath (Join-Path $contentSrc 'fidelity')) {
+            Move-Dir $contentSrc (Join-Path $Root 'Client\Content')
+        }
+    }
+
+    # Home.cpp is kept in fork\home as three text parts; join them into place (always overwrite).
+    $homeParts = @('fork\home\Home.cpp.1', 'fork\home\Home.cpp.2', 'fork\home\Home.cpp.3')
+    $homeDest = Join-Path $Root 'Client\Source\Game\Screens\Home.cpp'
+    $homeText = ''
+    foreach ($part in $homeParts) {
+        $partPath = Join-Path $Root $part
+        if (-not (Test-Path -LiteralPath $partPath)) { throw ('Home.cpp part missing: ' + $part) }
+        $homeText += [System.IO.File]::ReadAllText($partPath)
+    }
+    $homeDir = Split-Path -Parent $homeDest
+    if (-not (Test-Path -LiteralPath $homeDir)) { New-Item -ItemType Directory -Path $homeDir -Force | Out-Null }
+    [System.IO.File]::WriteAllText($homeDest, $homeText, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host '  wrote Client\Source\Game\Screens\Home.cpp from fork\home parts.'
+
+    # New C++ sources kept with the fork layer (Round 10): copied into the tree before the patches.
+    foreach ($f in @('DevContent.hpp', 'DevContent.cpp', 'SoldierHit.hpp', 'SoldierHit.cpp', 'Smoothness.hpp', 'ThirdPersonCamera.hpp', 'HudLayout.hpp', 'UiLayout.hpp', 'Attachments.hpp', 'Cosmetics.hpp', 'WeaponMotion.hpp', 'MatchRules.hpp', 'DeathCam.hpp', 'Combat.hpp', 'HudFeedback.hpp', 'BotModes.hpp')) {
+        $src = Join-Path $Root ('fork\devcontent\' + $f)
+        if (Test-Path -LiteralPath $src) {
+            Copy-Item -LiteralPath $src -Destination (Join-Path $Root ('Shared\Game\' + $f)) -Force
+            Write-Host "  wrote Shared\Game\$f from fork\devcontent."
+        }
+    }
+
+    # Round 12 (real online multiplayer): new files for hosting, LAN discovery and the Servers screen.
+    $onlineFiles = @(
+        @('LanDiscovery.hpp', 'Shared\Game\LanDiscovery.hpp'),
+        @('Hosting.hpp', 'Client\Source\Game\Net\Hosting.hpp'),
+        @('Hosting.cpp', 'Client\Source\Game\Net\Hosting.cpp')
+    )
+    foreach ($pair in $onlineFiles) {
+        $src = Join-Path $Root ('fork\online\' + $pair[0])
+        $dst = Join-Path $Root $pair[1]
+        if (-not (Test-Path -LiteralPath $src)) { throw ('fork\online\' + $pair[0] + ' is missing.') }
+        $dstDir = Split-Path -Parent $dst
+        if (-not (Test-Path -LiteralPath $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
+        Copy-Item -LiteralPath $src -Destination $dst -Force
+        Write-Host ('  wrote ' + $pair[1] + ' from fork\online.')
+    }
+
+    # The Servers screen is kept in fork\online as three text parts (each file stays small, same
+    # idea as Home.cpp); join them into Client\Source\Game\Screens\Servers.cpp before the patches.
+    $srvParts = @('fork\online\Servers.part1.inc', 'fork\online\Servers.part2.inc', 'fork\online\Servers.part3.inc')
+    $srvText = ''
+    foreach ($part in $srvParts) {
+        $partPath = Join-Path $Root $part
+        if (-not (Test-Path -LiteralPath $partPath)) { throw ('Servers.cpp part missing: ' + $part) }
+        $srvText += [System.IO.File]::ReadAllText($partPath)
+    }
+    $srvDir = Join-Path $Root 'Client\Source\Game\Screens'
+    if (-not (Test-Path -LiteralPath $srvDir)) { New-Item -ItemType Directory -Path $srvDir -Force | Out-Null }
+    [System.IO.File]::WriteAllText((Join-Path $srvDir 'Servers.cpp'), $srvText, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host '  wrote Client\Source\Game\Screens\Servers.cpp from fork\online parts.'
+
+    # Apply the Frontborne fork layer (patches against the pinned base).
+    Write-Host 'Applying the Frontborne fork (dev bypass, launcher hooks, Home menu, server mode)...'
+    & $py.Source -3 (Join-Path $Root 'fork\Apply-Fork.py') $Root
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not apply the Frontborne fork patches to the pinned source.'
+    }
+    # Original audio (Round 13): game\audio\manifest.json is in the repo; the 26 small WAV cues are
+    # written by the generator into game\audio (deterministic, about 4 s, standard library only).
+    Write-Host 'Generating the original sound cues (game\audio)...'
+    & $py.Source -3 (Join-Path $Root 'tools\gen_audio.py')
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not generate the original sound cues (game\audio).'
+    }
+    # Audio pass 2: music, per-map ambience and announcer (tools/audio_music.py writes
+    # game\audio\music\*.wav and game\audio\music_manifest.json, deterministic, about 20 s).
+    Write-Host 'Generating the music, per-map ambience and announcer cues (game\audio\music)...'
+    & $py.Source -3 (Join-Path $Root 'tools\audio_music.py')
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not generate the music, ambience and announcer cues (game\audio).'
+    }
+    # Marker: only a complete setup (base copied, Home.cpp written, all patches applied) counts as ready.
+    [System.IO.File]::WriteAllText((Join-Path $Root 'fork\.ready'), "ready`r`n")
+
+    if (-not (Test-SourceReady)) {
+        throw 'The source tree is incomplete after setup (a required file is missing).'
+    }
+    Write-Host 'Frontborne source tree is ready.' -ForegroundColor Green
+    exit 0
+} catch {
+    Write-Host ''
+    Write-Host ('SETUP ERROR: ' + $_.Exception.Message) -ForegroundColor Red
+    Write-Host ''
+    exit 1
+} finally {
+    if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force -ErrorAction SilentlyContinue }
+}
