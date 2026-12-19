@@ -1,0 +1,13 @@
+# Generated files: run "py -3 build_v3.py" and "py -3 render_previews_v3.py" to create them.
+# The preview PNGs under preview/ ARE committed (they are small and quantized); the model,
+# textures, exports and stats dumps are not.
+shared_tex/
+standard/
+operators/*/frontborne_*.lma
+operators/*/frontborne_*.json
+operators/*/fb_*.png
+operators/*/export/
+operators/*/_tex_meta.json
+operators/*/__pycache__/
+__pycache__/
+*.pyc
