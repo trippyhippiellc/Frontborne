@@ -345,3 +345,181 @@ void begin_ranked(App& app, const RankedMatch& m) {
     toast(Toast::Info, "Ranked match #%u found.", unsigned(m.id));
     app.connect(row);
 }
+// ── Ranked ──────────────────────────────────────────────────────────────────────
+
+void draw_ranked(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const lay::Rect pn = lay::panel();
+    const lay::Ranked g = lay::ranked();
+    const float x = pn.x, y = pn.y, w = pn.w, h = pn.h;
+    panel(dl, x, y, w, h, nullptr);
+    heading(dl, g.head.x, y + lay::kHeadTitleY, "RANKED", "Solo Queue");
+    if (chip("##ranked_tab_queue", g.tab[0].x, g.tab[0].y, g.tab[0].w, g.tab[0].h, "QUEUE", nullptr, st.home_ranked_tab == 0, true, 6)) st.home_ranked_tab = 0;
+    if (chip("##ranked_tab_board", g.tab[1].x, g.tab[1].y, g.tab[1].w, g.tab[1].h, "LEADERBOARD", nullptr, st.home_ranked_tab == 1, true, 6)) {
+        st.home_ranked_tab = 1;
+        s.request_ranked_leaderboard();
+    }
+    dl->AddLine(stage(x + lay::kPad, y + lay::kDividerY), stage(x + w - lay::kPad, y + lay::kDividerY), col(p.bevel, 0.8f), px(1.0f));
+    const bool online = !s.dev_profile() && s.tv.signed_in;
+    if (!online) {
+        text(dl, font_heading(), 26, x + lay::kPad, y + 168, col(p.text), "SIGN IN TO PLAY RANKED");
+        text(dl, font_body(), lay::kFontLabel - 1, x + lay::kPad, y + 214, col(p.text_dim), "Needs a Frontborne account and the online service.");
+        if (chip("##ranked_back_offline", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_ranked = false;
+        return;
+    }
+    if (st.home_ranked_tab == 1) {
+        if (!s.ranked_board_known && !s.ranked_board_loading) s.request_ranked_leaderboard();
+        const float tx = x + 48;
+        const float hy = y + 128;
+        text(dl, font_bold(), lay::kFontSmall, tx, hy, col(p.text_dim), "#");
+        text(dl, font_bold(), lay::kFontSmall, tx + 64, hy, col(p.text_dim), "PLAYER");
+        text(dl, font_bold(), lay::kFontSmall, tx + 540, hy, col(p.text_dim), "RANK");
+        text(dl, font_bold(), lay::kFontSmall, tx + 850, hy, col(p.text_dim), "RATING");
+        text(dl, font_bold(), lay::kFontSmall, tx + 1020, hy, col(p.text_dim), "W-L");
+        dl->AddLine(stage(tx, y + 154), stage(x + w - 48, y + 154), col(p.bevel, 0.7f), px(1.0f));
+        if (!s.ranked_board_known) {
+            text(dl, font_body(), lay::kFontLabel, tx, y + 176, col(p.text_dim), s.ranked_error.empty() ? "Loading leaderboard..." : s.ranked_error.c_str());
+        } else if (s.ranked_board.empty()) {
+            text(dl, font_body(), lay::kFontLabel, tx, y + 176, col(p.text_dim), "No ranked results yet.");
+        } else {
+            const int count = std::min<int>(g.board_rows, int(s.ranked_board.size()));
+            for (int i = 0; i < count; ++i) {
+                const RankedBoardRow& r = s.ranked_board[size_t(i)];
+                const float ry = y + g.board_top + float(i) * g.board_row;
+                if (i % 2 == 0) dl->AddRectFilled(stage(tx - 12, ry - 5), stage(x + w - 40, ry + 25), VAN_COL32(255, 255, 255, 10));
+                text(dl, font_bold(), lay::kFontBody, tx, ry, col(p.text_dim), std::to_string(r.rank).c_str());
+                text(dl, font_bold(), lay::kFontLabel, tx + 64, ry, col(i == 0 ? p.gold_bright : p.text), r.name.c_str());
+                text(dl, font_body(), lay::kFontBody, tx + 540, ry, col(p.gold), r.label.c_str());
+                text(dl, font_bold(), lay::kFontBody, tx + 850, ry, col(p.text), std::to_string(r.rating).c_str());
+                text(dl, font_body(), lay::kFontBody, tx + 1020, ry, col(p.text_dim), eng::str::format("%d-%d", r.wins, r.losses).c_str());
+            }
+        }
+    } else {
+        const RankedProfile& rp = s.ranked;
+        // Left: your rank and last results.
+        text(dl, font_bold(), lay::kFontSmall, x + 48, y + 124, col(p.text_dim), "YOUR RANK");
+        if (rp.known) {
+            text(dl, font_heading(), lay::kFontTitle, x + 48, y + 146, col(p.gold_bright), rp.label.c_str());
+            float cy = y + 210;
+            stat_tile(dl, x + 48, cy, 210, 80, "RATING", std::to_string(rp.rating), true);
+            stat_tile(dl, x + 270, cy, 180, 80, "BEST", std::to_string(rp.best));
+            stat_tile(dl, x + 462, cy, 180, 80, "WINS", std::to_string(rp.wins));
+            stat_tile(dl, x + 654, cy, 180, 80, "LOSSES", std::to_string(rp.losses));
+            cy += 114;
+            text(dl, font_bold(), lay::kFontSmall, x + 48, cy, col(p.text_dim), "LAST RESULTS");
+            cy += 28;
+            if (rp.history.empty()) {
+                text(dl, font_body(), lay::kFontBody, x + 48, cy, col(p.text_dim), "No ranked matches yet.");
+            } else {
+                const int count = std::min<int>(5, int(rp.history.size()));
+                for (int i = 0; i < count; ++i) {
+                    const RankedHistoryEntry& e = rp.history[size_t(i)];
+                    const char* result = e.result.empty() ? "result" : e.result.c_str();
+                    const std::string delta = e.delta >= 0 ? "+" + std::to_string(e.delta) : std::to_string(e.delta);
+                    const std::string line = std::string(result) + "   " + delta + "   ->   " + std::to_string(e.rating);
+                    const VanVec4 c = e.result == "win" ? p.good : (e.result == "loss" ? p.bad : p.text_dim);
+                    text(dl, font_body(), lay::kFontBody, x + 48, cy, col(c), line.c_str());
+                    cy += 28;
+                }
+            }
+        } else {
+            text(dl, font_body(), lay::kFontLabel, x + 48, y + 178, col(p.text_dim), s.ranked_error.empty() ? "Loading rank..." : s.ranked_error.c_str());
+        }
+        // Right: the queue card.
+        const lay::Rect q = g.queue;
+        dl->AddRectFilled(stage(q.x, q.y), stage(q.x + q.w, q.y + q.h), VAN_COL32(13, 19, 27, 235));
+        dl->AddRect(stage(q.x, q.y), stage(q.x + q.w, q.y + q.h), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+        dl->AddRectFilled(stage(q.x, q.y), stage(q.x + 92, q.y + 4), col(p.gold));
+        icon(dl, 6, q.x + 64, q.y + 78, 34.0f, col(p.gold_bright));
+        text(dl, font_display(), 34, q.x + lay::kPad, q.y + 122, col(p.text), "FIND A MATCH");
+        text(dl, font_bold(), lay::kFontSmall, q.x + lay::kPad, q.y + 176, col(p.text_dim), "SOLO  /  TEAM DEATHMATCH  /  1P");
+        if (s.ranked_queue.searching) {
+            const RankedQueue& rq = s.ranked_queue;
+            text(dl, font_heading(), 26, q.x + lay::kPad, q.y + 222, col(p.gold_bright),
+                 eng::str::format("%us   POSITION %d OF %d", unsigned(rq.since), rq.position, rq.size).c_str());
+            text(dl, font_body(), lay::kFontBody - 1, q.x + lay::kPad, q.y + 262, col(p.text_dim), rq.message.empty() ? "Searching..." : rq.message.c_str());
+            if (chip("##ranked_cancel", q.x + lay::kPad, q.y + q.h - 78, 220, lay::kBtnH, "CANCEL", nullptr, false, true, 0)) s.ranked_queue_cancel();
+        } else {
+            const u64 sid = ranked_pick_server(app);
+            text(dl, font_body(), lay::kFontBody - 1, q.x + lay::kPad, q.y + 214, col(p.text_dim), sid ? "Ranked server online." : "No ranked server online.");
+            if (s.tv.ranked_dev_bots) {
+                if (chip("##ranked_devbots", q.x + lay::kPad, q.y + 246, 220, 50, st.home_ranked_dev ? "DEV BOTS ON" : "DEV BOTS OFF", nullptr, st.home_ranked_dev))
+                    st.home_ranked_dev = !st.home_ranked_dev;
+            }
+            if (play_button("##ranked_queue", q.x + q.w - lay::kPad - 228, q.y + q.h - 88, 228, 64, "QUEUE", true)) {
+                s.ranked_queue_join(sid, s.tv.ranked_dev_bots && st.home_ranked_dev, st.home_ranked_mode == 1 ? "sd" : "tdm");
+                st.ranked_poll_at = app.now() + 1.0;
+            }
+        }
+    }
+    if (!s.ranked_error.empty()) text(dl, font_body(), lay::kFontBody - 1, x + 48, y + h - 40, col(p.warn), s.ranked_error.c_str());
+    if (chip("##ranked_back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_ranked = false;
+}
+
+// ── Battle Royale ───────────────────────────────────────────────────────────────
+
+void draw_br_panel(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const lay::Rect pn = lay::panel();
+    const lay::Br g = lay::br();
+    const float x = pn.x, y = pn.y, w = pn.w, h = pn.h;
+    panel(dl, x, y, w, h, nullptr);
+    heading(dl, g.head.x, y + lay::kHeadTitleY, "BATTLE ROYALE", "Drop In");
+    dl->AddLine(stage(x + lay::kPad, y + lay::kDividerY), stage(x + w - lay::kPad, y + lay::kDividerY), col(p.bevel, 0.8f), px(1.0f));
+
+    const bool br_online = !s.dev_profile() && s.tv.signed_in;
+    text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_mode_y, col(p.text_dim), "MODE");
+    if (chip("##br_unranked", g.mode[0].x, g.mode[0].y, g.mode[0].w, g.mode[0].h, "UNRANKED", nullptr, st.home_br_ranked == 0)) st.home_br_ranked = 0;
+    if (chip("##br_ranked", g.mode[1].x, g.mode[1].y, g.mode[1].w, g.mode[1].h, "RANKED", "PLACEMENT", st.home_br_ranked == 1, br_online)) st.home_br_ranked = 1;
+
+    text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_squad_y, col(p.text_dim), "SQUAD");
+    if (chip("##br_solo", g.squad[0].x, g.squad[0].y, g.squad[0].w, g.squad[0].h, "SOLO", nullptr, st.home_br_squad == 0)) st.home_br_squad = 0;
+    if (chip("##br_duo", g.squad[1].x, g.squad[1].y, g.squad[1].w, g.squad[1].h, "DUO", "2", st.home_br_squad == 1)) st.home_br_squad = 1;
+    if (chip("##br_trio", g.squad[2].x, g.squad[2].y, g.squad[2].w, g.squad[2].h, "TRIO", "3", st.home_br_squad == 2)) st.home_br_squad = 2;
+    if (chip("##br_squad", g.squad[3].x, g.squad[3].y, g.squad[3].w, g.squad[3].h, "SQUAD", "4", st.home_br_squad == 3)) st.home_br_squad = 3;
+
+    // Participants and match length come from the map's BR config (br_maps.cfg).
+    const BrConfig brc = br_load_config("");
+    text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_match_y, col(p.text_dim), "MATCH");
+    const std::string info = eng::str::format("%d players  /  %d min  /  random drop", brc.participants, int(brc.match_seconds / 60.0f + 0.5f));
+    dl->AddRectFilled(stage(g.match.x, g.match.y), stage(g.match.x + g.match.w, g.match.y + g.match.h), VAN_COL32(12, 18, 26, 235));
+    dl->AddRect(stage(g.match.x, g.match.y), stage(g.match.x + g.match.w, g.match.y + g.match.h), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+    text(dl, font_bold(), lay::kFontLabel, g.match.x + 20, g.match.y + (g.match.h - lay::kFontLabel * 1.25f) * 0.5f, col(p.text), info);
+    const bool br_searching = s.ranked_queue.searching && s.ranked_queue.mode == "br";
+    if (st.home_br_ranked == 1) {
+        if (!br_online) text(dl, font_body(), lay::kFontBody - 1, x + lay::kPad, y + g.info_y, col(p.warn), "Sign in to play ranked Battle Royale.");
+        else if (br_searching)
+            text(dl, font_bold(), lay::kFontBody - 1, x + lay::kPad, y + g.info_y, col(p.gold_bright),
+                 eng::str::format("SEARCHING  /  %us  /  POSITION %d OF %d", unsigned(s.ranked_queue.since), s.ranked_queue.position, s.ranked_queue.size).c_str());
+        else text(dl, font_body(), lay::kFontBody - 1, x + lay::kPad, y + g.info_y, col(p.gold_bright), "Ranked BR: your placement sets your rating.");
+    } else {
+        text(dl, font_body(), lay::kFontBody - 1, x + lay::kPad, y + g.info_y, col(p.text_dim), "Land with nothing. Loot, survive the storm, last one standing wins.");
+    }
+    if (chip("##br_back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_br = false;
+
+    // Right card: the zone mark and the play button.
+    const lay::Rect q = g.card;
+    dl->AddRectFilled(stage(q.x, q.y), stage(q.x + q.w, q.y + q.h), VAN_COL32(12, 18, 26, 235));
+    dl->AddRect(stage(q.x, q.y), stage(q.x + q.w, q.y + q.h), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+    dl->AddRectFilled(stage(q.x, q.y), stage(q.x + 92, q.y + 4), col(p.gold));
+    icon(dl, 1, q.x + q.w * 0.5f, q.y + 140, 82.0f, col(p.text, 0.9f), 2.8f);
+    text(dl, font_display(), 40, q.x + q.w * 0.5f, q.y + 248, col(p.text), "LAST ONE STANDING", Align::Center);
+    text(dl, font_bold(), lay::kFontSmall + 1, q.x + q.w * 0.5f, q.y + 306, col(p.gold_bright),
+         eng::str::format("SOLO  /  %d PLAYERS  /  BOTS FILL", brc.participants).c_str(), Align::Center);
+    if (br_searching && chip("##br_cancel_queue", g.cancel.x, g.cancel.y, g.cancel.w, g.cancel.h, "CANCEL", nullptr, false, true, 0)) s.ranked_queue_cancel();
+    if (play_button("##br_play", g.play.x, g.play.y, g.play.w, g.play.h, br_searching ? "SEARCHING" : "PLAY", st.home_br_ranked == 0 || br_online)) {
+        if (st.home_br_ranked == 1) {
+            const u64 sid = ranked_pick_server(app);
+            s.ranked_queue_join(sid, sid == 0 && s.tv.ranked_dev_bots, "br");
+            st.ranked_poll_at = app.now() + 1.0;
+        } else {
+            start_quick_play(app, Mode::BattleRoyale, 16, 1, 0);
+        }
+    }
+}
+
+// ── Quick Play and Training ─────────────────────────────────────────────────────
