@@ -200,7 +200,7 @@ Read from `Server/Source/Bots.cpp`, `Server/Source/Modes.cpp` (`bot_mode_goal`, 
   `1662-Server_Source_Modes.cpp.patch`.
 - Fork layer: `game/Get-Source.ps1` (adds `BotModes.hpp` to the copied devcontent list).
 - No renderer, Home/Options/UiLayout/HudFeedback, map generator or model file touched.
-  No protocol change (stays 28).
+  No protocol change in this round (the protocol was 28 then; current protocol is 38).
 
 ## Round 3: real-map navigation and stuck-proof movement (patches 1940-1943)
 
@@ -321,7 +321,7 @@ three larger/open maps had no node matching that probe, so 0/0 is "no candidate"
   `Server/Source/Bots.cpp`, `Server/Source/Modes.cpp`, `Server/Source/Maps.cpp`: pass.
 - `Apply-Fork.py` on a fresh clean checkout of `main` with the pinned upstream base: all patches
   applied, see round report for the file count.
-- No protocol change (stays 28); no renderer, Home/Options/HudFeedback/UiLayout or client visuals
+- No protocol change in this round (protocol was 28 then; current protocol is 38); no renderer, Home/Options/HudFeedback/UiLayout or client visuals
   touched.
 
 ### Not checked here
