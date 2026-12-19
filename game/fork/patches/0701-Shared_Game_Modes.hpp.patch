@@ -1,0 +1,14 @@
+--- a/Shared/Game/Modes.hpp
++++ b/Shared/Game/Modes.hpp
+@@ -266,2 +266,11 @@
+     BrSupplyLanded, // Battle Royale: a supply drop landed at `at`
++    StreakEarned,   // scorestreak (value: Streak) put in one of the soldier's slots
++    StreakUsed,     // scorestreak (value: Streak) called in by the soldier (at: where it acts)
++    AirStrikeInbound,   // an air strike called in: warning from now, lands at `at` after kStrikeWarn
++    AirStrikeHit,   // the air strike's blast at `at` (who: its owner)
++    SentryPlaced,   // a sentry turret placed at `at` (who: its owner)
++    CarrierSet,     // Search & Destroy: this attacker carries the bomb this round
++    CarrierDown,    // the bomb carrier fell: the bomb lies at `at`
++    CarrierTaken,   // an attacker took the dropped bomb up again at `at`
++    RoundMvp,       // end of a round: its best soldier (who), value: kills
+     Count

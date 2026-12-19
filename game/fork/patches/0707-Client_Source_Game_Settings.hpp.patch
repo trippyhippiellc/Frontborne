@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Settings.hpp
++++ b/Client/Source/Game/Settings.hpp
+@@ -85,6 +85,7 @@
+     TurnLeft, TurnRight,      // config.cfg ROTATE_LEFT, ROTATE_RIGHT: turning by key
+     LookUp, LookDown,         // config.cfg LOOK_UP, LOOK_DOWN
+     Item1, Item2, Item3,      // Horror Mode's items (Game/Rules.hpp HorrorItem): your side's three
++    StreakCycle, StreakUse,   // scorestreaks (Game/MatchRules.hpp): cycle the selected slot, call it in
+     Count
+ };
+ struct ActionInfo {

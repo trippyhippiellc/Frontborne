@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -62,6 +62,8 @@
+     {"item_1", "ITEM_1", "Horror item 1", '5', 0},
+     {"item_2", "ITEM_2", "Horror item 2", '6', 0},
+     {"item_3", "ITEM_3", "Horror item 3", '7', 0},
++    {"streak_cycle", "STREAK_CYCLE", "Scorestreak: next", 'V', 0},
++    {"streak_use", "STREAK_USE", "Scorestreak: call in", 'N', 0},
+ };
+ static_assert(std::size(kActions) == size_t(Action::Count));
+ 

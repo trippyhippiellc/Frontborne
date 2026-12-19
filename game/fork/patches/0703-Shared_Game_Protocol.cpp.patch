@@ -1,0 +1,10 @@
+--- a/Shared/Game/Protocol.cpp
++++ b/Shared/Game/Protocol.cpp
+@@ -123,6 +123,7 @@
+         case Msg::Request: return "Request";
+         case Msg::Spray: return "Spray";
+         case Msg::StaffShopSave: return "StaffShopSave";
++        case Msg::UseStreak: return "UseStreak";
+         case Msg::ShopStateMsg: return "ShopState";
+         case Msg::ServiceResult: return "ServiceResult";
+         case Msg::CapsuleResult: return "CapsuleResult";
