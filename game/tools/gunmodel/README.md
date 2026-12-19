@@ -220,3 +220,13 @@ Template ids are the weapon folder names from `game/service/catalog.py` (`mp5`, 
 - **Not checked:** not built or run on Windows, not viewed in the D3D11 renderer, not tried with
   the real data pack (synthetic data only), not opened in Blender. First-person pose, ADS
   alignment and reload clips use the template's `.sfc`/hands and are unverified.
+
+## 8. Put all six pack guns in the real game (patches 2020-2059)
+
+`install_guns.py` writes the six guns as permanent weapon folders into one new archive,
+`<data>/weapon/weapon_900.sff`, on the paired templates' rig, hands, clips and config. Patch 2020
+adds their rows and stats to `Shared/Game/Rules.cpp`; patches 2021-2023 add their shot cues and
+the `MatchAudio` mapping; `game/service/catalog.py` has the six shop entries. See
+`game/docs/WEAPONS.md` for the stats table, prices and the install/check commands, and run
+`check_guns.py` (installer, archive, Rules patch, catalog, audio) plus `gunpack_selftest.cpp`
+(C++ rows and stats).
