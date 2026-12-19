@@ -91,7 +91,17 @@ class CosmeticTests(unittest.TestCase):
         self.assertGreaterEqual(len(CAMOS), 4)
         self.assertLessEqual(len(CAMOS), 6)
         self.assertGreaterEqual(len(LOOKS), 5)
-        self.assertLessEqual(len(LOOKS), 6)
+        self.assertLessEqual(len(LOOKS), 10)
+        # Soldier look v3 (patches 2180-2219): four full-model looks, ids 8107-8110, buy-only.
+        v3 = [(8107, "LOOK07", "Standard V3", 900), (8108, "LOOK08", "Recon V3", 1000),
+              (8109, "LOOK09", "Heavy V3", 1500), (8110, "LOOK10", "Urban V3", 1200)]
+        by_code_l = {l["code"]: l for l in LOOKS}
+        for lid, code, name, price in v3:
+            self.assertIn(code, by_code_l)
+            self.assertEqual((by_code_l[code]["id"], by_code_l[code]["name"], by_code_l[code]["price"]),
+                             (lid, name, price))
+            self.assertFalse(by_code_l[code].get("starter"))
+            self.assertEqual(by_code_l[code]["unlock"]["metric"], "")
         codes = [c["code"] for c in CAMOS] + [l["code"] for l in LOOKS]
         ids = [c["id"] for c in CAMOS] + [l["id"] for l in LOOKS]
         self.assertEqual(len(codes), len(set(codes)))
@@ -261,6 +271,36 @@ class CosmeticTests(unittest.TestCase):
         self.assertEqual(prof["look"], "LOOK02")
         self.assertIn("CAM01", prof["owned_camos"])
         self.assertIn("LOOK02", prof["owned_looks"])
+
+    def test_v3_looks_are_bought_not_unlocked_by_play(self):
+        # Soldier look v3 looks have no play condition: maxed play stats do not grant them.
+        token, aid = self.register(coins=5000)
+        self.patch_account(aid, xp=12000, stats={"kills": 9999, "headshots": 9999, "wins": 9999})
+        code, me, _ = self.c.call("GET", "/v1/me", token=token)
+        self.assertEqual(code, 200, me)
+        for code_l in ("LOOK07", "LOOK08", "LOOK09", "LOOK10"):
+            self.assertNotIn(code_l, me["owned_looks"])
+        # Not owned yet: equip is refused.
+        code, body, _ = self.c.call("POST", "/v1/loadout", {"look": "LOOK09"}, token=token)
+        self.assertEqual(code, 400, body)
+        # Bought with coins through the same shop path, at the catalog price; one by numeric id.
+        spent = 0
+        for key, code_l, price in (("LOOK07", "LOOK07", 900), ("LOOK08", "LOOK08", 1000),
+                                   ("8109", "LOOK09", 1500), ("LOOK10", "LOOK10", 1200)):
+            code, body, _ = self.buy(token, key)
+            self.assertEqual(code, 200, body)
+            self.assertIn(code_l, body["me"]["owned_looks"])
+            spent += price
+            self.assertEqual(body["me"]["coins"], 5000 - spent)
+        # Equip one and check it persists; buying it again is refused.
+        self.assertEqual(self.buy(token, "LOOK09")[0], 409)
+        code, body, _ = self.c.call("POST", "/v1/loadout", {"look": "LOOK09"}, token=token)
+        self.assertEqual(code, 200, body)
+        self.assertEqual(body["look"], "LOOK09")
+        self.assertEqual(body["me"]["record"]["look"], "LOOK09")
+        code, body, _ = self.c.call("GET", "/v1/loadout", token=token)
+        self.assertEqual(body["look"], "LOOK09")
+        self.assertIn("LOOK09", body["owned_looks"])
 
 
 if __name__ == "__main__":
