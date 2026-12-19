@@ -1,0 +1,166 @@
+{
+ "name": "frontborne_heavy_v3",
+ "look": "heavy",
+ "title": "Heavy assault operator",
+ "format": "LMA",
+ "sample_only": true,
+ "not_in_game": true,
+ "stats": {
+  "triangles": 24108,
+  "vertices": 15665,
+  "nodes": 52,
+  "bones": 51,
+  "materials": 10,
+  "submeshes": 9,
+  "file_bytes": 1031233,
+  "original_vertices": 11858
+ },
+ "skin": {
+  "vertices": 11858,
+  "max_influences": 3,
+  "min_influences": 1,
+  "weight_sum_errors": 0,
+  "max_bone_index": 48
+ },
+ "triangles_by_part": {
+  "boots": 2064,
+  "head": 1720,
+  "molle": 1680,
+  "vest_pouches": 1616,
+  "legs": 1344,
+  "shoulders": 1168,
+  "knee_pads": 1008,
+  "knee_straps": 1008,
+  "arms": 960,
+  "helmet": 896,
+  "pauldrons": 848,
+  "vest": 780,
+  "cargo_pockets": 760,
+  "face_shield": 752,
+  "torso": 728,
+  "fingers": 640,
+  "hands": 592,
+  "armor": 576,
+  "thigh_rig": 564,
+  "belt": 532,
+  "elbow_pads": 448,
+  "vest_side": 448,
+  "vest_straps": 360,
+  "chin_strap": 344,
+  "helmet_band": 336,
+  "helmet_rim": 320,
+  "helmet_rails": 288,
+  "vest_admin": 256,
+  "back_plate": 256,
+  "vest_radio": 240,
+  "collar": 240,
+  "helmet_acc": 144,
+  "neck": 96,
+  "belt_pouches": 72,
+  "helmet_nvg": 24
+ },
+ "skeleton": {
+  "source": "sf_c_delta/sf_c_deltaforce_bone.lma",
+  "bones": 51,
+  "file": "sample_soldier_v3/delta_skeleton.json",
+  "names_match_delta": true
+ },
+ "gear": {
+  "hat": null,
+  "face_shield": true,
+  "goggles": false,
+  "pauldrons": true,
+  "vest": "bulk",
+  "sleeves": "long"
+ },
+ "materials": [
+  {
+   "index": 0,
+   "name": "EMFX Default",
+   "layer": null,
+   "texture": null
+  },
+  {
+   "index": 1,
+   "name": "fb_hvy_camo",
+   "layer": "fb_hvy_camo",
+   "texture": "fb_hvy_camo.png"
+  },
+  {
+   "index": 2,
+   "name": "fb_hvy_camo_dirty",
+   "layer": "fb_hvy_camo_dirty",
+   "texture": "fb_hvy_camo_dirty.png"
+  },
+  {
+   "index": 3,
+   "name": "fb_hvy_vest",
+   "layer": "fb_hvy_vest",
+   "texture": "fb_hvy_vest.png"
+  },
+  {
+   "index": 4,
+   "name": "fb_v3_face",
+   "layer": "fb_v3_face",
+   "texture": "fb_v3_face.png"
+  },
+  {
+   "index": 5,
+   "name": "fb_v3_skin",
+   "layer": "fb_v3_skin",
+   "texture": "fb_v3_skin.png"
+  },
+  {
+   "index": 6,
+   "name": "fb_hvy_helmet",
+   "layer": "fb_hvy_helmet",
+   "texture": "fb_hvy_helmet.png"
+  },
+  {
+   "index": 7,
+   "name": "fb_v3_pads",
+   "layer": "fb_v3_pads",
+   "texture": "fb_v3_pads.png"
+  },
+  {
+   "index": 8,
+   "name": "fb_v3_boots",
+   "layer": "fb_v3_boots",
+   "texture": "fb_v3_boots.png"
+  },
+  {
+   "index": 9,
+   "name": "fb_hvy_visor",
+   "layer": "fb_hvy_visor",
+   "texture": "fb_hvy_visor.png"
+  }
+ ],
+ "textures": [
+  "fb_v3_face.png",
+  "fb_v3_skin.png",
+  "fb_v3_pads.png",
+  "fb_v3_boots.png",
+  "fb_hvy_camo.png",
+  "fb_hvy_camo_dirty.png",
+  "fb_hvy_vest.png",
+  "fb_hvy_helmet.png",
+  "fb_hvy_visor.png"
+ ],
+ "previews": [
+  "../../preview/heavy_front.png",
+  "../../preview/heavy_three_quarter.png"
+ ],
+ "generated_files": [
+  "./frontborne_heavy_v3.lma",
+  "./frontborne_heavy_v3.json",
+  "./_camo*.png",
+  "./export/*"
+ ],
+ "regenerate": [
+  "py -3 game/devconsole/sample_soldier_v3/build_v3.py --look heavy",
+  "py -3 game/devconsole/sample_soldier_v3/render_previews_v3.py --look heavy"
+ ],
+ "not_verified": [
+  "loaded in Frontborne.exe (no Windows/MSVC in the generator workspace)"
+ ]
+}

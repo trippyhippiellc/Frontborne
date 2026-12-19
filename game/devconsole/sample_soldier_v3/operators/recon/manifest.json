@@ -1,0 +1,150 @@
+{
+ "name": "frontborne_recon_v3",
+ "look": "recon",
+ "title": "Light recon operator",
+ "format": "LMA",
+ "sample_only": true,
+ "not_in_game": true,
+ "stats": {
+  "triangles": 18888,
+  "vertices": 12346,
+  "nodes": 52,
+  "bones": 51,
+  "materials": 9,
+  "submeshes": 8,
+  "file_bytes": 816890,
+  "original_vertices": 9331
+ },
+ "skin": {
+  "vertices": 9331,
+  "max_influences": 3,
+  "min_influences": 1,
+  "weight_sum_errors": 0,
+  "max_bone_index": 48
+ },
+ "triangles_by_part": {
+  "boots": 2064,
+  "head": 1720,
+  "legs": 1344,
+  "hat": 1344,
+  "vest_pouches": 1212,
+  "shoulders": 1168,
+  "knee_pads": 1008,
+  "knee_straps": 1008,
+  "arms": 960,
+  "cargo_pockets": 760,
+  "torso": 728,
+  "vest": 660,
+  "fingers": 640,
+  "hands": 592,
+  "belt": 532,
+  "pack": 472,
+  "elbow_pads": 448,
+  "molle": 448,
+  "vest_side": 448,
+  "vest_straps": 360,
+  "vest_admin": 256,
+  "vest_radio": 240,
+  "collar": 240,
+  "neck": 96,
+  "belt_pouches": 72,
+  "holster": 68
+ },
+ "skeleton": {
+  "source": "sf_c_delta/sf_c_deltaforce_bone.lma",
+  "bones": 51,
+  "file": "sample_soldier_v3/delta_skeleton.json",
+  "names_match_delta": true
+ },
+ "gear": {
+  "hat": "boonie",
+  "face_shield": false,
+  "goggles": false,
+  "pauldrons": false,
+  "vest": "chest",
+  "sleeves": "long"
+ },
+ "materials": [
+  {
+   "index": 0,
+   "name": "EMFX Default",
+   "layer": null,
+   "texture": null
+  },
+  {
+   "index": 1,
+   "name": "fb_rec_camo",
+   "layer": "fb_rec_camo",
+   "texture": "fb_rec_camo.png"
+  },
+  {
+   "index": 2,
+   "name": "fb_rec_camo_dirty",
+   "layer": "fb_rec_camo_dirty",
+   "texture": "fb_rec_camo_dirty.png"
+  },
+  {
+   "index": 3,
+   "name": "fb_rec_vest",
+   "layer": "fb_rec_vest",
+   "texture": "fb_rec_vest.png"
+  },
+  {
+   "index": 4,
+   "name": "fb_v3_face",
+   "layer": "fb_v3_face",
+   "texture": "fb_v3_face.png"
+  },
+  {
+   "index": 5,
+   "name": "fb_v3_skin",
+   "layer": "fb_v3_skin",
+   "texture": "fb_v3_skin.png"
+  },
+  {
+   "index": 6,
+   "name": "fb_rec_helmet",
+   "layer": "fb_rec_helmet",
+   "texture": "fb_rec_helmet.png"
+  },
+  {
+   "index": 7,
+   "name": "fb_v3_pads",
+   "layer": "fb_v3_pads",
+   "texture": "fb_v3_pads.png"
+  },
+  {
+   "index": 8,
+   "name": "fb_v3_boots",
+   "layer": "fb_v3_boots",
+   "texture": "fb_v3_boots.png"
+  }
+ ],
+ "textures": [
+  "fb_v3_face.png",
+  "fb_v3_skin.png",
+  "fb_v3_pads.png",
+  "fb_v3_boots.png",
+  "fb_rec_camo.png",
+  "fb_rec_camo_dirty.png",
+  "fb_rec_vest.png",
+  "fb_rec_helmet.png"
+ ],
+ "previews": [
+  "../../preview/recon_front.png",
+  "../../preview/recon_three_quarter.png"
+ ],
+ "generated_files": [
+  "./frontborne_recon_v3.lma",
+  "./frontborne_recon_v3.json",
+  "./_camo*.png",
+  "./export/*"
+ ],
+ "regenerate": [
+  "py -3 game/devconsole/sample_soldier_v3/build_v3.py --look recon",
+  "py -3 game/devconsole/sample_soldier_v3/render_previews_v3.py --look recon"
+ ],
+ "not_verified": [
+  "loaded in Frontborne.exe (no Windows/MSVC in the generator workspace)"
+ ]
+}
