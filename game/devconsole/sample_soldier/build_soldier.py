@@ -27,6 +27,7 @@ from pathlib import Path
 
 from soldier_parts import *  # noqa: F401,F403
 from soldier_parts import HERE, DEV, MODEL_NAME, TEX_SIZE, MATERIALS, MAT, TEXTURES, core, sm  # noqa: F401
+from soldier_parts import _make_tex  # noqa: E402
 
 
 def build(nodes):
