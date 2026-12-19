@@ -1,0 +1,63 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -899,43 +899,34 @@
+         text(dl, font_bold(), 12, px0, py0 + ph + 12, col(p.text_dim), "YOUR SOLDIER  /  LIVE PREVIEW");
+     } else if (tab == 1) {
+         s.request_account_profile();
++        st.home_loadout_sel = std::clamp(st.home_loadout_sel, 0, 5);
++        const std::string picked_code = ap.loadout[size_t(st.home_loadout_sel)];
++        const WeaponDef* picked_def = home_weapon_def(picked_code);
++        if (st.home_kit_open && (picked_code.empty() || !home_is_owned(s, picked_code) || !picked_def ||
++                                 picked_def->klass == WeaponClass::Knife || picked_def->klass == WeaponClass::Grenade))
++            st.home_kit_open = 0;
+         if (!ap.known) {
+             text(dl, font_body(), 16, x + 32, y + 150, col(p.text_dim), s.account.error.empty() ? "Loading loadout..." : s.account.error.c_str());
++        } else if (st.home_kit_open) {
++            draw_attach_picker(app, dl, s, x, y, w, picked_code);
+         } else {
++            // Left: the six kit cells.
+             static const char* const kCells[6] = {"PRIMARY", "SECONDARY", "MELEE", "THROW 1", "THROW 2", "THROW 3"};
++            text(dl, font_bold(), 12, x + 32, y + 120, col(p.text_dim), "YOUR KIT");
+             for (int cell = 0; cell < 6; ++cell) {
+                 const std::string current = ap.loadout[size_t(cell)];
+-                std::vector<std::string> opts;
+-                if (cell >= 3) opts.push_back("");
+-                for (const std::string& code : ap.owned) {
+-                    const int slot = home_weapon_cell_slot(code);
+-                    const bool fits = cell < 3 ? slot == cell : slot == 3;
+-                    if (!fits) continue;
+-                    if (cell >= 3) {
+-                        bool used = false;
+-                        for (int o = 3; o < 6; ++o)
+-                            if (o != cell && ap.loadout[size_t(o)] == code) used = true;
+-                        if (used) continue;
+-                    }
+-                    opts.push_back(code);
+-                }
+-                const float row_y = y + 132 + float(cell) * 62.0f;
+-                const std::string label = std::string(kCells[cell]) + "   /   " + home_weapon_name(current);
+-                const std::string sub = opts.empty() ? "NO OWNED WEAPON" : "CLICK TO CHANGE";
++                const int kitn = home_kit_count(s, current);
++                const std::string sub = current.empty() ? std::string("EMPTY")
++                                                        : (kitn ? eng::str::format("KIT %d / 4", kitn) : std::string("NO ATTACHMENTS"));
+                 const bool sel = st.home_loadout_sel == cell;
+                 const std::string id = std::string("##acct_loadout_") + std::to_string(cell);
+-                if (chip(id.c_str(), x + 32, row_y, 620, 54, label.c_str(), sub.c_str(), sel) && !opts.empty()) {
+-                    auto it = std::find(opts.begin(), opts.end(), current);
+-                    const size_t next = it == opts.end() ? 0 : (size_t(it - opts.begin()) + 1) % opts.size();
+-                    auto codes = ap.loadout;
+-                    codes[size_t(cell)] = opts[next];
+-                    s.save_account_loadout(codes);
+-                    st.home_loadout_sel = cell;
+-                } else if (sel) {
++                const std::string label = std::string(kCells[cell]) + "   /   " + home_weapon_name(current);
++                if (chip(id.c_str(), x + 32, y + 144 + float(cell) * 58.0f, 560, 54, label.c_str(), sub.c_str(), sel)) {
++                    if (st.home_loadout_sel != cell) st.home_loadout_page = 0;
+                     st.home_loadout_sel = cell;
+                 }
+             }
+-            st.home_loadout_sel = std::clamp(st.home_loadout_sel, 0, 5);
++            text(dl, font_body(), 12, x + 32, y + 502, col(p.text_mute), "Pick a slot, then an owned weapon on the right. Kits save to your account.");
+             // 3D weapon viewer for the highlighted slot.
+             const u16 wid = weapon_from_saved(ap.loadout[size_t(st.home_loadout_sel)]);
+             const float px0 = x + 690, py0 = y + 128, pw = 372, ph = 440;
