@@ -1,0 +1,30 @@
+--- a/Client/Source/Game/World/Radar.cpp
++++ b/Client/Source/Game/World/Radar.cpp
+@@ -196,12 +196,13 @@
+         }
+     }
+ 
+-    // Everyone else: teammates always, an enemy for two seconds after he fires.
++    // Everyone else: teammates always, an enemy for two seconds after he fires, or for as long
++    // as a Recon Drone shows him (p.radar: the server's kFlagRadar).
+     for (const auto& [id, p] : players_) {
+-        if (id == me_ || !p.alive || p.hidden) continue;
++        if (id == me_ || !p.alive || (p.hidden && !p.radar)) continue;
+         const bool mate = mode_info(settings_.mode).teams && p.team == team_;
+         const float since_fired = float(now - p.pose.fired_at);
+-        if (!mate && since_fired > 2.0f) continue;
++        if (!mate && !p.radar && since_fired > 2.0f) continue;
+         const Vec3 at = p.position;
+         const VanVec2 o = to_dial(at);
+         const float d = std::sqrt(o.x * o.x + o.y * o.y);
+@@ -211,7 +212,9 @@
+             const float k = (r - ui::px(4)) / d;
+             dot = VanVec2(c.x + o.x * k, c.y + o.y * k);
+         }
+-        const VanU32 col = mate ? ui::col(ui::team_colour(u8(p.team))) : VAN_COL32(255, 60, 40, int(255 * std::clamp(2.0f - since_fired, 0.0f, 1.0f)));
++        const VanU32 col = mate ? ui::col(ui::team_colour(u8(p.team)))
++                                : p.radar ? VAN_COL32(255, 128, 40, 235)
++                                          : VAN_COL32(255, 60, 40, int(255 * std::clamp(2.0f - since_fired, 0.0f, 1.0f)));
+         const float dy = at.y - eye.y;
+         if (mate) {
+             const float fa = (p.yaw - yaw_) * eng::kDegToRad;

@@ -1,0 +1,90 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -237,3 +237,3 @@
+         const float icon_h = 26, icon_w = icon.valid() ? icon_h * icon.w / std::max(1.0f, icon.h) : 0;
+-        const bool headshot = it->flags & kKillHeadshot, wall = it->flags & kKillWall;
++        const bool headshot = it->flags & kKillHeadshot, wall = it->flags & kKillWall, cb = (it->flags & kKillComeback) != 0;
+         // A teammate's grenade: said in red after its picture.
+@@ -243,3 +243,3 @@
+         const float vw = ui::text_size(ui::font_bold(), 15, it->victim).x / ui::scale();
+-        const float mid = (icon_w > 0 ? icon_w : ui::text_size(ui::font_body(), 13, it->weapon).x / ui::scale()) + (headshot ? 26 : 0) + (wall ? 26 : 0) + tkw + 20;
++        const float mid = (icon_w > 0 ? icon_w : ui::text_size(ui::font_body(), 13, it->weapon).x / ui::scale()) + (headshot ? 26 : 0) + (wall ? 26 : 0) + (cb ? 26 : 0) + tkw + 20;
+         const float total = kw + mid + vw + 16;
+@@ -276,2 +276,10 @@
+         }
++        if (cb) {
++            // Comeback kill: a small gold diamond, drawn here (code only).
++            const VanVec2 c0 = ui::stage(x + 13, fy + 14);
++            const float r = ui::px(7);
++            dl->AddQuadFilled(VanVec2{c0.x, c0.y - r}, VanVec2{c0.x + r, c0.y}, VanVec2{c0.x, c0.y + r}, VanVec2{c0.x - r, c0.y}, VAN_COL32(247, 203, 30, int(255 * a)));
++            dl->AddQuadFilled(VanVec2{c0.x, c0.y - r * 0.45f}, VanVec2{c0.x + r * 0.45f, c0.y}, VanVec2{c0.x, c0.y + r * 0.45f}, VanVec2{c0.x - r * 0.45f, c0.y}, VAN_COL32(20, 16, 4, int(255 * a)));
++            x += 26;
++        }
+         x += 10;
+@@ -383,2 +391,16 @@
+         draw_wall_mark(dl, W * 0.5f, H * 0.28f, 100 * k, a);
++    } else if (kill_fx_.effect == "COMEBACK") {
++        // Ours too: the words and a rising double chevron in the kill marks' gold.
++        constexpr float kShow = 1.8f, kFade = 0.1f;
++        if (t > kShow + kFade) return;
++        const float a = t <= kShow ? 1.0f : 1.0f - (t - kShow) / kFade;
++        mark_text(dl, "COMEBACK", W * 0.5f, H * 0.18f, 40 * k, a);
++        const VanVec2 c0 = ui::stage(W * 0.5f, H * 0.28f);
++        const float r = ui::px(52 * k);
++        const VanU32 g = mark_gold(a);
++        const float lw = std::max(2.0f, ui::px(5 * k));
++        dl->AddLine(VanVec2{c0.x - r, c0.y + r * 0.25f}, VanVec2{c0.x, c0.y - r * 0.65f}, g, lw);
++        dl->AddLine(VanVec2{c0.x, c0.y - r * 0.65f}, VanVec2{c0.x + r, c0.y + r * 0.25f}, g, lw);
++        dl->AddLine(VanVec2{c0.x - r * 0.72f, c0.y + r * 0.78f}, VanVec2{c0.x, c0.y - r * 0.12f}, g, lw);
++        dl->AddLine(VanVec2{c0.x, c0.y - r * 0.12f}, VanVec2{c0.x + r * 0.72f, c0.y + r * 0.78f}, g, lw);
+     }
+@@ -402,3 +424,3 @@
+         name = f & kKillSpecialForce ? "SPECIALFORCE" : f & kKillMulti ? "MULTIKILL" : f & kKillDouble ? "DOUBLEKILL" : f & kKillCaptain ? "CAPTAINKILL"
+-               : f & kKillRevenge ? "REVENGEKILL_CENTERIMAGE" : f & kKillRage ? "RAGEKILL_CENTERIMAGE" : f & kKillHeadshot ? "HEADSHOT"
++               : f & kKillRevenge ? "REVENGEKILL_CENTERIMAGE" : f & kKillRage ? "RAGEKILL_CENTERIMAGE" : f & kKillComeback ? "COMEBACK" : f & kKillHeadshot ? "HEADSHOT"
+                : f & kKillGrenade ? "GRENADEKILL" : f & kKillKnife ? "KNIFEKILL" : f & kKillBomb ? "C4BOMB" : f & kKillWall ? "WALLSHOT" : nullptr;
+@@ -827,2 +849,39 @@
+ 
++// Team Deathmatch and Team Battle: your three scorestreak slots (MatchRules.hpp), the selected
++// one framed in gold, each empty one showing the score of the next streak.
++void GameWorld::draw_streaks(double now) {
++    (void)now;
++    const Mode mode = settings_.mode;
++    if (mode != Mode::TeamDeathmatch && mode != Mode::TeamBattle) return;
++    if (watching_ || match_over_) return;
++    const auto& m = mode_state_;
++    const bool any = m.streak_slots[0] || m.streak_slots[1] || m.streak_slots[2];
++    if (!any && m.streak_score == 0) return;
++    const ui::Palette& pal = ui::pal();
++    VanDrawList* dl = VanGui::GetBackgroundDrawList();
++    const float W = ui::stage_w(), H = ui::stage_h();
++    const float w = 104, h = 40, gap = 6;
++    float x = W * 0.5f - (3 * w + 2 * gap) * 0.5f;
++    const float y = H - 150;
++    const unsigned cyc = app_.settings().bind(Action::StreakCycle), use = app_.settings().bind(Action::StreakUse);
++    const std::string cyc_name = cyc ? eng::Input::binding_name(cyc) : "-";
++    const std::string use_name = use ? eng::Input::binding_name(use) : "-";
++    for (int k = 0; k < kStreakSlots; ++k) {
++        const Streak s = Streak(m.streak_slots[size_t(k)]);
++        const bool sel = s != Streak::None && k == int(m.streak_sel);
++        dl->AddRectFilled(ui::stage(x, y), ui::stage(x + w, y + h), VAN_COL32(11, 16, 23, sel ? 220 : 160), ui::px(5));
++        dl->AddRect(ui::stage(x, y), ui::stage(x + w, y + h), sel ? ui::col(pal.gold_bright) : ui::col(pal.bevel, 0.6f), ui::px(5), 0, ui::px(sel ? 2.0f : 1.0f));
++        if (s != Streak::None) {
++            ui::text(dl, ui::font_bold(), 12, x + w * 0.5f, y + 5, ui::col(sel ? pal.gold_bright : pal.text), streak_def(s).short_name, ui::Align::Center);
++            ui::text(dl, ui::font_body(), 10, x + w * 0.5f, y + 23, ui::col(pal.text_dim), sel ? use_name : ("[" + cyc_name + "]"), ui::Align::Center);
++        } else {
++            const u16 nxt = next_streak_score(m.streak_score);
++            ui::text(dl, ui::font_body(), 10, x + w * 0.5f, y + 14, ui::col(pal.text_dim), nxt ? eng::str::format("NEXT %u PTS", unsigned(nxt)) : std::string("-"), ui::Align::Center);
++        }
++        x += w + gap;
++    }
++    if (m.recon_left > 0)
++        ui::text(dl, ui::font_bold(), 12, W * 0.5f, y - 20, ui::col(pal.gold_bright), eng::str::format("RECON %.0f s", double(m.recon_left)), ui::Align::Center);
++}
++
+ // ── The HUD ────────────────────────────────────────────────────────────────────
+@@ -887,2 +946,4 @@
+     draw_objectives(now);
++    draw_strike_marks(now);
++    draw_streaks(now);
+     if (alive_) draw_skills(now);

@@ -1,0 +1,36 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -164,8 +164,9 @@
+         eng::Vec3 eject;             // his gun's ejection port as last drawn (spent cases leave from here)
+         bool has_eject = false;
+         // An enemy the server will not say where (its sight cull, kFlagHidden): not drawn, not hit,
+-        // not on the radar, no footsteps.
++        // not on the radar, no footsteps. `radar`: shown on the radar only (a Recon Drone).
+         bool hidden = false;
++        bool radar = false;
+         // The game type's (World/Objectives.cpp): a captain's big head, out of the round by escaping,
+         // the score tab's own columns.
+         bool big_head = false;
+@@ -459,6 +460,8 @@
+     bool me_undead() const;               // you are undead (or test_undead_hud draws you as one)
+     void draw_skills(double now);         // an undead's skills and their cooldowns
+     void draw_horror_items(double now);   // Horror Mode's items you carry: icons, keys, how many
++    void draw_streaks(double now);        // Team Deathmatch / Team Battle: your scorestreak slots
++    void draw_strike_marks(double now);   // an air strike called in: its marked area and countdown
+     // Pirate Mode's cannons (Game/Modes.hpp): whether one is yours, what to press beside one, and
+     // the balls in the air.
+     bool manning_cannon() const;
+@@ -695,6 +698,13 @@
+     };
+     std::deque<SpecialLine> specials_;
+     double reborn_at_ = -10;   // your Rebirth went: its art, for a moment
++    // Air strikes called in (ModeEventKind::AirStrikeInbound): their marks stand until the blast
++    // comes (AirStrikeHit) or the warning runs out.
++    struct StrikeWarn {
++        eng::Vec3 at;
++        double until = 0;
++    };
++    std::vector<StrikeWarn> strikes_;
+     // Cannon balls on their way (proto::CannonFx): flown as the server flies them, until its burst comes.
+     struct BallFx {
+         eng::Vec3 origin, velocity;

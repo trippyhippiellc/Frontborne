@@ -1,0 +1,31 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -739,13 +739,17 @@
+                 p.id = s.id;
+                 if (s.flags & kFlagHidden) {
+                     // Out of sight: alive or not is all that is said; the trail starts afresh on return.
++                    // A Recon Drone's kFlagRadar keeps the place for the radar only (never drawn).
+                     p.hidden = true;
++                    p.radar = (s.flags & kFlagRadar) != 0;
++                    if (p.radar) p.position = s.position;
+                     p.alive = s.flags & kFlagAlive;
+                     p.samples.clear();
+                     p.snap_time = 0;
+                     continue;
+                 }
+                 p.hidden = false;
++                p.radar = false;
+                 // A reload begun, a weapon drawn: heard where they stand.
+                 if (p.snap_time > 0 && p.alive && (s.flags & kFlagAlive)) {
+                     if ((s.flags & kFlagReloading) && !(p.flags & kFlagReloading)) {
+@@ -1003,6 +1007,10 @@
+             round_reason_ = m.reason;
+             banner_ = Team(m.winner) == Team::Red ? "RED TEAM WINS THE ROUND" : Team(m.winner) == Team::Blue ? "BLUE TEAM WINS THE ROUND" : "DRAW";
+             banner_at_ = now;
++            if (m.mvp) {
++                const std::string nm = m.mvp == me_ ? std::string("You") : name_of(m.mvp);
++                mode_note(eng::str::format("Round MVP: %s (%u kill%s)", nm.c_str(), unsigned(m.mvp_kills), m.mvp_kills == 1 ? "" : "s"), ui::col(ui::pal().gold_bright));
++            }
+             // Yours to win or lose: the original's art says which.
+             if (team_ == Team::Red || team_ == Team::Blue) {
+                 result_art_ = Team(m.winner) == Team::None ? 2 : Team(m.winner) == team_ ? 0 : 1;
