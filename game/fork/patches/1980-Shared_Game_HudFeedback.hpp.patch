@@ -1,0 +1,12 @@
+--- a/Shared/Game/HudFeedback.hpp
++++ b/Shared/Game/HudFeedback.hpp
+@@ -47,7 +47,8 @@
+ inline constexpr float kFontMin = kFontSmall;
+ 
+ // ── Panel sizes ────────────────────────────────────────────────────────────────
+-inline constexpr float kRadar = 176.0f;
++inline constexpr float kRadar = 224.0f;
++inline constexpr float kRadarStrip = 22.0f;   // map name / zone strip under the dial
+ inline constexpr float kClockH = 56.0f;
+ inline constexpr float kClockHalfTeams = 190.0f, kClockHalfSolo = 132.0f;
+ inline constexpr float kRankW = 224.0f, kRankH = 22.0f;

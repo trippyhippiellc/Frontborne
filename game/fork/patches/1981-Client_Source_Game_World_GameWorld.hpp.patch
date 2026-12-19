@@ -1,0 +1,19 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -529,6 +529,7 @@
+     // uploaded with the rest, drawn at the top left.
+     void bake_radar(const sf::Level& level);
+     void draw_radar(double now);
++    void draw_br_map_overlay(double now);   // Battle Royale: the whole island while M is toggled on
+     // A dialog over the match (staff, report, vote, settings): the mouse and the keys go to it.
+     bool dialog_up() const;
+     // The camera on a soldier: their eyes, or behind them (watching a recording, and spectating).
+@@ -948,6 +949,8 @@
+     ui::Picture radar_pic_;
+     eng::Vec3 radar_origin_;
+     float radar_w_ = 0, radar_h_ = 0;   // centimetres the floorplan covers
++    std::string radar_title_;           // map name for the minimap heading strip (cached at load)
++    bool br_map_open_ = false;          // Battle Royale whole-island map overlay (fixed key M)
+ };
+ 
+ }  // namespace lsf
