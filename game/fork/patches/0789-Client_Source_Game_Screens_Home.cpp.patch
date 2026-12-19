@@ -1,0 +1,26 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -774,7 +774,22 @@
+     if (chip("##kit_done", x + w - 244, y + 110, 212, 44, "DONE", nullptr, false, true, 10)) st.home_kit_open = 0;
+     const float bx = x + 32, bw = w - 64, top = y + 164;
+     const float pitch = 98.0f, block = 94.0f;
+-    void draw_account(App& app, VanDrawList* dl) {
++    for (int sIdx = 0; sIdx < 4; ++sIdx) {
++        const float ry = top + float(sIdx) * pitch;
++        dl->AddRectFilled(stage(bx, ry), stage(bx + bw, ry + block), VAN_COL32(12, 18, 26, 232));
++        dl->AddRect(stage(bx, ry), stage(bx + bw, ry + block), col(p.bevel, 0.65f), 0, 0, px(1.0f));
++        dl->AddRectFilled(stage(bx, ry), stage(bx + 3, ry + block), col(slots[size_t(sIdx)].empty() ? p.bevel : p.gold));
++        text(dl, font_bold(), 13, bx + 16, ry + 9, col(p.gold_bright), kSlots[sIdx]);
++        const AttachDef* cur = slots[size_t(sIdx)].empty() ? nullptr : attachment_by_code(slots[size_t(sIdx)]);
++        text(dl, font_body(), 11, bx + 16, ry + 29, col(cur ? p.text : p.text_mute), cur ? cur->name : "EMPTY");
++        const std::string clear_id = std::string("##kit_clear_") + std::to_string(sIdx);
++        if (chip(clear_id.c_str(), bx + 12, ry + 50, 108, 34, "CLEAR", nullptr, false, !slots[size_t(sIdx)].empty())) {
++            auto next = slots;
++            next[size_t(sIdx)].clear();
++            s.save_account_attachments(weapon_code, next);
++            slots = next;
++        }
++        void draw_account(App& app, VanDrawList* dl) {
+     ScreenState& st = app.state();
+     Session& s = app.session();
+     const Palette& p = pal();
