@@ -1,0 +1,28 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -4,6 +4,7 @@
+ #include "Game/Ballistics.hpp"
+ #include "Game/Combat.hpp"
+ #include "Game/Items.hpp"
++#include "Game/OptionsModel.hpp"
+ #include "Game/Screens/Screens.hpp"
+ #include "Game/Settings.hpp"
+ #include "Game/Smoothness.hpp"
+@@ -110,6 +111,7 @@
+     g_rng.seed(load.seed ^ 0x5F17);
+     third_person_ = load.settings.view_mode == ViewMode::ThirdPerson && app_.settings().third_person;
+     tp_blend_ = 0.0f;
++    tp_right_ = app_.settings().third_person_right;
+     tp_shoulder_ = tp_right_ ? 1.0f : -1.0f;
+     for (const MatchPlayer& mp : load.players) {
+         PlayerView p;
+@@ -1532,6 +1534,9 @@
+     aim_point_ = eye + aim_dir * tp::Tuning{}.far_aim;
+     if (tp_blend_ > 0.0005f) {
+         tp::Tuning tuning;
++        // The player's 3P distance (Options > Game > Camera), clamped to its range.
++        tuning.distance = std::clamp(app_.settings().third_person_distance, opt::kThirdPersonDistance.lo, opt::kThirdPersonDistance.hi);
++        tuning.ads_distance = std::min(tuning.ads_distance, tuning.distance);
+         tp::Input tin;
+         tin.eye = eye;
+         tin.yaw = aim_yaw;

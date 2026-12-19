@@ -1,0 +1,31 @@
+--- a/Client/Source/Game/Settings.hpp
++++ b/Client/Source/Game/Settings.hpp
+@@ -19,6 +19,8 @@
+ //   always_run = true        # false: walk, and the Walk key runs
+ //   auto_switch = true       # a gun taken up off the floor comes to hand (false: it is slung, and you keep what you hold)
+ //   third_person = true      # in a Third Person room: the over-the-shoulder camera (Q toggles it there)
++//   third_person_right = true   # the shoulder the 3P camera looks over (false: left)
++//   third_person_distance = 170 # cm behind the eye at the hip, 120..260
+ //   scope_hold = false       # true: scoped while the Scope key is held (false: a press in, a press out)
+ //   scope_speed = 1.0        # the aim's speed through a scope, against the weapon's own
+ //   ads_sensitivity = 1.0    # aiming down a sight: times the hip-fire sensitivity
+@@ -283,6 +285,8 @@
+     bool auto_switch = true;                   // config.cfg *setautoswitch: a gun picked up comes to hand
+     bool always_run = false;                   // config.cfg *setalwaysrun: off, the Walk (Sprint) key runs
+     bool third_person = true;                  // in a Third Person room: over-the-shoulder camera (off: first person there too)
++    bool third_person_right = true;            // the shoulder the 3P camera looks over (false: left; V swaps it in a match)
++    float third_person_distance = 170.0f;      // cm behind the eye at the hip, 120..260
+     bool scope_hold = false;                   // scoped while Scope is held (the original: a press in, a press out)
+     float scope_speed = 1.0f;                  // the aim through a scope, times the weapon's own (weapon.kst SCOPE_MOVEFACTOR)
+     float ads_sensitivity = 1.0f;              // aiming down a sight: times the hip-fire sensitivity
+@@ -296,8 +300,8 @@
+     float sensitivity = 1.0f;                  // hip-fire mouse speed
+     bool invert_mouse = false;
+     float master_volume = 1.0f, effects_volume = 1.0f, music_volume = 0.7f, ui_volume = 1.0f;
+-    float ambience_volume = 0.7f;              // audio pass 2: the ambience loop under effects (no options row yet)
+-    float announcer_volume = 0.8f;             // audio pass 2: the announcer's calls (no options row yet)
++    float ambience_volume = 0.7f;              // audio pass 2: the ambience loop under effects (Options > Sound)
++    float announcer_volume = 0.8f;             // audio pass 2: the announcer's calls (Options > Sound)
+     bool lobby_music = true;   // the lobby's sound switch: its music on or off
+     bool global_chat = true;   // global chat: heard in the lobbies, rooms and matches
+     bool room_invites = true;  // invitations to rooms are taken (the lobby's Accept Invites plate)

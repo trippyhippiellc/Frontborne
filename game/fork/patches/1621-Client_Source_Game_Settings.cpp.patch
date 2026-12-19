@@ -1,0 +1,83 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -1,5 +1,7 @@
+ #include "Game/Settings.hpp"
+ 
++#include "Game/OptionsModel.hpp"
++
+ #include "Engine/Core/Config.hpp"
+ #include "Engine/Core/FileSystem.hpp"
+ #include "Engine/Core/Log.hpp"
+@@ -288,9 +290,9 @@
+         if (shape == kAspects[i].key) aspect = i;
+     scaling = eng::str::lower(r.get_string("scaling")) == "bars" ? Scaling::Bars : Scaling::Stretch;
+     vsync = r.get_bool("vsync", vsync);
+-    max_fps = std::clamp(r.get_int("max_fps", max_fps), 30, 360);
+-    brightness = std::clamp(r.get_float("brightness", brightness), 0.5f, 2.0f);
+-    fov = std::clamp(r.get_float("fov", fov), 60.0f, 110.0f);
++    max_fps = opt::clamp_int(r.get_int("max_fps", max_fps), opt::kMaxFps);
++    brightness = opt::clamp(r.get_float("brightness", brightness), opt::kBrightness);
++    fov = opt::clamp(r.get_float("fov", fov), opt::kFov);
+     antialiasing = snap(r.get_int("antialiasing", antialiasing), {1, 2, 4, 8});
+     texture_filter = snap(r.get_int("texture_filter", texture_filter), {1, 2, 4, 8, 16});
+     bullet_marks = r.get_bool("bullet_marks", bullet_marks);
+@@ -306,8 +308,10 @@
+     auto_switch = r.get_bool("auto_switch", auto_switch);
+     always_run = r.get_bool("always_run", always_run);
+     third_person = r.get_bool("third_person", third_person);
++    third_person_right = r.get_bool("third_person_right", third_person_right);
++    third_person_distance = opt::clamp(r.get_float("third_person_distance", third_person_distance), opt::kThirdPersonDistance);
+     scope_hold = r.get_bool("scope_hold", scope_hold);
+-    scope_speed = std::clamp(r.get_float("scope_speed", scope_speed), 0.2f, 3.0f);
++    scope_speed = opt::clamp(r.get_float("scope_speed", scope_speed), opt::kScopeSpeed);
+     show_netgraph = r.get_bool("show_netgraph", show_netgraph);
+     damage_numbers = r.get_bool("damage_numbers", damage_numbers);
+     const std::string voice = eng::str::lower(r.get_string("radio_voice"));
+@@ -346,9 +350,9 @@
+         f.smooth_edges = r.get_bool("fidelity_smooth_edges", f.smooth_edges);
+         num("fidelity_render_scale", f.render_scale, 0.5f, 2.0f);
+     }
+-    sensitivity = std::clamp(r.get_float("sensitivity", sensitivity), 0.05f, 10.0f);
+-    ads_sensitivity = std::clamp(r.get_float("ads_sensitivity", ads_sensitivity), 0.05f, 5.0f);
+-    ads_fov = std::clamp(r.get_float("ads_fov", ads_fov), 35.0f, 90.0f);
++    sensitivity = opt::clamp(r.get_float("sensitivity", sensitivity), opt::kSensitivity);
++    ads_sensitivity = opt::clamp(r.get_float("ads_sensitivity", ads_sensitivity), opt::kAdsSensitivity);
++    ads_fov = opt::clamp(r.get_float("ads_fov", ads_fov), opt::kAdsFov);
+     invert_mouse = r.get_bool("invert_mouse", invert_mouse);
+     auto vol = [&](const char* k, float& v) { v = std::clamp(r.get_float(k, v), 0.0f, 1.0f); };
+     vol("master_volume", master_volume);
+@@ -398,12 +402,12 @@
+         if (name == "NONE") pad.binds[i] = 0;
+         else if (const unsigned button = name.empty() ? 0 : eng::Gamepad::button_from_key(name)) pad.binds[i] = button;
+     }
+-    pad.look = std::clamp(r.get_float("pad_look", pad.look), 0.2f, 3.0f);
+-    pad.look_vertical = std::clamp(r.get_float("pad_look_vertical", pad.look_vertical), 0.3f, 1.5f);
++    pad.look = opt::clamp(r.get_float("pad_look", pad.look), opt::kPadLook);
++    pad.look_vertical = opt::clamp(r.get_float("pad_look_vertical", pad.look_vertical), opt::kPadLookVertical);
+     pad.invert_y = r.get_bool("pad_invert", pad.invert_y);
+     if (const std::string curve = eng::str::lower(r.get_string("pad_curve")); !curve.empty()) pad.smooth = curve != "linear";
+-    pad.dead_move = std::clamp(r.get_float("pad_dead_move", pad.dead_move), 0.0f, 0.4f);
+-    pad.dead_look = std::clamp(r.get_float("pad_dead_look", pad.dead_look), 0.0f, 0.4f);
++    pad.dead_move = opt::clamp(r.get_float("pad_dead_move", pad.dead_move), opt::kPadDeadZone);
++    pad.dead_look = opt::clamp(r.get_float("pad_dead_look", pad.dead_look), opt::kPadDeadZone);
+     pad.swap_sticks = r.get_bool("pad_swap_sticks", pad.swap_sticks);
+     pad.vibration = r.get_bool("pad_vibration", pad.vibration);
+     touch.enabled = r.get_bool("touch_controls", touch.enabled);
+@@ -428,7 +432,7 @@
+     // A weapon lens saved by an older build (the gun held too close) is dropped for today's default.
+     // The view_rifle, view_smg ... lines the F8 panel once wrote are not read: every weapon is framed
+     // by its own place.
+-    if (r.get_int("view_framing", 0) == kViewFramingVersion) viewmodel_fov = std::clamp(r.get_float("viewmodel_fov", viewmodel_fov), 40.0f, 80.0f);
++    if (r.get_int("view_framing", 0) == kViewFramingVersion) viewmodel_fov = opt::clamp(r.get_float("viewmodel_fov", viewmodel_fov), opt::kViewmodelFov);
+     remember = r.get_bool("remember", remember);
+     account = r.get_string("account");
+     last_server = r.get_string("last_server");
+@@ -489,6 +493,8 @@
+     flag("auto_switch", auto_switch);
+     flag("always_run", always_run);
+     flag("third_person", third_person);
++    flag("third_person_right", third_person_right);
++    r.set("third_person_distance", eng::str::format("%.0f", double(third_person_distance)));
+     flag("scope_hold", scope_hold);
+     r.set("scope_speed", eng::str::format("%.2f", double(scope_speed)));
+     flag("show_netgraph", show_netgraph);
