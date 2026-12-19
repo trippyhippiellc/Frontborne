@@ -1,0 +1,73 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -161,7 +161,8 @@
+     ContentChunk,        // a piece of one of the server's packs (§11.7), or why it cannot be sent
+     MatchRewards,        // TVAS's answer for a match's pay, when it came after MatchOver (PR-3, PR-7)
+     GamesState,          // the game types and maps this server has switched off (Rules.hpp ServerGames)
+-    FragFx,              // a frag grenade thrown (op 0, fly it) or gone off (op 1): server-owned projectile
++    FragFx,              // a built-in throwable (kind): thrown (op 0, fly it) or gone off / popped (op 1)
++    FlashBlind,          // the server blinded you: white-out for `seconds` (your own peer only)
+ 
+     // client -> server, continued (the first block reached the server's at 64)
+     DropWeapon = 160,    // in a match: the gun in a slot on the floor
+@@ -1043,12 +1044,15 @@
+     template <typename S> void serialize(S& s) { s.u16(weapon), s.vec3(origin), s.vec3(velocity); }
+ };
+ 
+-// Frag grenade input: 0 starts cooking (the server starts the fuse clock), 1 releases the throw.
+-// The aim and position come from the server's own soldier state, never from the client.
++// Throwable input: `kind` 0 frag, 1 smoke, 2 flash. For the frag, op 0 starts cooking (the server
++// starts the fuse clock) and op 1 releases the throw; the smoke and the flash have no cooking:
++// op 1 throws at once (op 0 is ignored). The aim and position come from the server's own soldier
++// state, never from the client.
+ struct FragAction {
+     static constexpr Msg kId = Msg::FragAction;
+     u8 op = 0;
+-    template <typename S> void serialize(S& s) { s.u8(op); }
++    u8 kind = 0;
++    template <typename S> void serialize(S& s) { s.u8(op), s.u8(kind); }
+ };
+ 
+ struct Radio {
+@@ -1164,23 +1168,37 @@
+     template <typename S> void serialize(S& s) { s.u32(thrower), s.u16(weapon), s.vec3(origin), s.vec3(velocity), s.boolean(exploded); }
+ };
+ 
+-// The server-owned frag grenade (Game/Frag.hpp). op 0: thrown, the client draws it flying from
+-// origin at velocity with `fuse` seconds left; op 1: exploded at origin. `id` matches the two;
+-// `frags_left` is the thrower's count after the action (the owner's HUD reads it).
++// The server-owned built-in throwables (Game/Frag.hpp, Game/Throwables.hpp). `kind` 0 frag,
++// 1 smoke, 2 flash. op 0: thrown, the client draws it flying from origin at velocity with `fuse`
++// seconds left; op 1: gone off at origin (the frag's blast, the smoke's cloud centre, the flash's
++// detonation). `id` matches the two. `frags_left`, `smokes_left` and `flashes_left` are the
++// thrower's counts after the action (the owner's HUD reads them).
+ struct FragFx {
+     static constexpr Msg kId = Msg::FragFx;
+     u32 id = 0;
+     u32 owner = 0;
+     u8 op = 0;
++    u8 kind = 0;
+     u16 weapon = kNoWeapon;
+     Vec3 origin, velocity;
+     float fuse = 0;
+     u8 frags_left = 0;
++    u8 smokes_left = 0;
++    u8 flashes_left = 0;
+     template <typename S> void serialize(S& s) {
+-        s.u32(id), s.u32(owner), s.u8(op), s.u16(weapon), s.vec3(origin), s.vec3(velocity), s.f32(fuse), s.u8(frags_left);
++        s.u32(id), s.u32(owner), s.u8(op), s.u8(kind), s.u16(weapon), s.vec3(origin), s.vec3(velocity), s.f32(fuse), s.u8(frags_left),
++            s.u8(smokes_left), s.u8(flashes_left);
+     }
+ };
+ 
++// The flashbang blinded a soldier (server -> that soldier's peer): seconds of white-out left.
++struct FlashBlind {
++    static constexpr Msg kId = Msg::FlashBlind;
++    u32 player = 0;
++    float seconds = 0;
++    template <typename S> void serialize(S& s) { s.u32(player), s.f32(seconds); }
++};
++
+ struct RoundStart {
+     static constexpr Msg kId = Msg::RoundStart;
+     u8 round = 0;

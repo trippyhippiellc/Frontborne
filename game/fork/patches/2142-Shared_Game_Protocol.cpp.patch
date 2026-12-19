@@ -1,0 +1,10 @@
+--- a/Shared/Game/Protocol.cpp
++++ b/Shared/Game/Protocol.cpp
+@@ -164,6 +164,7 @@
+         case Msg::ShotFx: return "ShotFx";
+         case Msg::GrenadeFx: return "GrenadeFx";
+         case Msg::FragFx: return "FragFx";
++        case Msg::FlashBlind: return "FlashBlind";
+         case Msg::RoundStart: return "RoundStart";
+         case Msg::RoundEnd: return "RoundEnd";
+         case Msg::Score: return "Score";

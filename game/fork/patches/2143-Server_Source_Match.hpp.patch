@@ -1,0 +1,87 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -21,6 +21,7 @@
+ #include "Game/SoldierHit.hpp"
+ 
+ #include "Game/Frag.hpp"
++#include "Game/Throwables.hpp"
+ 
+ #include <deque>
+ 
+@@ -68,6 +69,17 @@
+     bool test_frag_state(u32 owner, eng::Vec3& pos, eng::Vec3& vel, float& fuse) const;
+     void test_set_downed(u32 id, bool downed);
+     void test_set_frags(u32 id, int frags);
++    // Throwables round 2 test hooks (fork/throwables_selftest.cpp).
++    int test_throw_count(u32 id, u8 kind) const;
++    void test_set_throw(u32 id, u8 kind, int n);
++    int test_live_smokes() const;
++    int test_live_flashes() const;
++    bool test_smoke_center(u32 owner, eng::Vec3& center) const;
++    bool test_smoke_blocks(const eng::Vec3& a, const eng::Vec3& b, double now) const;
++    float test_blind_left(u32 id, double now) const;
++    bool test_can_see(u32 viewer, u32 target, double now) const;
++    void test_flash(u32 owner, const eng::Vec3& at, double now);
++    u32 test_add_bot(Team team);
+     void test_plant_bomb(const eng::Vec3& at);
+     int test_bombs() const;
+     // Out of the match. `deserted`: he went of his own accord (left, dropped) before the end: a
+@@ -248,6 +260,11 @@
+         float heal_total = 0;
+         u8 armor_tier = 0;
+         std::array<u8, 2> gun_tier{0, 0};
++        // Throwables round 2 (patches 2140-2179): one smoke and one flash each life, their own
++        // throw clocks, and how long the flashbang has blinded this soldier.
++        u8 smokes = 0, flashes = 0;
++        double smoke_last_throw = -10, flash_last_throw = -10;
++        double blind_until = 0;
+     };
+     // Someone who left before the end (PR-3: the report names them too): their forfeit and their guns'
+     // penalty wear (Docs/Gaps.md), or nothing when they were put out.
+@@ -291,6 +308,25 @@
+     void explode_frag(LiveFrag& f, const eng::Vec3& at, double now);
+     void frag_blast(Player& by, u16 weapon_id, const eng::Vec3& at, double now);
+     void clear_frags();
++    // Smoke grenade and flashbang (Game/Throwables.hpp): the same fixed flight step as the frag,
++    // server-owned fuse and cloud. Fixed arrays, no heap.
++    struct LiveThrow {
++        bool active = false;
++        bool cloud = false;      // a popped smoke cloud (timed by popped_at/until)
++        u32 id = 0;
++        u32 owner = 0;
++        u16 weapon = kNoWeapon;
++        ::lsf::frag::State state{};
++        double popped_at = 0, until = 0;
++    };
++    void on_smoke_action(Player& p, const proto::FragAction& m, double now);
++    void on_flash_action(Player& p, const proto::FragAction& m, double now);
++    void tick_throwables(double now);
++    void pop_smoke(LiveThrow& s, double now);
++    void explode_flash(LiveThrow& f, double now);
++    void flash_blast(Player& by, u16 weapon_id, const eng::Vec3& at, double now);
++    // Whether a live smoke cloud blocks the segment a -> b (walls' partner in every sight check).
++    bool smoke_blocks(const eng::Vec3& a, const eng::Vec3& b, double now) const;
+     bool snd_frozen(double now) const;
+     // A bullet nobody was reported hit by, followed through the walls it can pass: a soldier the
+     // shooter was never told of may be standing behind one.
+@@ -424,7 +460,7 @@
+     // match is read for numbers no player makes (a "System" report).
+     void update_vision(double now);
+     bool tells(const Player& viewer, const Player& target, double now) const;
+-    bool line_of_sight(const Player& from, const Player& to) const;
++    bool line_of_sight(const Player& from, const Player& to, double now) const;
+     void send_snapshot(double now);
+     void send_shot(const Player& shooter, const ShotFx& fx);
+     void review_outliers(Player& p);
+@@ -508,8 +544,11 @@
+     double dev_spawn_at_ = 0;
+     std::vector<Ball> balls_;   // Pirate Mode: cannon balls in the air
+     std::array<LiveFrag, ::lsf::frag::kMaxLive> frags_{};   // frag grenades in flight (fixed, no heap)
++    std::array<LiveThrow, ::lsf::thrown::kMaxLive> smokes_{};   // smoke cans in flight and their clouds
++    std::array<LiveThrow, ::lsf::thrown::kMaxLive> flashes_{};  // flashbangs in flight
+     u32 next_frag_id_ = 0;
+     double frag_last_ = 0, frag_accum_ = 0;
++    double throw_last_ = 0, throw_accum_ = 0;
+     std::vector<Strike> strikes_;   // air strikes called in, waiting out their warning
+     std::vector<Sentry> sentries_;  // sentry turrets standing
+     u8 mode_phase_ = 0;
