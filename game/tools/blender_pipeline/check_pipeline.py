@@ -13,11 +13,11 @@ Run from the repo root:
   --lma-check optional binary built from Shared/SF/Lma.cpp (game/devconsole/tests/lma_check.cpp);
               when given, every .lma written here is read by the game's own loader.
   --out       build folder (default: game/tools/blender_pipeline/build, not committed).
-  --keep      keep the build folder (it is kept anyway; use --out to choose another place).
   --quick     skip the renders (faster, geometry/format checks only).
 
-The build folder is a build artifact: do not commit it.  The small sample LMA and sheet
-under game/tools/blender_pipeline/test_asset/ are the committed copy of this run's output.
+The build folder is a build artifact: do not commit it.  The small fixture reports under
+game/tools/blender_pipeline/test_asset/ are the committed copy of this run's output; the
+binary outputs (.blend, LMA, texture, renders) stay in the build folder.
 """
 from __future__ import annotations
 
