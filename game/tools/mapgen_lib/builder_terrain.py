@@ -6,6 +6,31 @@ import math
 from .catalog import (MATERIALS, PROPS, ROAD_BLEND, ROAD_LIFT, CollisionMesh, RenderMesh, rot_xz,
                       rect_mask, point_in_rect, sf, sf3, smoothstep, dist_point_segment)
 
+def landmark_footprint(lm):
+    """(width, depth) in local metres that a landmark occupies, for scatter/spawn avoidance."""
+    kind = lm.get("type", "silo")
+    if kind == "silo":
+        s = float(lm.get("w", 5.0)) + 1.0
+        return (s, s)
+    if kind == "water_tower":
+        s = float(lm.get("w", 7.0)) + 1.0
+        return (s, s)
+    if kind == "watchtower":
+        return (4.6, 4.6)
+    if kind == "crane":
+        return (7.0, 4.0)
+    if kind == "flare_stack":
+        return (4.8, 4.8)
+    if kind == "pipe_rack":
+        return (float(lm.get("len", 24.0)) + 1.0, 3.0)
+    if kind == "gate":
+        return (float(lm.get("w", 9.0)) + 1.5, 2.4)
+    if kind == "container_stack":
+        cols, rows = int(lm.get("cols", 3)), int(lm.get("rows", 2))
+        return (cols * (float(lm.get("w", 6.0)) + 0.3) + 0.6, rows * (float(lm.get("d", 2.6)) + 0.3) + 0.6)
+    return (4.0, 4.0)
+
+
 class MapBuilderTerrain:
     def __init__(self, src, base_dir):
         self.src = src
@@ -23,6 +48,11 @@ class MapBuilderTerrain:
         self.buildings = src.get("buildings", [])
         self.walls = src.get("walls", [])
         self.covers = src.get("cover", [])
+        self.landmarks = src.get("landmarks", [])
+        self.landmark_rects = []
+        for lm in self.landmarks:
+            lw, ld = landmark_footprint(lm)
+            self.landmark_rects.append((lm["x"], lm["z"], lw, ld, lm.get("yaw", 0.0)))
         self.roads = src.get("roads", [])
         self.render = RenderMesh()
         self.collision = CollisionMesh()
@@ -140,6 +170,9 @@ class MapBuilderTerrain:
                 return True
         for c in self.covers:
             if self.point_in_oriented_rect(x, z, c["x"], c["z"], c["w"], c["d"], c.get("yaw", 0.0), margin):
+                return True
+        for (lx, lz, lw, ld, lyaw) in self.landmark_rects:
+            if self.point_in_oriented_rect(x, z, lx, lz, lw, ld, lyaw, margin):
                 return True
         for wl in self.walls:
             pts = wl["points"]
