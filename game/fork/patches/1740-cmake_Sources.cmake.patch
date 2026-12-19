@@ -1,0 +1,10 @@
+--- a/cmake/Sources.cmake
++++ b/cmake/Sources.cmake
+@@ -151,6 +151,7 @@
+     ${LSF_ROOT}/Client/Source/Game/Screens/Front.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Pages.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Servers.cpp
++    ${LSF_ROOT}/Client/Source/Game/Screens/Transitions.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Lobby.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Shop.cpp
+     ${LSF_ROOT}/Client/Source/Game/Screens/Clan.cpp

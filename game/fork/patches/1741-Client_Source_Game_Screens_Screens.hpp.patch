@@ -1,0 +1,27 @@
+--- a/Client/Source/Game/Screens/Screens.hpp
++++ b/Client/Source/Game/Screens/Screens.hpp
+@@ -14,6 +14,8 @@
+ #include <string_view>
+ #include <utility>
+ 
++struct VanDrawList;
++
+ namespace lsf {
+ 
+ namespace ui {
+@@ -451,4 +453,15 @@
+ void draw_result(App& app);
+ void draw_replay(App& app);
+ 
++// Frontborne match transitions (patches 1740-1779): loading screen, short fades between menu
++// and match, the loading screen while joining a server, and the Home menu backdrop.
++namespace trans {
++void screen_changed(App& app, Screen from, Screen to);
++void frame(App& app);
++void draw_fade(App& app);
++void draw_loading(App& app);
++bool draw_join(App& app);
++void home_backdrop(VanDrawList* bg);
++}  // namespace trans
++
+ }  // namespace lsf

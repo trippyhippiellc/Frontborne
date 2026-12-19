@@ -1,0 +1,19 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -1427,13 +1427,12 @@
+         start_quick_play(app, qmMode, u8(std::clamp(qm.max_players, 2, 16)), 1, u8(std::clamp(qm.view, 0, 1)));
+     }
+ 
+-    // Backdrop: gunmetal gradient, a faint tactical grid, orange corner cuts and the mark.
++    // Backdrop: gunmetal gradient, then the modern treatment behind the panels (soft vignette,
++    // faint diagonal grid, topographic contour lines and the emblem watermark): patches 1740-1779.
+     VanDrawList* bg = VanGui::GetBackgroundDrawList();
+     bg->AddRectFilledMultiColor(stage(0, 0), stage(lay::kW, lay::kH), VAN_COL32(16, 23, 33, 255), VAN_COL32(11, 16, 23, 255), VAN_COL32(5, 8, 12, 255), VAN_COL32(6, 9, 14, 255));
+     bg->AddRectFilledMultiColor(stage(0, 0), stage(lay::kW, 420), VAN_COL32(34, 48, 64, 130), VAN_COL32(20, 30, 42, 60), VAN_COL32(0, 0, 0, 0), VAN_COL32(0, 0, 0, 0));
+-    for (float gx = 0; gx <= lay::kW; gx += 80.0f) bg->AddLine(stage(gx, 0), stage(gx, lay::kH), VAN_COL32(255, 255, 255, 7), px(1.0f));
+-    for (float gy = 0; gy <= lay::kH; gy += 80.0f) bg->AddLine(stage(0, gy), stage(lay::kW, gy), VAN_COL32(255, 255, 255, 7), px(1.0f));
+-    emblem(bg, 1400, 470, 250.0f, 0.055f);
++    trans::home_backdrop(bg);
+     bg->AddRectFilled(stage(0, 0), stage(lay::kW, 4), col(p.gold));
+     bg->AddRectFilledMultiColor(stage(0, 0), stage(lay::kW, 100), VAN_COL32(10, 15, 21, 245), VAN_COL32(10, 15, 21, 245), VAN_COL32(10, 15, 21, 170), VAN_COL32(10, 15, 21, 170));
+     bg->AddLine(stage(0, 100), stage(lay::kW, 100), col(p.bevel, 0.8f), px(1.0f));

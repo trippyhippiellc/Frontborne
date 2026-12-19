@@ -1,0 +1,37 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -651,6 +651,7 @@
+     };
+     if (depth(s) > 0 && depth(screen_) > 0 && depth(s) < depth(screen_)) ui::back_sound();
+     LOG_INFO("Screen: %s -> %s", screen_name(screen_), screen_name(s));
++    trans::screen_changed(*this, screen_, s);   // loading begin, fades (patches 1740-1779)
+     screen_ = s;
+     screen_since_ = now_;
+     ui::reset_intros(screen_name(s));
+@@ -1081,7 +1082,9 @@
+     switch (screen_) {
+         case Screen::Boot: draw_boot(*this); break;
+         case Screen::Home: draw_home(*this); break;
+-        case Screen::Servers: draw_servers(*this); break;
++        case Screen::Servers:
++            if (!trans::draw_join(*this)) draw_servers(*this);
++            break;
+         case Screen::Reconnect: draw_reconnect(*this); break;
+         case Screen::CodeName: draw_code_name(*this); break;
+         case Screen::Channels: draw_channels(*this); break;
+@@ -1125,6 +1128,7 @@
+     else if (front_end && !state_->settings_open && !session_.room_invites.empty()) room_invited_modal(*this);
+     // A friend's server, or a room's invitation from one (FR-2, FR-4): asked, wherever you are.
+     if (session_.switch_request && screen_ != Screen::Boot && screen_ != Screen::CodeName && !state_->joining) switch_modal(*this);
++    trans::draw_fade(*this);   // short dip to dark and back (patches 1740-1779)
+ }
+ 
+ void App::capture(const std::string& path) {
+@@ -1199,6 +1203,7 @@
+     // The front end's top bar (the card, the nav plates, Exit) stays clear of toasts.
+     const bool in_world = screen_ == Screen::Loading || screen_ == Screen::Match || screen_ == Screen::Result || screen_ == Screen::Replay;
+     ui_.set_overlay_top(in_world ? 0.0f : ui::stage(0, 80).y);
++    trans::frame(*this);   // fade timing, skip on input, loading state, tip rotation (1740-1779)
+     draw_screen();
+     ui::phone_keyboard_frame();
+     if (!opts_.autotest.empty()) autotest_step();

@@ -1,0 +1,43 @@
+--- a/Client/Source/Game/Screens/Match.cpp
++++ b/Client/Source/Game/Screens/Match.cpp
+@@ -16,36 +16,11 @@
+ using namespace ui;
+ 
+ void draw_loading(App& app) {
++    // Frontborne loading screen (patches 1740-1779): full-screen code-drawn screen with the mode
++    // name, the map name, a server / offline tag, a progress bar tied to the real load progress
++    // and one rotating gameplay tip. It fades to dark when the map is ready, then enters the match.
+     const HudStage hud;
+-    const Palette& p = pal();
+-    GameWorld* world = app.world();
+-    const std::string map = world ? world->map_id() : "";
+-    const sf::Level* level = world ? world->level() : nullptr;
+-    // SF_L_<map>.jpg: the loading picture the world script names.
+-    const Picture pic = app.atlas().loading_picture(level ? level->load_image : "", map);
+-    ui::backdrop(pic.valid() ? pic : app.atlas().picture(sf::Pack::Lobby, "sf.jpg"), 0.1f);
+-    VanDrawList* dl = VanGui::GetForegroundDrawList();
+-    dl->AddRectFilledMultiColor(stage(0, 700), stage(stage_w(), stage_h()), 0, 0, VAN_COL32(0, 0, 0, 230), VAN_COL32(0, 0, 0, 230));
+-    text(dl, font_display(), 40, 60, 730, col(p.gold_bright), app.map_title(map));
+-    if (world) {
+-        text(dl, font_bold(), 18, 60, 782, col(p.lime), std::string(mode_name(world->room().mode)) + "  \xC2\xB7  " + time_of_day_name(world->room().time_of_day));
+-        if (const sf::MapInfo* info = app.map_info(map)) text(dl, font_body(), 16, 60, 808, col(p.text_dim), info->mission + ": " + info->attack_text);
+-        const float f = follow("loadbar", world->progress(), 0.25f);
+-        progress(dl, f, 60, 846, stage_w() - 120, 12);
+-        text(dl, font_body(), 14, stage_w() - 60, 818, col(p.text_dim), world->status(), Align::Right);
+-        spinner("##loadspin", stage_w() - 76, 760, 16, p.gold);
+-        if (world->ready()) app.go(Screen::Match);
+-    }
+-    // Tips, as the original's loading screens told them.
+-    static const char* tips[] = {
+-        "Crouch in the air as you jump to climb onto ledges (the K-jump).",
+-        "Headshots and knife kills score extra in Team Deathmatch.",
+-        "Press Tab for the scores, Enter to talk, Y for team chat.",
+-        "Z, X and C send radio messages to your team.",
+-        "The guns you buy wear with use: mend them in the inventory before they break.",
+-    };
+-    const int tip = int(app.now() / 5.0) % 5;
+-    text(dl, font_body(), 15, stage_w() * 0.5f, 875, col(p.text_dim, 0.8f), tips[tip], Align::Center);
++    trans::draw_loading(app);
+ }
+ 
+ void draw_match(App& app) {
