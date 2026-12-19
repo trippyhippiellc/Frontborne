@@ -50,8 +50,6 @@ def default_record():
         "loadout": ["", "", "", "", "", ""],
         "attachments": {},
         "owned_attachments": [],
-        "camos": {},
-        "look": "LOOK01",
         "items": [],
         "equipped": [],
         "sprays": [],
@@ -133,6 +131,13 @@ class Store:
         self.key_id = 1
         self.seed, self.pub = self._load_key()
         self.admin_token = self._load_admin_token()
+        # Round 14: join code routes and handler methods are added to the service Handler here,
+        # after frontborne_service.py has defined it (no edit to the service's route table).
+        try:
+            import join_handlers
+            join_handlers.install_joincode_routes()
+        except Exception:
+            pass
 
     def _load_admin_token(self):
         path = self.dir / "admin_token.txt"
@@ -461,10 +466,6 @@ class Store:
             "equipped_items": list(account.get("equipped_items", [])),
             "owned_attachments": list(account.get("owned_attachments", [])),
             "attachments": account.get("record", default_record()).get("attachments", {}),
-            "owned_camos": list(account.get("owned_camos", [])),
-            "camos": dict(account.get("camos", {})),
-            "owned_looks": list(account.get("owned_looks", [])),
-            "look": str(account.get("look", "LOOK01") or "LOOK01"),
             "daily": progression.daily_payload(account),
             "challenges": progression.challenges_payload(account),
             "clan": clan_obj,
