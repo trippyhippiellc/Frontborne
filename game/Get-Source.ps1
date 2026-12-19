@@ -163,7 +163,7 @@ try {
     Write-Host '  wrote Client\Source\Game\Screens\Home.cpp from fork\home parts.'
 
     # New C++ sources kept with the fork layer (Round 10): copied into the tree before the patches.
-    foreach ($f in @('DevContent.hpp', 'DevContent.cpp', 'SoldierHit.hpp', 'SoldierHit.cpp', 'Smoothness.hpp', 'ThirdPersonCamera.hpp', 'HudLayout.hpp', 'UiLayout.hpp', 'Attachments.hpp', 'Cosmetics.hpp', 'WeaponMotion.hpp', 'MatchRules.hpp', 'DeathCam.hpp', 'Combat.hpp')) {
+    foreach ($f in @('DevContent.hpp', 'DevContent.cpp', 'SoldierHit.hpp', 'SoldierHit.cpp', 'Smoothness.hpp', 'ThirdPersonCamera.hpp', 'HudLayout.hpp', 'UiLayout.hpp', 'Attachments.hpp', 'Cosmetics.hpp', 'WeaponMotion.hpp', 'MatchRules.hpp', 'DeathCam.hpp', 'Combat.hpp', 'HudFeedback.hpp')) {
         $src = Join-Path $Root ('fork\devcontent\' + $f)
         if (Test-Path -LiteralPath $src) {
             Copy-Item -LiteralPath $src -Destination (Join-Path $Root ('Shared\Game\' + $f)) -Force
