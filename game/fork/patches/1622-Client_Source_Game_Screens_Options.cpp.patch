@@ -1,0 +1,97 @@
+--- a/Client/Source/Game/Screens/Options.cpp
++++ b/Client/Source/Game/Screens/Options.cpp
+@@ -3,10 +3,12 @@
+ //
+ //   System    Display   the window or the whole screen, the picture's shape and size, how a
+ //                       picture of another shape meets the screen; the renderer, vertical sync,
+-//                       the frame limit, brightness, field of view
++//                       the frame limit, brightness, field of view (horizontal at 16:9, 60..110)
+ //             Graphics  anti-aliasing, texture filtering; the small effects of a fight
+-//             Sound     the four volumes, the lobby's music
+-//             Game      the weapon in hand, always run; what the screen says
++//             Sound     master, effects, ambience, announcer, music and interface volumes; the
++//                       radio voice, the lobby's music; a volume change is heard as it is made
++//             Game      the weapon in hand, always run; camera: 1P/3P shoulder view, shoulder
++//                       side and 3P distance; what the screen says
+ //             Crosshair the player's own: its lines, dot and ring, their sizes, its colour (free:
+ //                       nothing here is the Item Shop's)
+ //             Fidelity  not listed until it has been found (graphics_page): the finish, part by part
+@@ -22,6 +24,8 @@
+ // Docs/Options.md has the reasons, and what was left out.
+ #include "Game/Screens/Screens.hpp"
+ 
++#include "Game/Audio/Sounds.hpp"
++#include "Game/OptionsModel.hpp"
+ #include "Game/Ui/Crosshair.hpp"
+ #include "Game/Ui/Page.hpp"
+ #include "Game/Ui/Ui.hpp"
+@@ -35,6 +39,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstring>
+ #include <functional>
+ #include <initializer_list>
+ #include <utility>
+@@ -50,6 +55,8 @@
+ constexpr VanU32 kKeyInk = VAN_COL32(255, 178, 108, 255);
+ constexpr VanU32 kRule = VAN_COL32(52, 70, 94, 255);
+ constexpr float kRow = 22.0f;
++// Last time a volume slider played its test sound (Options > Sound).
++double g_test_sound_at = -10.0;
+ 
+ // A section of the options: the kit's own heading sprite (a bead and a word: GRAPHICS, SOUND,
+ // ...) and a keyline running on to x1.
+@@ -171,11 +178,27 @@
+     st.pad_binding = -1;
+ }
+ 
+-// A 0..1 volume as a 0..100 slider.
+-void volume_row(int key, float x0, float y, float x1, const char* name, float& v) {
++// A 0..1 volume as a 0..100 slider in 5 % steps. Returns true when it changed.
++bool volume_row(int key, float x0, float y, float x1, const char* name, float& v) {
+     label(x0, y, name);
+-    float pct = v * 100.0f;
+-    if (ui::trackbar(key, x0 + 104, y, x1, y + 18, pct, 0, 100, "%.0f%%")) v = std::clamp(pct / 100.0f, 0.0f, 1.0f);
++    float pct = opt::clamp(v, opt::kVolume) * 100.0f;
++    if (!ui::trackbar(key, x0 + 104, y, x1, y + 18, pct, 0, 100, "%.0f%%")) return false;
++    v = opt::snap(pct / 100.0f, opt::kVolume);
++    return true;
++}
++
++// A slider over one of the options model's ranges: dragged and snapped to its step. Returns true
++// when it changed.
++bool range_track(int key, float x0, float y, float x1, float& v, opt::Range r, const char* format, bool enabled = true) {
++    if (!ui::trackbar(key, x0, y, x1, y + 18, v, r.lo, r.hi, format, enabled)) return false;
++    v = opt::snap(v, r);
++    return true;
++}
++
++// Named range slider on the left of the slider.
++bool range_slider(int key, float x0, float y, float x1, const char* name, float& v, opt::Range r, const char* format, bool enabled = true) {
++    label(x0, y, name, enabled);
++    return range_track(key, x0 + 104, y, x1, v, r, format, enabled);
+ }
+ 
+ // A row that steps through named values with the arrows. Returns true when it changed.
+@@ -321,16 +344,16 @@
+     ry += kRow;
+     label(R0, ry, "Frame limit", !e.vsync);
+     float fps = float(e.max_fps);
+-    if (ui::trackbar(9212, R0 + 104, ry, R1, ry + 18, fps, 30, 360, "%.0f", !e.vsync)) e.max_fps = int(std::lround(fps));
++    if (range_track(9212, R0 + 104, ry, R1, fps, opt::kMaxFps, "%.0f", !e.vsync)) e.max_fps = int(std::lround(fps));
+     hint(R0, ry, R1, "The most frames a second the game draws, without vertical sync.");
+     ry += kRow;
+     label(R0, ry, "Brightness");
+-    (void)ui::trackbar(9213, R0 + 104, ry, R1, ry + 18, e.brightness, 0.5f, 2.0f, "%.2f");
++    (void)range_track(9213, R0 + 104, ry, R1, e.brightness, opt::kBrightness, "%.2f");
+     hint(R0, ry, R1, "The original's gamma: the whole match lighter or darker. A map's own light is left as it was made.");
+     ry += kRow;
+     label(R0, ry, "Field of view");
+-    (void)ui::trackbar(9214, R0 + 104, ry, R1, ry + 18, e.fov, 60.0f, 110.0f, "%.0f");
+-    hint(R0, ry, R1, "How wide you see, in degrees across a 16:9 screen (a wider screen sees more at the sides).");
++    (void)range_track(9214, R0 + 104, ry, R1, e.fov, opt::kFov, "%.0f");
++    hint(R0, ry, R1, "How wide you see, in degrees across a 16:9 screen (horizontal: 60..110, 80 by default; a wider screen sees more at the sides).");
+     ry += kRow + 4;
+     note(R0, ry, R1, app.device().adapter_name());
+ }
