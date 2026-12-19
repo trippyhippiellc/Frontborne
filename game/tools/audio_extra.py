@@ -11,12 +11,18 @@ TAU = math.tau
 SR = 22050
 
 
+# Vibration/frequency/decay picks for the three takes of each shot and step (0 = base tuning).
 def _var(v, a, b, c):
     return (a, b, c)[v % 3]
 
 
 def seamless_loop(sig, loop_s, fade_s=0.4):
-    """Fold a held-over tail back into the head so the clip loops without a seam."""
+    """Fold a held-over tail back into the head so the clip loops without a seam.
+
+    sig holds at least loop_s + fade_s. The first `fade` samples blend from the continuation
+    just past the loop point (sig[N+i]) into the original head (sig[i]): the last sample runs
+    straight into the first.
+    """
     n = n_of(loop_s)
     f = min(n_of(fade_s), n, max(0, len(sig) - n))
     out = list(sig[:n])
@@ -25,6 +31,8 @@ def seamless_loop(sig, loop_s, fade_s=0.4):
         out[i] = sig[i] * a + sig[n + i] * (1.0 - a)
     return out
 
+
+# ── Weapon shots: per-class variations and the light machine gun ───────────────
 
 def shot_rifle_v(rng, v):
     fs, ts = _var(v, 1.0, 1.042, 0.966), _var(v, 1.0, 0.90, 1.12)
@@ -76,6 +84,8 @@ def shot_pistol_v(rng, v):
 
 
 def shot_lmg(rng, v):
+    # Light machine gun: heavier body thump than the rifle, a deeper sub, a longer low tail and a
+    # two-part belt/bolt clack riding the report.
     fs, ts = _var(v, 1.0, 1.035, 0.97), _var(v, 1.0, 0.92, 1.1)
     s = gunshot(0.64, rng, sweep=(150 * fs, 50 * fs), body_tau=0.078 * ts, crack_hz=1500 * fs, crack_tau=0.042 * ts,
                 crack_amp=0.82 * _var(v, 1.0, 0.92, 1.07), sub_hz=45 * fs, sub_tau=0.145 * ts, tail_tau=0.25 * ts,
@@ -84,6 +94,8 @@ def shot_lmg(rng, v):
     mix(s, click(rng, 1900.0 * fs, 0.010 * ts, 2500.0 * fs, 0.07), 0.095 * _var(v, 1.0, 0.96, 1.05), 0.18)
     return normalize(fade_edges(s, 0.5, 32.0), 0.97)
 
+
+# ── Footsteps: per-surface variations and grass ─────────────────────────────────
 
 def step_concrete_v(rng, v):
     fs, ts = _var(v, 1.0, 1.06, 0.95), _var(v, 1.0, 0.9, 1.1)
@@ -116,7 +128,7 @@ def step_dirt_v(rng, v):
 def step_metal_v(rng, v):
     fs, ts = _var(v, 1.0, 1.045, 0.958), _var(v, 1.0, 0.9, 1.1)
     sig = silence(0.32)
-    ring = partials(0.30, [(740.0 * fs, 0.5, 0.075 * ts), (1120.0 * ts, 0.38, 0.06 * ts), (1630.0 * fs, 0.26, 0.05 * ts),
+    ring = partials(0.30, [(740.0 * fs, 0.5, 0.075 * ts), (1120.0 * fs, 0.38, 0.06 * ts), (1630.0 * fs, 0.26, 0.05 * ts),
                            (2210.0 * fs, 0.16, 0.04 * ts), (2920.0 * fs, 0.09, 0.03 * ts)], attack=0.001)
     thud = tone(0.12, lambda t: (125.0 - 45.0 * t / 0.12) * fs, env_exp(0.12, 0.022))
     hit = lowpass(highpass(noise(n_of(0.05), rng), 2000.0 * fs), 6000.0)
@@ -128,6 +140,7 @@ def step_metal_v(rng, v):
 
 
 def step_grass_v(rng, v):
+    # Grass: a light leafy rustle over a very soft ground thud, brighter and quieter than dirt.
     fs = _var(v, 1.0, 1.08, 0.93)
     sig = silence(0.20)
     rustle = svf(noise(n_of(0.19), rng), 2700.0 * fs, 0.9, "bp")
@@ -141,7 +154,10 @@ def step_grass_v(rng, v):
     return normalize(fade_edges(sig, 2.0, 20.0), 0.56)
 
 
+# ── Match events, scorestreaks, revive, pickup, radio ──────────────────────────
+
 def purchase_confirm_snd(rng):
+    # Bright rising three-note till chime with a coin shimmer: a buy went through.
     sig = silence(0.52)
     for at, f, g in ((0.0, 659.25, 0.45), (0.07, 987.77, 0.4), (0.14, 1318.51, 0.42)):
         n = partials(0.3, [(f, g, 0.11), (f * 2.0, g * 0.28, 0.06), (f * 3.0, g * 0.12, 0.035)], attack=0.003)
@@ -154,6 +170,7 @@ def purchase_confirm_snd(rng):
 
 
 def kill_confirm_snd(rng):
+    # Kill confirmation: a tight low punch under a rising two-tone ping, brighter than the hit tick.
     sig = silence(0.27)
     thump = tone(0.22, lambda t: 95.0 * math.exp(-t / 0.045) + 46.0, env_exp(0.22, 0.055))
     mix(sig, thump, 0.0, 1.0)
@@ -166,6 +183,7 @@ def kill_confirm_snd(rng):
 
 
 def level_up_snd(rng):
+    # Promotion fanfare: sub boom, a rising major chord swell, sparkle and a final high chime.
     sig = silence(1.85)
     mix(sig, tone(0.9, lambda t: 78.0 * math.exp(-t / 0.3) + 36.0, env_exp(0.9, 0.38)), 0.0, 0.9)
     for f, det, g in ((110.0, -0.4, 0.26), (164.81, 0.3, 0.2), (220.0, -0.3, 0.2), (277.18, 0.4, 0.18), (329.63, -0.2, 0.16)):
@@ -184,6 +202,7 @@ def level_up_snd(rng):
 
 
 def challenge_complete_snd(rng):
+    # Challenge/quest done: a bright four-note bell chime with a soft shimmer tail.
     sig = silence(0.98)
     for at, f, g in ((0.0, 523.25, 0.42), (0.11, 659.25, 0.4), (0.22, 783.99, 0.4), (0.33, 1046.5, 0.46)):
         bell = partials(0.62, [(f, g, 0.16), (f * 2.0, g * 0.34, 0.09), (f * 3.01, g * 0.14, 0.05), (f * 4.2, g * 0.06, 0.03)], attack=0.002)
@@ -195,6 +214,7 @@ def challenge_complete_snd(rng):
 
 
 def streak_recon_snd(rng):
+    # Recon Drone: a radio squelch and three quick rising telemetry chirps.
     sig = silence(0.72)
     sq = lowpass(highpass(noise(n_of(0.07), rng), 900.0), 3600.0)
     sq = [x * e for x, e in zip(sq, env_exp(0.07, 0.018))]
@@ -208,6 +228,7 @@ def streak_recon_snd(rng):
 
 
 def streak_supply_snd(rng):
+    # Supply Drop: a descending two-note call, soft cargo thud and low rumble.
     sig = silence(0.95)
     for at, f, g in ((0.0, 392.0, 0.42), (0.2, 293.66, 0.44)):
         t = saw(0.55, f, rng.uniform(-0.25, 0.25))
@@ -222,6 +243,7 @@ def streak_supply_snd(rng):
 
 
 def streak_airstrike_snd(rng):
+    # Air Strike: urgent twin-tone alarm pulses over a falling jet whoosh.
     sig = silence(1.5)
     for k in range(3):
         at = 0.04 + k * 0.34
@@ -243,6 +265,7 @@ def streak_airstrike_snd(rng):
 
 
 def streak_sentry_snd(rng):
+    # Sentry Turret: a mechanical deploy clunk, servo whir and two ready beeps.
     sig = silence(0.86)
     mix(sig, tone(0.2, lambda t: 92.0 * math.exp(-t / 0.04) + 44.0, env_exp(0.2, 0.05)), 0.0, 0.85)
     mix(sig, click(rng, 1250.0, 0.014, 1800.0, 0.09), 0.0, 0.55)
@@ -255,6 +278,8 @@ def streak_sentry_snd(rng):
 
 
 def storm_closing_snd(rng):
+    # Storm closing: two low pulsing horn blasts (D3 down to A2) over a wind swell -- deeper and
+    # more urgent than the storm_warning klaxon.
     seconds = 1.45
     sig = silence(seconds)
     for at, f1, f2, length, g in ((0.04, 146.83, 110.0, 0.5, 0.8), (0.68, 146.83, 98.0, 0.62, 0.85)):
@@ -276,6 +301,7 @@ def storm_closing_snd(rng):
 
 
 def zone_damage_snd(rng):
+    # Zone damage tick: a short electric zap and a low sub thump.
     sig = silence(0.19)
     zap = svf(noise(n_of(0.11), rng), 3300.0, 1.4, "bp")
     zap = [x * e for x, e in zip(zap, env_exp(0.11, 0.016))]
@@ -287,6 +313,7 @@ def zone_damage_snd(rng):
 
 
 def revive_progress_snd(rng):
+    # Revive progress: a small soft rising tick (two partials), repeated while a revive is held.
     sig = silence(0.13)
     mix(sig, partials(0.11, [(660.0, 0.4, 0.03), (880.0, 0.3, 0.024), (1320.0, 0.12, 0.016)], attack=0.003), 0.0, 1.0)
     mix(sig, partials(0.09, [(660.0, 0.22, 0.03)], attack=0.003), 0.03, 1.0)
@@ -297,6 +324,7 @@ def revive_progress_snd(rng):
 
 
 def revive_done_snd(rng):
+    # Revive done: a warm rising two-note chime (E5 to B5) with a soft pad swell.
     sig = silence(0.68)
     for at, f, g in ((0.0, 659.25, 0.4), (0.13, 987.77, 0.44)):
         mix(sig, partials(0.45, [(f, g, 0.13), (f * 2.0, g * 0.24, 0.07), (f * 1.5, g * 0.14, 0.09)], attack=0.004), at, 1.0)
@@ -308,6 +336,7 @@ def revive_done_snd(rng):
 
 
 def pickup_item_snd(rng):
+    # Pickup: cloth rustle, gear click and a short low thunk of the item coming up.
     sig = silence(0.23)
     cloth = svf(noise(n_of(0.16), rng), 900.0, 1.0, "bp")
     cloth = [x * e for x, e in zip(cloth, env_bump(0.16, 0.05, 1.3))]
@@ -318,6 +347,7 @@ def pickup_item_snd(rng):
 
 
 def radio_beep_snd(rng):
+    # Radio intro: a tiny squelch click and a short 1.5 kHz beep before a line.
     sig = silence(0.13)
     sq = lowpass(highpass(noise(n_of(0.045), rng), 1200.0), 4200.0)
     sq = [x * e for x, e in zip(sq, env_exp(0.045, 0.011))]
@@ -328,20 +358,27 @@ def radio_beep_snd(rng):
 
 
 def ambience_valley_snd(rng):
+    # Match ambience bed: 8 s seamless loop of open-valley wind over a distant industrial hum.
+    # The extra half second feeds seamless_loop so the head crossfades from the continuation
+    # past the loop point: the wind runs on with no click at the seam.
     loop_s, tail_s = 8.0, 0.5
     total = loop_s + tail_s
     n = n_of(total)
+    # Wind body: low filtered noise with slow gusting.
     body = lowpass(noise(n, rng), 380.0, 2)
+    # Wind whistle: a band-passed layer whose centre drifts slowly.
     whistle = svf_sweep(noise(n, rng), lambda u: 620.0 + 260.0 * math.sin(TAU * u * 1.0) + 120.0 * math.sin(TAU * u * 2.0 + 0.7), 0.9, "bp")
     sig = [0.0] * n
     for i in range(n):
         t = i / SR
         gust = 0.55 + 0.22 * math.sin(TAU * 0.125 * t + 0.4) + 0.13 * math.sin(TAU * 0.25 * t + 1.3) + 0.07 * math.sin(TAU * 0.5 * t)
         sig[i] = body[i] * 1.25 * gust + whistle[i] * 0.55 * (0.5 + 0.5 * gust)
+    # Distant industrial hum: low partials with slow beating, far away and dull.
     hum = partials(total, [(55.0, 0.2, 60.0), (82.5, 0.1, 60.0), (110.0, 0.08, 60.0), (164.81, 0.035, 60.0)], attack=0.5)
     beat = [0.5 + 0.5 * math.sin(TAU * 0.375 * i / SR) for i in range(n)]
     for i in range(n):
         sig[i] += hum[i] * (0.55 + 0.45 * beat[i])
+    # A very distant metallic groan drifting in and out (kept quiet, low-passed).
     groan = partials(2.4, [(185.0, 0.13, 1.1), (277.0, 0.08, 0.8), (392.0, 0.05, 0.6)], attack=0.7)
     groan = lowpass(groan, 520.0, 1)
     mix(sig, groan, 2.6, 0.5)
@@ -352,6 +389,7 @@ def ambience_valley_snd(rng):
 
 
 def extra_cues(g):
+    """Bind gen_audio.py's DSP helpers and return the sound-pass cue rows."""
     globals().update(g)
     out = []
     for cls, base, vol in (("rifle", shot_rifle_v, 0.95), ("smg", shot_smg_v, 0.9), ("sniper", shot_sniper_v, 1.0),
