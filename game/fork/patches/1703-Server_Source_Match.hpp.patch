@@ -1,0 +1,90 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -20,6 +20,8 @@
+ #include "Game/Smoothness.hpp"
+ #include "Game/SoldierHit.hpp"
+ 
++#include "Game/Frag.hpp"
++
+ #include <deque>
+ 
+ #include <map>
+@@ -48,6 +50,24 @@
+     void test_bots_before(u32 peer, float distance);
+     // ... and side to side where they stand: 1 crouched, 2 running, 0 still again.
+     void test_bots_pace(u8 pace);
++    // Headless frag tests (fork/grenade_selftest.cpp): a match with a fake map and no sockets.
++    u32 test_add_player(Team team);
++    void test_set_map(std::shared_ptr<const ServerMap> map);
++    void test_start(double now);
++    void test_place(u32 id, const eng::Vec3& feet, float yaw, float pitch, u16 flags = proto::kFlagOnGround);
++    void test_spawn(u32 id, double now);
++    void test_explode(u32 owner, const eng::Vec3& at, double now);
++    void test_finish(double now);
++    int test_health(u32 id) const;
++    int test_frags(u32 id) const;
++    int test_score(u32 id) const;
++    int test_kills(u32 id) const;
++    int test_live_frags() const;
++    bool test_frag_state(u32 owner, eng::Vec3& pos, eng::Vec3& vel, float& fuse) const;
++    void test_set_downed(u32 id, bool downed);
++    void test_set_frags(u32 id, int frags);
++    void test_plant_bomb(const eng::Vec3& at);
++    int test_bombs() const;
+     // Out of the match. `deserted`: he went of his own accord (left, dropped) before the end: a
+     // forfeit on his record and his guns' wear for it; put out by a vote or the host, not.
+     void leave(u32 peer, bool deserted = true);
+@@ -99,6 +119,11 @@
+         std::array<double, kLoadoutSlots> reload_done{}, reload_seen{};
+         double spawned_at = 0;
+         double last_kill_at = -10;
++        // Frag grenade (patches 1700-1739): one per life, cooked in hand then thrown.
++        u8 frags = 0;
++        bool frag_cooking = false;
++        double frag_cook_from = 0;
++        double frag_last_throw = -10;
+         int streak = 0;
+         u32 last_killer = 0;   // who killed this soldier last: killing them back is revenge
+         // The round's challenges (Rules.hpp Special): this round's kills, those with the sidearm, a
+@@ -240,13 +265,30 @@
+     void send_score();
+     // `grenade`: a blast (no head shots, Prevent Team Kill applies). `how`: KillFlags the kill carries
+     // if this hit is the one (a wall shot, the bomb's blast).
+-    void apply_damage(Player& attacker, Player& victim, int amount, proto::HitZone zone, u16 weapon, bool grenade, double now, u16 how = 0);
++    void apply_damage(Player& attacker, Player& victim, int amount, proto::HitZone zone, u16 weapon, bool grenade, double now, u16 how = 0,
++                      const eng::Vec3* from = nullptr);
+     void kill(Player& attacker, Player& victim, u16 weapon, u16 flags, double now);
+     // One of the round's challenges done: its SP for the match's end, a mission on the record, and
+     // the soldier told.
+     void award_special(Player& p, Special s);
+     // A thrown grenade going off at `at`: everyone it reaches, the thrower too, walls in the way.
+     void grenade_blast(Player& by, const WeaponDef& w, const eng::Vec3& at, double now);
++    // The server-owned frag grenade (Game/Frag.hpp): one built-in frag per life, cooked in hand
++    // and thrown along the server's own view angles. Fixed array, 120 Hz fixed step, no heap.
++    struct LiveFrag {
++        bool active = false;
++        u32 id = 0;
++        u32 owner = 0;
++        u16 weapon = kNoWeapon;
++        ::lsf::frag::State state{};
++    };
++    bool trace_frag(const eng::Vec3& from, const eng::Vec3& to, eng::Vec3& hit, eng::Vec3& normal) const;
++    void on_frag_action(Player& p, const proto::FragAction& m, double now);
++    void tick_frags(double now);
++    void explode_frag(LiveFrag& f, const eng::Vec3& at, double now);
++    void frag_blast(Player& by, u16 weapon_id, const eng::Vec3& at, double now);
++    void clear_frags();
++    bool snd_frozen(double now) const;
+     // A bullet nobody was reported hit by, followed through the walls it can pass: a soldier the
+     // shooter was never told of may be standing behind one.
+     void blind_wall_shot(Player& by, const WeaponDef& w, const eng::Vec3& origin, const eng::Vec3& end, double now);
+@@ -453,6 +495,9 @@
+     std::vector<Obj> objs_;
+     double dev_spawn_at_ = 0;
+     std::vector<Ball> balls_;   // Pirate Mode: cannon balls in the air
++    std::array<LiveFrag, ::lsf::frag::kMaxLive> frags_{};   // frag grenades in flight (fixed, no heap)
++    u32 next_frag_id_ = 0;
++    double frag_last_ = 0, frag_accum_ = 0;
+     std::vector<Strike> strikes_;   // air strikes called in, waiting out their warning
+     std::vector<Sentry> sentries_;  // sentry turrets standing
+     u8 mode_phase_ = 0;

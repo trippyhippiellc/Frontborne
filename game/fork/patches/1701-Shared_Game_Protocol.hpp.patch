@@ -1,0 +1,57 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -161,6 +161,7 @@
+     ContentChunk,        // a piece of one of the server's packs (§11.7), or why it cannot be sent
+     MatchRewards,        // TVAS's answer for a match's pay, when it came after MatchOver (PR-3, PR-7)
+     GamesState,          // the game types and maps this server has switched off (Rules.hpp ServerGames)
++    FragFx,              // a frag grenade thrown (op 0, fly it) or gone off (op 1): server-owned projectile
+ 
+     // client -> server, continued (the first block reached the server's at 64)
+     DropWeapon = 160,    // in a match: the gun in a slot on the floor
+@@ -177,6 +178,7 @@
+     MotdEdit,            // the Owner or a Server Admin: the message of the day (ML-8)
+     GamesEdit,           // a Game Master: the game types and maps switched off on this server
+     BrAction,            // Battle Royale: 0 take the crate at your feet (index), 1 use a medkit
++    FragAction,          // frag grenade: 0 start cooking in hand (G held), 1 release the throw
+ };
+ 
+ const char* message_name(Msg id);
+@@ -1031,6 +1033,14 @@
+     template <typename S> void serialize(S& s) { s.u16(weapon), s.vec3(origin), s.vec3(velocity); }
+ };
+ 
++// Frag grenade input: 0 starts cooking (the server starts the fuse clock), 1 releases the throw.
++// The aim and position come from the server's own soldier state, never from the client.
++struct FragAction {
++    static constexpr Msg kId = Msg::FragAction;
++    u8 op = 0;
++    template <typename S> void serialize(S& s) { s.u8(op); }
++};
++
+ struct Radio {
+     static constexpr Msg kId = Msg::Radio;
+     u8 group = 0;              // Z command, X general, C reply
+@@ -1144,6 +1154,23 @@
+     template <typename S> void serialize(S& s) { s.u32(thrower), s.u16(weapon), s.vec3(origin), s.vec3(velocity), s.boolean(exploded); }
+ };
+ 
++// The server-owned frag grenade (Game/Frag.hpp). op 0: thrown, the client draws it flying from
++// origin at velocity with `fuse` seconds left; op 1: exploded at origin. `id` matches the two;
++// `frags_left` is the thrower's count after the action (the owner's HUD reads it).
++struct FragFx {
++    static constexpr Msg kId = Msg::FragFx;
++    u32 id = 0;
++    u32 owner = 0;
++    u8 op = 0;
++    u16 weapon = kNoWeapon;
++    Vec3 origin, velocity;
++    float fuse = 0;
++    u8 frags_left = 0;
++    template <typename S> void serialize(S& s) {
++        s.u32(id), s.u32(owner), s.u8(op), s.u16(weapon), s.vec3(origin), s.vec3(velocity), s.f32(fuse), s.u8(frags_left);
++    }
++};
++
+ struct RoundStart {
+     static constexpr Msg kId = Msg::RoundStart;
+     u8 round = 0;

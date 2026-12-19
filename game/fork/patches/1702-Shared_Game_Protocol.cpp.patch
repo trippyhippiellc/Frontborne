@@ -1,0 +1,18 @@
+--- a/Shared/Game/Protocol.cpp
++++ b/Shared/Game/Protocol.cpp
+@@ -68,6 +68,7 @@
+         case Msg::Input: return "Input";
+         case Msg::Shoot: return "Shoot";
+         case Msg::Throw: return "Throw";
++        case Msg::FragAction: return "FragAction";
+         case Msg::Radio: return "Radio";
+         case Msg::LeaveMatch: return "LeaveMatch";
+         case Msg::Buy: return "Buy";
+@@ -162,6 +163,7 @@
+         case Msg::Kill: return "Kill";
+         case Msg::ShotFx: return "ShotFx";
+         case Msg::GrenadeFx: return "GrenadeFx";
++        case Msg::FragFx: return "FragFx";
+         case Msg::RoundStart: return "RoundStart";
+         case Msg::RoundEnd: return "RoundEnd";
+         case Msg::Score: return "Score";
