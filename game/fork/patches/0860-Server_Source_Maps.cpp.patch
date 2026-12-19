@@ -1,0 +1,17 @@
+--- a/Server/Source/Maps.cpp
++++ b/Server/Source/Maps.cpp
+@@ -112,6 +112,14 @@
+     // A channel whose maps do not play this game type: the server's others, as before.
+     if (offered.empty()) offered = std::move(everywhere);
+     if (offered.empty()) return {};
++    // Battle Royale: the maps made for it (MapRules::battle_royale) are the pool when there are any,
++    // so All Random and Quick Play rotate through Iron Valley / Frost Harbor and never a small arena.
++    if (mode == lsf::Mode::BattleRoyale) {
++        std::vector<std::string> open;
++        for (const lsf::MapRules& r : all)
++            if (r.battle_royale && std::find(offered.begin(), offered.end(), r.id) != offered.end()) open.push_back(r.id);
++        if (!open.empty()) offered = std::move(open);
++    }
+     if (asked == lsf::kHotRandom) {
+         std::vector<std::string> hot;
+         for (const char* h : lsf::kHotMaps)

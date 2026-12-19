@@ -1,0 +1,17 @@
+--- a/Client/Source/Game/Screens/Pages.cpp
++++ b/Client/Source/Game/Screens/Pages.cpp
+@@ -376,6 +376,14 @@
+             int first = 0;
+             while (first + 1 < int(maps.size()) && is_random_map(maps[size_t(first)])) ++first;
+             if (!maps.empty()) rs.map = maps[size_t(first)];
++            // Battle Royale quick play rotates per match: with more than one open map the room asks for
++            // All Random and the server draws one of the open maps (MapCache::pick_map).
++            if (mode == Mode::BattleRoyale) {
++                int open_maps = 0;
++                for (const std::string& m : maps)
++                    if (!is_random_map(m)) ++open_maps;
++                if (open_maps > 1) rs.map = std::string(kAllRandom);
++            }
+             rs.goal = mode_info(mode).goal_default;
+             rs.minutes = mode_info(mode).minutes_default;
+             rs.max_players = st.home_max_players;

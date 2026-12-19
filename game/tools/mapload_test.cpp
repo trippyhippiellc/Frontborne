@@ -7,7 +7,7 @@
 //       game/tools/mapload_test.cpp Shared/SF/{Data,Level,Image,Lma,Model,SoundTables,Tables}.cpp \
 //       Shared/Engine/Core/{Log,Strings}.cpp vendor/SFSDK/src/data/*.cpp
 // Run:
-//   /tmp/mapload_test <data folder> [map id ...]      (default: iron_valley foundry old_canal)
+//   /tmp/mapload_test <data folder> [map id ...]      (default: all seven generated maps)
 #include "SF/Data.hpp"
 #include "SF/Level.hpp"
 
@@ -31,7 +31,8 @@ int main(int argc, char** argv) {
     }
     std::vector<std::string> ids;
     for (int i = 2; i < argc; ++i) ids.push_back(argv[i]);
-    if (ids.empty()) ids = {"iron_valley", "foundry", "old_canal"};
+    if (ids.empty())
+        ids = {"iron_valley", "frost_harbor", "foundry", "brickyard", "highland_ridge", "old_canal", "power_station"};
     int failed = 0;
     for (const std::string& id : ids) {
         std::string err;
