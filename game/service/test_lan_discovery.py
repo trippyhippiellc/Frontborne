@@ -15,7 +15,7 @@ import threading
 import unittest
 
 PORT = 27241
-VERSION = 1
+VERSION = 2
 MAGIC_QUERY = b"FBLQ"
 MAGIC_REPLY = b"FBLR"
 MAX_REPLY = 256
@@ -39,13 +39,15 @@ def _put_str(text, limit):
     return bytes([len(raw)]) + raw
 
 
-def build_reply(port, protocol, build, players, slots, locked, server_id, name, map_id, mode):
+def build_reply(port, protocol, build, players, slots, locked, server_id, name, map_id, mode, state="", join_code=""):
     return (
         MAGIC_REPLY
         + struct.pack(">HHIIHHBQ", VERSION, port, protocol, build, players, slots, 1 if locked else 0, server_id)
         + _put_str(name, 48)
         + _put_str(map_id, 32)
         + _put_str(mode, 24)
+        + _put_str(state, 12)
+        + _put_str(join_code, 8)
     )
 
 
@@ -69,6 +71,8 @@ def parse_reply(data):
         name, at = _read_str(data, 29, 48)
         map_id, at = _read_str(data, at, 32)
         mode, at = _read_str(data, at, 24)
+        state, at = _read_str(data, at, 12)
+        join_code, at = _read_str(data, at, 8)
     except ValueError:
         return None
     if at != len(data):
@@ -76,6 +80,7 @@ def parse_reply(data):
     return {
         "port": port, "protocol": protocol, "build": build, "players": players, "slots": slots,
         "locked": bool(flags & 1), "server_id": server_id, "name": name, "map": map_id, "mode": mode,
+        "state": state, "join_code": join_code,
     }
 
 
@@ -121,7 +126,7 @@ class LanDiscoveryPacketTests(unittest.TestCase):
         self.assertEqual(parse_query(q), 0x1122334455667788)
         self.assertIsNone(parse_query(q[:15]))
         self.assertIsNone(parse_query(b"XXXX" + q[4:]))
-        self.assertIsNone(parse_query(b"FBLQ" + struct.pack(">HHQ", 2, 0, 1)))
+        self.assertIsNone(parse_query(b"FBLQ" + struct.pack(">HHQ", VERSION - 1, 0, 1)))
         self.assertIsNone(parse_query(b"FBLR" + q[4:]))
 
     def test_reply_roundtrip_and_validation(self):
@@ -139,6 +144,16 @@ class LanDiscoveryPacketTests(unittest.TestCase):
         self.assertEqual(rep["name"], "Host's match")
         self.assertEqual(rep["map"], "killhouse")
         self.assertEqual(rep["mode"], "TDM")
+        self.assertEqual(rep["state"], "")
+        self.assertEqual(rep["join_code"], "")
+        # Round 14: the reply carries the room state (waiting/playing) and the host's join code.
+        live = build_reply(27240, 33, 1, 3, 8, False, 42, "Host's match", "killhouse", "TDM", "playing", "ABC12")
+        got = parse_reply(live)
+        self.assertEqual(got["state"], "playing")
+        self.assertEqual(got["join_code"], "ABC12")
+        cut_code = parse_reply(build_reply(27240, 33, 1, 0, 8, False, 42, "H", "killhouse", "TDM", "waiting" + "x" * 40, "ABCDEFGH" + "x" * 20))
+        self.assertEqual(len(cut_code["state"]), 12)
+        self.assertEqual(len(cut_code["join_code"]), 8)
         # Never bigger than 256 bytes; long fields are cut to their limits.
         big = build_reply(27240, 28, 1, 0, 16, False, 1, "N" * 200, "M" * 200, "D" * 200)
         self.assertLessEqual(len(big), MAX_REPLY)
@@ -157,7 +172,7 @@ class LanDiscoveryPacketTests(unittest.TestCase):
 
 class LanDiscoverySocketTests(unittest.TestCase):
     def test_browser_finds_server_on_loopback(self):
-        server = MockLanServer((27240, 28, 1001, 2, 8, False, 7, "Lan Host", "killhouse", "TDM"))
+        server = MockLanServer((27240, 33, 1001, 2, 8, False, 7, "Lan Host", "killhouse", "TDM", "waiting", "Q7K2M"))
         try:
             client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             client.bind(("127.0.0.1", 0))
@@ -177,6 +192,8 @@ class LanDiscoverySocketTests(unittest.TestCase):
             self.assertEqual(rep["players"], 2)
             self.assertEqual(rep["map"], "killhouse")
             self.assertEqual(rep["mode"], "TDM")
+            self.assertEqual(rep["state"], "waiting")
+            self.assertEqual(rep["join_code"], "Q7K2M")
         finally:
             server.close()
 
