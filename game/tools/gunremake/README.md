@@ -23,7 +23,9 @@ and M870 are the first gun of their class in the roster and the ones players see
 | File | What it does |
 | --- | --- |
 | `remake_lib.py` | mesh builder (named parts, beveled boxes/cylinders/lofts, crease normals, atlas UVs), 1024 atlas generator (polymer grain, brushed steel wear, wood, accent, markings), LMA writer |
-| `remake_guns.py` | the six builders and their metadata (length, sight height, colours, expected parts) |
+| `remake_parts.py` | shared detail helpers: curved magazine, sling loop, side pins |
+| `gun_ak74.py`, `gun_m4a1.py`, `gun_mp5.py`, `gun_awp.py`, `gun_m870.py`, `gun_glock23.py` | the six builders, one module per gun (geometry, colours, markings) |
+| `remake_guns.py` | registry: metadata (length, sight height, colours, expected parts), triangle budget, `build_gun(id)` |
 | `gen_remakes.py` | builds `<out>/<id>/sf_a_g_<id>.lma`, `sf_a_g_<id>_hi.png` and `manifest.json` (checks tri range 8,000-20,000, muzzle node, length) |
 | `render_remakes.py` | renders side, three-quarter and first-person views with `game/devconsole/sfrender.py` into `game/docs/previews/remakes/` (800 x 600 indexed PNGs + `all_six_sheet.png`) |
 | `install_remakes.py` | writes `<data>/weapon/weapon_901.sff`; `--check`; `--uninstall` |
