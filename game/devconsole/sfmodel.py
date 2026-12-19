@@ -2,8 +2,11 @@
 """Frontborne model helpers: write LMA/FXA/FXM, compare files, and pose/skin them.
 
 Built on sfcore.py's reader (a line-for-line mirror of the game's Shared/SF/Lma.cpp).
-Python 3.12 standard library only.  The compare / summary / editable-JSON / skin-sidecar
-half lives in sfmodel_io.py and is re-exported at the end of this file.
+Python 3.12 standard library only.  The halves of the API live in two modules that this
+file re-exports at its end:
+
+  sfmodel_write.py  write_model and the chunk writers
+  sfmodel_io.py     compare_models, summarize_model, the editable JSON form, skin sidecar
 
 The file frame is the game's model frame: +Y up, +X along the barrel (weapons) or the
 model's left/right axis (characters), +Z depth.  Shared/SF/Model.cpp maps it into the
@@ -322,6 +325,9 @@ def skin_positions(mesh: dict, vertices, bind_world, posed_world):
     return out
 
 
-# The rest of the public API (compare_models, summarize_model, model_to_json, model_from_json,
-# skin_sidecar, apply_skin_table, node_tree_lines) lives in sfmodel_io.py.
+# The rest of the public API lives in the modules below and is re-exported here:
+#   sfmodel_write.py  write_model (LMA/FXA/FXM writer)
+#   sfmodel_io.py     compare_models, summarize_model, model_to_json, model_from_json,
+#                     skin_sidecar, apply_skin_table, node_tree_lines
+from sfmodel_write import *  # noqa: E402,F401,F403
 from sfmodel_io import *  # noqa: E402,F401,F403
