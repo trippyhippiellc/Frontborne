@@ -40,5 +40,6 @@ keystore/
 *.key
 
 # Soldier Front's own game data is not ours to publish (the top folder's only: vendor/SFSDK has
-# source folders named data)
-/data/
+# source folders named data). The Gunsmith parts table is our own data and is tracked.
+/data/*
+!/data/gunsmith_parts.json
