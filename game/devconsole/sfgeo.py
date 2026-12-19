@@ -410,8 +410,13 @@ def _import_gltf_raw(p: Path) -> dict:
 
 
 def raw_to_lma(raw: dict, name: str, template: dict | None = None, texture_stem: str | None = None,
-               invert_scale: float = 1.0) -> dict:
-    """Build an LMA model from parsed OBJ/glTF groups. template supplies nodes/skin/material names."""
+               invert_scale: float = 1.0, skin_table: list[dict] | None = None) -> dict:
+    """Build an LMA model from parsed OBJ/glTF groups. template supplies nodes/skin/material names.
+
+    invert_scale turns the imported file's units (metres) back into native model units.
+    skin_table is the exported sidecar's "skin" list: the weights are matched back to the
+    imported vertices by bind position, so an OBJ round trip keeps the rig.
+    """
     if template is None:
         m = new_model()
         m["nodes"].append({"name": sanitise(name), "parent": "", "pos": (0, 0, 0), "rot": (0, 0, 0, 1), "scale": (1, 1, 1)})
@@ -425,23 +430,43 @@ def raw_to_lma(raw: dict, name: str, template: dict | None = None, texture_stem:
     if node_i >= len(m["nodes"]):
         node_i = 0
 
-    # Materials: one per OBJ material name; layer = the OBJ texture's stem or the supplied stem.
+    # Materials. With a template the template's own material table stays, index for index
+    # (the game addresses materials by index, and the first one is the empty "EMFX Default"
+    # placeholder real files carry); an imported texture replaces the layer of the material
+    # that had one. Without a template: one material per OBJ material name.
     mat_index = {}
-    for g in raw["groups"]:
-        mname = g.get("material") or "material"
-        if mname in mat_index:
-            continue
-        if template and template.get("materials"):
-            # keep the template's materials and their texture layers unless a texture is supplied
-            idx = len(m["materials"])
-            src = template["materials"][min(idx, len(template["materials"]) - 1)]
-            layer = texture_stem if texture_stem else (src["layers"][0] if src.get("layers") else "")
-            m["materials"].append({"name": src.get("name", mname), "layers": [layer] if layer else []})
-        else:
+    if template and template.get("materials"):
+        m["materials"] = [{"name": mat.get("name", ""),
+                           "layers": ([texture_stem] if (texture_stem and mat.get("layers")) else list(mat.get("layers", [])))}
+                          for mat in template["materials"]]
+        t_subs = t_meshes[0].get("submeshes", []) if t_meshes else []
+        default_mat = int(t_subs[0].get("material", 0)) if t_subs else 0
+        if default_mat >= len(m["materials"]):
+            default_mat = len(m["materials"]) - 1
+        byname = {mat.get("name", "").lower(): i for i, mat in enumerate(template["materials"])}
+        for mat in template["materials"]:
+            for layer in mat.get("layers", []):
+                byname.setdefault(str(layer).lower(), byname.get(mat.get("name", "").lower(), 0))
+        for g in raw["groups"]:
+            mname = (g.get("material") or "material").lower()
+            if mname in mat_index:
+                continue
+            hit = byname.get(mname)
+            if hit is None:  # "mat1_sf_c_deltaforce_upperbody" -> match by the part after the prefix
+                for nm, i in byname.items():
+                    if nm and (nm in mname or mname.endswith("_" + nm)):
+                        hit = i
+                        break
+            mat_index[g.get("material") or "material"] = default_mat if hit is None else hit
+    else:
+        for g in raw["groups"]:
+            mname = g.get("material") or "material"
+            if mname in mat_index:
+                continue
             tex = g.get("texture", "")
             stem = texture_stem if texture_stem is not None else (Path(tex).stem if tex else "")
             m["materials"].append({"name": mname, "layers": [stem] if stem else []})
-        mat_index[mname] = len(m["materials"]) - 1
+            mat_index[mname] = len(m["materials"]) - 1
 
     # Combine groups that use the same material into submeshes of one mesh.
     subs = []
@@ -467,8 +492,14 @@ def raw_to_lma(raw: dict, name: str, template: dict | None = None, texture_stem:
             indices += [f[0], f[1], f[2]]
         subs.append({"material": mat_index[mname], "vertices": verts, "indices": indices})
     mesh = {"node": node_i, "original_vertices": max(1, original_count), "submeshes": subs}
-    # Reuse the template skin when the mesh is the same shape (a straight round trip), else rigid.
-    if t_meshes and t_meshes[0].get("skin") and len(t_meshes[0]["skin"]) == mesh["original_vertices"]:
+    # Skin: the sidecar's weights win (matched by bind position); else reuse the template skin
+    # when the mesh is the same shape; else the mesh stays rigid.
+    if skin_table:
+        from sfmodel import apply_skin_table
+        for entry in skin_table:
+            if isinstance(entry, dict) and apply_skin_table(mesh, entry):
+                break
+    if "skin" not in mesh and t_meshes and t_meshes[0].get("skin") and len(t_meshes[0]["skin"]) == mesh["original_vertices"]:
         mesh["skin"] = [list(x) for x in t_meshes[0]["skin"]]
     # Make original ids valid for the skin: they are sequential per unique position; cap to original_vertices.
     max_orig = max((v["original"] for s in subs for v in s["vertices"]), default=0)
