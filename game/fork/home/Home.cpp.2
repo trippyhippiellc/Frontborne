@@ -1,265 +1,307 @@
-// Frontborne Home screen panels: Quick Play, Battle Royale, Ranked and Social. Each panel uses
-// the shared measurements from Game/UiLayout.hpp: 32-unit padding, a divider, larger titles, 54-unit
-// controls and 20-unit block gaps, with dimmed picker layers behind modal panels.
+// ── Ranked ──────────────────────────────────────────────────────────────────────
 
-void draw_ranked(App& app, VanDrawList* dl, float x, float y, float w, float h, bool& close) {
-    (void)x; (void)y; (void)w; (void)h;
-    const Palette& p = pal();
+void draw_ranked(App& app, VanDrawList* dl) {
     ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const lay::Rect pn = lay::panel();
     const lay::Ranked g = lay::ranked();
-    const float px0 = g.head.x, ty = g.head.y;
-    heading(dl, px0, ty, "COMPETITIVE", "RANKED");
-    if (chip("rk.queue.tab", g.tab[0].x, g.tab[0].y, g.tab[0].w, g.tab[0].h, "FIND A MATCH", nullptr, !st.home_ranked)) st.home_ranked = false;
-    if (chip("rk.board.tab", g.tab[1].x, g.tab[1].y, g.tab[1].w, g.tab[1].h, "LEADERBOARD", nullptr, st.home_ranked)) st.home_ranked = true;
-    dl->AddLine(stage(kL + lay::kPad, lay::kPanelY + lay::kDividerY), stage(kR - lay::kPad, lay::kPanelY + lay::kDividerY), col(p.bevel, 0.7f), px(1.0f));
-    if (!st.home_ranked) {
-        const float lx = kL + lay::kPad;
-        const float ly = lay::kPanelY + lay::kBodyY;
-        text(dl, font_bold(), lay::kFontKicker, lx, ly, col(p.gold_bright), "YOUR STANDING");
-        const RankInfo info = app.rank_info();
-        const float card_w = 640.0f, card_y = ly + 28.0f, card_h = 208.0f;
-        panel(dl, lx, card_y, card_w, card_h, nullptr);
-        dl->AddRectFilled(stage(lx, card_y), stage(lx + 5, card_y + card_h), col(p.gold));
-        text(dl, font_display(), lay::kFontTitle, lx + 28.0f, card_y + 22.0f, col(p.gold_bright), rank_tier_name(info.tier));
-        text(dl, font_body(), lay::kFontBody, lx + 28.0f, card_y + 86.0f, col(p.text_dim), "RANK POINTS");
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "%d SP", info.sp);
-        text(dl, font_heading(), lay::kFontBig, lx + 28.0f, card_y + 108.0f, col(p.text), buf);
-        if (info.next_sp > 0) {
-            std::snprintf(buf, sizeof(buf), "%d TO %s", info.next_sp, rank_tier_name(info.tier + 1));
-            text(dl, font_bold(), lay::kFontSmall, lx + 28.0f, card_y + 158.0f, col(p.text_dim), buf);
+    const float x = pn.x, y = pn.y, w = pn.w, h = pn.h;
+    panel(dl, x, y, w, h, nullptr);
+    heading(dl, g.head.x, y + lay::kHeadTitleY, "RANKED", "Solo Queue");
+    if (chip("##ranked_tab_queue", g.tab[0].x, g.tab[0].y, g.tab[0].w, g.tab[0].h, "QUEUE", nullptr, st.home_ranked_tab == 0, true, 6)) st.home_ranked_tab = 0;
+    if (chip("##ranked_tab_board", g.tab[1].x, g.tab[1].y, g.tab[1].w, g.tab[1].h, "LEADERBOARD", nullptr, st.home_ranked_tab == 1, true, 6)) {
+        st.home_ranked_tab = 1;
+        s.request_ranked_leaderboard();
+    }
+    dl->AddLine(stage(x + lay::kPad, y + lay::kDividerY), stage(x + w - lay::kPad, y + lay::kDividerY), col(p.bevel, 0.8f), px(1.0f));
+    const bool online = !s.dev_profile() && s.tv.signed_in;
+    if (!online) {
+        text(dl, font_heading(), 26, x + lay::kPad, y + 168, col(p.text), "SIGN IN TO PLAY RANKED");
+        text(dl, font_body(), lay::kFontLabel - 1, x + lay::kPad, y + 214, col(p.text_dim), "Needs a Frontborne account and the online service.");
+        if (chip("##ranked_back_offline", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_ranked = false;
+        return;
+    }
+    if (st.home_ranked_tab == 1) {
+        if (!s.ranked_board_known && !s.ranked_board_loading) s.request_ranked_leaderboard();
+        const float tx = x + 48;
+        const float hy = y + 128;
+        text(dl, font_bold(), lay::kFontSmall, tx, hy, col(p.text_dim), "#");
+        text(dl, font_bold(), lay::kFontSmall, tx + 64, hy, col(p.text_dim), "PLAYER");
+        text(dl, font_bold(), lay::kFontSmall, tx + 540, hy, col(p.text_dim), "RANK");
+        text(dl, font_bold(), lay::kFontSmall, tx + 850, hy, col(p.text_dim), "RATING");
+        text(dl, font_bold(), lay::kFontSmall, tx + 1020, hy, col(p.text_dim), "W-L");
+        dl->AddLine(stage(tx, y + 154), stage(x + w - 48, y + 154), col(p.bevel, 0.7f), px(1.0f));
+        if (!s.ranked_board_known) {
+            text(dl, font_body(), lay::kFontLabel, tx, y + 176, col(p.text_dim), s.ranked_error.empty() ? "Loading leaderboard..." : s.ranked_error.c_str());
+        } else if (s.ranked_board.empty()) {
+            text(dl, font_body(), lay::kFontLabel, tx, y + 176, col(p.text_dim), "No ranked results yet.");
         } else {
-            text(dl, font_bold(), lay::kFontSmall, lx + 28.0f, card_y + 158.0f, col(p.text_dim), "TOP TIER REACHED");
+            const int count = std::min<int>(g.board_rows, int(s.ranked_board.size()));
+            for (int i = 0; i < count; ++i) {
+                const RankedBoardRow& r = s.ranked_board[size_t(i)];
+                const float ry = y + g.board_top + float(i) * g.board_row;
+                if (i % 2 == 0) dl->AddRectFilled(stage(tx - 12, ry - 5), stage(x + w - 40, ry + 25), VAN_COL32(255, 255, 255, 10));
+                text(dl, font_bold(), lay::kFontBody, tx, ry, col(p.text_dim), std::to_string(r.rank).c_str());
+                text(dl, font_bold(), lay::kFontLabel, tx + 64, ry, col(i == 0 ? p.gold_bright : p.text), r.name.c_str());
+                text(dl, font_body(), lay::kFontBody, tx + 540, ry, col(p.gold), r.label.c_str());
+                text(dl, font_bold(), lay::kFontBody, tx + 850, ry, col(p.text), std::to_string(r.rating).c_str());
+                text(dl, font_body(), lay::kFontBody, tx + 1020, ry, col(p.text_dim), eng::str::format("%d-%d", r.wins, r.losses).c_str());
+            }
         }
-        text(dl, font_bold(), lay::kFontSmall, lx + card_w - 228.0f, card_y + 110.0f, col(p.text_dim), "WINS");
-        std::snprintf(buf, sizeof(buf), "%d", info.wins);
-        text(dl, font_heading(), lay::kFontBig, lx + card_w - 228.0f, card_y + 130.0f, col(p.text), buf);
-        text(dl, font_bold(), lay::kFontSmall, lx + card_w - 132.0f, card_y + 110.0f, col(p.text_dim), "LOSSES");
-        std::snprintf(buf, sizeof(buf), "%d", info.losses);
-        text(dl, font_heading(), lay::kFontBig, lx + card_w - 132.0f, card_y + 130.0f, col(p.text), buf);
-        // Queue card (right) with timer and live state.
-        const float qx = g.queue.x, qy = g.queue.y, qw = g.queue.w, qh = g.queue.h;
-        panel(dl, qx, qy, qw, qh, nullptr);
-        text(dl, font_bold(), lay::kFontKicker, qx + lay::kPad, qy + 24.0f, col(p.gold_bright), "MATCHMAKING");
-        text(dl, font_display(), lay::kFontHead, qx + lay::kPad, qy + 48.0f, col(p.text), "RANKED QUEUE");
-        const bool searching = app.ranked_searching();
-        const float timer = app.ranked_elapsed();
-        char tb[32];
-        if (searching) {
-            const int total = int(timer);
-            std::snprintf(tb, sizeof(tb), "%d:%02d", total / 60, total % 60);
-        } else {
-            std::snprintf(tb, sizeof(tb), "%s", "--:--");
-        }
-        text(dl, font_heading(), 54.0f, qx + lay::kPad, qy + 104.0f, col(searching ? p.gold_bright : p.text_dim), tb);
-        text(dl, font_bold(), lay::kFontSmall, qx + lay::kPad, qy + 180.0f, col(p.text_dim), searching ? "SEARCHING FOR A MATCH..." : "READY TO QUEUE");
-        const float btn_w = qw - lay::kPad * 2.0f, btn_x = qx + lay::kPad;
-        if (searching) {
-            if (chip("rk.cancel", btn_x, qy + qh - 88.0f, btn_w, lay::kBtnH, "CANCEL SEARCH", nullptr, false)) app.ranked_cancel();
-        } else {
-            if (play_button("rk.find", btn_x, qy + qh - 104.0f, btn_w, 72.0f, "FIND MATCH")) app.ranked_start();
-        }
-        // Ranked rule notes under the standing card.
-        const float ny = card_y + card_h + 28.0f;
-        text(dl, font_bold(), lay::kFontKicker, lx, ny, col(p.gold_bright), "RANKED RULES");
-        const char* rules[3] = {"5V5 TEAM DEATHMATCH - FIRST TO 40 KILLS OR 10 MINUTES", "WIN +25 SP  /  LOSS -15 SP  /  EVERYONE PAYS A RANK FEE ON ENTRY", "NO BOTS, NO QUICK JOIN. ALL PLAYERS ARE MATCHED BY SP"};
-        for (int i = 0; i < 3; ++i) text(dl, font_body(), lay::kFontSmall, lx, ny + 26.0f + float(i) * 26.0f, col(p.text_dim), rules[i]);
-        const RankedMatch m = app.ranked_match();
-        if (m.valid) text(dl, font_bold(), lay::kFontSmall, lx, ny + 122.0f, col(p.gold_bright), "MATCH FOUND - JOINING...");
-        dl->AddLine(stage(lx, lay::kPanelY + 480.0f), stage(kL + 660.0f, lay::kPanelY + 480.0f), col(p.bevel, 0.5f), px(1.0f));
     } else {
-        // Season leaderboard table inside the right queue rect and left area.
-        const float tx0 = kL + lay::kPad, ty0 = g.board_top, pitch = g.board_row;
-        text(dl, font_bold(), lay::kFontSmall, tx0, ty0, col(p.text_dim), "#");
-        text(dl, font_bold(), lay::kFontSmall, tx0 + 44.0f, ty0, col(p.text_dim), "PLAYER");
-        text(dl, font_bold(), lay::kFontSmall, tx0 + 520.0f, ty0, col(p.text_dim), "TIER");
-        text(dl, font_bold(), lay::kFontSmall, tx0 + 700.0f, ty0, col(p.text_dim), "SP");
-        text(dl, font_bold(), lay::kFontSmall, tx0 + 800.0f, ty0, col(p.text_dim), "W / L");
-        dl->AddLine(stage(tx0, ty0 + 22.0f), stage(kR - lay::kPad, ty0 + 22.0f), col(p.bevel, 0.7f), px(1.0f));
-        const std::vector<LeaderRow> board = app.leaderboard();
-        for (int i = 0; i < g.board_rows; ++i) {
-            const float ry = ty0 + 30.0f + float(i) * pitch;
-            if (i < int(board.size())) {
-                const LeaderRow& row = board[size_t(i)];
-                const bool me = !row.name.empty() && row.name == app.player_name();
-                if (me) dl->AddRectFilled(stage(tx0 - 8.0f, ry - 4.0f), stage(kR - lay::kPad + 8.0f, ry + 26.0f), col(p.gold, 0.12f));
-                char rb[16]; std::snprintf(rb, sizeof(rb), "%d", i + 1);
-                text(dl, font_bold(), lay::kFontBody, tx0, ry, col(me ? p.gold_bright : p.text_dim), rb);
-                text(dl, font_bold(), lay::kFontBody, tx0 + 44.0f, ry, col(me ? p.gold_bright : p.text), row.name);
-                text(dl, font_body(), lay::kFontSmall, tx0 + 520.0f, ry + 2.0f, col(p.text_dim), rank_tier_name(row.tier));
-                std::snprintf(rb, sizeof(rb), "%d", row.sp);
-                text(dl, font_bold(), lay::kFontBody, tx0 + 700.0f, ry, col(p.text), rb);
-                std::snprintf(rb, sizeof(rb), "%d / %d", row.wins, row.losses);
-                text(dl, font_body(), lay::kFontSmall, tx0 + 800.0f, ry + 2.0f, col(p.text_dim), rb);
+        const RankedProfile& rp = s.ranked;
+        // Left: your rank and last results.
+        text(dl, font_bold(), lay::kFontSmall, x + 48, y + 124, col(p.text_dim), "YOUR RANK");
+        if (rp.known) {
+            text(dl, font_heading(), lay::kFontTitle, x + 48, y + 146, col(p.gold_bright), rp.label.c_str());
+            float cy = y + 210;
+            stat_tile(dl, x + 48, cy, 210, 80, "RATING", std::to_string(rp.rating), true);
+            stat_tile(dl, x + 270, cy, 180, 80, "BEST", std::to_string(rp.best));
+            stat_tile(dl, x + 462, cy, 180, 80, "WINS", std::to_string(rp.wins));
+            stat_tile(dl, x + 654, cy, 180, 80, "LOSSES", std::to_string(rp.losses));
+            cy += 114;
+            text(dl, font_bold(), lay::kFontSmall, x + 48, cy, col(p.text_dim), "LAST RESULTS");
+            cy += 28;
+            if (rp.history.empty()) {
+                text(dl, font_body(), lay::kFontBody, x + 48, cy, col(p.text_dim), "No ranked matches yet.");
             } else {
-                char rb[16]; std::snprintf(rb, sizeof(rb), "%d", i + 1);
-                text(dl, font_bold(), lay::kFontBody, tx0, ry, col(p.text_mute), rb);
-                text(dl, font_body(), lay::kFontSmall, tx0 + 44.0f, ry + 2.0f, col(p.text_mute), "-");
+                const int count = std::min<int>(5, int(rp.history.size()));
+                for (int i = 0; i < count; ++i) {
+                    const RankedHistoryEntry& e = rp.history[size_t(i)];
+                    const char* result = e.result.empty() ? "result" : e.result.c_str();
+                    const std::string delta = e.delta >= 0 ? "+" + std::to_string(e.delta) : std::to_string(e.delta);
+                    const std::string line = std::string(result) + "   " + delta + "   ->   " + std::to_string(e.rating);
+                    const VanVec4 c = e.result == "win" ? p.good : (e.result == "loss" ? p.bad : p.text_dim);
+                    text(dl, font_body(), lay::kFontBody, x + 48, cy, col(c), line.c_str());
+                    cy += 28;
+                }
+            }
+        } else {
+            text(dl, font_body(), lay::kFontLabel, x + 48, y + 178, col(p.text_dim), s.ranked_error.empty() ? "Loading rank..." : s.ranked_error.c_str());
+        }
+        // Right: the queue card.
+        const lay::Rect q = g.queue;
+        dl->AddRectFilled(stage(q.x, q.y), stage(q.x + q.w, q.y + q.h), VAN_COL32(13, 19, 27, 235));
+        dl->AddRect(stage(q.x, q.y), stage(q.x + q.w, q.y + q.h), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+        dl->AddRectFilled(stage(q.x, q.y), stage(q.x + 92, q.y + 4), col(p.gold));
+        icon(dl, 6, q.x + 64, q.y + 78, 34.0f, col(p.gold_bright));
+        text(dl, font_display(), 34, q.x + lay::kPad, q.y + 122, col(p.text), "FIND A MATCH");
+        text(dl, font_bold(), lay::kFontSmall, q.x + lay::kPad, q.y + 176, col(p.text_dim), "SOLO  /  TEAM DEATHMATCH  /  1P");
+        if (s.ranked_queue.searching) {
+            const RankedQueue& rq = s.ranked_queue;
+            text(dl, font_heading(), 26, q.x + lay::kPad, q.y + 222, col(p.gold_bright),
+                 eng::str::format("%us   POSITION %d OF %d", unsigned(rq.since), rq.position, rq.size).c_str());
+            text(dl, font_body(), lay::kFontBody - 1, q.x + lay::kPad, q.y + 262, col(p.text_dim), rq.message.empty() ? "Searching..." : rq.message.c_str());
+            if (chip("##ranked_cancel", q.x + lay::kPad, q.y + q.h - 78, 220, lay::kBtnH, "CANCEL", nullptr, false, true, 0)) s.ranked_queue_cancel();
+        } else {
+            const u64 sid = ranked_pick_server(app);
+            text(dl, font_body(), lay::kFontBody - 1, q.x + lay::kPad, q.y + 214, col(p.text_dim), sid ? "Ranked server online." : "No ranked server online.");
+            if (s.tv.ranked_dev_bots) {
+                if (chip("##ranked_devbots", q.x + lay::kPad, q.y + 246, 220, 50, st.home_ranked_dev ? "DEV BOTS ON" : "DEV BOTS OFF", nullptr, st.home_ranked_dev))
+                    st.home_ranked_dev = !st.home_ranked_dev;
+            }
+            if (play_button("##ranked_queue", q.x + q.w - lay::kPad - 228, q.y + q.h - 88, 228, 64, "QUEUE", true)) {
+                s.ranked_queue_join(sid, s.tv.ranked_dev_bots && st.home_ranked_dev, st.home_ranked_mode == 1 ? "sd" : "tdm");
+                st.ranked_poll_at = app.now() + 1.0;
             }
         }
     }
-    if (chip("rk.back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK")) close = true;
+    if (!s.ranked_error.empty()) text(dl, font_body(), lay::kFontBody - 1, x + 48, y + h - 40, col(p.warn), s.ranked_error.c_str());
+    if (chip("##ranked_back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_ranked = false;
 }
 
-void draw_br_panel(App& app, VanDrawList* dl, float x, float y, float w, float h, bool& close) {
-    (void)x; (void)y; (void)w; (void)h;
-    const Palette& p = pal();
+// ── Battle Royale ───────────────────────────────────────────────────────────────
+
+void draw_br_panel(App& app, VanDrawList* dl) {
     ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const lay::Rect pn = lay::panel();
     const lay::Br g = lay::br();
-    heading(dl, g.head.x, g.head.y, "LAST SQUAD STANDING", "BATTLE ROYALE");
-    dl->AddLine(stage(kL + lay::kPad, lay::kPanelY + lay::kDividerY), stage(kR - lay::kPad, lay::kPanelY + lay::kDividerY), col(p.bevel, 0.7f), px(1.0f));
-    const bool searching = app.br_searching();
-    const bool ranked = st.br_ranked;
-    // Left: mode, squad, match. Right: live card with the join button.
-    text(dl, font_bold(), lay::kFontKicker, kL + lay::kPad, lay::kPanelY + g.label_mode_y, col(p.gold_bright), "MODE");
-    if (chip("br.mode.unranked", g.mode[0].x, g.mode[0].y, g.mode[0].w, g.mode[0].h, "UNRANKED", "OPEN TO ALL", !ranked)) st.br_ranked = false;
-    if (chip("br.mode.ranked", g.mode[1].x, g.mode[1].y, g.mode[1].w, g.mode[1].h, "RANKED", "SP MATCHING", ranked)) st.br_ranked = true;
-    text(dl, font_bold(), lay::kFontKicker, kL + lay::kPad, lay::kPanelY + g.label_squad_y, col(p.gold_bright), "SQUAD SIZE");
-    const char* squads[4] = {"SOLO", "DUO", "SQUAD 4", "FULL LOBBY"};
-    for (int i = 0; i < 4; ++i) {
-        const std::string id = "br.squad." + std::to_string(i);
-        if (chip(id.c_str(), g.squad[i].x, g.squad[i].y, g.squad[i].w, g.squad[i].h, squads[i], nullptr, st.br_squad == i)) st.br_squad = i;
-    }
-    text(dl, font_bold(), lay::kFontKicker, kL + lay::kPad, lay::kPanelY + g.label_match_y, col(p.gold_bright), "MATCH");
-    const std::string maps = app.maps_for(Mode::TeamDeathmatch, false).size() ? "MIXED MAP ROTATION" : "ARENA POOL";
-    if (chip("br.match", g.match.x, g.match.y, g.match.w, g.match.h, "MAP POOL", maps.c_str(), false, true, 1)) {}
-    text(dl, font_body(), lay::kFontSmall, kL + lay::kPad, lay::kPanelY + g.info_y, col(p.text_dim), "DROP IN SOLO OR WITH A SQUAD. THE ZONE CLOSES FAST AND THE LAST TEAM STANDING TAKES THE WIN.");
-    text(dl, font_body(), lay::kFontSmall, kL + lay::kPad, lay::kPanelY + g.info_y + 24.0f, col(p.text_dim), "RANKED BATTLE ROYALE USES YOUR RANK SP AND PAYS RANK POINTS ON A TOP-5 FINISH.");
-    // Right card.
-    const float cx = g.card.x, cy = g.card.y, cw = g.card.w, ch = g.card.h;
-    panel(dl, cx, cy, cw, ch, nullptr);
-    dl->AddRectFilled(stage(cx, cy), stage(cx + cw, cy + 5), col(ranked ? p.gold : p.bevel));
-    text(dl, font_bold(), lay::kFontKicker, cx + lay::kPad, cy + 26.0f, col(p.gold_bright), ranked ? "RANKED BR" : "UNRANKED BR");
-    text(dl, font_display(), lay::kFontHead, cx + lay::kPad, cy + 52.0f, col(p.text), ranked ? "RANKED BATTLE ROYALE" : "BATTLE ROYALE");
-    const char* sq = squads[std::clamp(st.br_squad, 0, 3)];
-    text(dl, font_body(), lay::kFontBody, cx + lay::kPad, cy + 106.0f, col(p.text_dim), sq);
-    const char* lines[4] = {"100 PLAYERS  /  LAST TEAM STANDING", "ZONE SHRINKS IN FOUR STAGES", "RANK POINTS PAID ON TOP-5 FINISHES", "NO ENTRY FEE  /  FREE TO DROP"};
-    for (int i = 0; i < 4; ++i) {
-        dl->AddCircleFilled(stage(cx + lay::kPad + 5.0f, cy + 164.0f + float(i) * 32.0f + 8.0f), px(3.0f), col(p.gold));
-        text(dl, font_body(), lay::kFontSmall, cx + lay::kPad + 22.0f, cy + 164.0f + float(i) * 32.0f, col(p.text_dim), lines[i]);
-    }
-    if (searching) {
-        const int total = int(app.br_elapsed());
-        char tb[64];
-        std::snprintf(tb, sizeof(tb), "SEARCHING  %d:%02d", total / 60, total % 60);
-        text(dl, font_bold(), lay::kFontBody, cx + lay::kPad, g.cancel.y - 4.0f, col(p.gold_bright), tb);
-        if (chip("br.cancel", g.cancel.x, g.cancel.y, g.cancel.w, g.cancel.h, "CANCEL")) app.br_cancel();
+    const float x = pn.x, y = pn.y, w = pn.w, h = pn.h;
+    panel(dl, x, y, w, h, nullptr);
+    heading(dl, g.head.x, y + lay::kHeadTitleY, "BATTLE ROYALE", "Drop In");
+    dl->AddLine(stage(x + lay::kPad, y + lay::kDividerY), stage(x + w - lay::kPad, y + lay::kDividerY), col(p.bevel, 0.8f), px(1.0f));
+
+    const bool br_online = !s.dev_profile() && s.tv.signed_in;
+    text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_mode_y, col(p.text_dim), "MODE");
+    if (chip("##br_unranked", g.mode[0].x, g.mode[0].y, g.mode[0].w, g.mode[0].h, "UNRANKED", nullptr, st.home_br_ranked == 0)) st.home_br_ranked = 0;
+    if (chip("##br_ranked", g.mode[1].x, g.mode[1].y, g.mode[1].w, g.mode[1].h, "RANKED", "PLACEMENT", st.home_br_ranked == 1, br_online)) st.home_br_ranked = 1;
+
+    text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_squad_y, col(p.text_dim), "SQUAD");
+    if (chip("##br_solo", g.squad[0].x, g.squad[0].y, g.squad[0].w, g.squad[0].h, "SOLO", nullptr, st.home_br_squad == 0)) st.home_br_squad = 0;
+    if (chip("##br_duo", g.squad[1].x, g.squad[1].y, g.squad[1].w, g.squad[1].h, "DUO", "2", st.home_br_squad == 1)) st.home_br_squad = 1;
+    if (chip("##br_trio", g.squad[2].x, g.squad[2].y, g.squad[2].w, g.squad[2].h, "TRIO", "3", st.home_br_squad == 2)) st.home_br_squad = 2;
+    if (chip("##br_squad", g.squad[3].x, g.squad[3].y, g.squad[3].w, g.squad[3].h, "SQUAD", "4", st.home_br_squad == 3)) st.home_br_squad = 3;
+
+    // Participants and match length come from the map's BR config (br_maps.cfg).
+    const BrConfig brc = br_load_config("");
+    text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_match_y, col(p.text_dim), "MATCH");
+    const std::string info = eng::str::format("%d players  /  %d min  /  random drop", brc.participants, int(brc.match_seconds / 60.0f + 0.5f));
+    dl->AddRectFilled(stage(g.match.x, g.match.y), stage(g.match.x + g.match.w, g.match.y + g.match.h), VAN_COL32(12, 18, 26, 235));
+    dl->AddRect(stage(g.match.x, g.match.y), stage(g.match.x + g.match.w, g.match.y + g.match.h), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+    text(dl, font_bold(), lay::kFontLabel, g.match.x + 20, g.match.y + (g.match.h - lay::kFontLabel * 1.25f) * 0.5f, col(p.text), info);
+    const bool br_searching = s.ranked_queue.searching && s.ranked_queue.mode == "br";
+    if (st.home_br_ranked == 1) {
+        if (!br_online) text(dl, font_body(), lay::kFontBody - 1, x + lay::kPad, y + g.info_y, col(p.warn), "Sign in to play ranked Battle Royale.");
+        else if (br_searching)
+            text(dl, font_bold(), lay::kFontBody - 1, x + lay::kPad, y + g.info_y, col(p.gold_bright),
+                 eng::str::format("SEARCHING  /  %us  /  POSITION %d OF %d", unsigned(s.ranked_queue.since), s.ranked_queue.position, s.ranked_queue.size).c_str());
+        else text(dl, font_body(), lay::kFontBody - 1, x + lay::kPad, y + g.info_y, col(p.gold_bright), "Ranked BR: your placement sets your rating.");
     } else {
-        if (play_button("br.play", g.play.x, g.play.y, g.play.w, g.play.h, ranked ? "QUEUE RANKED" : "DROP IN")) {
-            st.br_ranked = ranked;
-            app.br_start(ranked);
+        text(dl, font_body(), lay::kFontBody - 1, x + lay::kPad, y + g.info_y, col(p.text_dim), "Land with nothing. Loot, survive the storm, last one standing wins.");
+    }
+    if (chip("##br_back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_br = false;
+
+    // Right card: the zone mark and the play button.
+    const lay::Rect q = g.card;
+    dl->AddRectFilled(stage(q.x, q.y), stage(q.x + q.w, q.y + q.h), VAN_COL32(12, 18, 26, 235));
+    dl->AddRect(stage(q.x, q.y), stage(q.x + q.w, q.y + q.h), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+    dl->AddRectFilled(stage(q.x, q.y), stage(q.x + 92, q.y + 4), col(p.gold));
+    icon(dl, 1, q.x + q.w * 0.5f, q.y + 140, 82.0f, col(p.text, 0.9f), 2.8f);
+    text(dl, font_display(), 40, q.x + q.w * 0.5f, q.y + 248, col(p.text), "LAST ONE STANDING", Align::Center);
+    text(dl, font_bold(), lay::kFontSmall + 1, q.x + q.w * 0.5f, q.y + 306, col(p.gold_bright),
+         eng::str::format("SOLO  /  %d PLAYERS  /  BOTS FILL", brc.participants).c_str(), Align::Center);
+    if (br_searching && chip("##br_cancel_queue", g.cancel.x, g.cancel.y, g.cancel.w, g.cancel.h, "CANCEL", nullptr, false, true, 0)) s.ranked_queue_cancel();
+    if (play_button("##br_play", g.play.x, g.play.y, g.play.w, g.play.h, br_searching ? "SEARCHING" : "PLAY", st.home_br_ranked == 0 || br_online)) {
+        if (st.home_br_ranked == 1) {
+            const u64 sid = ranked_pick_server(app);
+            s.ranked_queue_join(sid, sid == 0 && s.tv.ranked_dev_bots, "br");
+            st.ranked_poll_at = app.now() + 1.0;
+        } else {
+            start_quick_play(app, Mode::BattleRoyale, 16, 1, 0);
         }
     }
-    if (chip("br.back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK")) close = true;
 }
 
-void draw_play_panel(App& app, VanDrawList* dl, float x, float y, float w, float h, bool& close) {
-    (void)x; (void)y; (void)w; (void)h;
-    const Palette& p = pal();
+// ── Quick Play and Training ─────────────────────────────────────────────────────
+
+constexpr Mode kQpModes[4] = {Mode::TeamDeathmatch, Mode::TeamBattle, Mode::SingleBattle, Mode::Sniper};
+const char* const kQpNames[4] = {"TEAM DEATHMATCH", "TEAM BATTLE", "SINGLE BATTLE", "SNIPER"};
+const char* const kQpSubs[4] = {"Respawns on", "Objective rounds", "Free-for-all", "Snipers only"};
+const char* const kQpSizes[4] = {"2v2", "3v3", "4v4", "5v5"};
+
+void draw_play_panel(App& app, VanDrawList* dl) {
     ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const lay::Rect pn = lay::panel();
     const lay::Play g = lay::play();
-    heading(dl, g.head.x, g.head.y, "ONLINE MATCH", "QUICK PLAY");
-    dl->AddLine(stage(kL + lay::kPad, lay::kPanelY + lay::kDividerY), stage(kR - lay::kPad, lay::kPanelY + lay::kDividerY), col(p.bevel, 0.7f), px(1.0f));
-    const Mode modes[4] = {Mode::TeamDeathmatch, Mode::FreeForAll, Mode::Demolition, Mode::Elimination};
-    const char* mode_names[4] = {"TEAM DEATHMATCH", "FREE FOR ALL", "DEMOLITION", "ELIMINATION"};
-    const char* mode_subs[4] = {"5V5  /  FIRST TO 40 KILLS", "EVERY PLAYER FOR THEMSELVES", "ATTACK AND DEFEND THE BOMB SITES", "ONE LIFE  /  NO RESPAWN"};
-    const int mode_pick = std::clamp(st.home_play, 0, 3);
-    // Mode cards (2 x 2), left column ~704 wide.
-    text(dl, font_bold(), lay::kFontKicker, kL + lay::kPad, lay::kPanelY + g.label_mode_y, col(p.gold_bright), "MODE");
-    for (int i = 0; i < 4; ++i) {
-        char id[32]; std::snprintf(id, sizeof(id), "play.mode.%d", i);
-        if (chip(id, g.mode[i].x, g.mode[i].y, g.mode[i].w, g.mode[i].h, mode_names[i], mode_subs[i], mode_pick == i)) st.home_play = i;
+    const float x = pn.x, y = pn.y, w = pn.w, h = pn.h;
+    panel(dl, x, y, w, h, nullptr);
+    const bool training = st.home_play == 2;
+    heading(dl, g.head.x, y + lay::kHeadTitleY, training ? "PRACTICE" : "QUICK PLAY", training ? "Training" : "Quick Play");
+    dl->AddLine(stage(x + lay::kPad, y + lay::kDividerY), stage(x + w - lay::kPad, y + lay::kDividerY), col(p.bevel, 0.8f), px(1.0f));
+    if (training) {
+        icon(dl, 2, x + 150, y + 280, 64.0f, col(p.text_dim), 2.6f);
+        text(dl, font_display(), 44, x + 250, y + 222, col(p.text), "TARGET PRACTICE");
+        text(dl, font_bold(), lay::kFontLabel - 1, x + 250, y + 292, col(p.text_dim), "LOCAL MAP  /  8 BOTS  /  NO TIMER");
+        if (play_button("##training_play", g.play.x, g.play.y, g.play.w, g.play.h, "PLAY", true)) start_quick_play(app, Mode::Training, 8, 0, 0);
+        if (chip("##training_back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_play = 0;
+        return;
     }
-    // Right of the mode cards: lobby size, view and the custom room entry.
-    text(dl, font_bold(), lay::kFontKicker, g.size[0].x, lay::kPanelY + g.label_size_y, col(p.gold_bright), "LOBBY");
-    const char* sizes[4] = {"1V1", "2V2", "4V4", "5V5"};
+    // Left column: the four game modes in a 2x2 grid.
+    text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_mode_y, col(p.text_dim), "GAME MODE");
     for (int i = 0; i < 4; ++i) {
-        char id[32]; std::snprintf(id, sizeof(id), "play.size.%d", i);
-        if (chip(id, g.size[i].x, g.size[i].y, g.size[i].w, g.size[i].h, sizes[i], nullptr, st.home_max_players == (u8)(2 + i * 2) && st.home_max_players != 10)) {
-            st.home_max_players = (u8)(2 + i * 2);
-            if (st.home_max_players == 8) st.home_max_players = 10;
-            if (st.home_max_players == 2) st.home_max_players = 2;
+        const std::string id = std::string("##qp_mode") + std::to_string(i);
+        if (chip(id.c_str(), g.mode[i].x, g.mode[i].y, g.mode[i].w, g.mode[i].h, kQpNames[i], kQpSubs[i], st.home_qp_mode == i)) st.home_qp_mode = i;
+    }
+    // Middle column: team size (2x2) and view.
+    const float mx = g.size[0].x;
+    text(dl, font_bold(), lay::kFontSmall, mx, y + g.label_size_y, col(p.text_dim), "TEAM SIZE");
+    for (int i = 0; i < 4; ++i) {
+        const std::string id = std::string("##qp_size") + std::to_string(i);
+        if (chip(id.c_str(), g.size[i].x, g.size[i].y, g.size[i].w, g.size[i].h, kQpSizes[i], nullptr, st.home_team_size == i)) st.home_team_size = i;
+    }
+    text(dl, font_bold(), lay::kFontSmall, mx, y + g.label_view_y, col(p.text_dim), "VIEW");
+    if (chip("##qp_view_fp", g.view[0].x, g.view[0].y, g.view[0].w, g.view[0].h, "FIRST PERSON", nullptr, st.home_view_pick == 0)) st.home_view_pick = 0;
+    if (chip("##qp_view_tp", g.view[1].x, g.view[1].y, g.view[1].w, g.view[1].h, "THIRD PERSON", nullptr, st.home_view_pick == 1)) st.home_view_pick = 1;
+    if (chip("##qp_custom", g.custom.x, g.custom.y, g.custom.w, g.custom.h, "CUSTOM / PRIVATE ROOM", "ROOM LIST", false, true, 9)) open_custom_rooms(app);
+
+    // Right column: a summary card and the PLAY plate below it.
+    const lay::Rect c = g.summary;
+    dl->AddRectFilled(stage(c.x, c.y), stage(c.x + c.w, c.y + c.h), VAN_COL32(12, 18, 26, 232));
+    dl->AddRect(stage(c.x, c.y), stage(c.x + c.w, c.y + c.h), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+    dl->AddRectFilled(stage(c.x, c.y), stage(c.x + 72, c.y + 4), col(p.gold));
+    icon(dl, 0, c.x + c.w * 0.5f, c.y + 76, 40.0f, col(p.gold_bright));
+    const int mi = std::clamp(st.home_qp_mode, 0, 3);
+    const int si = std::clamp(st.home_team_size, 0, 3);
+    text(dl, font_bold(), lay::kFontSmall, c.x + 24, c.y + 132, col(p.text_dim), "SELECTED");
+    text(dl, font_heading(), 26, c.x + 24, c.y + 154, col(p.text), kQpNames[mi]);
+    text(dl, font_body(), lay::kFontBody, c.x + 24, c.y + 194, col(p.text_dim), kQpSubs[mi]);
+    text(dl, font_bold(), lay::kFontBody - 1, c.x + 24, c.y + 238, col(p.gold_bright),
+         eng::str::format("%s   /   %s", kQpSizes[si], st.home_view_pick == 0 ? "1P" : "3P").c_str());
+    text(dl, font_body(), lay::kFontSmall, c.x + 24, c.y + 280, col(p.text_mute),
+         s.quick_message.empty() ? "UNRANKED  /  BOTS FILL OPEN SEATS" : s.quick_message.c_str());
+
+    if (play_button("##qp_play", g.play.x, g.play.y, g.play.w, g.play.h, s.quick_busy ? "FINDING..." : "PLAY", true)) {
+        static const char* const kQpModesKey[4] = {"tdm", "sd", "ffa", "sniper"};
+        const u8 players = u8(2 * (2 + si));
+        const u8 view = u8(std::clamp(st.home_view_pick, 0, 1));
+        if (!s.dev_profile() && s.tv.signed_in) {
+            s.quick_queue_join(kQpModesKey[mi], si + 1, int(view), false);
+        } else {
+            start_quick_play(app, kQpModes[mi], players, 1, view);
         }
     }
-    text(dl, font_bold(), lay::kFontKicker, g.size[0].x, lay::kPanelY + g.label_view_y, col(p.gold_bright), "VIEW");
-    if (chip("play.view.0", g.view[0].x, g.view[0].y, g.view[0].w, g.view[0].h, "FIRST PERSON", nullptr, st.home_view_mode == 0)) st.home_view_mode = 0;
-    if (chip("play.view.1", g.view[1].x, g.view[1].y, g.view[1].w, g.view[1].h, "THIRD PERSON", nullptr, st.home_view_mode == 1)) st.home_view_mode = 1;
-    if (chip("play.custom", g.custom.x, g.custom.y, g.custom.w, g.custom.h, "CUSTOM ROOMS", "BROWSE PLAYER HOSTED ROOMS", false, true, 9)) open_custom_rooms(app);
-    // Summary card on the right.
-    const float sx = g.summary.x, sy = g.summary.y, sw = g.summary.w, sh = g.summary.h;
-    panel(dl, sx, sy, sw, sh, nullptr);
-    dl->AddRectFilled(stage(sx, sy), stage(sx + 5, sy + sh), col(p.gold));
-    text(dl, font_bold(), lay::kFontKicker, sx + lay::kPad, sy + 24.0f, col(p.gold_bright), "MATCH SUMMARY");
-    text(dl, font_display(), lay::kFontHead, sx + lay::kPad, sy + 50.0f, col(p.text), mode_names[mode_pick]);
-    const char* labels[3] = {"LOBBIES", "VIEW", "ENTRY"};
-    const char* vals[3] = {sizes[std::clamp(int(st.home_max_players == 10 ? 3 : (st.home_max_players - 2) / 2), 0, 3)], st.home_view_mode == 0 ? "FIRST PERSON" : "THIRD PERSON", "FREE"};
-    for (int i = 0; i < 3; ++i) {
-        const float ry = sy + 106.0f + float(i) * 46.0f;
-        dl->AddLine(stage(sx + lay::kPad, ry + 34.0f), stage(sx + sw - lay::kPad, ry + 34.0f), col(p.bevel, 0.5f), px(1.0f));
-        text(dl, font_bold(), lay::kFontSmall, sx + lay::kPad, ry + 4.0f, col(p.text_dim), labels[i]);
-        text(dl, font_bold(), lay::kFontBody, sx + sw - lay::kPad, ry + 2.0f, col(p.text), vals[i], Align::Right);
-    }
-    if (play_button("play.go", g.play.x, g.play.y, g.play.w, g.play.h, "PLAY NOW")) {
-        const u8 want = st.home_max_players == 0 ? 10 : st.home_max_players;
-        start_quick_play(app, modes[mode_pick], want == 8 ? 10 : want, 1, st.home_view_mode);
-    }
-    if (chip("play.back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK")) close = true;
+    if (chip("##qp_back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_play = 0;
 }
 
-void draw_social(App& app, VanDrawList* dl, float x, float y, float w, float h, bool& close) {
-    (void)x; (void)y; (void)w; (void)h;
-    const Palette& p = pal();
-    ScreenState& st = app.state();
-    const lay::Social g = lay::social();
-    heading(dl, g.head.x, g.head.y, "SQUAD UP", "SOCIAL");
-    dl->AddLine(stage(kL + lay::kPad, lay::kPanelY + lay::kDividerY), stage(kR - lay::kPad, lay::kPanelY + lay::kDividerY), col(p.bevel, 0.7f), px(1.0f));
-    const float fw = 300.0f, fh = 132.0f;
-    panel(dl, kL + lay::kPad, lay::kPanelY + lay::kBodyY, fw, fh, nullptr);
-    text(dl, font_bold(), lay::kFontKicker, kL + lay::kPad + 20.0f, lay::kPanelY + lay::kBodyY + 20.0f, col(p.gold_bright), "PLAYER");
-    text(dl, font_heading(), lay::kFontHead, kL + lay::kPad + 20.0f, lay::kPanelY + lay::kBodyY + 42.0f, col(p.text), app.player_name());
-    {
-        char buf[48];
-        std::snprintf(buf, sizeof(buf), "%s  /  LV %d", rank_tier_name(app.rank_info().tier), app.level());
-        text(dl, font_body(), lay::kFontSmall, kL + lay::kPad + 20.0f, lay::kPanelY + lay::kBodyY + 84.0f, col(p.text_dim), buf);
-    }
-    if (play_button("so.quick", kL + lay::kPad + fw + lay::kGap, lay::kPanelY + lay::kBodyY, 292.0f, lay::kActionH, "QUICK JOIN")) {
-        st.social_quick = !st.social_quick;
-        if (st.social_quick) app.social_quick_join(st.social_clan_only);
-    }
-    text(dl, font_body(), lay::kFontSmall, kL + lay::kPad + fw + lay::kGap, lay::kPanelY + lay::kBodyY + 88.0f, col(p.text_dim),
-         st.social_quick ? "Quick Join is ON: this PC auto-joins a server with free slots." : "Quick Join is OFF: pick a server from the list or use Servers below.");
+// ── Social ──────────────────────────────────────────────────────────────────────
 
-    // Friends / clan list on the left, suggestions on the right with a clear 20-unit gutter.
-    const float lx = kL + lay::kPad, list_w = 720.0f, list_y = lay::kPanelY + 310.0f;
-    text(dl, font_bold(), lay::kFontKicker, lx, list_y - 26.0f, col(p.gold_bright), "PLAYERS");
-    const auto& rows = app.player_rows();
-    dl->AddRect(stage(lx, list_y), stage(lx + list_w, list_y + float(g.rows_max) * g.row_pitch + 10.0f), col(p.bevel, 0.6f), 0, 0, px(1.0f));
-    for (int i = 0; i < g.rows_max; ++i) {
-        const float ry = list_y + 4.0f + float(i) * g.row_pitch;
-        if (i < int(rows.size())) {
-            const auto& r = rows[size_t(i)];
-            if (i % 2 == 0) dl->AddRectFilled(stage(lx + 2.0f, ry), stage(lx + list_w - 2.0f, ry + g.row_h), VAN_COL32(255, 255, 255, 8));
-            text(dl, font_bold(), lay::kFontBody, lx + 16.0f, ry + 5.0f, col(p.text), r.name);
-            text(dl, font_body(), lay::kFontSmall, lx + 360.0f, ry + 7.0f, col(p.text_dim), r.status);
-            if (r.clan) text(dl, font_bold(), lay::kFontTiny, lx + list_w - 96.0f, ry + 8.0f, col(p.gold_bright), "CLAN");
-        } else if (i == 0) {
-            text(dl, font_body(), lay::kFontSmall, lx + 16.0f, ry + 7.0f, col(p.text_mute), "No players online yet. Start a server or join one from Servers.");
+void draw_social(App& app, VanDrawList* dl) {
+    ScreenState& st = app.state();
+    Session& s = app.session();
+    const Palette& p = pal();
+    const lay::Rect pn = lay::panel();
+    const lay::Social g = lay::social();
+    const float x = pn.x, y = pn.y, w = pn.w, h = pn.h;
+    panel(dl, x, y, w, h, nullptr);
+    heading(dl, g.head.x, y + lay::kHeadTitleY, "SOCIAL", st.home_social == 1 ? "Friends" : "Clan");
+    dl->AddLine(stage(x + lay::kPad, y + lay::kDividerY), stage(x + w - lay::kPad, y + lay::kDividerY), col(p.bevel, 0.8f), px(1.0f));
+    const bool offline_social = s.dev_profile();
+    text(dl, font_heading(), 26, x + lay::kPad, y + 124, col(p.text),
+         eng::str::format("%s PROFILE  /  %s", offline_social ? "LOCAL" : "FRONTBORNE", s.tv.code_name.empty() ? "Recruit" : s.tv.code_name.c_str()).c_str());
+    if (offline_social) {
+        text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 184, col(p.text_dim), "Friends and clans need a Frontborne account and the online service.");
+        text(dl, font_body(), lay::kFontBody - 1, x + lay::kPad, y + 218, col(p.text_mute), "Sign in on the launcher.");
+    } else if (st.home_social == 1) {
+        if (!s.friends) {
+            text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 184, col(p.text_dim), "Loading friends...");
+        } else if (s.friends->entries.empty()) {
+            text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 184, col(p.text_dim), "No friends yet.");
+        } else {
+            int shown = 0;
+            for (const proto::FriendEntry& e : s.friends->entries) {
+                if (shown >= g.rows_max) break;
+                const char* state = e.state == u8(proto::FriendState::Friend) ? (e.online ? (e.where.empty() ? "Online" : e.where.c_str()) : "Offline")
+                                  : e.state == u8(proto::FriendState::Incoming) ? "Request"
+                                  : e.state == u8(proto::FriendState::Outgoing) ? "Sent" : "Blocked";
+                const float ry = y + g.rows_top + float(shown) * g.row_pitch;
+                dl->AddRectFilled(stage(x + lay::kPad, ry), stage(x + w - lay::kPad, ry + g.row_h), VAN_COL32(255, 255, 255, shown % 2 ? 0 : 9));
+                dl->AddCircleFilled(stage(x + 48, ry + g.row_h * 0.5f), px(4.0f), e.online ? col(p.good) : col(p.text_mute), 10);
+                dl->PushClipRect(stage(x + lay::kPad, ry), stage(x + w - lay::kPad - 210, ry + g.row_h), true);
+                text(dl, font_bold(), lay::kFontLabel, x + 66, ry + 6, col(e.online ? p.text : p.text_dim), e.name.c_str());
+                if (!e.clan.empty()) text(dl, font_body(), lay::kFontSmall + 1, x + 360, ry + 7, col(p.text_dim), ("[" + e.clan + "]").c_str());
+                dl->PopClipRect();
+                text(dl, font_body(), lay::kFontBody, x + w - 60, ry + 6, col(e.online ? p.good : p.text_dim), state, Align::Right);
+                ++shown;
+            }
+        }
+        text(dl, font_body(), lay::kFontSmall, x + lay::kPad, y + g.hint_y, col(p.text_mute), "Whispers, requests and blocks are in the Friends window.");
+    } else {
+        if (s.clan && s.clan->member) {
+            text(dl, font_heading(), 28, x + lay::kPad, y + 184, col(p.gold_bright), s.clan->name.c_str());
+            text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 232, col(p.text_dim),
+                 eng::str::format("Members %zu   /   Your rank %u", s.clan->members.size(), unsigned(s.clan->my_rank)).c_str());
+            dl->PushClipRect(stage(x + lay::kPad, y + 264), stage(x + w - lay::kPad, y + g.hint_y - 8), true);
+            text(dl, font_body(), lay::kFontBody, x + lay::kPad, y + 264, col(p.text_dim), (std::string("Notice: ") + (s.clan->notice.empty() ? "(none)" : s.clan->notice)).c_str());
+            dl->PopClipRect();
+        } else {
+            text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 184, col(p.text_dim), "You are not in a clan.");
         }
     }
-    // Suggestions column: people from the last server plus quick actions.
-    const float rx = lx + list_w + lay::kGap;
-    const float rw = kR - lay::kPad - rx;
-    text(dl, font_bold(), lay::kFontKicker, rx, list_y - 26.0f, col(p.gold_bright), "SUGGESTED SQUAD");
-    panel(dl, rx, list_y, rw, 244.0f, nullptr);
-    const auto& sug = app.social_suggestions();
-    for (int i = 0; i < 5; ++i) {
-        const float sr = list_y + 18.0f + float(i) * 42.0f;
-        if (i < int(sug.size())) {
-            dl->AddCircleFilled(stage(rx + 26.0f, sr + 13.0f), px(5.0f), col(sug[size_t(i)].online ? p.gold : p.text_mute));
-            text(dl, font_bold(), lay::kFontBody, rx + 46.0f, sr + 2.0f, col(sug[size_t(i)].online ? p.text : p.text_dim), sug[size_t(i)].name);
-        } else if (i == 0) {
-            text(dl, font_body(), lay::kFontSmall, rx + 20.0f, sr + 2.0f, col(p.text_mute), "Play a match to see suggested players.");
-        }
-    }
-    text(dl, font_body(), lay::kFontSmall, rx, list_y + 262.0f, col(p.text_dim), "Friends and clan invites appear here when players add you after a match.");
-    if (chip("so.mode.friends", g.friends.x, g.friends.y, g.friends.w, g.friends.h, "FRIENDS", nullptr, !st.social_clan_only)) st.social_clan_only = false;
+    if (chip("##social_friends", g.friends.x, g.friends.y, g.friends.w, g.friends.h, offline_social ? "FRIENDS" : "OPEN FRIENDS", nullptr, st.home_social == 1, true, 7)) {
+        if (!offline_social) open_social(app, 0);
+        else st.home_social = 1;
