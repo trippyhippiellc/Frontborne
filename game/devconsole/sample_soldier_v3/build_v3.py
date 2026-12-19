@@ -29,6 +29,8 @@ from pathlib import Path
 from v3_lib import HERE, core, sm, save_png
 
 import v3_body as body
+import v3_face_textures as ftx
+import v3_gear_textures as gtx
 import v3_textures as tx
 
 SKELETON = HERE / "delta_skeleton.json"
@@ -71,10 +73,10 @@ def texture_plan(look, tex_size):
     small = 512 if tex_size >= 1024 else tex_size
     gear = tx.GEAR_PAL
     plan = [
-        (SHARED_DIR, "fb_v3_face", size, lambda s: tx.tex_face(s, pal)),
-        (SHARED_DIR, "fb_v3_skin", small, lambda s: tx.tex_skin(s, pal)),
-        (SHARED_DIR, "fb_v3_pads", size, lambda s: tx.tex_pads(s, gear)),
-        (SHARED_DIR, "fb_v3_boots", size, lambda s: tx.tex_boots(s, gear)),
+        (SHARED_DIR, "fb_v3_face", size, lambda s: ftx.tex_face(s, pal)),
+        (SHARED_DIR, "fb_v3_skin", small, lambda s: ftx.tex_skin(s, pal)),
+        (SHARED_DIR, "fb_v3_pads", size, lambda s: gtx.tex_pads(s, gear)),
+        (SHARED_DIR, "fb_v3_boots", size, lambda s: gtx.tex_boots(s, gear)),
         (look_dir(look), p + "_camo", size, lambda s: tx.tex_camo(s, pal, seed + 1)),
         (look_dir(look), p + "_camo_dirty", size, lambda s: tx.tex_camo(s, pal, seed + 1, dirty=True)),
         (look_dir(look), p + "_vest", size, lambda s: tx.tex_vest(s, pal, look, seed + 5)),
@@ -82,7 +84,7 @@ def texture_plan(look, tex_size):
          lambda s: tx.tex_camo(s, pal, seed + 9, scuff=0.0 if cfg["hat"] else 0.35, tint=pal["helm_tint"])),
     ]
     if cfg["face_shield"]:
-        plan.append((look_dir(look), p + "_visor", small, lambda s: tx.tex_visor(s, pal, seed + 3)))
+        plan.append((look_dir(look), p + "_visor", small, lambda s: gtx.tex_visor(s, pal, seed + 3)))
     return plan
 
 
