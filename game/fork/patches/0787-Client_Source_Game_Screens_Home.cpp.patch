@@ -1,0 +1,58 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -711,6 +711,55 @@
+            s.account.owned_attachments.end();
+ }
+ 
++// One short line for an attachment's effect (e.g. "-15% RECOIL -4% SPR").
++std::string home_attach_effect(const AttachDef& a) {
++    std::string out;
++    auto add = [&](float mult, const char* name) {
++        if (std::fabs(mult - 1.0f) < 0.005f) return;
++        const int pct = int(std::lround((mult - 1.0f) * 100.0f));
++        if (!pct) return;
++        if (!out.empty()) out += ' ';
++        out += pct > 0 ? eng::str::format("+%d%% %s", pct, name) : eng::str::format("-%d%% %s", -pct, name);
++    };
++    if (a.mag_pct > 0.0001f) out = eng::str::format("+%d%% AMMO", int(std::lround(a.mag_pct * 100.0f)));
++    add(a.recoil, "RCL");
++    add(a.spread, "SPR");
++    add(a.spread_move, "MOVE");
++    add(a.ads_speed, "ADS");
++    add(a.zoom, "ZOOM");
++    add(a.reload, "RLD");
++    return out.empty() ? std::string("NO STAT CHANGE") : out;
++}
++
++// A compact card for the kit and attachment lists: name, one effect line, a right-aligned note.
++bool kit_card(const char* id, float x, float y, float w, float h, const std::string& label, const std::string& sub,
++              const std::string& note, bool active, bool enabled) {
++    const Palette& p = pal();
++    VanGui::SetCursorScreenPos(stage(x, y));
++    const bool pressed = VanGui::InvisibleButton(id, {px(w), px(h)});
++    const bool hovered = enabled && VanGui::IsItemHovered();
++    const std::string key = std::string("home.kit.") + id;
++    const float warm = enabled ? follow(key.c_str(), hovered ? 1.0f : 0.0f, 0.12f) : 0.0f;
++    hover_sound_for(static_cast<unsigned long>(VanGui::GetID(id)) ^ 0x66u, hovered);
++    VanDrawList* dl = VanGui::GetWindowDrawList();
++    const VanVec4 base = !enabled ? VanVec4(0.045f, 0.058f, 0.072f, 0.85f)
++                        : active ? VanVec4(0.150f, 0.190f, 0.225f, 0.98f)
++                                 : VanVec4(0.072f, 0.096f, 0.122f, 0.95f);
++    const VanVec4 fill = mix(base, VanVec4(0.26f, 0.19f, 0.12f, 0.98f), warm * 0.55f);
++    dl->AddRectFilled(stage(x, y), stage(x + w, y + h), col(fill));
++    dl->AddRect(stage(x, y), stage(x + w, y + h),
++                col(enabled ? mix(active ? p.gold : p.bevel, p.gold_bright, warm) : VanVec4(0.12f, 0.15f, 0.18f, 1.0f),
++                    enabled ? 0.75f + 0.25f * warm : 0.8f), 0.0f, 0, px(1.2f));
++    if (active) dl->AddRectFilled(stage(x, y), stage(x + 3, y + h), col(p.gold));
++    dl->PushClipRect(stage(x + 6, y), stage(x + w - 4, y + h), true);
++    text(dl, font_bold(), 12, x + 10, y + 6, col(enabled ? (active ? p.gold_bright : p.text) : p.text_dim), label);
++    if (!sub.empty()) text(dl, font_bold(), 10, x + 10, y + 23, col(enabled ? p.gold_bright : p.text_mute), sub);
++    if (!note.empty()) text(dl, font_bold(), 10, x + w - 10, y + h - 17, col(enabled ? (active ? p.gold_bright : p.text_dim) : p.text_mute), note, Align::Right);
++    dl->PopClipRect();
++    if (pressed && enabled) click_sound();
++    return pressed && enabled;
++}
++
+ void draw_account(App& app, VanDrawList* dl) {
+     ScreenState& st = app.state();
+     Session& s = app.session();
