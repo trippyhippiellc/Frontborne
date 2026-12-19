@@ -1,0 +1,976 @@
+{
+ "hills": [
+  {
+   "x": 0,
+   "z": 20,
+   "r": 190,
+   "h": 44.0
+  },
+  {
+   "x": -480,
+   "z": -360,
+   "r": 150,
+   "h": 10.0
+  },
+  {
+   "x": 480,
+   "z": -80,
+   "r": 140,
+   "h": 7.0
+  },
+  {
+   "x": -500,
+   "z": 80,
+   "r": 130,
+   "h": 6.0
+  },
+  {
+   "x": 30,
+   "z": -480,
+   "r": 150,
+   "h": 9.0
+  },
+  {
+   "x": -120,
+   "z": -120,
+   "r": 130,
+   "h": 5.0
+  }
+ ],
+ "water": [
+  {
+   "x": 535,
+   "z": 440,
+   "w": 150,
+   "d": 340,
+   "level": -0.3,
+   "depth": 2.3,
+   "blend": 14
+  }
+ ],
+ "areas": [
+  {
+   "name": "Harbor Town",
+   "x": -300,
+   "z": -300,
+   "w": 250,
+   "d": 250,
+   "y": 2.0,
+   "blend": 25,
+   "ground": "pavement"
+  },
+  {
+   "name": "Fish Works",
+   "x": -320,
+   "z": 310,
+   "w": 220,
+   "d": 210,
+   "y": 1.2,
+   "blend": 22,
+   "ground": "concrete2"
+  },
+  {
+   "name": "Container Port",
+   "x": 330,
+   "z": 300,
+   "w": 230,
+   "d": 220,
+   "y": 0.8,
+   "blend": 20,
+   "ground": "concrete"
+  },
+  {
+   "name": "Ice Refinery",
+   "x": 310,
+   "z": -320,
+   "w": 230,
+   "d": 210,
+   "y": 1.0,
+   "blend": 22,
+   "ground": "concrete2"
+  }
+ ],
+ "patches": [
+  {
+   "x": -150,
+   "z": 150,
+   "w": 80,
+   "d": 90,
+   "tex": "sand"
+  },
+  {
+   "x": 150,
+   "z": -150,
+   "w": 90,
+   "d": 80,
+   "tex": "sand"
+  },
+  {
+   "x": -470,
+   "z": 460,
+   "w": 100,
+   "d": 90,
+   "tex": "sand"
+  },
+  {
+   "x": 460,
+   "z": -180,
+   "w": 90,
+   "d": 110,
+   "tex": "sand"
+  },
+  {
+   "x": 120,
+   "z": 440,
+   "w": 100,
+   "d": 70,
+   "tex": "sand"
+  },
+  {
+   "x": -470,
+   "z": -120,
+   "w": 90,
+   "d": 100,
+   "tex": "dirt2"
+  },
+  {
+   "x": 0,
+   "z": -460,
+   "w": 140,
+   "d": 60,
+   "tex": "sand"
+  },
+  {
+   "x": -140,
+   "z": -300,
+   "w": 70,
+   "d": 60,
+   "tex": "dirt2"
+  }
+ ],
+ "roads": [
+  {
+   "name": "Ring Road",
+   "width": 8,
+   "tex": "road",
+   "points": [
+    [
+     -360,
+     -140
+    ],
+    [
+     360,
+     -130
+    ],
+    [
+     400,
+     200
+    ],
+    [
+     0,
+     232
+    ],
+    [
+     -400,
+     240
+    ],
+    [
+     -360,
+     -140
+    ]
+   ]
+  },
+  {
+   "name": "Town Spur",
+   "width": 8,
+   "tex": "road",
+   "points": [
+    [
+     -360,
+     -140
+    ],
+    [
+     -345,
+     -180
+    ],
+    [
+     -320,
+     -225
+    ],
+    [
+     -305,
+     -250
+    ]
+   ]
+  },
+  {
+   "name": "Refinery Spur",
+   "width": 8,
+   "tex": "road",
+   "points": [
+    [
+     360,
+     -130
+    ],
+    [
+     352,
+     -170
+    ],
+    [
+     342,
+     -200
+    ],
+    [
+     336,
+     -222
+    ]
+   ]
+  },
+  {
+   "name": "Fish Works Spur",
+   "width": 8,
+   "tex": "road",
+   "points": [
+    [
+     -400,
+     240
+    ],
+    [
+     -360,
+     262
+    ],
+    [
+     -310,
+     282
+    ],
+    [
+     -262,
+     290
+    ]
+   ]
+  },
+  {
+   "name": "Ridge Switchback",
+   "width": 6,
+   "tex": "road",
+   "points": [
+    [
+     0,
+     232
+    ],
+    [
+     -130,
+     200
+    ],
+    [
+     -165,
+     125
+    ],
+    [
+     -95,
+     72
+    ],
+    [
+     -40,
+     34
+    ],
+    [
+     5,
+     26
+    ]
+   ]
+  },
+  {
+   "name": "Port Spur",
+   "width": 8,
+   "tex": "road",
+   "points": [
+    [
+     400,
+     200
+    ],
+    [
+     398,
+     255
+    ],
+    [
+     372,
+     300
+    ],
+    [
+     348,
+     318
+    ]
+   ]
+  },
+  {
+   "name": "West Lane",
+   "width": 6,
+   "tex": "road2",
+   "points": [
+    [
+     -400,
+     240
+    ],
+    [
+     -478,
+     140
+    ],
+    [
+     -470,
+     -60
+    ],
+    [
+     -360,
+     -140
+    ]
+   ]
+  },
+  {
+   "name": "East Lane",
+   "width": 6,
+   "tex": "road2",
+   "points": [
+    [
+     360,
+     -130
+    ],
+    [
+     500,
+     -10
+    ],
+    [
+     492,
+     95
+    ],
+    [
+     400,
+     200
+    ]
+   ]
+  },
+  {
+   "name": "North Track",
+   "width": 6,
+   "tex": "road",
+   "points": [
+    [
+     -400,
+     240
+    ],
+    [
+     -390,
+     430
+    ],
+    [
+     -120,
+     500
+    ],
+    [
+     160,
+     470
+    ],
+    [
+     398,
+     255
+    ]
+   ]
+  },
+  {
+   "name": "Quay Road",
+   "width": 6,
+   "tex": "pavement",
+   "points": [
+    [
+     348,
+     318
+    ],
+    [
+     390,
+     342
+    ],
+    [
+     430,
+     332
+    ],
+    [
+     458,
+     326
+    ]
+   ]
+  }
+ ],
+ "piers": [
+  {
+   "x": 480,
+   "z": 330,
+   "w": 14,
+   "d": 56,
+   "yaw": 0,
+   "y": 0.55,
+   "tex": "pier_wood",
+   "thick": 0.45
+  },
+  {
+   "x": 470,
+   "z": 296,
+   "w": 36,
+   "d": 9,
+   "yaw": 0,
+   "y": 0.55,
+   "tex": "pier_wood",
+   "thick": 0.45
+  },
+  {
+   "x": 486,
+   "z": 388,
+   "w": 12,
+   "d": 44,
+   "yaw": 0,
+   "y": 0.55,
+   "tex": "pier_wood",
+   "thick": 0.45
+  }
+ ],
+ "walls": [
+  {
+   "points": [
+    [
+     195,
+     -430
+    ],
+    [
+     195,
+     -350
+    ],
+    [
+     195,
+     -320
+    ],
+    [
+     195,
+     -230
+    ]
+   ],
+   "h": 3.6,
+   "thick": 0.5,
+   "tex": "wall_metal",
+   "top": "wall_harbor"
+  },
+  {
+   "points": [
+    [
+     425,
+     -430
+    ],
+    [
+     425,
+     -350
+    ],
+    [
+     425,
+     -320
+    ],
+    [
+     425,
+     -230
+    ]
+   ],
+   "h": 3.6,
+   "thick": 0.5,
+   "tex": "wall_metal",
+   "top": "wall_harbor"
+  },
+  {
+   "points": [
+    [
+     195,
+     -430
+    ],
+    [
+     300,
+     -430
+    ],
+    [
+     425,
+     -430
+    ]
+   ],
+   "h": 3.6,
+   "thick": 0.5,
+   "tex": "wall_metal",
+   "top": "wall_harbor"
+  },
+  {
+   "points": [
+    [
+     195,
+     -230
+    ],
+    [
+     290,
+     -230
+    ]
+   ],
+   "h": 3.6,
+   "thick": 0.5,
+   "tex": "wall_metal",
+   "top": "wall_harbor"
+  },
+  {
+   "points": [
+    [
+     332,
+     -230
+    ],
+    [
+     425,
+     -230
+    ]
+   ],
+   "h": 3.6,
+   "thick": 0.5,
+   "tex": "wall_metal",
+   "top": "wall_harbor"
+  },
+  {
+   "points": [
+    [
+     -430,
+     205
+    ],
+    [
+     -330,
+     205
+    ],
+    [
+     -210,
+     205
+    ]
+   ],
+   "h": 1.7,
+   "thick": 0.25,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  },
+  {
+   "points": [
+    [
+     -430,
+     415
+    ],
+    [
+     -330,
+     415
+    ],
+    [
+     -230,
+     415
+    ]
+   ],
+   "h": 1.7,
+   "thick": 0.25,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  },
+  {
+   "points": [
+    [
+     -430,
+     205
+    ],
+    [
+     -430,
+     290
+    ],
+    [
+     -430,
+     330
+    ],
+    [
+     -430,
+     415
+    ]
+   ],
+   "h": 1.7,
+   "thick": 0.25,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  },
+  {
+   "points": [
+    [
+     -210,
+     205
+    ],
+    [
+     -210,
+     290
+    ]
+   ],
+   "h": 1.7,
+   "thick": 0.25,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  },
+  {
+   "points": [
+    [
+     -210,
+     360
+    ],
+    [
+     -210,
+     415
+    ]
+   ],
+   "h": 1.7,
+   "thick": 0.25,
+   "tex": "wall_wood",
+   "top": "wall_wood"
+  },
+  {
+   "points": [
+    [
+     210,
+     190
+    ],
+    [
+     330,
+     190
+    ]
+   ],
+   "h": 3.2,
+   "thick": 0.45,
+   "tex": "wall_harbor",
+   "top": "wall_metal"
+  },
+  {
+   "points": [
+    [
+     420,
+     190
+    ],
+    [
+     448,
+     190
+    ]
+   ],
+   "h": 3.2,
+   "thick": 0.45,
+   "tex": "wall_harbor",
+   "top": "wall_metal"
+  },
+  {
+   "points": [
+    [
+     210,
+     410
+    ],
+    [
+     300,
+     410
+    ]
+   ],
+   "h": 3.2,
+   "thick": 0.45,
+   "tex": "wall_harbor",
+   "top": "wall_metal"
+  },
+  {
+   "points": [
+    [
+     360,
+     410
+    ],
+    [
+     448,
+     410
+    ]
+   ],
+   "h": 3.2,
+   "thick": 0.45,
+   "tex": "wall_harbor",
+   "top": "wall_metal"
+  }
+ ],
+ "landmarks": [
+  {
+   "type": "silo",
+   "x": -388,
+   "z": 252,
+   "w": 5.5,
+   "h": 13,
+   "wall": "wall_wood",
+   "trim": "roof_metal"
+  },
+  {
+   "type": "silo",
+   "x": -372,
+   "z": 256,
+   "w": 5.5,
+   "h": 13,
+   "wall": "wall_wood",
+   "trim": "roof_metal"
+  },
+  {
+   "type": "silo",
+   "x": -388,
+   "z": 268,
+   "w": 5.5,
+   "h": 10,
+   "wall": "wall_wood",
+   "trim": "roof_metal"
+  },
+  {
+   "type": "silo",
+   "x": 380,
+   "z": -256,
+   "w": 6,
+   "h": 16,
+   "wall": "wall_concrete2"
+  },
+  {
+   "type": "silo",
+   "x": 364,
+   "z": -256,
+   "w": 6,
+   "h": 16,
+   "wall": "wall_concrete2"
+  },
+  {
+   "type": "silo",
+   "x": 372,
+   "z": -272,
+   "w": 6,
+   "h": 12,
+   "wall": "wall_concrete2"
+  },
+  {
+   "type": "water_tower",
+   "x": -270,
+   "z": -222,
+   "w": 7,
+   "legs": 7
+  },
+  {
+   "type": "water_tower",
+   "x": 428,
+   "z": 306,
+   "w": 7.5,
+   "legs": 8,
+   "wall": "wall_harbor"
+  },
+  {
+   "type": "water_tower",
+   "x": 222,
+   "z": -412,
+   "w": 7,
+   "legs": 7,
+   "wall": "wall_metal"
+  },
+  {
+   "type": "crane",
+   "x": 444,
+   "z": 330,
+   "yaw": 0,
+   "h": 21,
+   "jib": 28,
+   "wall": "wall_harbor",
+   "trim": "wall_metal2"
+  },
+  {
+   "type": "crane",
+   "x": 446,
+   "z": 388,
+   "yaw": 0,
+   "h": 18,
+   "jib": 24,
+   "wall": "wall_metal2",
+   "trim": "wall_harbor"
+  },
+  {
+   "type": "crane",
+   "x": 444,
+   "z": 282,
+   "yaw": 0,
+   "h": 19,
+   "jib": 24,
+   "wall": "wall_harbor",
+   "trim": "wall_metal2"
+  },
+  {
+   "type": "flare_stack",
+   "x": 336,
+   "z": -408,
+   "h": 26,
+   "wall": "wall_brick2",
+   "trim": "wall_metal2"
+  },
+  {
+   "type": "flare_stack",
+   "x": 406,
+   "z": -262,
+   "h": 20,
+   "wall": "wall_metal",
+   "trim": "wall_metal2"
+  },
+  {
+   "type": "flare_stack",
+   "x": -412,
+   "z": 334,
+   "h": 22,
+   "wall": "wall_brick2",
+   "trim": "wall_metal2"
+  },
+  {
+   "type": "pipe_rack",
+   "x": 300,
+   "z": -306,
+   "len": 28,
+   "h": 2.9,
+   "yaw": 0,
+   "trim": "wall_metal2"
+  },
+  {
+   "type": "pipe_rack",
+   "x": 366,
+   "z": -326,
+   "len": 22,
+   "h": 2.9,
+   "yaw": 90,
+   "trim": "wall_metal2"
+  },
+  {
+   "type": "pipe_rack",
+   "x": 250,
+   "z": -330,
+   "len": 20,
+   "h": 2.7,
+   "yaw": 90,
+   "trim": "wall_metal2"
+  },
+  {
+   "type": "watchtower",
+   "x": 48,
+   "z": 88,
+   "legs": 5.5,
+   "wall": "wall_tower2"
+  },
+  {
+   "type": "watchtower",
+   "x": -44,
+   "z": 30,
+   "legs": 5.5,
+   "wall": "wall_tower2"
+  },
+  {
+   "type": "watchtower",
+   "x": 200,
+   "z": -418,
+   "legs": 6,
+   "wall": "wall_harbor"
+  },
+  {
+   "type": "watchtower",
+   "x": 420,
+   "z": -238,
+   "legs": 6,
+   "wall": "wall_harbor"
+  },
+  {
+   "type": "watchtower",
+   "x": 214,
+   "z": 404,
+   "legs": 6,
+   "wall": "wall_harbor"
+  },
+  {
+   "type": "gate",
+   "x": -210,
+   "z": 325,
+   "w": 14,
+   "h": 4.4,
+   "yaw": 90,
+   "wall": "wall_wood",
+   "trim": "wall_wood"
+  },
+  {
+   "type": "gate",
+   "x": 311,
+   "z": -230,
+   "w": 12,
+   "h": 5.6,
+   "yaw": 0,
+   "wall": "wall_metal",
+   "trim": "wall_harbor"
+  },
+  {
+   "type": "container_stack",
+   "x": 358,
+   "z": 336,
+   "cols": 3,
+   "rows": 2,
+   "levels": 2,
+   "yaw": 0
+  },
+  {
+   "type": "container_stack",
+   "x": 388,
+   "z": 300,
+   "cols": 2,
+   "rows": 2,
+   "levels": 3,
+   "yaw": 0
+  },
+  {
+   "type": "container_stack",
+   "x": 336,
+   "z": 262,
+   "cols": 2,
+   "rows": 2,
+   "levels": 2,
+   "yaw": 90
+  },
+  {
+   "type": "container_stack",
+   "x": 404,
+   "z": 392,
+   "cols": 2,
+   "rows": 2,
+   "levels": 2,
+   "yaw": 0
+  },
+  {
+   "type": "container_stack",
+   "x": 268,
+   "z": 352,
+   "cols": 3,
+   "rows": 2,
+   "levels": 2,
+   "yaw": 90
+  },
+  {
+   "type": "container_stack",
+   "x": 366,
+   "z": 268,
+   "cols": 2,
+   "rows": 1,
+   "levels": 2,
+   "yaw": 0
+  },
+  {
+   "type": "container_stack",
+   "x": -404,
+   "z": 300,
+   "cols": 2,
+   "rows": 1,
+   "levels": 1,
+   "yaw": 90,
+   "tex": [
+    "cover_wood",
+    "cover_metal"
+   ]
+  }
+ ]
+}
