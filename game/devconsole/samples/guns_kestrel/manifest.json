@@ -1,0 +1,116 @@
+{
+ "generated_at": "2026-12-19T04:52:52",
+ "gun": "KESTREL BP-5",
+ "id": "kestrel",
+ "klass": "Bullpup rifle",
+ "role": "Bullpup assault rifle, camo, reflex sight",
+ "original": true,
+ "format": "LMA (Shared/SF/Lma.cpp), gun mesh only, template rig/hands/clips borrowed on import",
+ "generator": "game/tools/gunmodel/gen_pack.py",
+ "template": {
+  "id": "aug",
+  "replace_code": "A008",
+  "slot": "Primary",
+  "klass": "Rifle"
+ },
+ "nodes": [
+  "SF_B_root",
+  "flame",
+  "cartridge"
+ ],
+ "muzzle_node_mm": [
+  438.0,
+  0.0,
+  0.0
+ ],
+ "eject_node_mm": [
+  -112.0,
+  12.0,
+  29.0
+ ],
+ "native_units_per_mm": 0.429185,
+ "triangles": 3122,
+ "vertices": 5967,
+ "lma": {
+  "kind": "LMA",
+  "nodes": 3,
+  "meshes": 1,
+  "materials": 1,
+  "submeshes": 1,
+  "vertices": 5967,
+  "triangles": 3122,
+  "skinned": false,
+  "animations": 0
+ },
+ "size_mm": [
+  728.0,
+  339.6,
+  72.9
+ ],
+ "size_cm_in_game": [
+  72.8,
+  34.0,
+  7.3
+ ],
+ "bounds_mm": {
+  "min": [
+   -290.0,
+   -248.6,
+   -40.0
+  ],
+  "max": [
+   438.0,
+   91.0,
+   32.9
+  ]
+ },
+ "texture": {
+  "atlas_px": 512,
+  "style": "camo",
+  "bands": {
+   "POLY": [
+    0,
+    0,
+    512,
+    144
+   ],
+   "STEEL": [
+    0,
+    144,
+    512,
+    272
+   ],
+   "DARK": [
+    0,
+    272,
+    512,
+    368
+   ],
+   "RUBBER": [
+    0,
+    368,
+    512,
+    416
+   ],
+   "ACCENT": [
+    0,
+    416,
+    512,
+    448
+   ],
+   "DECAL": [
+    0,
+    448,
+    512,
+    512
+   ]
+  }
+ },
+ "files": {
+  "sf_a_g_kestrel.lma": 252975,
+  "sf_a_g_kestrel.png": 93530,
+  "sf_a_g_kestrel.obj": 632161,
+  "sf_a_g_kestrel.mtl": 175,
+  "sf_a_g_kestrel.glb": 211248
+ }
+}
