@@ -201,3 +201,143 @@ Read from `Server/Source/Bots.cpp`, `Server/Source/Modes.cpp` (`bot_mode_goal`, 
 - Fork layer: `game/Get-Source.ps1` (adds `BotModes.hpp` to the copied devcontent list).
 - No renderer, Home/Options/UiLayout/HudFeedback, map generator or model file touched.
   No protocol change (stays 28).
+
+## Round 3: real-map navigation and stuck-proof movement (patches 1940-1943)
+
+### Audit: how a bot moved before this round
+
+- Bots moved with the shared player movement (`simulate_move` over the collision mesh), steered by
+  `NavFollower` (`Shared/Game/Navigation.hpp/.cpp`) along a path of cells in `NavGraph`, a grid of
+  walkable floor cells built from the collision mesh at map load. `bot_goal` picked a target cell,
+  `find_path` ran A* over the grid's links (walk / one-way drop / jump; ladders never linked), and
+  `NavFollower::steer` aimed at the furthest cell ahead it could walk to in a straight line.
+- A building between the bot and a target: the grid path went round it cell by cell, but the
+  follower's straight-line pull had no hull-clearance test of its own, so at a door jamb or the
+  inside corner of a room it zig-zagged or pressed into the corner until the stuck timer fired.
+- A raised deck or ramp: a deck was only reachable where the grid had a walk/drop/jump link; the
+  follower could walk off a deck edge only as a drop link. Ramps linked where the step between
+  adjacent cells was within step height; steep scaffolds and ladder-only posts had no link at all.
+- A fence or crate: the grid did not link across it, so the path went round when there was room,
+  but a bot pushed sideways by combat, spawning, or another bot had no local avoidance probe and
+  simply pressed against the fence.
+- The map border had no rule: a bot heading for an out-of-bounds or edge goal kept pushing at the
+  edge (only the collision mesh stopped it). Ladders were never linked, so a goal only reachable
+  by ladder was unreachable and the bot stalled, re-planned every few seconds, and after many
+  cycles wandered for 12 s.
+- Stuck detection was movement only: less than 60 cm of travel in 1.5 s called `unstick` (a
+  0.5 s back-off/sidestep/hop) up to 4 times, then `wander_until = now + 12 s`. A bot circling a
+  node, or turning back to the node it had just left after a re-path, counted as "moving".
+- Re-paths happened on a 2.5-6 s timer (not on a moved target), and `on_ladder` was not handled in
+  bot movement at all.
+
+### What the helper does (Shared/Game/BotNav.hpp, source game/fork/devcontent/BotNav.hpp)
+
+- A small waypoint graph per map in fixed arrays (`kMaxNodes` 4096, `kMaxLinks` 32768, max 12 links
+  per node, path 64 points). Built once per map load on the map worker in `Maps.cpp`; no heap
+  allocation in build, plan or steer. Seeds come from the map's own data: spawns, objectives
+  (bomb sites), named places/zones, NPC and ammo spots, the map centre (3x3), then a grid over
+  the map bounds that probes every floor in a column (street, deck, roof), so room under raised
+  decks and upper floors both get nodes. No waypoint list is needed in the archive.
+- Links: the hull's corridor (1 cm wider than the hull, 47..108 cm above the floor) swept clear
+  along the line, the floor tracked every 2.5 m within 150 cm of the chord, rise per sample
+  within step height + 2 cm: level ground is a Walk, a step up to 45 cm a Step, a climb on a ramp
+  a Ramp. A way down an edge more than a step is a one-way Drop link (the reverse is not linked).
+  Ladders are not linked at all, so bots route around them.
+- Planning: A* over the graph, then a greedy string-pull from where the bot actually stands. If
+  the target itself is walkable from the bot the route is one point (straight steering, no
+  waypoint detours while it has a line).
+- Steering: waypoint arrival 90 cm (45 cm at the target, height within 160 cm); it will not cut a
+  corner early unless the straight line to the next waypoint is already clear (door jambs); a
+  160 cm hull probe avoids obstacles by trying +-35/70/105 degree bearings (walkable slopes are
+  not obstacles), backs away when boxed in; inside 120 cm of the map border it turns back toward
+  the middle. On a ladder it lets go (jump off along the ladder normal) and plans again.
+- Every mode uses it: `bot_think` takes the floor point of `bot_goal`'s cell and asks the helper
+  for the route, so TDM/Team Battle anchors and hunts, S&D site approach and bomb/crate/revive
+  targets, and BR rotations and loot runs all use the same route. A target in plain sight is the
+  straight single-point route. The old `NavFollower`/`NavGraph` stays as fallback if a plan fails.
+- Re-plan: goal refreshed every 1.0-1.5 s; a route is kept until it is walked out, the goal cell
+  or its floor position moves more than 60 cm, or the bot is stuck; a new plan is at least
+  `kReplanSeconds` (0.75 s) apart. No periodic re-plan while a route is working.
+- Stuck: `kStuckMoveCm` 35 cm in `kStuckSeconds` 1.5 s of travel, or no closer to the current
+  waypoint by 35 cm in 1.5 s (circling something), nudges sideways for `kNudgeSeconds` 0.45 s
+  (alternating sides), skips the waypoint when there is another, and plans again.
+
+### Map data fixed
+
+- `old_canal.json`: personal spawns `[-2.5, 4, 0]` and `[-3.5, -58, 0]` sat at y = -225, the canal
+  bed under the bridges; moved to `[-25, 4, 0]` and `[-25, -58, 0]` on dry ground.
+- `highland_ridge.json`: personal spawns `[-102, -46]` and `[102, 46]` were on the 1.8 m loading
+  dock decks between rails and crates; moved to `[-96, -37]` and `[96, 37]` in the open West Yard /
+  East Depot, and the hull no longer freezes on a flush platform top.
+- `mapgen_lib/builder_objects.py`: `scatter_spawns` (BR loose spawns) now rejects a spot when the
+  terrain changes by more than 70 cm within 2 m, so no spawn lands on a cliff ledge (this found one
+  unreachable spawn on Iron Valley).
+
+### Graph sizes (built on the map worker, Linux g++ 13.3, -O1, one core)
+
+| Map | Nodes | Links | Cell | Seeds added | Build |
+|---|---:|---:|---:|---:|---:|
+| iron_valley | 3019 | 20921 | 2224 cm | 128 | 501 ms |
+| frost_harbor | 3016 | 20843 | 2224 cm | 128 | 537 ms |
+| foundry | 2063 | 12260 | 500 cm | 18 | 68 ms |
+| brickyard | 1007 | 5248 | 500 cm | 18 | 28 ms |
+| highland_ridge | 2209 | 13637 | 500 cm | 32 | 68 ms |
+| old_canal | 1620 | 8471 | 500 cm | 21 | 43 ms |
+| power_station | 1653 | 10040 | 500 cm | 22 | 55 ms |
+
+### Map nav test (`game/tools/map_nav_test.cpp`, 58 checks, 0 failed)
+
+Run on the 7 generated maps (`python3 tools/mapgen.py --all --install <data>` then
+`map_nav_test <data>`). Each map checks: every spawn route to the middle and to >= 1 POI (and to
+every bomb site on S&D/Team Battle), no route segment through a wall at walk height, simulated
+bots (real `simulate_move` at 30 Hz along routes) reach the goal in time and stay in bounds, a bot
+50 cm behind a wall corner recovers within 3 s.
+
+| Map | Spawns reach middle / POI | Site routes | Route segments / wall hits | Simulated bots | Corner recovery | Stuck nudges |
+|---|---|---|---|---|---|---:|
+| iron_valley | 168/168 | n/a | 5671 / 0 | 12/12 | 0 candidates | 0 |
+| frost_harbor | 168/168 | n/a | 8455 / 0 | 12/12 | 0 candidates | 0 |
+| foundry | 40/40 | n/a | 1087 / 0 | 12/12 | 2/2 (worst 0.10 s) | 0 |
+| brickyard | 32/32 | n/a | 770 / 0 | 12/12 | 4/4 (worst 0.23 s) | 0 |
+| highland_ridge | 32/32 | n/a | 1377 / 0 | 12/12 | 6/6 (worst 0.13 s) | 2 |
+| old_canal | 34/34 | 34/34 all sites | 549 / 0 | 18/18 | 2/2 (worst 0.10 s) | 0 |
+| power_station | 42/42 | 42/42 all sites | 579 / 0 | 18/18 | 0 candidates | 2 |
+
+The BR maps are 1200 x 1200 m (grid cell 2224 cm, nodes only where a floor fits) and build in about
+0.5 s on one worker; the small maps build in 30-70 ms. Corner recovery candidates: the test looks for a
+node with a wall 120 cm away in a cardinal direction and solid floor 50 cm behind the corner; the
+three larger/open maps had no node matching that probe, so 0/0 is "no candidate", not a failure.
+
+### Checks
+
+- `map_nav_test` on all 7 maps: 58 checks, 0 failed.
+- `bot_modes_selftest`: 92 checks, 0 failed.
+- `rules_selftest`: 44 checks, 0 failures.
+- `matchrules_selftest`: 69 checks, 0 failed.
+- `combat_selftest`: 47 checks, 0 failed.
+- `mapload_test` on the same data folder: all 7 maps load, 0 failed (with the texture pack
+  installed).
+- `g++ -std=c++23 -fsyntax-only -IShared -IServer/Source -Ivendor/SFSDK/include` on
+  `Server/Source/Bots.cpp`, `Server/Source/Modes.cpp`, `Server/Source/Maps.cpp`: pass.
+- `Apply-Fork.py` on a fresh clean checkout of `main` with the pinned upstream base: all patches
+  applied, see round report for the file count.
+- No protocol change (stays 28); no renderer, Home/Options/HudFeedback/UiLayout or client visuals
+  touched.
+
+### Not checked here
+
+- No MSVC build of `Frontborne.exe` or `FrontborneServer.exe`; no Windows run.
+- Nobody has watched bots play a real match on a real map with the server running. The map nav
+  test drives the helper and the real movement code headlessly on the generated collision meshes;
+  a live `Match` with clients, combat, loot and the storm is unverified by eye.
+
+### Files touched (round 3)
+
+- New: `game/fork/devcontent/BotNav.hpp` (copied to `Shared/Game/BotNav.hpp`),
+  `game/tools/map_nav_test.cpp`.
+- Patches: `1940-Server_Source_Maps.hpp.patch`, `1941-Server_Source_Maps.cpp.patch`,
+  `1942-Server_Source_Bots.hpp.patch`, `1943-Server_Source_Bots.cpp.patch`.
+- Fork layer: `game/Get-Source.ps1` (adds `BotNav.hpp` to the devcontent list).
+- Maps: `game/maps/old_canal.json`, `game/maps/highland_ridge.json`,
+  `game/tools/mapgen_lib/builder_objects.py`.
+- Docs: `game/docs/BOTS.md`.
