@@ -1,0 +1,161 @@
+--- a/Client/Source/Game/World/MatchAudio.cpp
++++ b/Client/Source/Game/World/MatchAudio.cpp
+@@ -20,25 +20,36 @@
+ 
+ const char* material(u8 id) { return sf::SoundTables::material_name(id); }
+ 
+-// The original stand-in for a weapon the sound archives have no row for, by its class.
+-Sounds::Cue fire_cue(WeaponClass k) {
++// A family of original cues: `first` plus the next `count - 1` Cue values are variations of one
++// sound (several takes of a gun class's shot, a surface's footstep).
++struct CueFamily {
++    Sounds::Cue first;
++    u8 count;
++};
++
++// The original stand-in for a weapon the sound archives have no row for, by its class: a rifle,
++// SMG, sniper, shotgun, pistol and light machine gun each have their own character, three takes.
++CueFamily fire_family(WeaponClass k) {
+     switch (k) {
+-        case WeaponClass::Smg: return Sounds::Cue::ShotSmg;
+-        case WeaponClass::Sniper: return Sounds::Cue::ShotSniper;
+-        case WeaponClass::Shotgun: return Sounds::Cue::ShotShotgun;
+-        case WeaponClass::Pistol: return Sounds::Cue::ShotPistol;
+-        case WeaponClass::Knife: return Sounds::Cue::KnifeSwing;
+-        case WeaponClass::Grenade: return Sounds::Cue::Bolt;
+-        default: return Sounds::Cue::ShotRifle;   // Rifle, MachineGun
++        case WeaponClass::Smg: return {Sounds::Cue::ShotSmg, 3};
++        case WeaponClass::Sniper: return {Sounds::Cue::ShotSniper, 3};
++        case WeaponClass::Shotgun: return {Sounds::Cue::ShotShotgun, 3};
++        case WeaponClass::Pistol: return {Sounds::Cue::ShotPistol, 3};
++        case WeaponClass::MachineGun: return {Sounds::Cue::ShotLmg, 3};
++        case WeaponClass::Knife: return {Sounds::Cue::KnifeSwing, 1};
++        case WeaponClass::Grenade: return {Sounds::Cue::Bolt, 1};
++        default: return {Sounds::Cue::ShotRifle, 3};   // Rifle
+     }
+ }
+ 
+-// The original stand-in for a footstep on a sound material (SF/Level.hpp kSound*).
+-Sounds::Cue step_cue(u8 id) {
++// The original stand-in for a footstep on a sound material (SF/Level.hpp kSound*): concrete/rock/
++// wood, soil/mud/sand/snow, metal and grass, each with three takes.
++CueFamily step_family(u8 id) {
+     switch (id) {
+-        case 1: return Sounds::Cue::StepMetal;                                                // metal
+-        case 0: case 2: case 3: case 6: case 7: case 11: case 12: return Sounds::Cue::StepDirt; // soil, grass, water, snow, mud, fabric, sand
+-        default: return Sounds::Cue::StepConcrete;                                            // concrete, rock, wood, glass
++        case 1: return {Sounds::Cue::StepMetal, 3};                                                // metal
++        case 2: return {Sounds::Cue::StepGrass, 3};                                                // grass
++        case 0: case 3: case 6: case 7: case 11: case 12: return {Sounds::Cue::StepDirt, 3};     // soil, water, snow, mud, fabric, sand
++        default: return {Sounds::Cue::StepConcrete, 3};                                            // concrete, rock, wood, glass
+     }
+ }
+ 
+@@ -94,31 +105,31 @@
+     const sf::WeaponSounds* ws = sounds_.weapon_sounds(weapon);
+     const sf::WeaponSound* f = ws && ws->fire.valid() ? &ws->fire : nullptr;
+     eng::audio::VoiceId v = 0;
++    const CueFamily fam = fire_family(w->klass);
+     if (sound != 0) {
+         // A muzzle attachment's sound variant (patches 0620-0659): the class's original cue,
+         // shaped by pitch and volume: 1 sharp, 2 suppressed, 3 heavy, 4 muted.
+-        const Sounds::Cue cue = fire_cue(w->klass);
+         const float pitch = sound == 2 ? 0.72f : sound == 3 ? 0.82f : sound == 4 ? 0.90f : 1.08f;
+         const float vol = sound == 2 ? 0.50f : sound == 3 ? 0.75f : sound == 4 ? 0.78f : 0.98f;
+         if (at) {
+             const float min = w->klass == WeaponClass::Knife ? 1.5f : w->klass == WeaponClass::Grenade ? 2.0f : 5.0f;
+             const float max = (w->klass == WeaponClass::Knife ? 16.0f : w->klass == WeaponClass::Grenade ? 20.0f : 48.0f) * (sound == 2 ? 0.45f : 1.0f);
+-            v = sounds_.play_cue_at(cue, *at, min, max, 0.85f * vol, pitch);
++            v = sounds_.play_variant_at(fam.first, fam.count, *at, min, max, 0.85f * vol, pitch);
+         } else {
+-            v = sounds_.play_cue(cue, (w->klass == WeaponClass::Knife || w->klass == WeaponClass::Grenade ? 0.6f : 0.55f) * vol, pitch);
++            v = sounds_.play_variant(fam.first, fam.count, (w->klass == WeaponClass::Knife || w->klass == WeaponClass::Grenade ? 0.6f : 0.55f) * vol, pitch);
+         }
+     } else if (f && sounds_.get(f->file)) {
+         // The shipped sound from the client's own sound archives.
+         v = at ? sounds_.play_at(f->file, *at, f->min, f->max, f->volume * 0.8f) : sounds_.play_2d(f->file, f->volume * 0.5f);
+     } else {
+-        // No archive row for this weapon: the original cue for its class, placed the same way.
+-        const Sounds::Cue cue = fire_cue(w->klass);
++        // No archive row for this weapon: the original cue for its class (a random take of its
++        // three variations), placed the same way.
+         if (at) {
+             const float min = w->klass == WeaponClass::Knife ? 1.5f : w->klass == WeaponClass::Grenade ? 2.0f : 5.0f;
+             const float max = w->klass == WeaponClass::Knife ? 16.0f : w->klass == WeaponClass::Grenade ? 20.0f : 48.0f;
+-            v = sounds_.play_cue_at(cue, *at, min, max, 0.85f);
++            v = sounds_.play_variant_at(fam.first, fam.count, *at, min, max, 0.85f);
+         } else {
+-            v = sounds_.play_cue(cue, w->klass == WeaponClass::Knife || w->klass == WeaponClass::Grenade ? 0.6f : 0.55f);
++            v = sounds_.play_variant(fam.first, fam.count, w->klass == WeaponClass::Knife || w->klass == WeaponClass::Grenade ? 0.6f : 0.55f);
+         }
+     }
+     if (!v) return;
+@@ -191,7 +202,7 @@
+         return;
+     }
+     // No archive impact: a short surface tick from the original steps.
+-    (void)sounds_.play_cue_at(step_cue(mat), point, 2.0f, 22.0f, blade ? 0.6f : 0.45f, jitter() * 1.15f);
++    (void)sounds_.play_cue_at(step_family(mat).first, point, 2.0f, 22.0f, blade ? 0.6f : 0.45f, jitter() * 1.15f);
+ }
+ 
+ void MatchAudio::body_hit(const Vec3& at, proto::HitZone zone, bool you, bool woman, bool blade) {
+@@ -217,7 +228,7 @@
+ void MatchAudio::grenade_bounce(const Vec3& at, const Vec3& dir) {
+     const u8 mat = material_at(at, dir);
+     if (have_named("GrenadeImpact", material(mat))) (void)sounds_.play_named("GrenadeImpact", material(mat), &at, 1.0f, jitter());
+-    else (void)sounds_.play_cue_at(step_cue(mat), at, 2.0f, 20.0f, 0.4f, jitter() * 1.25f);
++    else (void)sounds_.play_cue_at(step_family(mat).first, at, 2.0f, 20.0f, 0.4f, jitter() * 1.25f);
+ }
+ 
+ void MatchAudio::explosion(u16 weapon, const Vec3& at) {
+@@ -259,6 +270,7 @@
+ void MatchAudio::hit_confirm(bool headshot, bool kill) {
+     // The tick is yours alone (Sfx bus, 2D): a little higher for a head shot or the kill shot.
+     (void)sounds_.play_cue(Sounds::Cue::Hitmarker, kill ? 0.9f : 0.75f, headshot ? 1.12f : kill ? 1.2f : 1.0f);
++    if (kill) (void)sounds_.play_cue(Sounds::Cue::KillConfirm, 0.9f);   // the kill confirmed punch and ping
+     if (headshot) (void)sounds_.play_cue(Sounds::Cue::Headshot, 0.75f);
+ }
+ 
+@@ -291,6 +303,7 @@
+     const sf::SoundDef* def = sounds_.tables().sound(name);
+     const std::vector<std::string>* files = sounds_.tables().files(name, woman ? "Woman" : "Man");
+     if (!def || !files || files->empty()) return;
++    (void)sounds_.play_cue(Sounds::Cue::RadioBeep, 0.55f);   // the squelch and beep before the line
+     rng_ = rng_ * 1664525u + 1013904223u;
+     const std::string& file = (*files)[(rng_ >> 8) % files->size()];
+     // In the language chosen; a line the language lacks is said in English.
+@@ -311,15 +324,17 @@
+     w.last = feet;
+     const float moved = std::sqrt(delta.x * delta.x + delta.z * delta.z);
+     const Vec3* where = you ? nullptr : &feet;
+-    // One footstep on a sound material: the archives' Walk sound, else the original step cue.
+-    auto step_sound = [&](u8 mat, float vol_you, float vol_other, float pitch) {
++    // One footstep on a sound material: the archives' Walk sound, else the original step cue (a
++    // random take from the surface's three variations; concrete, dirt, metal and grass differ).
++    auto step_sound = [&](u8 mat, float vol_you, float vol_other, float pitch, float gain = 1.0f) {
+         const char* key = material(mat);
++        const CueFamily fam = step_family(mat);
+         if (have_named("Walk", key)) {
+-            (void)sounds_.play_named("Walk", key, where, where ? vol_other : vol_you, pitch);
++            (void)sounds_.play_named("Walk", key, where, (where ? vol_other : vol_you) * gain, pitch);
+         } else if (where) {
+-            (void)sounds_.play_cue_at(step_cue(mat), *where, 1.5f, 22.0f, vol_other * 0.95f, pitch);
++            (void)sounds_.play_variant_at(fam.first, fam.count, *where, 1.5f, 22.0f, vol_other * gain * 0.95f, pitch);
+         } else {
+-            (void)sounds_.play_cue(step_cue(mat), vol_you * 0.95f, pitch);
++            (void)sounds_.play_variant(fam.first, fam.count, vol_you * gain * 0.95f, pitch);
+         }
+     };
+     // A ladder: a rung every so far climbed, in metal (walking up it is as quiet as walking).
+@@ -367,7 +382,10 @@
+     w.stride -= kStride;
+     w.left_foot = !w.left_foot;
+     out.step = true, out.material = material_under(feet);
+-    step_sound(out.material, 0.45f, 1.0f, w.left_foot ? 0.97f : 1.03f);
++    // A faster run is a little louder (about 1.2 at a light blade's sprint, 1.0 at a rifle's run);
++    // walking and crouching stay quiet above.
++    const float gain = std::clamp(speed / 700.0f, 0.8f, 1.22f);
++    step_sound(out.material, 0.45f, 1.0f, w.left_foot ? 0.97f : 1.03f, gain);
+     return out;
+ }
+ 

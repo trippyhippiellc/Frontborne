@@ -1,0 +1,68 @@
+--- a/Client/Source/Game/Audio/Sounds.hpp
++++ b/Client/Source/Game/Audio/Sounds.hpp
+@@ -42,12 +42,28 @@
+         Count
+     };
+ 
+-    // The original cues (ids match game/audio/manifest.json, one WAV each).
++    // The original cues (ids match game/audio/manifest.json, one WAV each). Shot and step cues
++    // come as families of three (base, then two slight variations); Count stays last.
+     enum class Cue : eng::u8 {
+-        ShotRifle, ShotSmg, ShotSniper, ShotShotgun, ShotPistol,
++        ShotRifle, ShotRifle2, ShotRifle3,
++        ShotSmg, ShotSmg2, ShotSmg3,
++        ShotSniper, ShotSniper2, ShotSniper3,
++        ShotShotgun, ShotShotgun2, ShotShotgun3,
++        ShotPistol, ShotPistol2, ShotPistol3,
++        ShotLmg, ShotLmg2, ShotLmg3,
+         Reload, Bolt, EmptyClick, KnifeSwing, Hitmarker, Headshot,
+-        StepConcrete, StepDirt, StepMetal, Jump, Land, Hurt, Death,
+-        UiClick, UiHover, UiBack, MatchStart, RoundStart, RoundEnd, StormWarning, MenuTheme,
++        StepConcrete, StepConcrete2, StepConcrete3,
++        StepDirt, StepDirt2, StepDirt3,
++        StepMetal, StepMetal2, StepMetal3,
++        StepGrass, StepGrass2, StepGrass3,
++        Jump, Land, Hurt, Death,
++        UiClick, UiHover, UiBack,
++        MatchStart, RoundStart, RoundEnd, StormWarning, StormClosing, ZoneDamage,
++        PurchaseConfirm, KillConfirm, LevelUp, ChallengeComplete,
++        StreakRecon, StreakSupply, StreakAirstrike, StreakSentry,
++        ReviveProgress, ReviveDone, PickupItem, RadioBeep,
++        AmbienceValley,
++        MenuTheme,
+         Count
+     };
+ 
+@@ -76,6 +92,15 @@
+     // manifest; play_cue_at adds the same distance falloff and pan as play_at.
+     eng::audio::VoiceId play_cue(Cue c, float volume = 1, float pitch = 1);
+     eng::audio::VoiceId play_cue_at(Cue c, const eng::Vec3& at, float min, float max, float volume = 1, float pitch = 1);
++    // A cue family: `first` and the next `count - 1` Cue values are variations of one sound
++    // (a gun class's shots, a surface's steps). One is picked at random; the gap is the family's.
++    eng::audio::VoiceId play_variant(Cue first, u8 count, float volume = 1, float pitch = 1);
++    eng::audio::VoiceId play_variant_at(Cue first, u8 count, const eng::Vec3& at, float min, float max, float volume = 1, float pitch = 1);
++    // The match's ambience bed: a looping cue on the Ambience bus, faded in when a match starts
++    // and faded out when it ends. One bed at a time; starting a new one replaces the last.
++    void start_ambience(Cue c, float volume = 1, float fade = 1.5f);
++    void stop_ambience(float fade = 0.8f);
++    bool ambience_on() const { return ambience_ != 0; }
+     // The lobby's music: fades in when on, out when off; the same track carries on between.
+     void set_music(bool on);
+     // The settings' volumes onto the mixer's buses.
+@@ -120,6 +145,8 @@
+     };
+     Placed place(const eng::Vec3& at, float min, float max) const;
+     bool allow(const std::string& key, double gap);
++    eng::audio::VoiceId play_cue_gap(Cue c, float volume, float pitch, const std::string& gap_key);
++    eng::audio::VoiceId play_cue_at_gap(Cue c, const eng::Vec3& at, float min, float max, float volume, float pitch, const std::string& gap_key);
+     eng::audio::VoiceId spatial(const std::shared_ptr<const eng::audio::Pcm>& pcm, const eng::Vec3& at, float min, float max, float volume, float pitch,
+                                 eng::audio::Bus bus);
+ 
+@@ -133,6 +160,7 @@
+     bool cues_loaded_ = false;
+     std::filesystem::path audio_dir_;
+     eng::audio::VoiceId music_ = 0;
++    eng::audio::VoiceId ambience_ = 0;
+     bool music_on_ = false;
+     int last_click_frame_ = -1;
+     int frame_ = 0;

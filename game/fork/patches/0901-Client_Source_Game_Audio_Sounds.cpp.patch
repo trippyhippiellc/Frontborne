@@ -1,0 +1,167 @@
+--- a/Client/Source/Game/Audio/Sounds.cpp
++++ b/Client/Source/Game/Audio/Sounds.cpp
+@@ -36,10 +36,23 @@
+ };
+ constexpr CueInfo kCues[] = {
+     {"shot_rifle", "shot_rifle.wav", eng::audio::Bus::Sfx, 0.95f, false, 0.025},
++    {"shot_rifle2", "shot_rifle2.wav", eng::audio::Bus::Sfx, 0.95f, false, 0.025},
++    {"shot_rifle3", "shot_rifle3.wav", eng::audio::Bus::Sfx, 0.95f, false, 0.025},
+     {"shot_smg", "shot_smg.wav", eng::audio::Bus::Sfx, 0.9f, false, 0.02},
++    {"shot_smg2", "shot_smg2.wav", eng::audio::Bus::Sfx, 0.9f, false, 0.02},
++    {"shot_smg3", "shot_smg3.wav", eng::audio::Bus::Sfx, 0.9f, false, 0.02},
+     {"shot_sniper", "shot_sniper.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
++    {"shot_sniper2", "shot_sniper2.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
++    {"shot_sniper3", "shot_sniper3.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
+     {"shot_shotgun", "shot_shotgun.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
++    {"shot_shotgun2", "shot_shotgun2.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
++    {"shot_shotgun3", "shot_shotgun3.wav", eng::audio::Bus::Sfx, 1.0f, false, 0.05},
+     {"shot_pistol", "shot_pistol.wav", eng::audio::Bus::Sfx, 0.85f, false, 0.02},
++    {"shot_pistol2", "shot_pistol2.wav", eng::audio::Bus::Sfx, 0.85f, false, 0.02},
++    {"shot_pistol3", "shot_pistol3.wav", eng::audio::Bus::Sfx, 0.85f, false, 0.02},
++    {"shot_lmg", "shot_lmg.wav", eng::audio::Bus::Sfx, 0.98f, false, 0.03},
++    {"shot_lmg2", "shot_lmg2.wav", eng::audio::Bus::Sfx, 0.98f, false, 0.03},
++    {"shot_lmg3", "shot_lmg3.wav", eng::audio::Bus::Sfx, 0.98f, false, 0.03},
+     {"reload", "reload.wav", eng::audio::Bus::Sfx, 0.8f, false, 0.05},
+     {"bolt", "bolt.wav", eng::audio::Bus::Sfx, 0.7f, false, 0.05},
+     {"empty_click", "empty_click.wav", eng::audio::Bus::Sfx, 0.75f, false, 0.08},
+@@ -47,8 +60,17 @@
+     {"hitmarker", "hitmarker.wav", eng::audio::Bus::Sfx, 0.75f, false, 0.022},
+     {"headshot", "headshot.wav", eng::audio::Bus::Sfx, 0.8f, false, 0.04},
+     {"step_concrete", "step_concrete.wav", eng::audio::Bus::Sfx, 0.5f, false, 0.035},
++    {"step_concrete2", "step_concrete2.wav", eng::audio::Bus::Sfx, 0.5f, false, 0.035},
++    {"step_concrete3", "step_concrete3.wav", eng::audio::Bus::Sfx, 0.5f, false, 0.035},
+     {"step_dirt", "step_dirt.wav", eng::audio::Bus::Sfx, 0.5f, false, 0.035},
++    {"step_dirt2", "step_dirt2.wav", eng::audio::Bus::Sfx, 0.5f, false, 0.035},
++    {"step_dirt3", "step_dirt3.wav", eng::audio::Bus::Sfx, 0.5f, false, 0.035},
+     {"step_metal", "step_metal.wav", eng::audio::Bus::Sfx, 0.55f, false, 0.035},
++    {"step_metal2", "step_metal2.wav", eng::audio::Bus::Sfx, 0.55f, false, 0.035},
++    {"step_metal3", "step_metal3.wav", eng::audio::Bus::Sfx, 0.55f, false, 0.035},
++    {"step_grass", "step_grass.wav", eng::audio::Bus::Sfx, 0.46f, false, 0.035},
++    {"step_grass2", "step_grass2.wav", eng::audio::Bus::Sfx, 0.46f, false, 0.035},
++    {"step_grass3", "step_grass3.wav", eng::audio::Bus::Sfx, 0.46f, false, 0.035},
+     {"jump", "jump.wav", eng::audio::Bus::Sfx, 0.45f, false, 0.06},
+     {"land", "land.wav", eng::audio::Bus::Sfx, 0.75f, false, 0.07},
+     {"hurt", "hurt.wav", eng::audio::Bus::Sfx, 0.8f, false, 0.045},
+@@ -60,6 +82,21 @@
+     {"round_start", "round_start.wav", eng::audio::Bus::Ui, 0.8f, false, 0.5},
+     {"round_end", "round_end.wav", eng::audio::Bus::Ui, 0.8f, false, 0.5},
+     {"storm_warning", "storm_warning.wav", eng::audio::Bus::Ambience, 0.85f, false, 1.5},
++    {"storm_closing", "storm_closing.wav", eng::audio::Bus::Ambience, 0.82f, false, 1.0},
++    {"zone_damage", "zone_damage.wav", eng::audio::Bus::Sfx, 0.72f, false, 0.45},
++    {"purchase_confirm", "purchase_confirm.wav", eng::audio::Bus::Ui, 0.82f, false, 0.15},
++    {"kill_confirm", "kill_confirm.wav", eng::audio::Bus::Sfx, 0.88f, false, 0.05},
++    {"level_up", "level_up.wav", eng::audio::Bus::Ui, 0.88f, false, 0.8},
++    {"challenge_complete", "challenge_complete.wav", eng::audio::Bus::Ui, 0.84f, false, 0.6},
++    {"streak_recon", "streak_recon.wav", eng::audio::Bus::Ui, 0.78f, false, 0.4},
++    {"streak_supply", "streak_supply.wav", eng::audio::Bus::Ui, 0.82f, false, 0.4},
++    {"streak_airstrike", "streak_airstrike.wav", eng::audio::Bus::Ambience, 0.88f, false, 0.6},
++    {"streak_sentry", "streak_sentry.wav", eng::audio::Bus::Sfx, 0.8f, false, 0.4},
++    {"revive_progress", "revive_progress.wav", eng::audio::Bus::Sfx, 0.52f, false, 0.25},
++    {"revive_done", "revive_done.wav", eng::audio::Bus::Sfx, 0.82f, false, 0.4},
++    {"pickup_item", "pickup_item.wav", eng::audio::Bus::Sfx, 0.7f, false, 0.12},
++    {"radio_beep", "radio_beep.wav", eng::audio::Bus::Sfx, 0.56f, false, 0.2},
++    {"ambience_valley", "ambience_valley.wav", eng::audio::Bus::Ambience, 0.32f, true, 0.0},
+     {"menu_theme", "menu_theme.wav", eng::audio::Bus::Music, 0.8f, true, 0.0},
+ };
+ static_assert(std::size(kCues) == size_t(Sounds::Cue::Count));
+@@ -250,11 +287,11 @@
+     }
+ }
+ 
+-eng::audio::VoiceId Sounds::play_cue(Cue c, float volume, float pitch) {
++eng::audio::VoiceId Sounds::play_cue_gap(Cue c, float volume, float pitch, const std::string& gap_key) {
+     if (!mixer_ || c >= Cue::Count) return 0;
+     CueState& s = cues_[size_t(c)];
+     if (!s.pcm) return 0;
+-    if (!allow(std::string("cue:") + kCues[size_t(c)].id, s.gap)) return 0;
++    if (!allow(gap_key, s.gap)) return 0;
+     eng::audio::PlayParams p;
+     p.bus = s.bus;
+     p.volume = s.volume * volume;
+@@ -264,6 +301,41 @@
+     return v;
+ }
+ 
++eng::audio::VoiceId Sounds::play_cue(Cue c, float volume, float pitch) {
++    if (c >= Cue::Count) return 0;
++    return play_cue_gap(c, volume, pitch, std::string("cue:") + kCues[size_t(c)].id);
++}
++
++eng::audio::VoiceId Sounds::play_variant(Cue first, u8 count, float volume, float pitch) {
++    if (first >= Cue::Count || count == 0) return 0;
++    if (count > 1) {
++        rng_ = rng_ * 1664525u + 1013904223u;
++        const u8 pick = u8((rng_ >> 12) % count);
++        const Cue c = Cue(std::min<u8>(u8(first) + pick, u8(Cue::Count) - 1));
++        return play_cue_gap(c, volume, pitch, std::string("cue:") + kCues[size_t(first)].id);
++    }
++    return play_cue(first, volume, pitch);
++}
++
++void Sounds::start_ambience(Cue c, float volume, float fade) {
++    if (!mixer_ || c >= Cue::Count) return;
++    CueState& s = cues_[size_t(c)];
++    if (!s.pcm) return;
++    if (ambience_ && mixer_->playing(ambience_)) mixer_->stop(ambience_, std::max(0.05f, fade * 0.5f));
++    eng::audio::PlayParams p;
++    p.bus = s.bus;
++    p.loop = s.loop;
++    p.fade_in = fade;
++    p.volume = s.volume * volume;
++    ambience_ = mixer_->play(s.pcm, p);
++    if (logging_ && ambience_) LOG_INFO("Sound cue: %s looping, gain %.2f", kCues[size_t(c)].id, double(p.volume));
++}
++
++void Sounds::stop_ambience(float fade) {
++    if (mixer_ && ambience_) mixer_->stop(ambience_, std::max(0.02f, fade));
++    ambience_ = 0;
++}
++
+ void Sounds::set_music(bool on) {
+     if (!mixer_ || on == music_on_) return;
+     music_on_ = on;
+@@ -376,18 +448,34 @@
+     return mixer_->play(pcm, p);
+ }
+ 
+-eng::audio::VoiceId Sounds::play_cue_at(Cue c, const eng::Vec3& at, float min, float max, float volume, float pitch) {
++eng::audio::VoiceId Sounds::play_cue_at_gap(Cue c, const eng::Vec3& at, float min, float max, float volume, float pitch, const std::string& gap_key) {
+     if (!mixer_ || c >= Cue::Count) return 0;
+     CueState& s = cues_[size_t(c)];
+     if (!s.pcm) return 0;
+     const float d = eng::length(at - ear_) * 0.01f;
+     if (distance_gain(d, min, max) * volume < 0.01f) return 0;
+     if (mixer_->bus_voices(eng::audio::Bus::Sfx) >= kWorldVoices) return 0;
+-    if (!allow(std::string("cue:") + kCues[size_t(c)].id, s.gap)) return 0;
++    if (!allow(gap_key, s.gap)) return 0;
+     if (logging_) LOG_INFO("Sound cue: %s at %.1f m (t %.3f)", kCues[size_t(c)].id, double(d), eng::time::now());
+     return spatial(s.pcm, at, min, max, s.volume * volume, pitch, s.bus);
+ }
+ 
++eng::audio::VoiceId Sounds::play_cue_at(Cue c, const eng::Vec3& at, float min, float max, float volume, float pitch) {
++    if (c >= Cue::Count) return 0;
++    return play_cue_at_gap(c, at, min, max, volume, pitch, std::string("cue:") + kCues[size_t(c)].id);
++}
++
++eng::audio::VoiceId Sounds::play_variant_at(Cue first, u8 count, const eng::Vec3& at, float min, float max, float volume, float pitch) {
++    if (first >= Cue::Count || count == 0) return 0;
++    if (count > 1) {
++        rng_ = rng_ * 1664525u + 1013904223u;
++        const u8 pick = u8((rng_ >> 12) % count);
++        const Cue c = Cue(std::min<u8>(u8(first) + pick, u8(Cue::Count) - 1));
++        return play_cue_at_gap(c, at, min, max, volume, pitch, std::string("cue:") + kCues[size_t(first)].id);
++    }
++    return play_cue_at(first, at, min, max, volume, pitch);
++}
++
+ eng::audio::VoiceId Sounds::play_named(std::string_view name, std::string_view key, const eng::Vec3* at, float volume, float pitch) {
+     if (!mixer_) return 0;
+     const sf::SoundDef* def = tables_.sound(name);
+@@ -401,6 +489,7 @@
+ }
+ 
+ void Sounds::stop_world() {
++    stop_ambience(0.15f);
+     if (mixer_) mixer_->stop_bus(eng::audio::Bus::Sfx, 0.15f), mixer_->stop_bus(eng::audio::Bus::Ambience, 0.15f);
+ }
+ 
