@@ -178,6 +178,7 @@ void GameWorld::spawn_player_hit_impact(const Vec3& at, const Vec3& dir_in, prot
 // squads. Hidden through walls (one cheap eye-to-head ray), past 24 m, and near the crosshair.
 void GameWorld::draw_teammate_tags(double now) {
     (void)now;
+    tags_drawn_ = 0;   // overlay counter: tags actually drawn this frame
     if (!alive_ || scoped_ || !collision_) return;
     const bool team_mode = settings_.mode == Mode::TeamBattle || settings_.mode == Mode::TeamDeathmatch;
     const fb::TagMode mode = fb::tag_mode(team_mode, settings_.mode == Mode::BattleRoyale, br_squad_mode());
@@ -221,6 +222,7 @@ void GameWorld::draw_teammate_tags(double now) {
         // Small bold name above it, dark outline first so it reads on bright and dark maps.
         ui::text(dl, ui::font_bold(), hudv2::kFontSmall, s.x + 1.0f, s.y - ui::px(21.0f) + 1.0f, dark, p.name, ui::Align::Center);
         ui::text(dl, ui::font_bold(), hudv2::kFontSmall, s.x, s.y - ui::px(21.0f), ink, p.name, ui::Align::Center);
+        ++tags_drawn_;
     }
 }
 
