@@ -1,0 +1,116 @@
+{
+ "generated_at": "2026-12-19T04:52:41",
+ "gun": "VIPER V9",
+ "id": "viper",
+ "klass": "SMG",
+ "role": "Compact suppressed SMG, side-folding stock",
+ "original": true,
+ "format": "LMA (Shared/SF/Lma.cpp), gun mesh only, template rig/hands/clips borrowed on import",
+ "generator": "game/tools/gunmodel/gen_pack.py",
+ "template": {
+  "id": "mp5",
+  "replace_code": "A004",
+  "slot": "Primary",
+  "klass": "Smg"
+ },
+ "nodes": [
+  "SF_B_root",
+  "flame",
+  "cartridge"
+ ],
+ "muzzle_node_mm": [
+  336.0,
+  0.0,
+  0.0
+ ],
+ "eject_node_mm": [
+  28.0,
+  14.0,
+  24.0
+ ],
+ "native_units_per_mm": 0.429185,
+ "triangles": 4076,
+ "vertices": 7186,
+ "lma": {
+  "kind": "LMA",
+  "nodes": 3,
+  "meshes": 1,
+  "materials": 1,
+  "submeshes": 1,
+  "vertices": 7186,
+  "triangles": 4076,
+  "skinned": false,
+  "animations": 0
+ },
+ "size_mm": [
+  604.0,
+  296.6,
+  74.4
+ ],
+ "size_cm_in_game": [
+  60.4,
+  29.7,
+  7.4
+ ],
+ "bounds_mm": {
+  "min": [
+   -268.0,
+   -224.1,
+   -45.0
+  ],
+  "max": [
+   336.0,
+   72.5,
+   29.4
+  ]
+ },
+ "texture": {
+  "atlas_px": 512,
+  "style": "polymer",
+  "bands": {
+   "POLY": [
+    0,
+    0,
+    512,
+    144
+   ],
+   "STEEL": [
+    0,
+    144,
+    512,
+    272
+   ],
+   "DARK": [
+    0,
+    272,
+    512,
+    368
+   ],
+   "RUBBER": [
+    0,
+    368,
+    512,
+    416
+   ],
+   "ACCENT": [
+    0,
+    416,
+    512,
+    448
+   ],
+   "DECAL": [
+    0,
+    448,
+    512,
+    512
+   ]
+  }
+ },
+ "files": {
+  "sf_a_g_viper.lma": 308305,
+  "sf_a_g_viper.png": 91509,
+  "sf_a_g_viper.obj": 779139,
+  "sf_a_g_viper.mtl": 173,
+  "sf_a_g_viper.glb": 255976
+ }
+}
