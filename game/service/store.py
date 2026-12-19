@@ -209,6 +209,8 @@ class Store:
         db.setdefault("quick_queue", [])
         db.setdefault("quick_matches", {})
         db.setdefault("quick_next_match", 1)
+        db.setdefault("joincodes", {})
+        db.setdefault("reconnects", {})
         return db
 
     def save(self):
@@ -523,6 +525,10 @@ class Store:
             "manifest": server.get("manifest", ""),
             "pack_bytes": int(server.get("pack_bytes", 0) or 0),
             "build": int(server.get("build", 0) or 0),
+            "map": server.get("map", ""),
+            "mode": server.get("mode", ""),
+            "state": server.get("state", ""),
+            "join_code": server.get("join_code", ""),
         }
 
     def clan_state(self, account):
