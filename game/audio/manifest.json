@@ -357,6 +357,60 @@
       "about": "Light machine gun shot, variation 3"
     },
     {
+      "id": "shot_viper",
+      "file": "shot_viper.wav",
+      "bus": "sfx",
+      "volume": 0.9,
+      "loop": false,
+      "seconds": 0.26,
+      "about": "VIPER V9 SMG shot"
+    },
+    {
+      "id": "shot_breacher",
+      "file": "shot_breacher.wav",
+      "bus": "sfx",
+      "volume": 1.0,
+      "loop": false,
+      "seconds": 0.8,
+      "about": "BREACHER 12 shotgun shot"
+    },
+    {
+      "id": "shot_longshot",
+      "file": "shot_longshot.wav",
+      "bus": "sfx",
+      "volume": 1.0,
+      "loop": false,
+      "seconds": 1.05,
+      "about": "LONGSHOT X7 sniper shot"
+    },
+    {
+      "id": "shot_bulwark",
+      "file": "shot_bulwark.wav",
+      "bus": "sfx",
+      "volume": 0.98,
+      "loop": false,
+      "seconds": 0.68,
+      "about": "BULWARK MG machine gun shot"
+    },
+    {
+      "id": "shot_pocket",
+      "file": "shot_pocket.wav",
+      "bus": "sfx",
+      "volume": 0.85,
+      "loop": false,
+      "seconds": 0.32,
+      "about": "POCKET-9 pistol shot"
+    },
+    {
+      "id": "shot_kestrel",
+      "file": "shot_kestrel.wav",
+      "bus": "sfx",
+      "volume": 0.95,
+      "loop": false,
+      "seconds": 0.5,
+      "about": "KESTREL BP-5 rifle shot"
+    },
+    {
       "id": "step_concrete2",
       "file": "step_concrete2.wav",
       "bus": "sfx",
