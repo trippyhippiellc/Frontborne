@@ -16,9 +16,12 @@
 #include "Game/Rules.hpp"
 
 #include <cmath>
+#include <cstddef>
+#include <span>
 
 namespace lsf::botm {
 
+using eng::u32;
 using eng::Vec3;
 
 inline float flat_dist(const Vec3& a, const Vec3& b) {
@@ -159,6 +162,35 @@ inline Vec3 bot_sentry_escape(const Vec3& pos, const Vec3& sentry_at) {
     if (d < 1.0f) dx = 1.0f, dz = 0.0f, d = 1.0f;
     const float reach = kSentryRange + 200.0f;
     return Vec3{sentry_at.x + dx / d * reach, pos.y, sentry_at.z + dz / d * reach};
+}
+
+// ── Free-for-All ──────────────────────────────────────────────────────────────
+
+// Every other living soldier is a target, bot or human; there are no team mates in Free-for-All.
+inline bool ffa_target_valid(u32 self, u32 other, bool other_alive, bool other_observer) {
+    return other != self && other_alive && !other_observer;
+}
+struct FfaTarget {
+    u32 id = 0;
+    Vec3 pos{};
+    bool alive = false;
+    bool observer = false;
+};
+
+// The nearest valid target to `self` at `self_at`: the nearest living soldier that is not itself,
+// whoever they are. -1 when there is nobody. The bot target loop (Server/Source/Bots.cpp) picks
+// the nearest soldier that ffa_target_valid accepts.
+inline int ffa_nearest_target(u32 self, const Vec3& self_at, std::span<const FfaTarget> candidates) {
+    int best = -1;
+    float best_d2 = 1e30f;
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        const FfaTarget& t = candidates[i];
+        if (!ffa_target_valid(self, t.id, t.alive, t.observer)) continue;
+        const float dx = t.pos.x - self_at.x, dy = t.pos.y - self_at.y, dz = t.pos.z - self_at.z;
+        const float d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < best_d2) best_d2 = d2, best = int(i);
+    }
+    return best;
 }
 
 }  // namespace lsf::botm
