@@ -29,6 +29,8 @@ WAV files, which `Get-Source.ps1` writes with `tools\gen_audio.py` and `tools\au
 | Options | `fork\options_selftest.cpp` | `-IShared -IClient/Source -Ivendor/SFSDK/include`; `Client\Source\Game\Settings.cpp`; `Client\Source\Engine\Platform\Input.cpp Gamepad.cpp`; `Shared\Engine\Core\Config.cpp Strings.cpp FileSystem.cpp Log.cpp` |
 | Keybinds | `fork\keybinds_selftest.cpp` | same sources and flags as Options |
 | Bot modes | `fork\bot_modes_selftest.cpp` | same sources as Combat (`-IShared -Ivendor/SFSDK/include`, the seven `Shared\Game\*.cpp`, `CollisionMesh.cpp`, the eight `Shared\Engine\Core\*.cpp`) |
+| Frag grenade | `fork\grenade_selftest.cpp` | `-IShared -IServer/Source -Ivendor/SFSDK/include -Ivendor`; the eleven `Server\Source\*.cpp` (not `main.cpp`), `Shared\Game`, `Shared\Engine` and `Shared\SF` `*.cpp` (not `CrashHandler.cpp`, `Embedded.cpp`), `vendor\SFSDK\src\**\*.cpp` |
+| Throwables (smoke, flash) | `fork\throwables_selftest.cpp` | same sources as Frag grenade |
 | Shot feedback | `fork\feedback_selftest.cpp` | `-IShared`; header only |
 | Aim assist / controller | `fork\aimassist_selftest.cpp` | same sources as Options (`-IShared -IClient/Source -Ivendor/SFSDK/include`) |
 | Transitions | `fork\transitions_selftest.cpp` | `-IShared` (C++17 is enough); header only |

@@ -53,4 +53,6 @@ from the original throwable-slot weapons. Rules live in `Shared/Game/Frag.hpp`, 
   the ammo plate (`FRAG xN [G]`), a fuse bar while cooking, and a short `FRAG OUT` cue using the
   shared HUD boxes.
 - Protocol: `Msg::FragAction` (client) and `Msg::FragFx` (server: id, owner, op 0 thrown / 1
-  exploded, weapon, origin, velocity, fuse, owner frags left); `kProtocolVersion` is **36**.
+  exploded, weapon, origin, velocity, fuse, owner frags left); `kProtocolVersion` is **37** since
+  throwables round 2 added the smoke grenade and the flashbang (see `docs/THROWABLES.md`; round 1
+  landed at 36).
