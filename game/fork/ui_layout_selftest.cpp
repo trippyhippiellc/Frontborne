@@ -231,13 +231,15 @@ static void test_customize() {
     add(grp, "title", g.head);
     for (int i = 0; i < 3; ++i) add(grp, ("tab" + std::to_string(i)).c_str(), g.tab[i]);
     add(grp, "done", g.done);
-    for (int i = 0; i < 6; ++i) add(grp, ("look" + std::to_string(i)).c_str(), g.look[i]);
+    for (int i = 0; i < 10; ++i) add(grp, ("look" + std::to_string(i)).c_str(), g.look[i]);
     add(grp, "soldier", g.soldier);
     add(grp, "weapon", g.weapon);
     for (int i = 0; i < 7; ++i) add(grp, ("camo" + std::to_string(i)).c_str(), g.camo[i]);
     add(grp, "back", g.back);
     check(g.camo[3].x1() <= kPanelX + kPanelW - kPad, "camo grid ends inside the panel padding");
     check(g.camo[4].y1() < g.back.y, "second camo row finishes above BACK");
+    check(g.look[9].y1() < kPanelY + g.soldier_caption_y - 4.0f, "fifth look row finishes above the soldier caption");
+    check(g.look[9].y1() < kPanelY + g.look_info_y - 4.0f, "fifth look row finishes above the look info text");
     for (float s : {0.8f, 1.0f}) run_group(grp, s, s < 0.9f ? "1280x720" : "1600x900");
 }
 
