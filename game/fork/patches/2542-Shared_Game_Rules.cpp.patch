@@ -1,0 +1,63 @@
+--- a/Shared/Game/Rules.cpp
++++ b/Shared/Game/Rules.cpp
+@@ -2,6 +2,8 @@
+ 
+ #include "Game/DevContent.hpp"
+ #include "Game/Domination.hpp"
++#include "Game/GunGame.hpp"
++#include "Game/KillConfirmed.hpp"
+ #include "Game/Registry.hpp"
+ 
+ #include "Engine/Core/Strings.hpp"
+@@ -37,6 +39,10 @@
+         {"Free-for-All", "FFA", false, false, true, 30, 10, 100, 5, "Kills", 10, G::PlayerKills, {}},
+         // Domination (patches 2380-2419): two sides, three flags held for points; respawn.
+         {"Domination", "DOM", true, false, true, dom::kScoreCapDefault, dom::kScoreCapMin, dom::kScoreCapMax, dom::kScoreCapStep, "Points", u8(dom::kMinutesDefault), G::TeamPoints, {"Caps", "Defends"}},
++        // Kill Confirmed (patches 2540-2579): tag pickups score for the side; respawn.
++        {"Kill Confirmed", "KC", true, false, true, u8(kc::kScoreCapDefault), kc::kScoreCapMin, kc::kScoreCapMax, kc::kScoreCapStep, "Confirms", u8(kc::kMinutesDefault), G::TeamPoints, {"Confirms", "Denies"}},
++        // Gun Game (patches 2540-2579): free-for-all weapon ladder; no score cap, no custom kit.
++        {"Gun Game", "GG", false, false, true, 0, 0, 0, 1, "", u8(gg::kMinutesDefault), G::None, {"Gun"}},
+     };
+     static_assert(std::size(kModes) == size_t(Mode::Count));
+     return kModes[std::min<size_t>(size_t(mode), size_t(Mode::Count) - 1)];
+@@ -100,7 +106,7 @@
+     return no_snipers && takes_no_snipers(mode) ? name + " (no sniper)" : name;
+ }
+ 
+-void step_game_type(RoomSettings& r, int step, u16 allowed) {
++void step_game_type(RoomSettings& r, int step, u32 allowed) {
+     if (step == 0) return;
+     const Mode before = r.mode;
+     // A clan battle room turns through the game types clans meet in, and no others; every room
+@@ -196,6 +202,13 @@
+     // Bots fill at most every seat but one; Training's are always targets, and it has some.
+     r.bots = u8(std::min<int>(r.bots, r.max_players - 1));
+     r.bot_skill = u8(std::min<int>(r.bot_skill, int(BotSkill::Hard)));
++    if (r.mode == Mode::GunGame) {
++        // Gun Game (patches 2540-2579): free-for-all, 8 to 12 seats, no custom loadout or attachments.
++        r.max_players = u8(gg::clamp_players(r.max_players));
++        r.team_balance = false;
++        r.free_join = false;
++        r.observers = false;
++    }
+     if (r.mode == Mode::Training) {
+         // The training range (patches 2420-2459): solo only, no score, no team room, no timer.
+         // The range's mannequins and targets are placed by the server, not seat-filling bots.
+@@ -403,7 +416,7 @@
+     if (c.min_rank > c.max_rank) return no("The lowest rank allowed is above the highest.");
+     c.min_kd = std::clamp(std::isfinite(c.min_kd) ? c.min_kd : 0.0f, 0.0f, 10.0f);
+     c.capacity = u16(std::clamp<u32>(c.capacity, 1, std::max<u32>(1, slots)));
+-    c.modes = u16(c.modes & ((1u << unsigned(Mode::Count)) - 1));
++    c.modes = u32(c.modes & ((1u << unsigned(Mode::Count)) - 1));
+     if (c.maps.size() > 64) c.maps.resize(64);
+     for (std::string& m : c.maps) m = eng::str::lower(eng::str::sanitize_line(m, 32));
+     std::erase_if(c.maps, [](const std::string& m) { return m.empty(); });
+@@ -418,7 +431,7 @@
+ }
+ 
+ void sanitize(ServerGames& g) {
+-    g.modes_off = u16(g.modes_off & ((1u << unsigned(Mode::Count)) - 1));
++    g.modes_off = u32(g.modes_off & ((1u << unsigned(Mode::Count)) - 1));
+     std::vector<std::string> kept;
+     for (const std::string& m : g.maps_off) {
+         std::string id = eng::str::lower(eng::str::sanitize_line(m, 32));

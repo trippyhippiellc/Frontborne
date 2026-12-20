@@ -1,0 +1,22 @@
+--- a/Shared/Game/Modes.hpp
++++ b/Shared/Game/Modes.hpp
+@@ -253,6 +253,7 @@
+     Crate,         // Battle Royale: a loot crate; state is BrItem, who the gun's id (weapon crates), index its number
+     SupplyDrop,    // Battle Royale: a timed supply drop; state 0 falling (timer left), 1 landed (a crate), at its landing spot
+     Flag,          // Domination: state 1 while contested; team its owner, who the side taking it, progress 0..1
++    DogTag,        // Kill Confirmed: team the fallen soldier's side; who his id; timer its seconds left
+     Count
+ };
+ 
+@@ -277,6 +278,11 @@
+     FlagCaptured,   // Domination: a flag taken (team: who took it, value: flag index, who: the soldier standing there)
+     FlagNeutralised, // Domination: a flag made neutral (team: who took it down, value: flag index)
+     FlagDefended,   // Domination: an enemy brought down on a held flag (who: the defender, team, value: flag index)
++    DogTagConfirmed, // Kill Confirmed: an enemy tag taken (who: collector, team: collector's side, other: fallen soldier, at: tag)
++    DogTagDenied,    // Kill Confirmed: a fallen teammate's tag secured (who: collector, team: collector's side, other: fallen soldier, at: tag)
++    DogTagExpired,   // Kill Confirmed: a tag timed out (team: fallen soldier's side, at: tag)
++    GunGameAdvance,  // Gun Game: a kill moved a soldier one gun up (who, value: new gun index, at: position)
++    GunGameDemoted,  // Gun Game: a death with the knife dropped a soldier one gun (who, value: new gun index, at: position)
+     Count
+ };
+ 

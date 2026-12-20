@@ -1,0 +1,18 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -528,13 +528,13 @@
+     // The channel as channels.cfg keeps it (§10.1), for the list's gates and the Owner's editor.
+     u8 min_rank = 0, max_rank = 74;
+     float min_kd = 0;
+-    u16 modes = 0;
++    u32 modes = 0;
+     bool hidden = false;
+     u8 order = 0;
+     std::vector<std::string> maps;
+     template <typename S> void serialize(S& s) {
+         s.u8(id), s.str(name, 48), s.u8(kind), s.str(limit, 32), s.u16(players), s.u16(capacity), s.boolean(allowed);
+-        s.u8(min_rank), s.u8(max_rank), s.f32(min_kd), s.u16(modes), s.boolean(hidden), s.u8(order);
++        s.u8(min_rank), s.u8(max_rank), s.f32(min_kd), s.u32(modes), s.boolean(hidden), s.u8(order);
+         u32 n = u32(maps.size());
+         s.varu(n);
+         if constexpr (S::reading) maps.resize(std::min<u32>(n, 64));

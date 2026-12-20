@@ -1,0 +1,54 @@
+--- a/Shared/Game/Rules.hpp
++++ b/Shared/Game/Rules.hpp
+@@ -38,7 +38,7 @@
+ //     ModeEvent, a mode's own two score columns, skills and an undead's class.
+ // The protocol both sides speak (PT-2): it must match exactly, in the transport's handshake and in
+ // Hello. Content is not part of it any more: what a server adds comes in its manifest (§11).
+-inline constexpr u32 kProtocolVersion = 39;   // 39: modular weapon parts (14 slots per loadout cell: MatchPlayer/Spawn attach arrays of 84 u16, Rearm carries the cell's kit; Game/Attachments.hpp); 38: Free-for-All (Mode::FreeForAll = 13, no teams, solo only; no new message field); 37: smoke grenade and flashbang (FragAction/FragFx kind and counts, FlashBlind, Game/Throwables.hpp); 36: frag grenade throw/explode (FragAction, FragFx, Game/Frag.hpp); 35: Battle Royale teams left in ModeState (HUD v2); 34: weapon camo per loadout cell and operator look (MatchPlayer/Spawn, Game/Cosmetics.hpp); 33: host ranked flag in RoomSettings (Round 14); 32: scorestreaks (UseStreak, ModeState streak fields and recon, UseStreak's air strike), S&D bomb carrier and round MVP (RoundEnd mvp), match MVP and best play (MatchOver), kKillStrike and kKillComeback, kFlagRadar; 31: weapon attachments (MatchPlayer/Spawn attachment kits, ShotFx sound variant); 30: Battle Royale squads (duo/trio/squad, downed/revive, team placement), loot tiers/ammo types/two heal sizes, supply drops and named points of interest; 29: Battle Royale drop (ModeState br_next_center/br_drop_left/br_phases, ScoreRow damage) and larger matches (104); 28: Battle Royale (Objective::Crate, ModeState's zone/item fields, BrAction); 27: Ranked match id in RoomSettings (Ranked rooms are First Person Team Deathmatch); 26: a room's view mode (First Person or Third Person) in RoomSettings and RoomSummary, an aiming flag; 25: a run 8 % slower (708), every gun's cone and kick 5 % wider, the PSG-1's magazine of five; 24: a server's game types and maps switched off by its Game Masters (GamesState, GamesEdit); 23: a kit of six (three throwables), the original's crouch (141 cm, the eye at 127; tucked in the air 118), a run of 770, the sniper rifles' weapon.kst DAMAGE; 22: a faster run (840) and a 12 % higher jump (688), one zoom on every sniper rifle but the AWP, the cone closing through a burst and a steadier kick; 21: no weapon upgrades (attachments, enchanting, elements and what they carried); 20: a faster run (700) and a higher jump (650): client and server predict movement alike; 19: Team Vanilla accounts (Join with a ticket, ServerInfo, Ready), a server's manifest and its download, channels a server edits, the server list's query; 18: the faster run, walk and crouch, a ladder caught in the air (Movement.hpp), a shot's hits no more than its pellets; 17: a Team Battle's sides change at the half; 16: guns on the floor, falls, forfeits and team kills on the record, wear, mending, selling back (Docs/Gaps.md); 15: Fire, Cold and Wind's own stats (burning, chilled, the hit's element); 14: the shop's catalog (rentals), attachments, enchanting, capsules, sprays, your own matches' recordings; 13: room invitations, wall shots and the kill marks' flags; 12: friends, messages, global chat, clan ranks, WarRock retired; 11: ladders, the 16-bit soldier flags; 10: game types; 9: rewards and events; 8: a clan's own emblem; 7: staff ranks, reports, votes, match recordings
++inline constexpr u32 kProtocolVersion = 40;   // 40: Kill Confirmed and Gun Game (Mode::KillConfirmed = 15, Mode::GunGame = 16, Objective::DogTag, ModeEvent dog-tag kinds); the channel and server game-type bitmasks widen from u16 to u32 in ChannelInfo and ServerGames so 17 modes fit (wire format change). 39: modular weapon parts (14 slots per loadout cell: MatchPlayer/Spawn attach arrays of 84 u16, Rearm carries the cell's kit; Game/Attachments.hpp); 38: Free-for-All (Mode::FreeForAll = 13, no teams, solo only; no new message field); 37: smoke grenade and flashbang (FragAction/FragFx kind and counts, FlashBlind, Game/Throwables.hpp); 36: frag grenade throw/explode (FragAction, FragFx, Game/Frag.hpp); 35: Battle Royale teams left in ModeState (HUD v2); 34: weapon camo per loadout cell and operator look (MatchPlayer/Spawn, Game/Cosmetics.hpp); 33: host ranked flag in RoomSettings (Round 14); 32: scorestreaks (UseStreak, ModeState streak fields and recon, UseStreak's air strike), S&D bomb carrier and round MVP (RoundEnd mvp), match MVP and best play (MatchOver), kKillStrike and kKillComeback, kFlagRadar; 31: weapon attachments (MatchPlayer/Spawn attachment kits, ShotFx sound variant); 30: Battle Royale squads (duo/trio/squad, downed/revive, team placement), loot tiers/ammo types/two heal sizes, supply drops and named points of interest; 29: Battle Royale drop (ModeState br_next_center/br_drop_left/br_phases, ScoreRow damage) and larger matches (104); 28: Battle Royale (Objective::Crate, ModeState's zone/item fields, BrAction); 27: Ranked match id in RoomSettings (Ranked rooms are First Person Team Deathmatch); 26: a room's view mode (First Person or Third Person) in RoomSettings and RoomSummary, an aiming flag; 25: a run 8 % slower (708), every gun's cone and kick 5 % wider, the PSG-1's magazine of five; 24: a server's game types and maps switched off by its Game Masters (GamesState, GamesEdit); 23: a kit of six (three throwables), the original's crouch (141 cm, the eye at 127; tucked in the air 118), a run of 770, the sniper rifles' weapon.kst DAMAGE; 22: a faster run (840) and a 12 % higher jump (688), one zoom on every sniper rifle but the AWP, the cone closing through a burst and a steadier kick; 21: no weapon upgrades (attachments, enchanting, elements and what they carried); 20: a faster run (700) and a higher jump (650): client and server predict movement alike; 19: Team Vanilla accounts (Join with a ticket, ServerInfo, Ready), a server's manifest and its download, channels a server edits, the server list's query; 18: the faster run, walk and crouch, a ladder caught in the air (Movement.hpp), a shot's hits no more than its pellets; 17: a Team Battle's sides change at the half; 16: guns on the floor, falls, forfeits and team kills on the record, wear, mending, selling back (Docs/Gaps.md); 15: Fire, Cold and Wind's own stats (burning, chilled, the hit's element); 14: the shop's catalog (rentals), attachments, enchanting, capsules, sprays, your own matches' recordings; 13: room invitations, wall shots and the kill marks' flags; 12: friends, messages, global chat, clan ranks, WarRock retired; 11: ladders, the 16-bit soldier flags; 10: game types; 9: rewards and events; 8: a clan's own emblem; 7: staff ranks, reports, votes, match recordings
+ // The build: what a release is numbered (DS-5). Client and server of one release share it; TVAS
+ // tells servers the lowest it still lists. Packs have a format of their own (Game/Registry.hpp).
+ inline constexpr u32 kBuildNumber = 1;
+@@ -73,6 +73,8 @@
+     BattleRoyale,       // last one standing; shrinking zone; loot crates; no respawn
+     FreeForAll,         // no teams; every soldier for themselves to the kill goal; respawn
+     Domination,         // three flags A, B, C: capture and hold them for points; respawn
++    KillConfirmed,      // two sides; dog tags confirm kills or deny the enemy; respawn
++    GunGame,            // no teams; a ladder of guns, one kill up, knife kill wins; respawn
+     Count
+ };
+ 
+@@ -207,7 +209,7 @@
+ bool clan_battle_mode(Mode mode);
+ inline constexpr int kClanBattleMin = 3;
+ inline constexpr int kClanPointWin = 3, kClanPointDraw = 1;
+-void step_game_type(RoomSettings& r, int step, u16 allowed = 0xFFFF);
++void step_game_type(RoomSettings& r, int step, u32 allowed = 0xFFFFFFFFu);
+ 
+ enum class BotSkill : u8 { Easy = 0, Normal = 1, Hard = 2, Target = 3 };
+ const char* bot_skill_name(BotSkill s);
+@@ -306,7 +308,7 @@
+     int max_rank = 74;         // the highest, inclusive
+     float min_kd = 0;          // /KD UP x
+     u16 capacity = 300;
+-    u16 modes = 0;             // a bit per Mode rooms may be made with; 0: every one
++    u32 modes = 0;             // a bit per Mode rooms may be made with; 0: every one
+     std::vector<std::string> maps;   // the maps rooms may play (base ids or a pack's x-...); empty: all its modes offer
+     bool hidden = false;       // not listed to those who cannot enter
+     u8 order = 0;              // its place in the list
+@@ -320,13 +322,13 @@
+ // these. The server's games.cfg, beside channels.cfg.
+ inline constexpr size_t kMaxMapsOff = 256;
+ struct ServerGames {
+-    u16 modes_off = 0;                  // a bit per Mode
++    u32 modes_off = 0;                  // a bit per Mode
+     std::vector<std::string> maps_off;  // level ids, lower case: the base maps' and a pack's x-...
+     bool takes_mode(Mode m) const { return (modes_off & (1u << unsigned(m))) == 0; }
+     // A random choice is always taken: it is drawn from the maps that are on.
+     bool takes_map(std::string_view id) const;
+     template <typename S> void serialize(S& s) {
+-        s.u16(modes_off);
++        s.u32(modes_off);
+         u32 n = u32(maps_off.size());
+         s.varu(n);
+         if constexpr (S::reading) maps_off.resize(std::min<u32>(n, u32(kMaxMapsOff)));
