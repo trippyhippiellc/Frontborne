@@ -14,7 +14,7 @@ the server side is in `Server/Source/Match.cpp` (`on_smoke_action`, `on_flash_ac
 | Carry | 1 frag, 1 smoke, 1 flash each life; refilled on every spawn (all modes, including BR) |
 | Throw (all kinds) | same as frag: 1150 cm/s along the server's aim + 150 cm/s up, gravity 980 cm/s² |
 | Bounce | same as frag: normal x0.40, tangent x0.70; rests below 25 cm/s |
-| Fixed step | 1/120 s, at most 30 steps a server tick (shared flight step with the frag) |
+| Fixed step | 1/120 s, at most 30 steps a server tick |
 | Caps | 16 live per type in a match, 2 live per player per type, 0.5 s between throws of a type |
 | **Smoke fuse** | 1.6 s from release; the cloud starts where the canister pops |
 | **Smoke radius** | 475 cm; grows linearly from 0 to 475 cm in 1.5 s |
@@ -32,7 +32,7 @@ the server side is in `Server/Source/Match.cpp` (`on_smoke_action`, `on_flash_ac
   unchanged: hold to cook, release to throw. On smoke and flash a press throws at once (no cook).
 - **J** (`throw_cycle`, default, no pad button): cycles frag -> smoke -> flash. It does not clash
   with the existing defaults (G frag, K pickup, M map, Tab scores, E use, R reload, F drop,
-  Shift/Ctrl/Space movement, X/C/Z radio, T spray, O mission, H HUD, B blood, V/N streak keys,
+  Shift/Ctrl/Space movement, X/C/Z radio, T spray, O mission, H help, B blood, V/N streak keys,
   1-4 weapons, 5-7 horror items, F1-F12). On a controller the frag/selected throwable stays on
   **Start**; there is no free pad button for cycling, so a pad player uses the frag only.
 - Both are rows in `Client/Source/Game/Settings.cpp` (`kActions`), so they are saved/loaded and
@@ -71,7 +71,7 @@ the server side is in `Server/Source/Match.cpp` (`on_smoke_action`, `on_flash_ac
 
 ## Protocol (37)
 
-`kProtocolVersion` is **39** now (was **37** when this round landed; Free-for-All raised it to 38, Gunsmith to 39). Changed together on client and server:
+`kProtocolVersion` is **40** now (was **37** when this round landed; Free-for-All raised it to 38, Gunsmith to 39, Kill Confirmed and Gun Game to 40). Changed together on client and server:
 
 - `Msg::FragAction` gains `kind` (`u8`: 0 frag, 1 smoke, 2 flash). `op` keeps its meaning for the
   frag (0 start cook, 1 release); smoke and flash use `op 1` only.

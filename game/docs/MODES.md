@@ -100,6 +100,26 @@ flags. Soldiers respawn. The full rules, values, flag placement, bot behaviour a
 things not verified are in `game/docs/DOMINATION.md`; all tunables are in
 `Shared/Game/Domination.hpp`.
 
+## Kill Confirmed (KC)
+
+Kill Confirmed is a new team mode (`Mode::KillConfirmed`, enum value 15) added in patches
+2540-2562. Every fallen soldier drops a dog tag; an enemy tag confirms the kill (+1 score),
+your own side's tag denies the enemy (+1 for your team). Tags last 10 seconds, the score cap is
+75 (25..200 by 25), the clock is 10 minutes and soldiers respawn. Teams only (the mode list has
+no solo variant). Full rules, values, bot policy and unverified items are in
+`game/docs/KILL_CONFIRMED.md`; all tunables are in `Shared/Game/KillConfirmed.hpp`.
+
+## Gun Game (GG)
+
+Gun Game is a new free-for-all mode (`Mode::GunGame`, enum value 16) added in patches 2540-2562.
+8 to 12 players climb one fixed ladder of 14 real guns, light to heavy, ending with the knife;
+each kill moves one gun up, a knife kill wins at once, and a knife death drops one gun. Random
+respawns, no custom loadouts or attachments, 10 minute clock. Full rules, ladder, bot behaviour
+and unverified items are in `game/docs/GUNGAME.md`; all tunables are in `Shared/Game/GunGame.hpp`.
+
+Both modes raise `kProtocolVersion` to **40** because 17 modes widen the mode bitmasks to `u32`
+(see `game/README.md`).
+
 ## Other modes (unchanged)
 
 The existing game types keep their own rules and values. TDM, Search & Destroy and Battle Royale
@@ -118,6 +138,8 @@ them.
 | Training | no | none | yes |
 | Team Slayer | yes | team points | yes |
 | Occupy | yes | rounds to win | no (round) |
+| Kill Confirmed | yes | team confirms (default 75, 10 minutes) | yes |
+| Gun Game | no | climb the 14-gun ladder; knife kill wins (10 minutes) | yes |
 | Pirate Mode | yes | team points | yes |
 | Battle Royale | no (squads optional) | last one standing, 15 minutes | no |
 | **Free-for-All** | **no** | **own kills, default 30, 10 minutes** | **yes** |
