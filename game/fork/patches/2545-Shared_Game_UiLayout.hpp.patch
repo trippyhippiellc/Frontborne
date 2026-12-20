@@ -1,0 +1,21 @@
+--- a/Shared/Game/UiLayout.hpp
++++ b/Shared/Game/UiLayout.hpp
+@@ -105,15 +105,15 @@
+ 
+ // ── Quick Play / Training ───────────────────────────────────────────────────────
+ struct Play {
+-    Rect mode[5], size[4], view[2], custom, summary, play, back, head, kicker;
++    Rect mode[7], size[4], view[2], custom, summary, play, back, head, kicker;
+     float label_mode_y = kBodyLabelY, label_size_y = kBodyLabelY, label_view_y = 296.0f;
+ };
+ inline Play play() {
+     Play g;
+     g.head = heading();
+     g.kicker = in_panel(kPad, kHeadKickY, 120.0f, 18.0f);
+-    // Five game modes (Domination added, patches 2380-2419): two columns, third row on the left.
+-    for (int i = 0; i < 5; ++i) g.mode[i] = in_panel(32.0f + float(i % 2) * 344.0f, kBodyY + float(i / 2) * 84.0f, 332.0f, 72.0f);
++    // Seven game modes (Kill Confirmed and Gun Game added, patches 2540-2579): two columns, four rows.
++    for (int i = 0; i < 7; ++i) g.mode[i] = in_panel(32.0f + float(i % 2) * 344.0f, kBodyY + float(i / 2) * 80.0f, 332.0f, 70.0f);
+     for (int i = 0; i < 4; ++i) g.size[i] = in_panel(744.0f + float(i % 2) * 172.0f, kBodyY + float(i / 2) * 70.0f, 160.0f, 58.0f);
+     g.view[0] = in_panel(744.0f, 322.0f, 160.0f, 58.0f);
+     g.view[1] = in_panel(916.0f, 322.0f, 160.0f, 58.0f);

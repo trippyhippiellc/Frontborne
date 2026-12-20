@@ -1,0 +1,32 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -15,6 +15,8 @@
+ #include "Maps.hpp"
+ 
+ #include "Game/Domination.hpp"
++#include "Game/GunGame.hpp"
++#include "Game/KillConfirmed.hpp"
+ #include "Game/Modes.hpp"
+ #include "Game/Movement.hpp"
+ #include "Game/Replay.hpp"
+@@ -264,6 +266,8 @@
+         std::array<u8, 2> gun_tier{0, 0};
+         // Domination (patches 2380-2419): the flag a bot has claimed, 0..2 or -1 for none.
+         int dom_flag = -1;
++        // Gun Game (patches 2540-2579): the ladder gun's index (0 the first pistol .. last the knife).
++        u8 gg_index = 0;
+         // Throwables round 2 (patches 2140-2179): one smoke and one flash each life, their own
+         // throw clocks, and how long the flashbang has blinded this soldier.
+         u8 smokes = 0, flashes = 0;
+@@ -457,6 +461,11 @@
+     void dom_tick(double now);
+     int flags_held(Team t) const;
+     double dom_next_tick_ = 0;
++    // Kill Confirmed (Server/Modes.cpp): tag timers and automatic pickups by proximity.
++    void kc_tick(double now);
++    // Gun Game (Server/Modes.cpp): put a soldier on the ladder gun at `index`, in hand now (Rearm).
++    void gg_change_gun(Player& p, int index, double now);
++    u32 gg_winner_ = 0;   // set by the kill with the last gun; the next check_round finishes the match
+     // Guns on the floor (proto::DropWeapon, PickUpWeapon): one put where `at` is, and the one at
+     // a soldier's feet taken up (his own in that slot put down in its place).
+     void drop_weapon(Player& p, int slot, u16 clip, u16 reserve, const eng::Vec3& at, double now);

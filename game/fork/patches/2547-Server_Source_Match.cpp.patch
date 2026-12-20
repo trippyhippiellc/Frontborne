@@ -1,0 +1,72 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -411,8 +411,8 @@
+ 
+ bool Match::enemies(const Player& a, const Player& b) const {
+     if (a.id == b.id) return false;
+-    // Free-for-All: every other soldier is an enemy, bots and humans alike; there are no team mates.
+-    if (settings_.mode == Mode::FreeForAll) return ffa_are_enemies(a.id, b.id);
++    // Free-for-All and Gun Game: every other soldier is an enemy, bots and humans alike.
++    if (settings_.mode == Mode::FreeForAll || settings_.mode == Mode::GunGame) return ffa_are_enemies(a.id, b.id);
+     if (!mode_.teams) {
+         // Battle Royale squads: teammates are not enemies; everyone else is.
+         if (battle_royale() && a.squad && b.squad) return a.squad != b.squad;
+@@ -943,6 +943,11 @@
+         mode_check(now);
+         return;
+     }
++    if (settings_.mode == Mode::GunGame && gg_winner_ != 0) {
++        // Gun Game (patches 2540-2579): a kill with the last gun wins at once.
++        finish(now);
++        return;
++    }
+     if (!mode_.rounds) {
+         // Point and kill goals.
+         if (settings_.goal > 0) {
+@@ -1048,6 +1053,7 @@
+         r.id = id;
+         r.kills = p.kills, r.deaths = p.deaths,         r.assists = p.assists, r.score = p.score;
+         r.extra = p.extra;
++        if (settings_.mode == Mode::GunGame) r.extra[0] = u16(int(p.gg_index) + 1);
+         r.headshots = p.headshots;
+         r.damage = u16(std::min<u32>(p.damage_dealt, 65535));
+         sc.rows.push_back(r);
+@@ -1120,6 +1126,17 @@
+                 else if (!p.br_placement && !best) best = id;
+             }
+         }
++    } else if (settings_.mode == Mode::GunGame) {
++        // Gun Game: the knife-kill winner at once, else the best standing on the ladder (furthest
++        // gun, then kills, fewer deaths, lower id) when the clock runs out.
++        gg::Standing top;
++        bool have = false;
++        for (auto& [id, p] : players_) {
++            if (p.left) continue;
++            const gg::Standing st{p.id, int(p.gg_index), p.kills, p.deaths};
++            if (gg_winner_ == id || (!have && gg_winner_ == 0) || (gg_winner_ == 0 && gg::better(st, top))) top = st, best = id, have = true;
++        }
++        if (gg_winner_) best = gg_winner_;
+     } else if (settings_.mode == Mode::FreeForAll) {
+         // Free-for-All: one winner, the best standing (kills, then score, then fewer deaths, then
+         // the lower id) when the kill goal is reached or the clock runs out.
+@@ -1162,9 +1179,10 @@
+         if (p.left) continue;
+         ScoreRow r;
+         r.id = id;
+-        r.kills = p.kills, r.deaths = p.deaths, r.assists = p.assists,         r.score = p.score;
++        r.kills = p.kills, r.deaths = p.deaths,         r.assists = p.assists,         r.score = p.score;
+         r.extra = p.extra;
+         if (battle_royale()) r.extra[0] = p.br_placement ? p.br_placement : 1;
++        if (settings_.mode == Mode::GunGame) r.extra[0] = u16(int(p.gg_index) + 1);
+         r.headshots = p.headshots;
+         r.damage = u16(std::min<u32>(p.damage_dealt, 65535));
+         over.rows.push_back(r);
+@@ -1350,7 +1368,7 @@
+     victim.died_yaw = victim.yaw;
+     ++victim.deaths;
+     // His primary falls where he did (his sidearm when he had none), a magazine and one spare in it.
+-    if (!undead(victim) && settings_.mode != Mode::Training)
++    if (!undead(victim) && settings_.mode != Mode::Training && settings_.mode != Mode::GunGame)
+         for (int slot : {0, 1})
+             if (const WeaponDef* w = weapon(victim.loadout[size_t(slot)])) {
+                 const u16 rounds = u16(std::min<int>(w->magazine, 999));
