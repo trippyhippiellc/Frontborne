@@ -90,6 +90,16 @@ would treat 13 as unknown and fall back to team 0.
 - No team-based FFA variants (no factions, no squad FFA).
 - No Windows build or in-game play test yet; see the selftest `fork/ffa_selftest.cpp`.
 
+## Domination (DOM)
+
+Domination is a new team mode (`Mode::Domination`, enum value 14) added in patches 2380-2399.
+Two sides fight over three flags, A, B and C. A soldier stands on a flag to capture it; every
+flag a side holds scores one point a second. The first side to the score cap (default 200) or
+the higher score when the 10 minute clock runs out wins; a tie goes to the side holding more
+flags. Soldiers respawn. The full rules, values, flag placement, bot behaviour and the list of
+things not verified are in `game/docs/DOMINATION.md`; all tunables are in
+`Shared/Game/Domination.hpp`.
+
 ## Other modes (unchanged)
 
 The existing game types keep their own rules and values. TDM, Search & Destroy and Battle Royale
@@ -111,6 +121,7 @@ them.
 | Pirate Mode | yes | team points | yes |
 | Battle Royale | no (squads optional) | last one standing, 15 minutes | no |
 | **Free-for-All** | **no** | **own kills, default 30, 10 minutes** | **yes** |
+| **Domination** | **yes** | **team points from 3 held flags (default 200, 10 minutes)** | **yes** |
 
 Single Battle (the original's free-for-all game type) is left exactly as it was, including its
 own selftest values.

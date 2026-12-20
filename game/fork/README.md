@@ -21,6 +21,7 @@ WAV files, which `Get-Source.ps1` writes with `tools\gen_audio.py` and `tools\au
 | Rules (BR) | `fork\rules_selftest.cpp` | `-IShared`; header only; run with `br_maps.cfg` as the argument |
 | Match rules | `fork\matchrules_selftest.cpp` | `-IShared`; header only |
 | Free-for-All | `fork\ffa_selftest.cpp` | same sources as Bot modes (`-IShared -Ivendor/SFSDK/include`, the seven `Shared\Game\*.cpp`, `CollisionMesh.cpp`, the eight `Shared\Engine\Core\*.cpp`) |
+| Domination | `fork\domination_selftest.cpp` | same sources as Free-for-All plus `Shared\Game\Modes.cpp` and `Shared\Game\Navigation.cpp` (`-IShared -Ivendor/SFSDK/include`, `Shared\Game\{Rules,DevContent,Registry,Shop,Items,Wear,Movement,Modes,Navigation}.cpp`, `CollisionMesh.cpp`, the eight `Shared\Engine\Core\*.cpp`) |
 | Weapon motion | `fork\weaponmotion_selftest.cpp` | `-IShared`; header only |
 | Death cam | `fork\deathcam_selftest.cpp` | `-IShared`; header only |
 | Gun pack (6 new guns) | `fork\gunpack_selftest.cpp` | `-I. -IShared`; `Shared\Game\Rules.cpp DevContent.cpp Registry.cpp Items.cpp Shop.cpp Wear.cpp`; `Shared\Engine\Core\Config.cpp Strings.cpp FileSystem.cpp Log.cpp Json.cpp Xml.cpp Time.cpp Crypto.cpp` |

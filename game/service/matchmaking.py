@@ -13,10 +13,11 @@ the player is told to use the Ranked queue.
 import ranked
 from store import now
 
-QUICK_MODES = ("tdm", "sd", "ffa", "sniper", "br")
+QUICK_MODES = ("tdm", "sd", "dom", "ffa", "sniper", "br")
 QUICK_MODE_NAMES = {
     "tdm": "Team Deathmatch",
     "sd": "Search & Destroy",
+    "dom": "Domination",
     "ffa": "Free-for-All",
     "sniper": "Sniper",
     "br": "Battle Royale",
@@ -131,6 +132,8 @@ def quick_queue_join(store, acc, body):
         return 400, "Team size must be 1 to 5."
     if mode == "ffa" and team_size != 1:
         return 400, "Free-for-All is solo only: team size must be 1."
+    if mode == "dom" and team_size < 2:
+        return 400, "Domination is a team mode: team size must be 2 to 5."
     try:
         view = int(body.get("view", 0) or 0)
     except (TypeError, ValueError):
