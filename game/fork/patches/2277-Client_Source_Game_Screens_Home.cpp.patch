@@ -1,0 +1,180 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -703,10 +703,18 @@
+     return n;
+ }
+ 
+-std::array<std::string, 4> home_kit_slots(const Session& s, const std::string& weapon_code) {
++std::array<std::string, kAttachSlots> home_kit_slots(const Session& s, const std::string& weapon_code) {
+     if (weapon_code.empty()) return {};
+     auto it = s.account.attach_kits.find(weapon_code);
+-    return it == s.account.attach_kits.end() ? std::array<std::string, 4>{} : it->second;
++    return it == s.account.attach_kits.end() ? std::array<std::string, kAttachSlots>{} : it->second;
++}
++
++// Gameplay parts in the kit (parts in cosmetic slots do not count toward the limit).
++int home_kit_gameplay_count(const Session& s, const std::string& weapon_code) {
++    int n = 0;
++    for (const std::string& c : home_kit_slots(s, weapon_code))
++        if (const AttachDef* a = c.empty() ? nullptr : attachment_by_code(c); a && !a->cosmetic) ++n;
++    return n;
+ }
+ 
+ bool home_attach_owned(const Session& s, const char* code) {
+@@ -714,24 +722,9 @@
+            s.account.owned_attachments.end();
+ }
+ 
+-// One short line for an attachment's effect (e.g. "-15% RECOIL -4% SPR").
++// One short line for a part's stat changes (Game/Attachments.hpp attach_effect_text).
+ std::string home_attach_effect(const AttachDef& a) {
+-    std::string out;
+-    auto add = [&](float mult, const char* name) {
+-        if (std::fabs(mult - 1.0f) < 0.005f) return;
+-        const int pct = int(std::lround((mult - 1.0f) * 100.0f));
+-        if (!pct) return;
+-        if (!out.empty()) out += ' ';
+-        out += pct > 0 ? eng::str::format("+%d%% %s", pct, name) : eng::str::format("-%d%% %s", -pct, name);
+-    };
+-    if (a.mag_pct > 0.0001f) out = eng::str::format("+%d%% AMMO", int(std::lround(a.mag_pct * 100.0f)));
+-    add(a.recoil, "RCL");
+-    add(a.spread, "SPR");
+-    add(a.spread_move, "MOVE");
+-    add(a.ads_speed, "ADS");
+-    add(a.zoom, "ZOOM");
+-    add(a.reload, "RLD");
+-    return out.empty() ? std::string("NO STAT CHANGE") : out;
++    return attach_effect_text(a);
+ }
+ 
+ // A compact card for the kit and attachment lists: name, one effect line, a right-aligned note.
+@@ -785,36 +778,51 @@
+     return app.stage().weapon_live(wid, 26.0f * std::sin(float(app.now()) * 0.7f));
+ }
+ 
+-// The attachment picker: four slot rows (optic, muzzle, underbarrel, magazine), six compatible items each.
+-// Owned items are selectable and save straight to the service loadout; unowned ones show their price.
++// The modular part picker (Gunsmith): the 14 slots of Game/Attachments.hpp in pages of four rows,
++// six compatible parts each. Owned parts save straight to the service loadout; unowned ones show
++// their price. st.home_kit_open is 0 when closed, 1 + page index while open.
+ void draw_attach_picker(App& app, VanDrawList* dl, Session& s, const std::string& weapon_code) {
+     ScreenState& st = app.state();
+     const Palette& p = pal();
+     const lay::Rect pn = lay::panel();
+     const lay::Attach g = lay::attach();
+     const WeaponDef* wd = home_weapon_def(weapon_code);
+-    static const char* const kSlots[4] = {"OPTIC", "MUZZLE", "UNDERBARREL", "MAGAZINE"};
++    constexpr int kRows = 4;
++    const int pages = int((kAttachSlots + size_t(kRows) - 1) / size_t(kRows));
++    const int page = std::clamp(st.home_kit_open - 1, 0, pages - 1);
++    const int first = page * kRows;
+     auto slots = home_kit_slots(s, weapon_code);
+-    const std::string title = home_weapon_name(weapon_code) + eng::str::format("   /   KIT %d / 4", home_kit_count(s, weapon_code));
++    const std::string title = home_weapon_name(weapon_code) + eng::str::format("   /   KIT %d / %d", home_kit_gameplay_count(s, weapon_code), kGunsmithPartLimit);
+     text(dl, font_bold(), lay::kFontSmall, pn.x + lay::kPad, pn.y + g.kicker_y, col(p.gold_bright), "ATTACHMENTS");
+     dl->PushClipRect(stage(pn.x + 160, pn.y + 104), stage(pn.x + pn.w - lay::kPad - 232, pn.y + 170), true);
+     text(dl, font_heading(), lay::kFontHead, pn.x + 160, pn.y + g.title_y, col(p.text), title.c_str());
+     dl->PopClipRect();
+     if (chip("##kit_done", g.done.x, g.done.y, g.done.w, g.done.h, "DONE", nullptr, false, true, 10)) st.home_kit_open = 0;
+-    for (int sIdx = 0; sIdx < 4; ++sIdx) {
+-        const lay::Rect row = g.row[sIdx];
++    if (pages > 1) {
++        const lay::Rect prev{pn.x + lay::kPad, pn.y + lay::kFooterRowY, 104.0f, lay::kBtnH};
++        const lay::Rect next{pn.x + lay::kPad + 270.0f, pn.y + lay::kFooterRowY, 104.0f, lay::kBtnH};
++        if (chip("##kit_page_prev", prev.x, prev.y, prev.w, prev.h, "PREV", nullptr, false, page > 0) && page > 0) st.home_kit_open = page;
++        text(dl, font_bold(), lay::kFontSmall, pn.x + lay::kPad + 120.0f, pn.y + lay::kFooterRowY + 10.0f, col(p.text_dim),
++             eng::str::format("%d / %d", page + 1, pages).c_str());
++        if (chip("##kit_page_next", next.x, next.y, next.w, next.h, "NEXT", nullptr, false, page + 1 < pages) && page + 1 < pages) st.home_kit_open = page + 2;
++    }
++    for (int r = 0; r < kRows; ++r) {
++        const int slot_i = first + r;
++        if (slot_i >= int(kAttachSlots)) break;
++        const size_t sIdx = size_t(slot_i);
++        const lay::Rect row = g.row[r];
+         dl->AddRectFilled(stage(row.x, row.y), stage(row.x + row.w, row.y + row.h), VAN_COL32(12, 18, 26, 232));
+         dl->AddRect(stage(row.x, row.y), stage(row.x + row.w, row.y + row.h), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+-        dl->AddRectFilled(stage(row.x, row.y), stage(row.x + 4, row.y + row.h), col(slots[size_t(sIdx)].empty() ? p.bevel : p.gold));
+-        text(dl, font_bold(), lay::kFontSmall, row.x + 16, row.y + 10, col(p.gold_bright), kSlots[sIdx]);
++        dl->AddRectFilled(stage(row.x, row.y), stage(row.x + 4, row.y + row.h), col(slots[sIdx].empty() ? p.bevel : p.gold));
++        text(dl, font_bold(), lay::kFontSmall, row.x + 16, row.y + 10, col(p.gold_bright), attach_slot_short(AttachSlot(sIdx)));
+         dl->PushClipRect(stage(row.x + 12, row.y + 26), stage(row.x + 130, row.y + 48), true);
+-        const AttachDef* cur = slots[size_t(sIdx)].empty() ? nullptr : attachment_by_code(slots[size_t(sIdx)]);
++        const AttachDef* cur = slots[sIdx].empty() ? nullptr : attachment_by_code(slots[sIdx]);
+         text(dl, font_body(), lay::kFontSmall, row.x + 16, row.y + 30, col(cur ? p.text : p.text_mute), cur ? cur->name : "EMPTY");
+         dl->PopClipRect();
+-        const std::string clear_id = std::string("##kit_clear_") + std::to_string(sIdx);
+-        if (chip(clear_id.c_str(), g.clear[sIdx].x, g.clear[sIdx].y, g.clear[sIdx].w, g.clear[sIdx].h, "CLEAR", nullptr, false, !slots[size_t(sIdx)].empty())) {
++        const std::string clear_id = std::string("##kit_clear_") + std::to_string(slot_i);
++        if (chip(clear_id.c_str(), g.clear[r].x, g.clear[r].y, g.clear[r].w, g.clear[r].h, "CLEAR", nullptr, false, !slots[sIdx].empty())) {
+             auto next = slots;
+-            next[size_t(sIdx)].clear();
++            next[sIdx].clear();
+             s.save_account_attachments(weapon_code, next);
+             slots = next;
+         }
+@@ -823,14 +831,14 @@
+             if (a.slot != AttachSlot(sIdx)) continue;
+             if (!wd || !attach_fits(a, *wd)) continue;
+             if (shown_col >= 6) break;
+-            const lay::Rect card = g.item[sIdx][shown_col];
++            const lay::Rect card = g.item[r][shown_col];
+             const bool owned = home_attach_owned(s, a.code);
+-            const bool equipped = slots[size_t(sIdx)] == a.code;
++            const bool equipped = slots[sIdx] == a.code;
+             const std::string id = std::string("##kit_item_") + a.code;
+             const std::string note = equipped ? std::string("EQUIPPED") : owned ? std::string("OWNED") : eng::str::format("%u COINS", unsigned(a.price));
+             if (kit_card(id.c_str(), card.x, card.y, card.w, card.h, a.name, home_attach_effect(a), note, equipped, owned)) {
+                 auto next = slots;
+-                next[size_t(sIdx)] = std::string(a.code);
++                next[sIdx] = std::string(a.code);
+                 s.save_account_attachments(weapon_code, next);
+                 slots = next;
+             }
+@@ -1227,9 +1235,9 @@
+             text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_kit_y, col(p.text_dim), "YOUR KIT");
+             for (int cell = 0; cell < 6; ++cell) {
+                 const std::string current = ap.loadout[size_t(cell)];
+-                const int kitn = home_kit_count(s, current);
++                const int kitn = home_kit_gameplay_count(s, current);
+                 const std::string sub = current.empty() ? std::string("EMPTY")
+-                                                        : (kitn ? eng::str::format("KIT %d / 4", kitn) : std::string("NO ATTACHMENTS"));
++                                                        : (kitn ? eng::str::format("KIT %d / %d", kitn, kGunsmithPartLimit) : std::string("NO ATTACHMENTS"));
+                 const bool sel = st.home_loadout_sel == cell;
+                 const std::string id = std::string("##acct_loadout_") + std::to_string(cell);
+                 const std::string label = std::string(kCells[cell]) + "   /   " + home_weapon_name(current);
+@@ -1246,17 +1254,17 @@
+             dl->PushClipRect(stage(g.preview.x, y + g.name_y - 4), stage(g.preview.x + g.preview.w + 4, y + g.kit_sum_y + 22), true);
+             text(dl, font_heading(), 22, g.preview.x, y + g.name_y, col(p.text), home_weapon_name(picked_code).c_str());
+             if (!picked_code.empty()) {
+-                const int kitn = home_kit_count(s, picked_code);
++                const int kitn = home_kit_gameplay_count(s, picked_code);
++                const int totaln = home_kit_count(s, picked_code);
+                 const auto sl = home_kit_slots(s, picked_code);
+-                static const char* const kSlotShort[4] = {"OPTIC", "MUZZLE", "UNDERBARREL", "MAGAZINE"};
+                 std::string occ;
+-                for (int i = 0; i < 4; ++i)
+-                    if (!sl[size_t(i)].empty()) {
++                for (size_t i = 0; i < kAttachSlots; ++i)
++                    if (!sl[i].empty()) {
+                         if (!occ.empty()) occ += "  /  ";
+-                        occ += kSlotShort[i];
++                        occ += attach_slot_short(AttachSlot(i));
+                     }
+                 text(dl, font_bold(), lay::kFontSmall, g.preview.x, y + g.kit_sum_y, col(kitn ? p.gold_bright : p.text_mute),
+-                     kitn ? eng::str::format("KIT %d / 4   %s", kitn, occ.c_str()).c_str() : "NO ATTACHMENTS");
++                     (kitn || totaln) ? eng::str::format("KIT %d / %d   %s", kitn, kGunsmithPartLimit, occ.c_str()).c_str() : "NO ATTACHMENTS");
+             }
+             dl->PopClipRect();
+             const bool gun = !picked_code.empty() && picked_def && picked_def->klass != WeaponClass::Knife &&
+@@ -1297,9 +1305,9 @@
+                 const int idx = start + i;
+                 const std::string& code = opts[size_t(idx)];
+                 const bool active = ap.loadout[size_t(st.home_loadout_sel)] == code;
+-                const int kitn = home_kit_count(s, code);
++                const int kitn = home_kit_gameplay_count(s, code);
+                 const std::string label = code.empty() ? std::string("(EMPTY)") : home_weapon_name(code);
+-                const std::string note = code.empty() ? std::string("CLEAR") : (kitn ? eng::str::format("KIT %d/4", kitn) : std::string());
++                const std::string note = code.empty() ? std::string("CLEAR") : (kitn ? eng::str::format("KIT %d/%d", kitn, kGunsmithPartLimit) : std::string());
+                 const std::string id = std::string("##kit_own_") + std::to_string(st.home_loadout_sel) + "_" + std::to_string(idx);
+                 const lay::Rect card = g.owned[i];
+                 if (kit_card(id.c_str(), card.x, card.y, card.w, card.h, label, "", note, active, true)) {
