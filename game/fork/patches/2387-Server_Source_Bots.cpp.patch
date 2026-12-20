@@ -1,0 +1,14 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -252,7 +252,10 @@
+     // At it already (a console being taken, a plant under way): it stays.
+     const bool has_objective = bot_mode_goal(p, objective, use, now);
+     const bool there = has_objective && eng::length(Vec3{objective.x - p.position.x, 0, objective.z - p.position.z}) < 200.0f;
+-    if (has_objective && (there || b.rng.next() % 4 != 0)) {
++    // Domination: every bot goes to its flag (patches 2380-2419); the other game types keep
++    // sending a bot hunting one time in four.
++    const bool always_objective = settings_.mode == Mode::Domination;
++    if (has_objective && (there || always_objective || b.rng.next() % 4 != 0)) {
+         if (eng::length(objective - b.objective_at) > 60.0f || b.objective_cell < 0) {
+             b.objective_at = objective;
+             b.objective_cell = -1;

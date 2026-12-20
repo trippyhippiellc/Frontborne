@@ -1,0 +1,11 @@
+--- a/fork/ffa_selftest.cpp
++++ b/fork/ffa_selftest.cpp
+@@ -127,7 +127,7 @@
+     check(!ffa_solo_only(0), "no empty party");
+     check(!mode_info(Mode::FreeForAll).teams, "the mode has no teams");
+     check(mode_info(Mode::FreeForAll).teams == false && mode_info(Mode::SingleBattle).teams == false, "FFA and Single Battle are the teamless kill-goal game types");
+-    check(kProtocolVersion == 38, "protocol version is 38 (FFA adds Mode::FreeForAll = 13; no new message field)");
++    check(kProtocolVersion >= 38, "protocol version is at least 38 (FFA needs 38: Mode::FreeForAll = 13; later features such as Gunsmith parts and Domination raise it)");
+ }
+ 
+ // ── Bot target selection: nearest living player, bot or human, no team mates ──

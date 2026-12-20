@@ -1,0 +1,143 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -16,6 +16,7 @@
+ #include "Game/World/GameWorld.hpp"
+ 
+ #include "Game/App.hpp"
++#include "Game/Domination.hpp"
+ #include "Game/HudLayout.hpp"
+ #include "Game/HudFeedback.hpp"
+ #include "Game/Settings.hpp"
+@@ -202,7 +203,8 @@
+     if (e.who == me_ && e.who != 0) {
+         const ModeEventKind kind = ModeEventKind(e.kind);
+         const bool point = kind == ModeEventKind::Planted || kind == ModeEventKind::Defused || kind == ModeEventKind::Delivered || kind == ModeEventKind::Escaped ||
+-                           kind == ModeEventKind::ConsoleTaken || kind == ModeEventKind::StrongholdTaken || kind == ModeEventKind::GirlRescued;
++                           kind == ModeEventKind::ConsoleTaken || kind == ModeEventKind::StrongholdTaken || kind == ModeEventKind::GirlRescued ||
++                           kind == ModeEventKind::FlagCaptured;
+         const bool treasure = kind == ModeEventKind::TreasureOpened && e.value != 0;
+         if (point || treasure) {
+             const bool horror = settings_.mode == Mode::Horror || settings_.mode == Mode::Horror2;
+@@ -368,6 +370,24 @@
+         case ModeEventKind::CarrierTaken:
+             mode_note(name(e.who) + (e.who == me_ ? " picked up the bomb: plant it at site A or B" : " took the bomb"), side_ink);
+             break;
++        case ModeEventKind::FlagCaptured:
++            // Domination: the capture feed (the mode's notes) and the announcer's objective cue.
++            mode_note(eng::str::format("Flag %c captured by %s", dom::flag_letter(e.value), Team(e.team) == team_ ? "your team" : "the enemy"), side_ink);
++            banner_ = eng::str::format("FLAG %c %s", dom::flag_letter(e.value), Team(e.team) == team_ ? "CAPTURED" : "LOST");
++            banner_at_ = now;
++            audio_->objective(Team(e.team) == team_);   // captured by your side, or lost to theirs
++            break;
++        case ModeEventKind::FlagNeutralised:
++            mode_note(eng::str::format("Flag %c neutralised by %s", dom::flag_letter(e.value), Team(e.team) == team_ ? "your team" : "the enemy"), side_ink);
++            audio_->objective(Team(e.team) == team_);
++            break;
++        case ModeEventKind::FlagDefended:
++            mode_note(name(e.who) + eng::str::format(" defended flag %c", dom::flag_letter(e.value)), side_ink);
++            if (e.who == me_) {
++                show_effect("SPECIALPOINT");
++                audio_->special_point();
++            }
++            break;
+         case ModeEventKind::SidesChanged: {
+             // The half: everyone is on the other side (each soldier's next spawn says so too).
+             auto other = [](Team t) { return t == Team::Red ? Team::Blue : t == Team::Blue ? Team::Red : t; };
+@@ -683,6 +703,7 @@
+         case Mode::Horror2: return eng::str::format("Humans %u   Undead %u", unsigned(mode_state_.counts[2]), unsigned(mode_state_.counts[3]));
+         case Mode::Occupy: return red ? "Take both missile consoles, or bring the sample to one" : "Hold the missile consoles";
+         case Mode::Pirate: return eng::str::format("Hold the strongholds: first side to %u", unsigned(settings_.goal));
++        case Mode::Domination: return eng::str::format("Hold the flags: first side to %u points", unsigned(settings_.goal));
+         case Mode::BattleRoyale: return eng::str::format("%u ALIVE   %u KILLS", unsigned(mode_state_.br_alive), unsigned(mode_state_.br_kills));
+         default: return {};
+     }
+@@ -922,6 +943,55 @@
+             default: break;
+         }
+     }
++    // Domination (patches 2380-2419): the compact running score for both sides, the three flags
++    // A, B, C with their state colour (yours, theirs, neutral, contested) and take progress, and
++    // your own capture bar while you stand on a point. Drawn in the objective box with the HUD's
++    // own shapes (HudFeedback.hpp), no new renderer path.
++    if (settings_.mode == Mode::Domination) {
++        auto flag_ink = [&](const ObjectiveNow& o) -> VanU32 {
++            switch (hudv2::flag_look(o.team, u8(team_), o.state == 1)) {
++                case hudv2::FlagLook::Yours: return ui::col(ui::team_colour(u8(team_)));
++                case hudv2::FlagLook::Theirs: return ui::col(ui::team_colour(team_ == Team::Red ? u8(1) : u8(0)));
++                case hudv2::FlagLook::Contested: return ui::col(pal.warn);
++                default: return ui::col(pal.text_dim);
++            }
++        };
++        char sc[48];
++        hudv2::dom_score_text(sc, sizeof sc, unsigned(red_score_), unsigned(blue_score_));
++        ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), sc, ui::Align::Center);
++        ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx, y, ui::col(pal.text), sc, ui::Align::Center);
++        y += L.objective_line_h + 2.0f * s;
++        float sx = cx - 70.0f * s;
++        for (const ObjectiveNow& o : mode_state_.objectives) {
++            if (Objective(o.kind) != Objective::Flag) continue;
++            const VanU32 ink = flag_ink(o);
++            const bool flash = o.state == 1 && std::fmod(now, 0.6) < 0.3;
++            dl->AddCircleFilled(ui::stage(sx, y + 14.0f * s), ui::px(15.0f * s), VAN_COL32(0, 0, 0, 180), 24);
++            dl->AddCircleFilled(ui::stage(sx, y + 14.0f * s), ui::px(12.0f * s), flash ? VAN_COL32(255, 255, 255, 200) : ink, 24);
++            dl->AddCircle(ui::stage(sx, y + 14.0f * s), ui::px(15.0f * s), ink, 24, 1.6f);
++            const char letter[2] = {dom::flag_letter(o.index), 0};
++            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, sx, y + 8.0f * s, VAN_COL32(10, 14, 20, 235), letter, ui::Align::Center);
++            if (o.progress > 0.01f && Team(o.who) != Team::None) {
++                const VanU32 taking = Team(o.who) == Team::Red ? ui::col(pal.red) : ui::col(pal.blue);
++                dl->PathArcTo(ui::stage(sx, y + 14.0f * s), ui::px(18.0f * s), -1.5708f, -1.5708f + 6.2832f * o.progress, 24);
++                dl->PathStroke(taking, 0, 3.0f);
++            }
++            sx += 70.0f * s;
++        }
++        y += 32.0f * s;
++        if (alive_) {
++            for (const ObjectiveNow& o : mode_state_.objectives) {
++                if (Objective(o.kind) != Objective::Flag) continue;
++                if (!dom::inside_flag(move_.origin, o.at, o.radius)) continue;
++                if (o.progress <= 0.01f && o.state != 1) continue;
++                const int phase = o.state == 1 ? 3 : Team(o.team) == team_ ? 2 : Team(o.who) == team_ ? (Team(o.team) == Team::None ? 0 : 1) : 3;
++                char cap[48];
++                hudv2::dom_cap_caption(cap, sizeof cap, dom::flag_letter(o.index), phase);
++                bar(cap, o.progress > 0.01f ? o.progress : 0.02f, phase == 3 ? ui::col(pal.warn) : ui::col(ui::team_colour(u8(team_))));
++                break;
++            }
++        }
++    }
+     // The Pirate Ship's three strongholds, their colours and who is taking them.
+     if (settings_.mode == Mode::Pirate) {
+         float sx = cx - 60;
+@@ -1038,6 +1108,16 @@
+                 label(o.at, o.index == 1 ? "CENTRE" : o.index == 0 ? "PIRATES'" : "MARINES'", ink, "ui/texture/icon/ui_icon_piratemode_3dpos_capture.tga", 120);
+                 break;
+             }
++            case Objective::Flag: {
++                // Domination: the flag's letter in its state colour (yours, theirs, neutral, contested).
++                const hudv2::FlagLook look = hudv2::flag_look(o.team, u8(team_), o.state == 1);
++                const VanU32 ink = look == hudv2::FlagLook::Yours ? ui::col(ui::team_colour(u8(team_)))
++                                  : look == hudv2::FlagLook::Theirs ? ui::col(ui::team_colour(team_ == Team::Red ? u8(1) : u8(0)))
++                                  : look == hudv2::FlagLook::Contested ? ui::col(pal.warn) : ui::col(pal.text_dim);
++                const char letter[2] = {dom::flag_letter(o.index), 0};
++                label(o.at, std::string_view(letter, 1), ink, nullptr, 140);
++                break;
++            }
+             case Objective::Treasure:
+                 if (o.state == 1 || o.state == 2) label(o.at, "TREASURE", ui::col(pal.gold), "ui/texture/icon/ui_icon_piratemode_3dpos_tresurebox.tga", 60);
+                 break;
+@@ -1150,6 +1230,16 @@
+             case Objective::Stronghold:
+                 mark(o.at, Team(o.team) == Team::Red ? ui::col(pal.red) : Team(o.team) == Team::Blue ? ui::col(pal.blue) : ui::col(pal.text), o.index == 1 ? "C" : "S");
+                 break;
++            case Objective::Flag: {
++                // Domination minimap: the flag's letter in its state colour.
++                const hudv2::FlagLook look = hudv2::flag_look(o.team, u8(team_), o.state == 1);
++                const VanU32 ink = look == hudv2::FlagLook::Yours ? ui::col(ui::team_colour(u8(team_)))
++                                  : look == hudv2::FlagLook::Theirs ? ui::col(ui::team_colour(team_ == Team::Red ? u8(1) : u8(0)))
++                                  : look == hudv2::FlagLook::Contested ? ui::col(pal.warn) : ui::col(pal.text_dim);
++                const char letter[2] = {dom::flag_letter(o.index), 0};
++                mark(o.at, ink, letter);
++                break;
++            }
+             case Objective::Treasure:
+                 if (o.state == 1 || o.state == 2) mark(o.at, ui::col(pal.gold), "$");
+                 break;

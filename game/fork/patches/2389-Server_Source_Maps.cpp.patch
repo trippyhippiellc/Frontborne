@@ -1,0 +1,28 @@
+--- a/Server/Source/Maps.cpp
++++ b/Server/Source/Maps.cpp
+@@ -1,5 +1,6 @@
+ #include "Maps.hpp"
+ 
++#include "Game/Domination.hpp"
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
+ #include "Engine/Core/Time.hpp"
+@@ -39,6 +40,18 @@
+     m->objectives = level->objectives;
+     m->zones = level->zones;
+     m->places = level->places;
++    // Domination's own points: the map's dom_a, dom_b and dom_c locations when it has all three.
++    {
++        std::array<eng::Vec3, size_t(lsf::dom::kFlagCount)> pts{};
++        std::array<bool, size_t(lsf::dom::kFlagCount)> have{};
++        for (const sf::LevelPlace& pl : level->places) {
++            const int k = lsf::dom::named_flag_index(pl.name);
++            if (k >= 0) pts[size_t(k)] = pl.position, have[size_t(k)] = true;
++        }
++        bool all = true;
++        for (const bool h : have) all = all && h;
++        if (all) m->dom_points.assign(pts.begin(), pts.end());
++    }
+     m->npc_spots = level->npc_spots;
+     m->ammo_spots = level->ammo_spots;
+     m->zombie_spawns = level->zombie_spawns;

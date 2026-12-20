@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Screens/Lobby.cpp
++++ b/Client/Source/Game/Screens/Lobby.cpp
+@@ -85,6 +85,7 @@
+         case Mode::Pirate: return "Pirates against marines on the Pirate Ship: hold the three strongholds for points, open the treasure when it washes up.";
+         case Mode::BattleRoyale: return "Last one standing wins. Drop in with nothing, loot guns, ammo, armor, medkits and throwables, and stay inside the shrinking storm. No respawn.";
+         case Mode::FreeForAll: return "No teams: every other soldier, bot or human, is an enemy. Every soldier has their own score; the first to the kill goal wins, or the best standing when the clock runs out. Soldiers come back.";
++        case Mode::Domination: return "Two sides fight over three flags, A, B and C. Stand on a flag to capture it; an enemy flag is neutralised first. Every flag held scores a point a second: first side to the score cap wins, or the higher score when the clock runs out. Soldiers come back.";
+         default: return nullptr;
+     }
+ }

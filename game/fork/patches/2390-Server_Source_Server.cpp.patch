@@ -1,0 +1,11 @@
+--- a/Server/Source/Server.cpp
++++ b/Server/Source/Server.cpp
+@@ -1259,7 +1259,7 @@
+     cfg.section("").set("modes_off", modes);
+     cfg.section("").set("maps_off", maps);
+     return eng::fs::write_text_file(file, "# What this server plays: its Game Masters switch game types and maps off in the game (F9, Games).\n"
+-                                          "# modes_off: TB, TDM, SB, SNP, CTC, CPT, HOR, TRN, TS, OCC, HR2, PIR, BR, FFA (or the full names). maps_off: level ids.\n" +
++                                          "# modes_off: TB, TDM, SB, SNP, CTC, CPT, HOR, TRN, TS, OCC, HR2, PIR, BR, FFA, DOM (or the full names). maps_off: level ids.\n" +
+                                               cfg.serialize());
+ }
+ 

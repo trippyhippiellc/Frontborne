@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Screens/Transitions.cpp
++++ b/Client/Source/Game/Screens/Transitions.cpp
+@@ -84,6 +84,7 @@
+ 
+ std::string join_mode_label(std::string_view mode) {
+     const std::string m = lower_ascii(mode);
++    if (m == "dom" || m == "domination") return "DOMINATION";
+     if (m == "tdm" || m == "teamdeathmatch") return "TEAM DEATHMATCH";
+     if (m == "sd" || m == "teambattle") return "SEARCH & DESTROY";
+     if (m == "br" || m == "battleroyale") return "BATTLE ROYALE";

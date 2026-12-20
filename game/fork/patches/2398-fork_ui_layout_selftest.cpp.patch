@@ -1,0 +1,11 @@
+--- a/fork/ui_layout_selftest.cpp
++++ b/fork/ui_layout_selftest.cpp
+@@ -98,7 +98,7 @@
+     Group grp;
+     grp.name = "play";
+     add(grp, "title", g.head);
+-    for (int i = 0; i < 4; ++i) add(grp, ("mode" + std::to_string(i)).c_str(), g.mode[i]);
++    for (int i = 0; i < 5; ++i) add(grp, ("mode" + std::to_string(i)).c_str(), g.mode[i]);
+     for (int i = 0; i < 4; ++i) add(grp, ("size" + std::to_string(i)).c_str(), g.size[i]);
+     add(grp, "view0", g.view[0]);
+     add(grp, "view1", g.view[1]);

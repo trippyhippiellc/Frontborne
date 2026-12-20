@@ -1,0 +1,62 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -524,9 +524,9 @@
+ 
+ // ── Quick Play and Training ─────────────────────────────────────────────────────
+ 
+-constexpr Mode kQpModes[4] = {Mode::TeamDeathmatch, Mode::TeamBattle, Mode::FreeForAll, Mode::Sniper};
+-const char* const kQpNames[4] = {"TEAM DEATHMATCH", "TEAM BATTLE", "FREE-FOR-ALL", "SNIPER"};
+-const char* const kQpSubs[4] = {"Respawns on", "Objective rounds", "Solo free-for-all", "Snipers only"};
++constexpr Mode kQpModes[5] = {Mode::TeamDeathmatch, Mode::TeamBattle, Mode::Domination, Mode::FreeForAll, Mode::Sniper};
++const char* const kQpNames[5] = {"TEAM DEATHMATCH", "TEAM BATTLE", "DOMINATION", "FREE-FOR-ALL", "SNIPER"};
++const char* const kQpSubs[5] = {"Respawns on", "Objective rounds", "Three flags: hold to score", "Solo free-for-all", "Snipers only"};
+ const char* const kQpSizes[4] = {"2v2", "3v3", "4v4", "5v5"};
+ 
+ void draw_play_panel(App& app, VanDrawList* dl) {
+@@ -548,9 +548,9 @@
+         if (chip("##training_back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_play = 0;
+         return;
+     }
+-    // Left column: the four game modes in a 2x2 grid.
++    // Left column: the five game modes (Domination added, patches 2380-2419) in a 2-column grid.
+     text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_mode_y, col(p.text_dim), "GAME MODE");
+-    for (int i = 0; i < 4; ++i) {
++    for (int i = 0; i < 5; ++i) {
+         const std::string id = std::string("##qp_mode") + std::to_string(i);
+         if (chip(id.c_str(), g.mode[i].x, g.mode[i].y, g.mode[i].w, g.mode[i].h, kQpNames[i], kQpSubs[i], st.home_qp_mode == i)) st.home_qp_mode = i;
+     }
+@@ -572,7 +572,7 @@
+     dl->AddRect(stage(c.x, c.y), stage(c.x + c.w, c.y + c.h), col(p.bevel, 0.65f), 0, 0, px(1.0f));
+     dl->AddRectFilled(stage(c.x, c.y), stage(c.x + 72, c.y + 4), col(p.gold));
+     icon(dl, 0, c.x + c.w * 0.5f, c.y + 76, 40.0f, col(p.gold_bright));
+-    const int mi = std::clamp(st.home_qp_mode, 0, 3);
++    const int mi = std::clamp(st.home_qp_mode, 0, 4);
+     const int si = std::clamp(st.home_team_size, 0, 3);
+     text(dl, font_bold(), lay::kFontSmall, c.x + 24, c.y + 132, col(p.text_dim), "SELECTED");
+     text(dl, font_heading(), 26, c.x + 24, c.y + 154, col(p.text), kQpNames[mi]);
+@@ -586,7 +586,7 @@
+          s.quick_message.empty() ? "UNRANKED  /  BOTS FILL OPEN SEATS" : s.quick_message.c_str());
+ 
+     if (play_button("##qp_play", g.play.x, g.play.y, g.play.w, g.play.h, s.quick_busy ? "FINDING..." : "PLAY", true)) {
+-        static const char* const kQpModesKey[4] = {"tdm", "sd", "ffa", "sniper"};
++        static const char* const kQpModesKey[5] = {"tdm", "sd", "dom", "ffa", "sniper"};
+         // Free-for-All is solo only: one player a side of nothing, team size 1 in the queue and a
+         // full 8-seat free-for-all on This PC.
+         const bool ffa = kQpModes[mi] == Mode::FreeForAll;
+@@ -1456,6 +1456,7 @@
+         s.quick_match = {};
+         Mode qmMode = Mode::TeamDeathmatch;
+         if (qm.mode == "sd") qmMode = Mode::TeamBattle;
++        else if (qm.mode == "dom") qmMode = Mode::Domination;
+         else if (qm.mode == "ffa") qmMode = Mode::FreeForAll;
+         else if (qm.mode == "sniper") qmMode = Mode::Sniper;
+         else if (qm.mode == "br") qmMode = Mode::BattleRoyale;
+@@ -1501,7 +1502,7 @@
+         // Landing or the open panel.
+         const lay::Landing lg = lay::landing();
+         if (st.home_account == 0 && !st.home_ranked && st.home_social == 0 && !st.home_br && st.home_play == 0) {
+-            if (mode_card("##tile_quickplay", lg.hero.x, lg.hero.y, lg.hero.w, lg.hero.h, "QUICK PLAY", "DEPLOY", "TDM  /  TEAM BATTLE  /  FFA  /  SNIPER", 0, true)) {
++            if (mode_card("##tile_quickplay", lg.hero.x, lg.hero.y, lg.hero.w, lg.hero.h, "QUICK PLAY", "DEPLOY", "TDM  /  TEAM BATTLE  /  DOMINATION  /  FFA  /  SNIPER", 0, true)) {
+                 reset_home_panels(st);
+                 st.home_play = 1;
+             }

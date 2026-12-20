@@ -1,0 +1,28 @@
+--- a/Shared/Game/HudFeedback.hpp
++++ b/Shared/Game/HudFeedback.hpp
+@@ -398,4 +398,25 @@
+     return L;
+ }
+ 
++// ── Domination: flag state look, score strip and capture captions (patches 2380-2419) ──
++// The look of a flag marker on the HUD and the minimap: yours (your side's colour), theirs (the
++// other side's), neutral (no owner) and contested (both sides on the point). `owner` and `mine`
++// are the wire's Team bytes (0 Red, 1 Blue, 2 None).
++enum class FlagLook : unsigned char { Yours = 0, Theirs = 1, Neutral = 2, Contested = 3 };
++inline FlagLook flag_look(unsigned char owner, unsigned char mine, bool contested) {
++    if (contested) return FlagLook::Contested;
++    if (owner <= 1) return owner == mine ? FlagLook::Yours : FlagLook::Theirs;
++    return FlagLook::Neutral;
++}
++// The compact running score line, both sides: "RED 42   :   38 BLUE".
++inline void dom_score_text(char* out, std::size_t n, unsigned red, unsigned blue) {
++    std::snprintf(out, n, "RED %u   :   %u BLUE", red, blue);
++}
++// The capture bar's caption when you stand on a flag: phase 0 capturing, 1 neutralising an
++// enemy flag, 2 defending your own, 3 contested (both sides inside, the bar is frozen).
++inline void dom_cap_caption(char* out, std::size_t n, char flag, int phase) {
++    static const char* const kPhase[] = {"Capturing flag", "Neutralising flag", "Defending flag", "Contested: flag"};
++    std::snprintf(out, n, "%s %c", kPhase[std::clamp(phase, 0, 3)], flag);
++}
++
+ }  // namespace lsf::hudv2

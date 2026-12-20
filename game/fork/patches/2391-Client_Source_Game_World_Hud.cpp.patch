@@ -1,0 +1,26 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -1303,7 +1303,8 @@
+         case Mode::Training: return kPracTab;
+         case Mode::CaptureTheCaptain:
+         case Mode::Captain: return kCtcTab;
+-        case Mode::Occupy: return kOccupyTab;
++        case Mode::Occupy:
++        case Mode::Domination: return kOccupyTab;   // Kill, Death, Caps, Defends, Ping
+         case Mode::Horror: return kZombieTab;
+         case Mode::Horror2: return kZombie2Tab;
+         case Mode::Pirate: return kPirateTab;
+@@ -1359,8 +1360,12 @@
+     ui::text(dl, ui::font_bold(), hudv2::kFontSmall * s, X(b.name_x), y0 + 10 * s, ui::col(pal.text_dim), "CODE NAME");
+     for (int i = 0; i < b.n; ++i) {
+         const TabColumn& c = b.cols[i];
++        // Domination's own two columns are its ModeInfo columns (Caps, Defends); the other
++        // boards keep their generic STAT label.
+         const char* label = c.what == TabCol::Kill ? "KILL" : c.what == TabCol::Death ? "DEATH" : c.what == TabCol::Assist ? "ASSIST"
+-                          : c.what == TabCol::Score ? "SCORE" : c.what == TabCol::Headshot ? "HS" : c.what == TabCol::Ping ? "PING" : "STAT";
++                          : c.what == TabCol::Score ? "SCORE" : c.what == TabCol::Headshot ? "HS" : c.what == TabCol::Ping ? "PING"
++                          : (settings_.mode == Mode::Domination && c.what == TabCol::Extra0) ? "CAPS"
++                          : (settings_.mode == Mode::Domination && c.what == TabCol::Extra1) ? "DEFENDS" : "STAT";
+         // Header label and row value share one centre (SL.col_x[i] == X(c.x)).
+         ui::text(dl, ui::font_bold(), hudv2::kFontSmall * s, X(c.x), y0 + 11 * s, ui::col(pal.text_dim), label, ui::Align::Center);
+     }

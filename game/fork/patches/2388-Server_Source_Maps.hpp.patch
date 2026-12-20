@@ -1,0 +1,12 @@
+--- a/Server/Source/Maps.hpp
++++ b/Server/Source/Maps.hpp
+@@ -43,6 +43,9 @@
+     std::vector<sf::LevelZone> zones;
+     std::vector<sf::LevelPlace> places;
+     std::vector<eng::Vec3> npc_spots, ammo_spots;
++    // Domination's flags when the map names them (its dom_a, dom_b, dom_c locations, in order);
++    // empty: the mode places them from the map centre and the main lane (Game/Domination.hpp).
++    std::vector<eng::Vec3> dom_points;
+     std::vector<sf::LevelSpawn> zombie_spawns, human_spawns;
+ };
+ 
