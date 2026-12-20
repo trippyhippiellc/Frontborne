@@ -1,0 +1,202 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -136,6 +136,7 @@
+     switch (kind) {
+         case ModeEventKind::Planted: case ModeEventKind::Defused: case ModeEventKind::Delivered: case ModeEventKind::Escaped:
+         case ModeEventKind::ConsoleTaken: case ModeEventKind::StrongholdTaken: case ModeEventKind::TreasureOpened: case ModeEventKind::GirlRescued:
++        case ModeEventKind::FlagCaptured: case ModeEventKind::FlagNeutralised:
+             if (Player* p = player(who)) ++p->missions;
+             break;
+         default: break;
+@@ -235,6 +236,7 @@
+         p.heal_total = 0;
+         p.armor_tier = 0;
+         p.gun_tier = {0, 0};
++        p.dom_flag = -1;
+         if (battle_royale()) p.team = p.team == Team::Observer ? Team::Observer : Team::None;
+         if (horror() && p.team != Team::Observer) p.team = Team::Blue;
+     }
+@@ -411,6 +413,37 @@
+             t.until = next_treasure_;
+             t.radius = 150;
+             objs_.push_back(t);
++        } else if (settings_.mode == Mode::Domination) {
++            // Domination (patches 2380-2419): three flags A, B, C at the map's own dom_points
++            // (its dom_a/dom_b/dom_c locations) when it has all three, else the fallback: the map
++            // centre and two flags mirrored across the main lane between the two sides' spawns
++            // (Game/Domination.hpp). Each flag is put on the floor the soldiers can walk to.
++            Vec3 pts[dom::kFlagCount]{};
++            if (m.dom_points.size() >= size_t(dom::kFlagCount)) {
++                for (int k = 0; k < dom::kFlagCount; ++k) pts[k] = m.dom_points[size_t(k)];
++            } else {
++                const Vec3 centre = (m.bounds.min + m.bounds.max) * 0.5f;
++                Vec3 red{0, 0, 0}, blue{0, 0, 0};
++                int nr = 0, nb = 0;
++                for (const sf::LevelSpawn& s : m.spawns) {
++                    if (s.team == sf::Team::Red) red = red + s.position, ++nr;
++                    else if (s.team == sf::Team::Blue) blue = blue + s.position, ++nb;
++                }
++                Vec3 lane{1, 0, 0};
++                if (nr > 0 && nb > 0) lane = blue * (1.0f / float(nb)) - red * (1.0f / float(nr));
++                const dom::FlagPoints f = dom::fallback_flags(centre, lane);
++                for (int k = 0; k < dom::kFlagCount; ++k) pts[k] = f.at[k];
++            }
++            for (int k = 0; k < dom::kFlagCount; ++k) {
++                const int c = stand_cell(m.nav, pts[k], walked_, dom::kFlagRadius * dom::kBotStopFraction);
++                Obj o;
++                o.kind = Objective::Flag;
++                o.index = u8(k);
++                o.at = o.home = c >= 0 ? m.nav.node(c).pos : pts[k];
++                o.radius = dom::kFlagRadius;
++                objs_.push_back(o);
++            }
++            dom_next_tick_ = now + double(dom::kScoreTickSeconds);
+         } else if (settings_.mode == Mode::Horror2) {
+             u8 k = 0;
+             for (const Vec3& at : m.ammo_spots) {
+@@ -700,6 +733,18 @@
+             // No team score and no team kill: Match::kill already credited the kill and its score
+             // to the killer alone (every other soldier is an enemy: Match::enemies).
+             break;
++        case Mode::Domination:
++            // Team points come from the flags alone (dom_tick); a kill inside one of your own
++            // flags is a defend (the score tab's Defends column).
++            if (!suicide) {
++                for (const Obj& o : objs_)
++                    if (o.kind == Objective::Flag && o.team == attacker.team && dom::inside_flag(victim.died_at, o.at, o.radius)) {
++                        ++attacker.extra[1];
++                        mode_event(ModeEventKind::FlagDefended, attacker.id, attacker.team, o.index, o.at, victim.id);
++                        break;
++                    }
++            }
++            break;
+         default:
+             break;
+     }
+@@ -1242,6 +1287,9 @@
+         }
+     }
+ 
++    // ── Domination: the flags, their capture and the points for holding them ──
++    if (settings_.mode == Mode::Domination) dom_tick(now);
++
+     // ── Team Slayer: magazines on the floor ──
+     if (settings_.mode == Mode::TeamSlayer && !objs_.empty()) {
+         for (Obj& m : objs_) {
+@@ -2364,7 +2412,7 @@
+         n.state = o.state;
+         n.team = u8(o.kind == Objective::Item ? o.taker : o.team);
+         n.index = o.index;
+-        n.who = o.kind == Objective::Supply ? u32(o.value) : (o.kind == Objective::Stronghold || o.kind == Objective::Console) ? u32(o.taker) : o.who;
++        n.who = o.kind == Objective::Supply ? u32(o.value) : (o.kind == Objective::Stronghold || o.kind == Objective::Console || o.kind == Objective::Flag) ? u32(o.taker) : o.who;
+         n.at = o.at;
+         n.radius = o.radius;
+         n.progress = o.progress;
+@@ -2682,9 +2730,107 @@
+             // No objective: bots hunt with the shared bot AI (Bots.cpp); the target loop picks the
+             // nearest living soldier, bot or human, and every one of them is an enemy.
+             return false;
++        case Mode::Domination: {
++            // Domination (patches 2380-2419): flags by role (Game/Domination.hpp). A third of the
++            // bots attack the enemy-held flag nearest them, a third hold one of their own, a
++            // third push the neutral one; each flag claims at most kMaxBotAttackers bots. The bot
++            // walks its BotNav route to the flag and stops inside the radius.
++            if (p.team != Team::Red && p.team != Team::Blue) return false;
++            std::array<dom::BotFlag, dom::kFlagCount> flags{};
++            std::array<u8, dom::kFlagCount> claims{};
++            int n = 0;
++            for (const Obj& o : objs_) {
++                if (o.kind != Objective::Flag || o.index >= dom::kFlagCount) continue;
++                flags[size_t(o.index)] = dom::BotFlag{o.team, o.at};
++                ++n;
++            }
++            if (n == 0) return false;
++            for (const auto& [id, o] : players_) {
++                if (&o == &p || !o.bot || o.left || !o.alive || o.dom_flag < 0 || o.dom_flag >= dom::kFlagCount) continue;
++                u8& c = claims[size_t(o.dom_flag)];
++                c = u8(std::min(255, int(c) + 1));
++            }
++            const int pick = dom::pick_flag(dom::bot_role(p.id), p.team, p.position, flags, claims);
++            p.dom_flag = pick;
++            if (pick < 0) return false;
++            const Obj* o = find_obj(Objective::Flag, pick);
++            if (!o) return false;
++            // Stop where the bot stands once it is inside its share of the radius; else the
++            // flag's stand point, the walkable floor inside it.
++            goal = dom::bot_stop_inside(p.position, o->at, o->radius) ? p.position : o->stand;
++            use = false;
++            return true;
++        }
+         default:
+             return false;
+     }
+ }
+ 
++// ── Domination ────────────────────────────────────────────────────────────────
++
++int Match::flags_held(Team t) const {
++    int n = 0;
++    for (const Obj& o : objs_)
++        if (o.kind == Objective::Flag && o.team == t) ++n;
++    return n;
++}
++
++// One tick of Domination: every flag's capture maths (Game/Domination.hpp step_flag), the
++// capture and neutralise announcements, and one point a second for every flag a side holds.
++void Match::dom_tick(double now) {
++    const float dt = float(std::clamp(now - next_tick_, 0.0, 0.25));
++    for (Obj& o : objs_) {
++        if (o.kind != Objective::Flag) continue;
++        int reds = 0, blues = 0;
++        u32 first_red = 0, first_blue = 0;
++        for (const auto& [id, p] : players_) {
++            if (!p.alive || !p.loaded || (p.team != Team::Red && p.team != Team::Blue)) continue;
++            if (!dom::inside_flag(p.position, o.at, o.radius)) continue;
++            if (p.team == Team::Red) {
++                if (reds == 0) first_red = id;
++                ++reds;
++            } else {
++                if (blues == 0) first_blue = id;
++                ++blues;
++            }
++        }
++        dom::FlagState f;
++        f.owner = o.team;
++        f.taker = o.taker;
++        f.progress = o.progress;
++        f.contested = o.state == 1;
++        const int was_bucket = int(std::clamp(o.progress, 0.0f, 1.0f) * 20.0f);
++        const bool was_contested = o.state == 1;
++        const dom::Step step = dom::step_flag(f, reds, blues, dt);
++        o.team = f.owner;
++        o.taker = f.taker;
++        o.progress = f.progress;
++        o.state = f.contested ? 1 : 0;
++        const Team actor = f.taker;
++        const u32 who = actor == Team::Red ? first_red : actor == Team::Blue ? first_blue : 0;
++        o.who = who;
++        if (step == dom::Step::Captured && (actor == Team::Red || actor == Team::Blue)) {
++            // Every soldier of the capturing side on the point gets the cap on the board.
++            for (auto& [id, p] : players_)
++                if (p.alive && p.team == actor && dom::inside_flag(p.position, o.at, o.radius)) ++p.extra[0];
++            mode_event(ModeEventKind::FlagCaptured, who, actor, o.index, o.at);
++        } else if (step == dom::Step::Neutralised && (actor == Team::Red || actor == Team::Blue)) {
++            mode_event(ModeEventKind::FlagNeutralised, who, actor, o.index, o.at);
++        }
++        const int bucket = int(std::clamp(o.progress, 0.0f, 1.0f) * 20.0f);
++        if (bucket != was_bucket || (o.state == 1) != was_contested) mode_dirty_ = true;
++    }
++    if (now >= dom_next_tick_) {
++        dom_next_tick_ = now + double(dom::kScoreTickSeconds);
++        const int r = dom::tick_points(flags_held(Team::Red));
++        const int b = dom::tick_points(flags_held(Team::Blue));
++        if (r > 0 || b > 0) {
++            red_ = u16(std::min(65535, int(red_) + r));
++            blue_ = u16(std::min(65535, int(blue_) + b));
++            mode_dirty_ = true;
++            send_score();
++        }
++    }
++}
++
+ }  // namespace lsfs

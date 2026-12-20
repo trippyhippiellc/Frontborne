@@ -1,0 +1,19 @@
+--- a/Shared/Game/Rules.cpp
++++ b/Shared/Game/Rules.cpp
+@@ -1,6 +1,7 @@
+ #include "Game/Rules.hpp"
+ 
+ #include "Game/DevContent.hpp"
++#include "Game/Domination.hpp"
+ #include "Game/Registry.hpp"
+ 
+ #include "Engine/Core/Strings.hpp"
+@@ -34,6 +35,8 @@
+         {"Battle Royale", "BR", false, false, false, 7, 0, 15, 1, "Bots", 15, G::None, {}},
+         // Free-for-All: no teams, every soldier on their own score; respawn like Team Deathmatch.
+         {"Free-for-All", "FFA", false, false, true, 30, 10, 100, 5, "Kills", 10, G::PlayerKills, {}},
++        // Domination (patches 2380-2419): two sides, three flags held for points; respawn.
++        {"Domination", "DOM", true, false, true, dom::kScoreCapDefault, dom::kScoreCapMin, dom::kScoreCapMax, dom::kScoreCapStep, "Points", u8(dom::kMinutesDefault), G::TeamPoints, {"Caps", "Defends"}},
+     };
+     static_assert(std::size(kModes) == size_t(Mode::Count));
+     return kModes[std::min<size_t>(size_t(mode), size_t(Mode::Count) - 1)];

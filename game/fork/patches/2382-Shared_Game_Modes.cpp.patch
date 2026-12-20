@@ -1,0 +1,10 @@
+--- a/Shared/Game/Modes.cpp
++++ b/Shared/Game/Modes.cpp
+@@ -114,6 +114,7 @@
+         case Mode::TeamSlayer:
+         case Mode::SingleBattle:
+         case Mode::FreeForAll:
++        case Mode::Domination:
+         case Mode::CaptureTheCaptain:
+         case Mode::Captain: return !own;
+         case Mode::Sniper: return m.sniper;

@@ -1,0 +1,20 @@
+--- a/Shared/Game/Modes.hpp
++++ b/Shared/Game/Modes.hpp
+@@ -252,6 +252,7 @@
+     Cannon,        // Pirate: a cannon to man: state 0 free, 1 manned (who); `timer` its reload
+     Crate,         // Battle Royale: a loot crate; state is BrItem, who the gun's id (weapon crates), index its number
+     SupplyDrop,    // Battle Royale: a timed supply drop; state 0 falling (timer left), 1 landed (a crate), at its landing spot
++    Flag,          // Domination: state 1 while contested; team its owner, who the side taking it, progress 0..1
+     Count
+ };
+ 
+@@ -273,6 +274,9 @@
+     CarrierDown,    // the bomb carrier fell: the bomb lies at `at`
+     CarrierTaken,   // an attacker took the dropped bomb up again at `at`
+     RoundMvp,       // end of a round: its best soldier (who), value: kills
++    FlagCaptured,   // Domination: a flag taken (team: who took it, value: flag index, who: the soldier standing there)
++    FlagNeutralised, // Domination: a flag made neutral (team: who took it down, value: flag index)
++    FlagDefended,   // Domination: an enemy brought down on a held flag (who: the defender, team, value: flag index)
+     Count
+ };
+ 

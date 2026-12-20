@@ -1,0 +1,10 @@
+--- a/Shared/Game/Rules.hpp
++++ b/Shared/Game/Rules.hpp
+@@ -72,6 +72,7 @@
+     Pirate,             // the Pirate Ship: hold the three strongholds for points; treasure; respawn
+     BattleRoyale,       // last one standing; shrinking zone; loot crates; no respawn
+     FreeForAll,         // no teams; every soldier for themselves to the kill goal; respawn
++    Domination,         // three flags A, B, C: capture and hold them for points; respawn
+     Count
+ };
+ 

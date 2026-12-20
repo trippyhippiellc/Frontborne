@@ -1,0 +1,22 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -898,7 +898,9 @@
+         // Point and kill goals.
+         if (settings_.goal > 0) {
+             if (mode_.goal == GoalKind::TeamPoints || mode_.goal == GoalKind::TeamKills) {
+-                if (red_ >= settings_.goal || blue_ >= settings_.goal) finish(now);
++                // Domination's cap is the same team-points cap (Game/Domination.hpp cap_reached).
++                const bool capped = settings_.mode == Mode::Domination ? dom::cap_reached(red_, blue_, settings_.goal) : (red_ >= settings_.goal || blue_ >= settings_.goal);
++                if (capped) finish(now);
+             } else if (mode_.goal == GoalKind::PlayerKills) {
+                 for (auto& [id, p] : players_) {
+                     const bool reached = settings_.mode == Mode::FreeForAll ? ffa_goal_reached(p.kills, settings_.goal) : p.kills >= settings_.goal;
+@@ -1014,6 +1016,8 @@
+     MatchOver over;
+     Team winner = Team::None;
+     if (mode_.teams && mode_.goal != GoalKind::RoundsPlayed) winner = red_ > blue_ ? Team::Red : blue_ > red_ ? Team::Blue : Team::None;
++    // Domination: a tie on score at the cap or the clock goes to the side holding more flags.
++    if (settings_.mode == Mode::Domination) winner = dom::winner(red_, blue_, flags_held(Team::Red), flags_held(Team::Blue));
+     over.winner = u8(winner);
+     u32 best = 0;
+     int best_kills = -1;
