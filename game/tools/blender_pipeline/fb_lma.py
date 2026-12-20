@@ -761,8 +761,9 @@ def validate_model(model: dict, profile: str = "weapon", tex_dirs=(), max_tris: 
                 info["cartridge"] = tuple(round(cp[c], 4) for c in range(3))
                 if cp[0] >= fp[0]:
                     errors.append(f"cartridge x={cp[0]:.3f} is not behind flame x={fp[0]:.3f}")
-                if cp[2] < -1e-6:
-                    warnings.append(f"cartridge z={cp[2]:.3f} is on -Z; +Z is the shooter's right in the file frame")
+                if cp[2] > 1e-6:
+                    warnings.append(f"cartridge z={cp[2]:.3f} is on +Z; -Z is the shooter's right in the file frame "
+                                    f"(file +Z is the shooter's left)")
         if all_pos:
             size = [bounds_hi[c] - bounds_lo[c] for c in range(3)]
             info["bounds_file_units"] = {"lo": [round(x, 3) for x in bounds_lo], "hi": [round(x, 3) for x in bounds_hi],
