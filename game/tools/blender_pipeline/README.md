@@ -61,10 +61,19 @@ patches in `game/fork/patches/`.
 
 * **Weapon scale is 0.233 cm per unit** (2.33 mm/unit), from `derive_view_scale` in
   `Model.cpp`; a 405-unit AK-74 is about 94 cm. Characters and props use 0.5 cm per unit.
-* **File frame (LMA, weapons)**: `+X` muzzle, `+Y` up, `+Z` shooter's right.
-  Engine map: `to_engine(x,y,z) = (-z, y, x) * cm_per_unit`.
-* **Blender frame (this pipeline)**: metres, `+X` muzzle/forward, `+Z` up, `-Y` weapon right
-  (`+Y` weapon left). File = `(b.x/s, b.z/s, -b.y/s)` with `s = cm_per_unit/100`.
+* **File frame (LMA, weapons)**: `+X` muzzle, `+Y` up, `+Z` **shooter's left** (`-Z` shooter's
+  right). Ground truth: the shipped M4A1 in `weapon_001.sff` has its `cartridge` (ejection)
+  socket at **-Z**, and the engine draws the shipped guns correctly.
+* **Engine map**: `to_engine(x,y,z) = (-z, y, x) * cm_per_unit`. Engine space is `+X` right,
+  `+Y` up, `+Z` forward (`Model.hpp`, `WorldRenderer.cpp`: sky face `right (+X)`), so file `+X`
+  (muzzle) lands on engine `+Z` (forward) and file `-Z` lands on engine `+X` (right). The map
+  is a proper rotation, so file winding equals engine winding.
+* **Blender frame (this pipeline)**: metres, `+X` muzzle/forward, `+Z` up, `+Y` weapon **left**
+  (`-Y` weapon right). Blender is right-handed and the file frame has the opposite
+  handedness, so the conversion is a mirror: file = `(b.x/s, b.z/s, b.y/s)` and Blender =
+  `(f.x*s, f.z*s, f.y*s)` with `s = cm_per_unit/100`. A mirror flips triangle winding, so
+  `fb_export.py` reverses each triangle's index order and `fb_import.py` reverses it back.
+  `check_pipeline.py` proves this with an asymmetric probe (step 7c-7g).
 * Sockets are rig nodes named `flame` (muzzle), `cartridge` (ejection port), `Camera01`.
   `grip` is the **first root node** of the gun LMA (not named `*trail*`), so keep `SF_B_root`
   as the first root at the origin.
@@ -156,7 +165,7 @@ $BL -b --python-exit-code 1 rigged.blend --python game/tools/blender_pipeline/fb
 python3 game/tools/blender_pipeline/fb_pack.py --build build --id mygun \
     --template ak74 --data <Frontborne data folder> --out <data>/weapon/weapon_910.sff
 
-# full self-check (test asset -> validate -> export -> loader -> render -> round trip -> clip -> pack)
+# full self-check (test asset -> validate -> export -> loader -> render -> round trip -> handedness probe -> clip -> pack)
 python3 game/tools/blender_pipeline/check_pipeline.py --blender "$BL" \
     --lma-check /path/to/lma_check --out /tmp/fbpipeline_check
 ```
@@ -171,8 +180,8 @@ python3 game/tools/blender_pipeline/check_pipeline.py --blender "$BL" \
 
 ## 5. Workflow for a professionally authored asset
 
-1. **Start in the engine frame.** Either model in Blender with `+X` muzzle, `+Z` up, `-Y`
-   right, in metres at true size (a 94 cm rifle is 0.94 m on X), or import the template gun
+1. **Start in the engine frame.** Either model in Blender with `+X` muzzle, `+Z` up, `+Y`
+   left (`-Y` right), in metres at true size (a 94 cm rifle is 0.94 m on X), or import the template gun
    with `fb_import.py` to inherit its origin, then rename/rebuild. Keeping the template origin
    matters because the `.sfc` camera and hand rig assume it.
 2. **Parts.** One mesh object per rigid part, named clearly (`receiver`, `barrel`, `magazine`,
@@ -261,7 +270,7 @@ incomplete for weapons. This pipeline follows the loader/engine source; `MODEL_F
 | `MODEL_FORMAT.md` | Actual engine/loader | Handled here |
 |---|---|---|
 | §6: "file units: `kSfToCm = 0.5` cm per unit" (presented as universal) | Weapons use **0.233 cm/unit** (`derive_view_scale`); characters/props use 0.5 | `WEAPON_CM_PER_UNIT = 0.233` for weapon profile; `--cm-per-unit` overrides |
-| §6: "model file frame: +Y up, character faces -Z, +X is character's left" | That is the character frame. Weapons use a different frame: **+X muzzle, +Y up, +Z shooter's right** | Blender frame +X fwd, +Z up, -Y right; conversion in `fb_common.py` |
+| §6: "model file frame: +Y up, character faces -Z, +X is character's left" | That is the character frame. Weapons use a different frame: **+X muzzle, +Y up, +Z shooter's left** (-Z right; engine `+X` right, `+Y` up, `+Z` forward and `to_engine(x,y,z) = (-z, y, x)` maps file -Z to engine right; shipped M4A1 `cartridge` at -Z) | Blender frame +X fwd, +Z up, +Y left (-Y right); mirror conversion `file = (b.x, b.z, b.y)/s`, winding reversed on export/import (`fb_common.py`) |
 | §2.1 / §4: MESH `uv_sets`: "0, 1, 2 or 4" | Loader accepts **0..8** (`kMaxUvSets = 8`), rejects >8; the engine reads only set 0 | Writer emits 1 set; validator accepts 1 |
 | §2.1: submesh tag "low byte material, high byte UV-set count" | Loader ignores the high byte (uses mesh-header `uv_sets` for stride); writer copies the count for compatibility | Writer writes high byte = uv_sets |
 | §4: "LMA v3 material: 148-byte payload" / "layer 68 bytes" (as fixed sizes) | Loader reads a NUL-terminated string up to `chunk_size` and does not require 148/68; larger payloads are skipped correctly | Writer keeps 148/68 to match shipped files; reader accepts any size |
@@ -308,6 +317,15 @@ OK:
    with `fb_export.py`; 290 vertices both times; positions (0.05 unit), normals (dot 0.999) and
    UVs (0.003) matched, nodes/materials/parts identical; `lma_check` on the round-tripped
    skinned LMA printed OK.
+   7c-7g. **Handedness probe** (fails if the sign is flipped back): an asymmetric tetrahedron
+   with one corner 0.030 m out on the shooter's left (Blender `+Y`) was exported. The corner
+   landed at file `z = +12.876` (0.030 m / 0.00233 m per unit; file `+Z` = shooter's left, `-Z`
+   = right). The left face (corners B, C, D) has winding normal `(0.316, 0.789, 0.526)` and
+   its vertex normals match it, so the face points to file `+Z` and is not inside-out; the LMA
+   validator reported no winding error. Re-imported, the corner is back at Blender
+   `(0.010, +0.030, 0.000)` and the scene validator found no inverted face. With the old sign
+   restored (file `z = -b.y`), the same run fails at this step:
+   `the shooter's-left corner (Blender +Y, 0.030 m) must land on file +Z = +12.876 units; max file z is -0.000`.
 8. Clip: keyed one bone in the round-tripped rig, exported `sf_a_m_test_cycle.lma` (13 frames,
    0.4 s at 30 fps), `lma_check` printed `OK ... motion=1`.
 9. Pack: generated the devconsole synthetic data folder (`sample_data.py`), packed a
@@ -327,6 +345,13 @@ OK:
 * The asset was **not loaded in the Windows game client** and not rendered by the D3D11
   renderer. It was verified with the compiled game `Lma.cpp` loader (`lma_check`) and the
   Python validator only.
+* Handedness ground truth: engine source (`Model.hpp`, `Model.cpp`, `WorldRenderer.cpp`) and
+  the shipped M4A1 `cartridge` socket at `-Z` in `weapon_001.sff` (read by the animation work,
+  not re-read from the archive here; no shipped data is in this repo). The exporter now writes
+  the same handedness as the shipped guns. The pipeline was not yet run against a real
+  shipped gun from the archive (import, re-export, compare), and the D3D11 front-face/cull
+  behaviour was not exercised; the winding check assumes faces wind counter-clockwise around
+  their vertex normals, the convention the export/import and round trip keep.
 * Full `Model.cpp` loading (`load_weapon`) was not exercised against real archives: the repo
   has no real shipped weapon data and the test data is synthetic stubs. `fb_pack.py`'s template
   borrowing was tested against those synthetic stubs only.
@@ -334,7 +359,8 @@ OK:
   prediction of the engine look (half-Lambert wrap, rim, fixed glint, in-game camo shader).
 * The test asset is a simple bevelled shape; it does not prove that a full authored weapon
   looks right in game. The exporter was exercised for rigid parts and for skinned parts via
-  the round trip, not for a full multi-part weapon.
+  the round trip, not for a full multi-part weapon. The handedness probe proves the axis
+  mapping, face rewinding and round trip on a tetrahedron, not on a full gun model.
 * Character/biped animation, `.fxm`/`.fxa` clips and character skinning are out of scope; the
   clip exporter targets weapon rigs. Only one action per clip is exported.
 * `fb_import.py --with-empty-nodes` is provided for pipelines that want empties for every node
