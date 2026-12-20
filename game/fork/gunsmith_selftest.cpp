@@ -310,7 +310,7 @@ static void test_br_roll() {
         for (size_t i = 0; i < kAttachSlots; ++i) {
             if (k.ids[i] == 0) continue;
             const AttachDef* a = attachment(k.ids[i]);
-            if (!a || size_t(a.slot) != i || a->cosmetic || a->change_count == 0 || !attach_fits(*a, m)) fits = false;
+            if (!a || size_t(a->slot) != i || a->cosmetic || a->change_count == 0 || !attach_fits(*a, m)) fits = false;
         }
         if (!fits) {
             check(false, "roll_br_kit returned an invalid part");
