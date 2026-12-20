@@ -1,0 +1,17 @@
+--- a/Client/Source/Game/Net/Session.cpp
++++ b/Client/Source/Game/Net/Session.cpp
+@@ -82,11 +82,11 @@
+     return true;
+ }
+ 
+-u16 Session::modes_allowed() const {
+-    u16 mask = u16((1u << unsigned(Mode::Count)) - 1);
++u32 Session::modes_allowed() const {
++    u32 mask = u32((1u << unsigned(Mode::Count)) - 1);
+     for (const ChannelInfo& c : channels)
+         if (c.id == channel && c.modes) mask &= c.modes;
+-    return u16(mask & ~games.modes_off);
++    return u32(mask & ~games.modes_off);
+ }
+ 
+ void Session::disconnect(std::string_view reason) {

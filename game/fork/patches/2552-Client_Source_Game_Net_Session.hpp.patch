@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -486,7 +486,7 @@
+     bool games_editable = false;
+     // The game types a room in the joined channel may be made or changed to: the channel's, less
+     // the server's switched off.
+-    u16 modes_allowed() const;
++    u32 modes_allowed() const;
+     u8 channel = 0;
+     std::string channel_name;
+     std::map<u16, proto::RoomSummary> rooms;

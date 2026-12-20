@@ -1,0 +1,20 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -4822,7 +4822,7 @@
+             if (since > 1.2) {
+                 LOG_INFO("autotest: games: the tab is %s", session_.games_editable ? "offered" : "not offered  <-- FAILED");
+                 shot("G1_games_tab");
+-                st.staff_games.modes_off = u16((1u << unsigned(Mode::Pirate)) | (1u << unsigned(Mode::Horror)) | (1u << unsigned(Mode::Horror2)));
++                st.staff_games.modes_off = u32((1u << unsigned(Mode::Pirate)) | (1u << unsigned(Mode::Horror)) | (1u << unsigned(Mode::Horror2)));
+                 st.staff_games.maps_off = {"killhouse"};
+                 next(1501);
+             }
+@@ -4837,7 +4837,7 @@
+         case 1502:
+             if (since > 1.5) {
+                 const bool held = session_.games.modes_off == st.staff_games.modes_off && !session_.games.takes_map("killhouse");
+-                LOG_INFO("autotest: games: the server plays %d game types, %zu map(s) off%s", std::popcount(unsigned(u16(~session_.games.modes_off) & ((1u << unsigned(Mode::Count)) - 1))),
++                LOG_INFO("autotest: games: the server plays %d game types, %zu map(s) off%s", std::popcount(unsigned(~session_.games.modes_off & u32((1u << unsigned(Mode::Count)) - 1))),
+                          session_.games.maps_off.size(), held ? "" : "  <-- FAILED");
+                 shot("G3_games_saved");
+                 st.staff_open = false;

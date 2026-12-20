@@ -1,0 +1,20 @@
+--- a/Client/Source/Game/Screens/Staff.cpp
++++ b/Client/Source/Game/Screens/Staff.cpp
+@@ -537,7 +537,7 @@
+     for (int m = 0; m < int(Mode::Count); ++m) {
+         const float cx = split + cw * float(m % 3), cy = y + float(m / 3) * 22;
+         bool on = (c.modes >> m) & 1u;
+-        if (ui::check(13020 + m, cx, cy, mode_info(Mode(m)).short_name, on, true, mode_name(Mode(m)))) c.modes = u16(on ? c.modes | (1u << m) : c.modes & ~(1u << m));
++        if (ui::check(13020 + m, cx, cy, mode_info(Mode(m)).short_name, on, true, mode_name(Mode(m)))) c.modes = u32(on ? c.modes | (1u << m) : c.modes & ~(1u << m));
+     }
+     y += float((int(Mode::Count) + 2) / 3) * 22 + 6;
+     label(split, y, "Maps");
+@@ -590,7 +590,7 @@
+         bool on = g.takes_mode(Mode(m));
+         // The last one on stays on: a server plays something.
+         if (ui::check(13500 + m, X0 + 4, y, mode_name(Mode(m)), on, !on || modes_on > 1, on && modes_on == 1 ? "A server plays at least one game type" : nullptr))
+-            g.modes_off = u16(on ? g.modes_off & ~(1u << m) : g.modes_off | (1u << m));
++            g.modes_off = u32(on ? g.modes_off & ~(1u << m) : g.modes_off | (1u << m));
+         y += 24;
+     }
+     y += 8;

@@ -1,0 +1,26 @@
+--- a/Client/Source/Game/Screens/Match.cpp
++++ b/Client/Source/Game/Screens/Match.cpp
+@@ -75,8 +75,21 @@
+                  eng::str::format("%u KILLS   /   %u DAMAGE DEALT   /   %u PLAYERS", unsigned(kills), unsigned(damage), unsigned(over->rows.size())));
+             y += 76;
+         } else {
+-            text(dl, font_display(), 32, x0 + 28, y, col(p.text), "MATCH COMPLETE");
+-            text(dl, font_bold(), 13, x0 + 30, y + 44, col(p.text_dim), "SCOREBOARD ABOVE  /  YOUR RESULT");
++            // The mode's name on the result screen (Kill Confirmed / Gun Game and every other mode).
++            const Mode result_mode = world ? world->room().mode : Mode::TeamDeathmatch;
++            const std::string result_head = std::string(eng::str::upper(mode_name(result_mode))) + "  /  MATCH COMPLETE";
++            text(dl, font_display(), 32, x0 + 28, y, col(p.text), result_head);
++            // The winner, clearly: the team that won or the Gun Game soldier who reached the knife.
++            std::string winner_line = "SCOREBOARD ABOVE  /  YOUR RESULT";
++            if (world && result_mode == Mode::GunGame) {
++                const std::string wn = over->winner_player ? world->name_of(over->winner_player) : std::string("?");
++                winner_line = "WINNER: " + wn + "  /  KNIFE KILL";
++            } else if (mode_info(result_mode).teams && Team(over->winner) != Team::None) {
++                winner_line = std::string(Team(over->winner) == Team::Red ? "RED TEAM" : "BLUE TEAM") + " WINS";
++            } else if (mode_info(result_mode).teams) {
++                winner_line = "DRAW";
++            }
++            text(dl, font_bold(), 13, x0 + 30, y + 44, col(p.gold_bright), winner_line);
+             y += 78;
+             // The match card (MatchOver): the MVP and the best play.
+             if (over->mvp) {
