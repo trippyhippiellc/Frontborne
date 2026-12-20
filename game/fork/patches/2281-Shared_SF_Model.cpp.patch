@@ -1,0 +1,11 @@
+--- a/Shared/SF/Model.cpp
++++ b/Shared/SF/Model.cpp
+@@ -771,7 +771,7 @@
+         if (error) *error = w.id + ": no geometry";
+         return std::nullopt;
+     }
+-    for (const char* name : {"flame", "cartridge", "Camera01"})
++    for (const char* name : {"flame", "cartridge", "sight", "Camera01"})
+         if (const int bone = rig.find(name); bone >= 0) model.sockets.push_back({name, bone, Mat4::identity()});
+     // The eye: the weapon's place from the camera, turned round (the camera's from the weapon).
+     if (!w.config.empty())

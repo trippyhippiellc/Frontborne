@@ -1,0 +1,27 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -2703,15 +2703,18 @@
+     const Vec3 fwd = camera_.forward();
+     const float world_fov_y = 2.0f * std::atan(std::tan(camera_.fov_x * 0.5f * eng::kDegToRad) / (16.0f / 9.0f));
+     vm_fov_deg_ = eng::lerpf(app_.settings().viewmodel_fov, world_fov_y / eng::kDegToRad, ads_blend_);
+-    // Aiming down the sight: cancel the muzzle's offset from the view axis so the bore's drawn line
+-    // passes through the centre of the screen, and move the gun a little away from the eye (never
++    // Aiming down the sight: cancel the sight line's offset from the view axis so the sight's drawn
++    // line passes through the centre of the screen, and move the gun a little away from the eye (never
+     // toward it) so the near plane cannot cut its butt open. The move is in camera axes: it reads the
+-    // same at every yaw and pitch, and the gun stays rigid.
++    // same at every yaw and pitch, and the gun stays rigid. The model's own `sight` socket gives the
++    // sight line; a model without it keeps the old muzzle-socket (bore) alignment.
+     if (ads_blend_ > 0.001f && !third_person_) {
+         const Vec3 right = eng::yaw_to_right(camera_.yaw), up = eng::cross(fwd, right);
+-        Vec3 sight = cam;   // no muzzle socket: the .sfc eye stands on the bore
+-        if (const sf::ModelSocket* flame = m.socket("flame"); flame && size_t(flame->bone) < vm->model_space.size())
+-            sight = origin_of(vm->model_space[size_t(flame->bone)]);
++        Vec3 sight = cam;   // no socket: the .sfc eye stands on the bore
++        const sf::ModelSocket* line = m.socket("sight");
++        if (!line) line = m.socket("flame");
++        if (line && size_t(line->bone) < vm->model_space.size())
++            sight = origin_of(vm->model_space[size_t(line->bone)]);
+         const Vec3 cs0 = camera_.view.transform_point(vm_world_.transform_point(sight));
+         const Vec3 local = right * (-cs0.x * ads_blend_) + up * (-cs0.y * ads_blend_) + fwd * (8.0f * ads_blend_);
+         vm_world_ = Mat4::translation(cam_world.transform_vector(local)) * vm_world_;
