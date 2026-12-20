@@ -7,7 +7,7 @@
 
 The prebuilt engine files live in game/assets/m4a1/export/ (built by the Blender pipeline,
 m4_build.py -> m4_finish.py -> build_final_dds.py):
-    sf_a_g_m4a1.lma       gun mesh: root SF_B_root, sockets flame/cartridge, 7 part bones
+    sf_a_g_m4a1.lma       gun mesh: root SF_B_root, sockets flame/cartridge/sight, 7 part bones
     sf_a_g_m4a1_hi.dds    2048 x 2048 opaque DXT1/BC1 diffuse atlas with 12 mips (preferred)
     sf_a_g_m4a1_hi.png    2048 x 2048 authoring copy of the same atlas (fallback only)
 
@@ -64,7 +64,7 @@ TEX = 2048
 TRI_MIN, TRI_MAX = 15000, 40000
 LENGTH_MM = (830.0, 850.0)
 COMPONENT_BONES = ("FB_M4_bolt", "FB_M4_charge", "FB_M4_mag", "FB_M4_trigger", "FB_M4_cover", "FB_M4_selector", "FB_M4_stock")
-SOCKETS = ("flame", "cartridge")
+SOCKETS = ("flame", "cartridge", "sight")
 
 
 def archive_path(data_dir) -> Path:
@@ -220,8 +220,8 @@ def check(data_dir, require_dds=False) -> tuple[bool, list[str], dict]:
     info["meshes"] = st["meshes"]
     info["lma"] = len(lma)
     names = [n["name"] for n in m["nodes"]]
-    if names[:3] != ["SF_B_root", "flame", "cartridge"]:
-        problems.append(f"first nodes are {names[:3]}, expected SF_B_root, flame, cartridge")
+    if names[:4] != ["SF_B_root", "flame", "cartridge", "sight"]:
+        problems.append(f"first nodes are {names[:4]}, expected SF_B_root, flame, cartridge, sight")
     for b in COMPONENT_BONES:
         if b not in names:
             problems.append(f"missing component bone node {b}")
@@ -242,9 +242,9 @@ def check(data_dir, require_dds=False) -> tuple[bool, list[str], dict]:
     if len(m["meshes"]) != len(COMPONENT_BONES) + 1:
         problems.append(f"{len(m['meshes'])} part meshes, expected {len(COMPONENT_BONES) + 1}")
     seen_nodes = {mesh["node"] for mesh in m["meshes"]}
-    for mi in range(3, len(names)):
-        if mi not in seen_nodes:
-            problems.append(f"node {names[mi]} has no part mesh")
+    for mi, node_name in enumerate(names):
+        if node_name in COMPONENT_BONES and mi not in seen_nodes:
+            problems.append(f"node {node_name} has no part mesh")
     if 0 not in seen_nodes:
         problems.append("node SF_B_root has no part mesh")
     bad_n = bad_uv = 0
@@ -275,9 +275,13 @@ def check(data_dir, require_dds=False) -> tuple[bool, list[str], dict]:
     flame = m["nodes"][1]["pos"]
     if abs(flame[0] - hi[0]) > 0.05 or abs(flame[1]) > 0.05 or abs(flame[2]) > 0.05:
         problems.append(f"flame node {flame} is not at the muzzle on the bore axis")
+    sight = m["nodes"][3]["pos"]
+    if (abs(sight[0] - 29.0 / 2.33) > 0.05 or abs(sight[1] - 66.0 / 2.33) > 0.05
+            or abs(sight[2]) > 0.05):
+        problems.append(f"sight node {sight} is not at the rear sight 66 mm above the bore axis")
     cart = m["nodes"][2]["pos"]
-    if not (lo[0] < cart[0] < hi[0] and lo[1] <= cart[1] <= hi[1] and cart[2] > 0):
-        problems.append(f"cartridge node {cart} is not on the right side inside the gun")
+    if not (lo[0] < cart[0] < hi[0] and lo[1] <= cart[1] <= hi[1] and lo[2] < cart[2] < 0):
+        problems.append(f"cartridge node {cart} is not on the shooter's right (-Z) inside the gun")
     info["length_mm"] = round(length_mm, 1)
     # DataIndex / weapon_sets: the gun mesh must resolve to weapon_902.sff, the rest to shipped
     by_archive = {sr.norm_key(r["key"]).lower(): Path(r["archive"]).name for r in index.entries if r["pack"] == "weapon"}

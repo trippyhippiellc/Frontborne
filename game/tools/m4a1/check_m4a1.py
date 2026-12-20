@@ -11,7 +11,8 @@ Runs on a synthetic data folder in a temp directory:
      is added and no shipped file changes,
   3. install_m4a1.check: nodes, sockets, 7 component bones + root, material EMFX Default, layer
      sf_a_g_m4a1_hi, 8 part meshes, triangle range, unit normals, UVs in 0..1, real length
-     (838 mm), flame at the muzzle on the bore axis, cartridge inside on the right side,
+     (838 mm), flame at the muzzle on the bore axis, cartridge inside on the shooter's
+     right (-Z, the shipped gun convention), sight at the rear sight 66 mm above the bore,
      DataIndex/weapon_sets: gun resolves to weapon_902.sff, rig/hands/config/manifest/clips
      still resolve to the shipped archive, atlas resolves,
   4. the game's own loader (Shared/SF/Lma.cpp, built as lma_check) reads the installed LMA,
@@ -98,7 +99,7 @@ def main(argv=None) -> int:
             tmp_lma.write_bytes((ASSETS / "export" / "sf_a_g_m4a1.lma").read_bytes())
             res = subprocess.run([str(lma_check), str(tmp_lma)], capture_output=True, text=True)
             out = res.stdout.strip()
-            check(res.returncode == 0 and "OK nodes=10 meshes=8 materials=1" in out and "motion=0" in out,
+            check(res.returncode == 0 and "OK nodes=11 meshes=8 materials=1" in out and "motion=0" in out,
                   f"game loader reads the LMA: {out[:160]} {res.stderr[:120]}")
             check(f"layer {inst.LAYER}" in out, "game loader reports the material layer")
             if res.returncode == 0:
@@ -149,7 +150,12 @@ def main(argv=None) -> int:
         import json
         man = json.loads((ASSETS / "m4a1_manifest.json").read_text(encoding="utf-8"))
         check(set(man.get("actions", [])) == EXPECTED_ACTIONS, f"manifest actions {man.get('actions')}")
-        check(len(man.get("nodes", [])) == 10, "manifest lists 10 nodes")
+        check(len(man.get("nodes", [])) == 11, "manifest lists 11 nodes")
+        sock = man.get("sockets", {})
+        check(sock.get("cartridge", [0, 0, 1])[2] < 0,
+              "manifest cartridge socket is on the shooter's right (-Z)")
+        check(abs(sock.get("sight", [0, -1, 0])[1] - 66.0 / 2.33) < 0.05,
+              "manifest sight socket is 66 mm above the bore axis")
         check(abs(man["bounds_units"]["length_mm"] - 838.5) < 3.0, "manifest length 838.5 mm")
         check(len(man.get("pbr_maps", [])) == 4, "manifest lists the 4 PBR maps")
 
