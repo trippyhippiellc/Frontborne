@@ -131,17 +131,20 @@ static void test_reload() {
     in.reload_left = 2.4f, in.reload_total = 2.4f;
     in.pump_gun = false;
     float max_tilt = 0.0f, mag_dip = 0.0f, action = 0.0f;
+    Pose hold{};
     for (int i = 0; i < 144; ++i) {
         s.update(in);
         const Pose p = s.pose();
         max_tilt = std::max(max_tilt, -p.offset.y);
         const float u = 1.0f - in.reload_left / 2.4f;
         if (u > 0.17f && u < 0.29f) mag_dip = std::min(mag_dip, p.offset.y);
+        if (u > 0.33f && u < 0.40f) hold = p;
         if (u > 0.63f && u < 0.84f) action = std::max(action, -p.offset.z);
         in.reload_left = std::max(0.0f, in.reload_left - 1.0f / 60.0f);
     }
     (void)0;
     check(max_tilt > 2.0f, "reload tilts the weapon down");
+    check(hold.pitch > 2.0f && hold.yaw < -1.0f && hold.roll > 2.0f, "reload hold pitches up, yaws left and rolls right");
     check(mag_dip < -2.0f, "reload magazine dip shows");
     check(action > 0.5f, "reload action (slide) cycles near the end");
     const Pose rest = s.pose();
