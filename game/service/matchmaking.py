@@ -13,7 +13,7 @@ the player is told to use the Ranked queue.
 import ranked
 from store import now
 
-QUICK_MODES = ("tdm", "sd", "dom", "ffa", "sniper", "br")
+QUICK_MODES = ("tdm", "sd", "dom", "ffa", "sniper", "br", "kc", "gg")
 QUICK_MODE_NAMES = {
     "tdm": "Team Deathmatch",
     "sd": "Search & Destroy",
@@ -21,6 +21,8 @@ QUICK_MODE_NAMES = {
     "ffa": "Free-for-All",
     "sniper": "Sniper",
     "br": "Battle Royale",
+    "kc": "Kill Confirmed",
+    "gg": "Gun Game",
 }
 
 
@@ -29,6 +31,8 @@ def quick_max_players(mode, team_size):
         return 16
     if mode == "ffa":
         return 8   # solo free-for-all: up to 8 free agents, bots fill
+    if mode == "gg":
+        return 12   # solo Gun Game: 8 to 12 seats, full 12-seat room with bots
     return max(2, 2 * (max(1, min(int(team_size or 1), 5)) + 1))
 
 
@@ -60,7 +64,7 @@ def _create_match(store, entries, bot_fill, server_id):
         players.append({
             "account": int(entry["account"]),
             "name": entry.get("name", ""),
-            "team": 0 if mode in ("br", "ffa") else (i % 2),
+            "team": 0 if mode in ("br", "ffa", "gg") else (i % 2),
         })
     bots = max(0, max_players - len(players))
     match = {
@@ -134,8 +138,12 @@ def quick_queue_join(store, acc, body):
         return 400, "Team size must be 1 to 5."
     if mode == "ffa" and team_size != 1:
         return 400, "Free-for-All is solo only: team size must be 1."
+    if mode == "gg" and team_size != 1:
+        return 400, "Gun Game is solo only: team size must be 1."
     if mode == "dom" and team_size < 2:
         return 400, "Domination is a team mode: team size must be 2 to 5."
+    if mode == "kc" and team_size < 2:
+        return 400, "Kill Confirmed is a team mode: team size must be 2 to 5."
     try:
         view = int(body.get("view", 0) or 0)
     except (TypeError, ValueError):
