@@ -249,9 +249,9 @@ struct State {
             p.offset.y -= 5.4f * tilt;
             p.offset.x -= 2.4f * tilt;
             p.offset.z -= 2.0f * tilt;
-            p.pitch -= 20.0f * tilt;
-            p.yaw += 13.0f * tilt;
-            p.roll += 10.0f * tilt;
+            p.pitch += 10.0f * tilt;    // muzzle up, toward the sight line
+            p.yaw -= 6.0f * tilt;       // turns inward (left)
+            p.roll += 8.0f * tilt;      // top to the left
             // Magazine drops and returns: two quick dips inside the hold.
             const float mag_out = pulse(0.17f, 0.27f, u);
             const float mag_in = pulse(0.43f, 0.58f, u);
