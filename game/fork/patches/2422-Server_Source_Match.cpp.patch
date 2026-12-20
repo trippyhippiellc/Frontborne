@@ -1,0 +1,84 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -9,6 +9,7 @@
+ #include "Game/Ballistics.hpp"
+ #include "Game/Combat.hpp"
+ #include "Game/DevContent.hpp"
++#include "Game/Training.hpp"
+ #include "Game/Wear.hpp"
+ #include "Game/VisionScan.hpp"
+ 
+@@ -492,6 +493,7 @@
+     s.player = p.id;
+     // Each side's spawn points taken in turn, starting from the seat, so nobody lands on anybody.
+     s.index = u8((p.slot + p.spawns * 3 + (mode_.respawn ? rng_() % 8 : 0)) & 0xFF);
++    if (settings_.mode == Mode::Training && !p.bot) s.index = 0;   // range: the firing line every time
+     ++p.spawns;
+     if (p.bot && p.bot->skill != BotSkill::Target) s.index = bot_spawn_index(p, s.index);
+     s.force = p.force;
+@@ -838,10 +840,11 @@
+             if (phase_ != Phase::Live) return;
+             mode_tick(now);
+             if (phase_ != Phase::Live) return;   // the game type ended the round (or the game)
++            training_tick(now);
+             if (lsf::dev::enabled()) dev_tick(now);
+             // Guns left on the floor go after a while.
+             if (std::erase_if(objs_, [&](const Obj& o) { return o.kind == Objective::Weapon && now >= o.until; })) mode_dirty_ = true;
+-            if (now >= round_ends_) {
++            if (now >= round_ends_ && settings_.mode != Mode::Training) {
+                 if (mode_.rounds) mode_time_up(now);
+                 else finish(now);
+                 return;
+@@ -886,6 +889,52 @@
+     }
+ }
+ 
++// Training range (patches 2420-2459): unlimited reserve with normal reload, the weapon wall
++// (standing at it and holding Use cycles every gun the game knows, in hand through Rearm) and
++// the throwable bins (frag, smoke and flash again on pick-up). Nothing here counts.
++void Match::training_tick(double now) {
++    if (settings_.mode != Mode::Training) return;
++    for (auto& [id, p] : players_) {
++        if (p.left || p.bot || !p.alive) continue;
++        for (size_t s = 0; s < lsf::kLoadoutSlots; ++s) {
++            if (p.loadout[s] == lsf::kNoWeapon) continue;
++            const lsf::WeaponDef* w = lsf::weapon(p.loadout[s]);
++            if (!w) continue;
++            const eng::u16 full = lsf::training::wall_reserve(*w);
++            if (p.clip[s] < w->magazine && p.reserve[s] < full) p.reserve[s] = full;
++        }
++        const float dxw = p.position.x - lsf::training::kWallX, dzw = p.position.z - lsf::training::kWallZ;
++        const bool at_wall = dxw * dxw + dzw * dzw <= lsf::training::kWallReach * lsf::training::kWallReach;
++        const float dxb = p.position.x - lsf::training::kBayX, dzb = p.position.z - lsf::training::kBayZ;
++        const bool at_bay = dxb * dxb + dzb * dzb <= lsf::training::kBayReach * lsf::training::kBayReach;
++        if (!(p.buttons & kButtonUse) || now < p.training_use_at) continue;
++        if (at_wall) {
++            const lsf::WeaponDef* cur = lsf::weapon(p.loadout[0]);
++            const u16 next = lsf::training::wall_next_id(cur ? cur->id : lsf::kNoWeapon);
++            if (const lsf::WeaponDef* w = next == lsf::kNoWeapon ? nullptr : lsf::weapon(next)) {
++                p.loadout[0] = next;
++                p.clip[0] = w->magazine;
++                p.reserve[0] = lsf::training::wall_reserve(*w);
++                p.reload_done[0] = 0;
++                p.reload_seen[0] = 0;
++                Rearm r;
++                r.player = p.id;
++                r.slot = 0;
++                r.weapon = next;
++                r.clip = p.clip[0];
++                r.reserve = p.reserve[0];
++                to_all(encode(r));
++                p.training_use_at = now + 0.35;
++            }
++        } else if (at_bay) {
++            p.frags = lsf::training::bay_give(lsf::training::kFragBin);
++            p.smokes = lsf::training::bay_give(lsf::training::kSmokeBin);
++            p.flashes = lsf::training::bay_give(lsf::training::kFlashBin);
++            p.training_use_at = now + 0.35;
++        }
++    }
++}
++
+ void Match::check_round(double now) {
+     if (battle_royale()) {
+         mode_check(now);

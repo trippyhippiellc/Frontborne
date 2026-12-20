@@ -1,0 +1,27 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -11,6 +11,7 @@
+ #include "Game/Smoothness.hpp"
+ #include "Game/ThirdPersonCamera.hpp"
+ #include "Game/HudLayout.hpp"
++#include "Game/Training.hpp"
+ #include "Game/Ui/Ui.hpp"
+ 
+ #include "Engine/Core/Log.hpp"
+@@ -866,6 +867,7 @@
+             }
+             if (m.attacker == me_ && m.victim != me_) dealt_to_[m.victim].first += m.amount, ++dealt_to_[m.victim].second;
+             if (m.attacker == me_ && m.victim != me_ && m.amount > 0) note_damage(m.victim, m.amount, HitZone(m.zone) == HitZone::Head ? 1 : 0, now);
++            if (settings_.mode == Mode::Training && m.attacker == me_ && m.victim != me_ && m.amount > 0) lsf::training::board().record(m.zone);
+             if (m.attacker == me_ && m.victim != me_) {
+                 hit_marker_ = now;
+                 zone_hit_at_ = now, zone_hit_ = m.zone, zone_hit_kill_ = false;
+@@ -1415,6 +1417,8 @@
+     if (in.key_pressed(VK_ESCAPE) && !chat_open_) menu_open_ = !menu_open_;
+     // F7: the perf readout (patches 1860-1899). Fixed key, off by default; see docs/PERF.md.
+     if (in.key_pressed(VK_F7) && !typing) perf_.toggle();
++    // Training range: K resets the target hit count and best zone (patches 2420-2459).
++    if (settings_.mode == Mode::Training && in.key_pressed('K') && !typing) lsf::training::board().reset();
+     if (!typing && !menu_open_) {
+         const int scope = in.key_pressed(VK_RETURN) || in.key_pressed(VK_F3) ? 0 : in.key_pressed('Y') || in.key_pressed(VK_F4) ? 1
+                           : in.key_pressed(VK_F5)                                    ? 2

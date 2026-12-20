@@ -1,0 +1,20 @@
+--- a/Shared/Game/Rules.cpp
++++ b/Shared/Game/Rules.cpp
+@@ -194,8 +194,16 @@
+     r.bots = u8(std::min<int>(r.bots, r.max_players - 1));
+     r.bot_skill = u8(std::min<int>(r.bot_skill, int(BotSkill::Hard)));
+     if (r.mode == Mode::Training) {
++        // The training range (patches 2420-2459): solo only, no score, no team room, no timer.
++        // The range's mannequins and targets are placed by the server, not seat-filling bots.
++        r.max_players = 1;
++        r.bots = 0;
+         r.bot_skill = u8(BotSkill::Target);
+-        if (r.bots == 0) r.bots = 6;
++        r.team_balance = false;
++        r.free_join = false;
++        r.observers = false;
++        r.goal = 0;
++        r.minutes = 60;
+     }
+     return true;
+ }

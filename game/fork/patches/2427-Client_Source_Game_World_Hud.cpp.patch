@@ -1,0 +1,26 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -23,6 +23,7 @@
+ #include "Game/App.hpp"
+ #include "Game/HudLayout.hpp"
+ #include "Game/HudFeedback.hpp"
++#include "Game/Training.hpp"
+ #include "Game/Items.hpp"
+ #include "Game/Screens/Screens.hpp"
+ #include "Game/Settings.hpp"
+@@ -1147,6 +1148,15 @@
+     draw_clock();
+     draw_kill_feed(now);
+     draw_hit_zone(now);
++    // Training range strip (patches 2420-2459): target hits, best hit zone, the gun in hand.
++    if (settings_.mode == Mode::Training) {
++        const lsf::training::Board& tb = lsf::training::board();
++        const WeaponDef* hw = my_weapon(slot_);
++        char strip[192];
++        std::snprintf(strip, sizeof strip, "TRAINING   HITS %u   BEST %s   %s   [K] RESET   USE AT WALL: NEXT GUN",
++                      unsigned(tb.hits), lsf::training::zone_rank_name(tb.best), hw ? hw->name.c_str() : "-");
++        ui::text(dl, ui::font_heading(), 14, ui::stage_w() * 0.5f, 74.0f, VAN_COL32(236, 236, 240, 235), std::string_view(strip), ui::Align::Center);
++    }
+     if (alive_) {
+         draw_health();
+         // An undead's skill bar stands where the gun's box is; the claws have none.

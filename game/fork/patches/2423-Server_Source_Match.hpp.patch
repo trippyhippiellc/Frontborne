@@ -1,0 +1,19 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -186,6 +186,7 @@
+         u16 round_wins = 0;                 // Horror: rounds ended on the side that won
+         u16 buttons = 0;                    // the last Input's
+         double use_from = 0;                // Use held since (0: not held)
++        double training_use_at = 0;         // training range: next wall / bay use (patches 2420-2459)
+         eng::Vec3 died_at;                       // where he fell (an infected rises there)
+         float died_yaw = 0;
+         bool rise_here = false;             // the next spawn is at died_at (Horror: infected, a host turning)
+@@ -469,6 +470,8 @@
+ 
+     // Bots (Server/Bots.cpp).
+     void add_bots();
++    // Training range (patches 2420-2459): unlimited reserve, weapon wall cycling, throwable bins.
++    void training_tick(double now);
+     void bots_tick(double now);
+     void bot_think(Player& p, float dt, double now);
+     int bot_goal(Player& p, double now);

@@ -1,0 +1,65 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -18,6 +18,7 @@
+ // bot_mode_goal): a bomb site to hold Use at, the bomb to defuse, the item and the way home, a console
+ // or a stronghold, the girl. An undead has claws: it runs at the nearest human it knows of and swings.
+ #include "Match.hpp"
++#include "Game/Training.hpp"
+ 
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
+@@ -74,6 +75,7 @@
+     } else {
+         want = std::min<int>(settings_.bots, std::max(0, int(settings_.max_players) - int(players_.size())));
+     }
++    if (settings_.mode == Mode::Training) want = lsf::training::actor_count();
+     want = std::clamp(want, 0, std::max(0, kMaxMatchPlayers - int(players_.size())));
+     if (want <= 0) return;
+     const BotSkill skill = BotSkill(std::min<int>(settings_.bot_skill, int(BotSkill::Target)));
+@@ -107,6 +109,20 @@
+         p.bot->role = combat::BotRole(size_t(k) % combat::kBotRoleCount);
+         p.bot->rng = eng::Rng(seed_ ^ (u64(p.id) * 0x9E3779B97F4A7C15ull));
+         p.bot->still = skill == BotSkill::Target && (k % 2) == 0;
++        if (settings_.mode == Mode::Training) {
++            // The range (patches 2420-2459): the first actors are the mannequins, one for each
++            // look in Cosmetics.hpp, on the same body-model path as a real player. The rest are
++            // the lane targets. All of them stand still and never fire back.
++            const auto mq = lsf::training::mannequins();
++            p.bot->still = true;
++            if (size_t(k) < mq.size()) {
++                p.operator_look = mq[size_t(k)].look;
++                p.name = "[LOOK] " + std::string(mq[size_t(k)].name);
++            } else {
++                p.name = "[TARGET] " + std::to_string(k - int(mq.size()) + 1);
++                p.operator_look = 0;
++            }
++        }
+         players_[p.id] = std::move(p);
+     }
+     LOG_INFO("Match %u: %d %s bot(s)", id_, want, bot_skill_name(skill));
+@@ -128,13 +144,18 @@
+         for (const sf::LevelSpawn& s : map_->spawns) list.push_back(&s);
+     const sf::LevelSpawn* pick = list[size_t(index) % list.size()];
+     if (p.bot && p.bot->skill == BotSkill::Target) {
+-        float best = -1;
+-        for (const sf::LevelSpawn* s : list) {
+-            float nearest = 1e30f;
+-            for (const auto& [id, o] : players_)
+-                if (!o.bot && !o.left && o.alive) nearest = std::min(nearest, eng::length(o.position - s->position));
+-            nearest += float(p.bot->rng.next() % 400);   // not every target on the same spot
+-            if (nearest > best) best = nearest, pick = s;
++        if (settings_.mode == Mode::Training) {
++            // The range's actor slots follow the map's spawn order: mannequin row, then lanes.
++            pick = list[size_t(p.slot) % list.size()];
++        } else {
++            float best = -1;
++            for (const sf::LevelSpawn* s : list) {
++                float nearest = 1e30f;
++                for (const auto& [id, o] : players_)
++                    if (!o.bot && !o.left && o.alive) nearest = std::min(nearest, eng::length(o.position - s->position));
++                nearest += float(p.bot->rng.next() % 400);   // not every target on the same spot
++                if (nearest > best) best = nearest, pick = s;
++            }
+         }
+     } else if (p.bot) {
+         // Round 13: a bot takes the point furthest from the soldiers already standing (the

@@ -1,0 +1,30 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -538,13 +538,14 @@
+     const float x = pn.x, y = pn.y, w = pn.w, h = pn.h;
+     panel(dl, x, y, w, h, nullptr);
+     const bool training = st.home_play == 2;
+-    heading(dl, g.head.x, y + lay::kHeadTitleY, training ? "PRACTICE" : "QUICK PLAY", training ? "Training" : "Quick Play");
++    heading(dl, g.head.x, y + lay::kHeadTitleY, training ? "TRAINING RANGE" : "QUICK PLAY", training ? "Training" : "Quick Play");
+     dl->AddLine(stage(x + lay::kPad, y + lay::kDividerY), stage(x + w - lay::kPad, y + lay::kDividerY), col(p.bevel, 0.8f), px(1.0f));
+     if (training) {
+         icon(dl, 2, x + 150, y + 280, 64.0f, col(p.text_dim), 2.6f);
+-        text(dl, font_display(), 44, x + 250, y + 222, col(p.text), "TARGET PRACTICE");
+-        text(dl, font_bold(), lay::kFontLabel - 1, x + 250, y + 292, col(p.text_dim), "LOCAL MAP  /  8 BOTS  /  NO TIMER");
+-        if (play_button("##training_play", g.play.x, g.play.y, g.play.w, g.play.h, "PLAY", true)) start_quick_play(app, Mode::Training, 8, 0, 0);
++        text(dl, font_display(), 44, x + 250, y + 222, col(p.text), "TRAINING RANGE");
++        text(dl, font_bold(), lay::kFontLabel - 1, x + 250, y + 292, col(p.text_dim), "SOLO  /  25 m AND 50 m LANES  /  WEAPON WALL  /  NO TIMER");
++        text(dl, font_bold(), lay::kFontLabel - 1, x + 250, y + 324, col(p.gold_bright), "NOTHING HERE COUNTS: NO RANK, NO STATS, NO K/D, NO SHOP.");
++        if (play_button("##training_play", g.play.x, g.play.y, g.play.w, g.play.h, "PLAY", true)) start_quick_play(app, Mode::Training, 1, 0, 0);
+         if (chip("##training_back", g.back.x, g.back.y, g.back.w, g.back.h, "BACK", nullptr, false, true, 10)) st.home_play = 0;
+         return;
+     }
+@@ -1501,7 +1502,7 @@
+                 reset_home_panels(st);
+                 st.home_br = true;
+             }
+-            if (mode_card("##tile_training", lg.training.x, lg.training.y, lg.training.w, lg.training.h, "TRAINING", "RANGE", "AIM PRACTICE  /  8 BOTS", 2, false)) {
++            if (mode_card("##tile_training", lg.training.x, lg.training.y, lg.training.w, lg.training.h, "TRAINING", "RANGE", "SOLO RANGE  /  NOTHING COUNTS", 2, false)) {
+                 reset_home_panels(st);
+                 st.home_play = 2;
+             }

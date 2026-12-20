@@ -1,0 +1,11 @@
+--- a/Shared/Game/Modes.cpp
++++ b/Shared/Game/Modes.cpp
+@@ -121,7 +121,7 @@
+         case Mode::Horror2: return m.horror2;
+         case Mode::Occupy: return m.occupy;
+         case Mode::Pirate: return m.pirate;
+-        case Mode::Training: return !m.horror && !m.horror2;
++        case Mode::Training: return m.id == "training_range";
+         case Mode::BattleRoyale: return !own;
+         default: return false;
+     }
