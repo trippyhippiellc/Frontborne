@@ -27,6 +27,6 @@
 +    // Gun Game (Server/Modes.cpp): put a soldier on the ladder gun at `index`, in hand now (Rearm).
 +    void gg_change_gun(Player& p, int index, double now);
 +    u32 gg_winner_ = 0;   // set by the kill with the last gun; the next check_round finishes the match
-     // Guns on the floor (proto::DropWeapon, PickUpWeapon): one put where `at` is, and the one at
+     // Guns on the floor (proto::DropWeapon, PickUpWeapon): one put down where `at` is, and the one at
      // a soldier's feet taken up (his own in that slot put down in its place).
      void drop_weapon(Player& p, int slot, u16 clip, u16 reserve, const eng::Vec3& at, double now);
