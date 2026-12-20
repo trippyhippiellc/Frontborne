@@ -3,24 +3,30 @@
 No bpy import here: this module also runs in plain Python 3 for tests and the
 LMA-only paths (fb_lma.py, fb_validate.py, fb_pack.py).
 
-Frame facts (checked against upstream OpenSF commit 9c3c278, Shared/SF/Model.cpp
-and the LMA files the game loads):
+Frame facts (checked against upstream OpenSF commit 9c3c278, Shared/SF/Model.cpp,
+Shared/SF/Model.hpp and the shipped M4A1 in weapon_001.sff):
 
   * LMA file frame for WEAPONS: +X along the barrel (muzzle is +X), +Y up,
-    +Z the shooter's right (the shipped `cartridge` socket sits on +Z, the
-    pack-gun tooling authors guns with Z = right).
+    +Z the shooter's LEFT.  -Z is the shooter's right: the shipped M4A1
+    `cartridge` (ejection) socket sits at -Z, and the engine's own conversion
+    puts it on the right side of the AK-74 (Model.hpp).
+  * Engine space (Model.hpp, WorldRenderer.cpp): +X right, +Y up, +Z forward.
+    Shared/SF/Model.cpp maps file -> engine with to_engine(x,y,z) = (-z, y, x).
+    So file +X (muzzle) -> engine +Z (forward) and file -Z -> engine +X
+    (right); file +Z lands on engine -X (left).  The map is a proper rotation,
+    so the file winding is the engine winding.  We never write engine space.
   * Game scale: weapons are drawn at 0.233 cm per native unit (derive_view_scale
     falls back to 0.233; the AK-74 is about 405 units / 94.3 cm).  Character
     pieces and props use 0.5 cm per unit.  1 weapon unit = 2.33 mm.
-  * Blender frame used by this pipeline (same as game/devconsole/blender):
-    metres, +X = muzzle / forward, +Z = up, -Y = the weapon's right side
-    (so +Y is the weapon's left side).  Transforms:
-        blender = ( f.x * s, -f.z * s,  f.y * s)
-        file    = ( b.x / s,  b.z / s, -b.y / s)        s = cm_per_unit / 100
-    This is a rotation about X by +90 degrees from file to Blender, so
-    handedness and triangle winding are kept.
-  * Engine: Shared/SF/Model.cpp maps file -> engine with to_engine(x,y,z) =
-    (-z, y, x) and multiplies by cm_per_unit.  We never write engine space.
+  * Blender frame used by this pipeline (same as game/devconsole/blender and the
+    M4A1 tools): metres, +X = muzzle / forward, +Z = up, +Y = the weapon's LEFT
+    side (-Y = right).  Blender is right-handed and the file frame is the
+    opposite handedness, so the conversion is a mirror (a swap of Y and Z):
+        blender = ( f.x * s,  f.z * s,  f.y * s)        s = cm_per_unit / 100
+        file    = ( b.x / s,  b.z / s,  b.y / s)
+    A mirror flips triangle winding: fb_export reverses every triangle's index
+    order and fb_import reverses it back, so faces stay outward and agree with
+    their vertex normals.  Rotation quaternions use quat_from_blender().
   * UVs: LMA u is right, v is down (v = 0 is the top row of the texture, D3D).
     Blender UV v = 1 - file v.
 
@@ -87,8 +93,10 @@ ENGINE_FACTS = {
     "scale_axes": {
         "weapon_cm_per_unit": WEAPON_CM_PER_UNIT,
         "character_prop_cm_per_unit": WORLD_CM_PER_UNIT,
-        "weapon_file_frame": "+X muzzle, +Y up, +Z shooter's right",
-        "engine_map": "to_engine(x,y,z) = (-z, y, x) * cm_per_unit",
+        "weapon_file_frame": "+X muzzle, +Y up, +Z shooter's left (-Z shooter's right; the shipped M4A1 cartridge socket is at -Z)",
+        "blender_frame": "+X muzzle, +Z up, +Y shooter's left (-Y right), metres",
+        "blender_to_file": "file = (b.x/s, b.z/s, b.y/s), s = cm_per_unit/100; a mirror, so triangle winding is reversed on export and on import",
+        "engine_map": "to_engine(x,y,z) = (-z, y, x) * cm_per_unit; engine is +X right, +Y up, +Z forward, so file -Z is engine right",
         "weapon_sockets": "flame (muzzle), cartridge (eject), Camera01, grip = gun root node (SF_B_root)",
         "view_place": "weapon .sfc bytes 267+14 hold f32 eye offset in file units; camera = -to_engine(place)*scale",
     },
@@ -227,31 +235,35 @@ def cm_to_metres(cm_per_unit: float) -> float:
 
 
 def to_file_point(p, metres_per_unit: float):
-    """Blender metres (X fwd, Z up, -Y right) -> LMA file native units."""
+    """Blender metres (X fwd, Z up, Y left, -Y right) -> LMA units (+X muzzle, +Y up, +Z left, -Z right)."""
     s = metres_per_unit
-    return (p[0] / s, p[2] / s, -p[1] / s)
+    return (p[0] / s, p[2] / s, p[1] / s)
 
 
 def to_blender_point(p, metres_per_unit: float):
-    """LMA file native units -> Blender metres (X fwd, Z up, -Y right)."""
+    """LMA units (+X muzzle, +Y up, +Z left, -Z right) -> Blender metres (X fwd, Z up, Y left, -Y right)."""
     s = metres_per_unit
-    return (p[0] * s, -p[2] * s, p[1] * s)
+    return (p[0] * s, p[2] * s, p[1] * s)
 
 
 def to_file_dir(v):
-    """Direction in Blender axes -> direction in file axes (no scale)."""
-    return (v[0], v[2], -v[1])
+    """Direction in Blender axes -> direction in file axes (no scale; the same mirror as points)."""
+    return (v[0], v[2], v[1])
 
 
 def to_blender_dir(v):
-    """Direction in file axes -> direction in Blender axes."""
-    return (v[0], -v[2], v[1])
+    """Direction in file axes -> direction in Blender axes (the same mirror as points)."""
+    return (v[0], v[2], v[1])
 
 
 def quat_from_blender(q):
-    """Blender quaternion (x,y,z,w) -> file-frame quaternion (axes rotated about X by -90 deg)."""
+    """Blender quaternion (x,y,z,w) -> file-frame quaternion for a mirrored frame.
+
+    The axis is mirrored (Y/Z swap) and the sense of rotation is negated because the
+    frame conversion is a reflection: (-x, -z, -y, w).
+    """
     x, y, z, w = q
-    return (x, z, -y, w)
+    return (-x, -z, -y, w)
 
 
 def quat_normalize(q):

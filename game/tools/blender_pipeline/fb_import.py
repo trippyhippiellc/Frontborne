@@ -5,10 +5,12 @@ Run inside Blender 4.x (headless):
   blender -b --factory-startup --python fb_import.py -- --lma gun.lma --out gun.blend --texture-dir art/
 
 What you get:
-  * metres, +X = muzzle/forward, +Z = up, -Y = the weapon's right side; the
-    scene keeps the LMA origin (for a shipped/template gun that is the pivot the
-    .sfc view config expects, so a replacement gun built over an imported one
-    keeps the first-person placement);
+  * metres, +X = muzzle/forward, +Z = up, +Y = the weapon's left side (-Y right);
+    the LMA file frame (+X muzzle, +Y up, +Z shooter's left) is the mirror of
+    Blender's frame, so faces are rewound on import and the round trip returns
+    the original Blender coordinates; the scene keeps the LMA origin (for a
+    shipped/template gun that is the pivot the .sfc view config expects, so a
+    replacement gun built over an imported one keeps the first-person placement);
   * one armature "FB_Rig_<name>" with one bone per LMA node (bind-pose head
     positions; bone local axes are Blender's, not the game's);
   * one mesh object per LMA mesh, named after its node (the engine draws the
@@ -155,9 +157,10 @@ def _build_mesh_object(model, mesh_i, mesh_def, arm_obj, mats, worlds, metres_pe
             vertex_weight_map.append((n_b[0] / l, n_b[1] / l, n_b[2] / l))
         for t in range(0, len(sub.get("indices", [])) - 2, 3):
             a, b, c = sub["indices"][t:t + 3]
-            faces.append((base + a, base + b, base + c))
+            # The file frame is a mirror of Blender's, so rewind the face.
+            faces.append((base + a, base + c, base + b))
             face_mats.append(used_mats.index(mat_i))
-            for k in (a, b, c):
+            for k in (a, c, b):
                 uv = sub["vertices"][k]["uv"]
                 loop_uvs.append((float(uv[0]), 1.0 - float(uv[1])))
                 loop_normals.append(vertex_weight_map[base + k])
