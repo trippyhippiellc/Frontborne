@@ -10,7 +10,7 @@
 // reticle, skin and charm are cosmetic slots: their parts change no stats and do not count toward
 // the gameplay part limit (gunsmith_part_limit(mode), default 5, per-mode overridable in the JSON).
 //
-// Stats (all part changes are percent deltas; positive means better for the player):
+// Stats (all part changes are percent deltas; positive always means better for the player):
 //   damage, accuracy, recoil_control, mobility, handling, ads_time, reload_time, magazine_capacity.
 // compute_gun_stats() is the one place where base stats and parts are combined: it sanitizes the
 // kit, sums each stat's percent deltas in slot order, applies the total once, clamps, and rounds
@@ -395,7 +395,7 @@ inline AttachKit roll_br_kit(const WeaponDef& w, u32& rng, int limit = kGunsmith
         const AttachDef* pick = nullptr;
         int count = 0;
         for (const AttachDef& a : attach_table()) {
-            if (size_t(a->slot) != i || a.cosmetic || a.change_count == 0 || !attach_fits(a, w)) continue;
+            if (size_t(a.slot) != i || a.cosmetic || a.change_count == 0 || !attach_fits(a, w)) continue;
             ++count;
             if (state % u32(count) == 0) pick = &a;
         }
