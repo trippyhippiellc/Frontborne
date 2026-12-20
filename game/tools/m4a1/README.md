@@ -36,7 +36,10 @@ py -3 game/tools/m4a1/install_m4a1.py --data <data folder> --check --require-dds
 
 `m4_build.py` writes `game/assets/m4a1/m4a1_geometry.blend` and `geometry_inventory.json`.
 `m4_finish.py` reads the geometry, builds the rig and actions, exports `sf_a_g_m4a1.lma` and
-bakes its own PBR maps for the `.blend`.
+bakes its own PBR maps for the `.blend`. The LMA uses the shipped gun frame: +X forward,
++Y up, +Z left of the shooter (the cartridge socket is on -Z, the shooter's right). Its
+sockets are `flame` (muzzle), `cartridge` (ejection port) and `sight` (rear-sight line,
+66 mm above the bore axis).
 `build_final_dds.py` reads the real UV layout and role tags from `m4a1.blend`, replaces the
 exported diffuse atlas `export/sf_a_g_m4a1_hi.png` with the model-bake atlas, and writes
 `export/sf_a_g_m4a1_hi.dds`. It removes any old DDS first and fails if it cannot write a

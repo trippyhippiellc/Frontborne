@@ -7,6 +7,13 @@ shipping diffuse texture. `Build M4A1.cmd` now runs `m4_build.py`, `m4_finish.py
 model-bake PNG. The installer packs the DDS when present and `--require-dds` (used by the
 build) refuses a missing DDS. Binary asset files are still not committed to `main`.
 
+The LMA export now matches the shipped gun frame: +X forward, +Y up, +Z left of the
+shooter (cartridge socket on -Z), with face winding reversed for the reflection. It adds a
+`sight` socket at the rear-sight aperture, 66 mm above the bore axis. Rebuilt LMA:
+1,118,451 B, 11 nodes, 8 meshes, 26,760 tris, 22,075 verts, SHA-256
+`2e35c95ea22bf9b9e78db14b435ec2c7cc86b800a6322d675aa225dbc9a8fb22`. The DDS atlas is
+unchanged because the geometry and UV layout did not change.
+
 ## Engine fact
 
 `ps_model` in `Client/Source/Shaders/world.hlsl` samples **one diffuse `Texture2D` at `t0`**
@@ -52,7 +59,7 @@ Expected band-atlas PNG SHA-256 (stdlib PNG writer; DDS hash above is unchanged)
 
 Blender 4.5.18 headless ran the committed pipeline scripts on this workspace:
 `m4_build.py` (64 parts, 26,760 tris) then `m4_finish.py` (saved `m4a1.blend`, exported
-`game/assets/m4a1/export/sf_a_g_m4a1.lma` = 1,118,255 B, 8 meshes, 26,760 tris, 10 nodes).
+`game/assets/m4a1/export/sf_a_g_m4a1.lma` = 1,118,451 B, 8 meshes, 26,760 tris, 11 nodes).
 From the final `m4a1.blend`, each mesh object's `fb_role` was copied to a `ROLE_<role>`
 material and the 64 objects were exported to one OBJ (1,000 mm per BLEND unit, so
 `--unit-mm 1000`). Baked with:
