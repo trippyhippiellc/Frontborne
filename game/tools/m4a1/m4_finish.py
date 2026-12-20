@@ -10,8 +10,9 @@ Writes  game/assets/m4a1/m4a1.blend                 editable master (materials, 
         game/assets/m4a1/m4a1_manifest.json          stats for the checks / installer
 
 Frame: modelling is Blender (X muzzle, Y left, Z up, mm).  The engine LMA frame is
-X forward, Y up, Z right of the shooter (same as game/tools/gunremake/remake_lib.py), so
-file = (x, z, -y) / 2.33.  That mapping is a proper rotation (no winding flip).
+X forward, Y up, Z left of the shooter (the shipped M4A1 convention: +Z is left, its
+cartridge socket is at negative Z), so file = (x, z, y) / 2.33.  That mapping is a
+reflection, so face winding is reversed on export.
 """
 from __future__ import annotations
 
@@ -52,7 +53,8 @@ BONES = {
 }
 SOCKETS = {
     'flame': (470.0, 0.0, 0.0),              # muzzle (front-most point, bore axis)
-    'cartridge': (136.0, -16.5, 2.0),        # ejection port, right side
+    'cartridge': (136.0, -16.5, 2.0),        # ejection port, shooter's right (Blender -Y)
+    'sight': (29.0, 0.0, 66.0),              # rear-sight aperture, 66 mm above the bore axis
 }
 
 # procedural role materials: base sRGB-ish linear colour, roughness, metallic, wear amount
@@ -537,8 +539,12 @@ def build_actions(rig):
 
 # ── LMA export ─────────────────────────────────────────────────────────────────
 def to_file(v_mm):
-    """Blender mm (x muzzle, y left, z up) -> engine LMA units (x fwd, y up, z right)."""
-    return (v_mm[0] * U_PER_MM, v_mm[2] * U_PER_MM, -v_mm[1] * U_PER_MM)
+    """Blender mm (x muzzle, y left, z up) -> engine LMA units (x fwd, y up, z left).
+
+    Matches the shipped guns: +Z is the shooter's left, -Z the right.  This mapping
+    is a reflection, so export_lma() reverses the triangle winding.
+    """
+    return (v_mm[0] * U_PER_MM, v_mm[2] * U_PER_MM, v_mm[1] * U_PER_MM)
 
 
 def export_lma(meshes, arm_actions):
@@ -550,12 +556,12 @@ def export_lma(meshes, arm_actions):
         {'name': 'SF_B_root', 'parent': '', 'pos': (0.0, 0.0, 0.0), 'rot': (0.0, 0.0, 0.0, 1.0), 'scale': (1.0, 1.0, 1.0)},
     ]
     for sname, sp in SOCKETS.items():
-        nodes.append({'name': sname, 'parent': 'SF_B_root', 'pos': tuple(c * U_PER_MM for c in (sp[0], sp[2], -sp[1])),
+        nodes.append({'name': sname, 'parent': 'SF_B_root', 'pos': to_file(sp),
                       'rot': (0.0, 0.0, 0.0, 1.0), 'scale': (1.0, 1.0, 1.0)})
     node_index = {n['name']: i for i, n in enumerate(nodes)}
     for bname, piv in BONES.items():
         node_index[bname] = len(nodes)
-        nodes.append({'name': bname, 'parent': 'SF_B_root', 'pos': tuple(c * U_PER_MM for c in (piv[0], piv[2], -piv[1])),
+        nodes.append({'name': bname, 'parent': 'SF_B_root', 'pos': to_file(piv),
                       'rot': (0.0, 0.0, 0.0, 1.0), 'scale': (1.0, 1.0, 1.0)})
 
     meshes_out = []
@@ -587,13 +593,14 @@ def export_lma(meshes, arm_actions):
                         co = me.vertices[vi].co
                         lx, ly, lz = co.x * 1000.0 - piv[0], co.y * 1000.0 - piv[1], co.z * 1000.0 - piv[2]
                         pos = to_file((lx, ly, lz))
-                        nrm = (n.x, n.z, -n.y)
+                        nrm = (n.x, n.z, n.y)
                         out_i = len(verts_out)
                         cache[key] = out_i
                         verts_out.append({'original': out_i, 'pos': pos, 'normal': nrm, 'uv': (u, 1.0 - v)})
                         all_pos.append((pos[0] + piv_file[0], pos[1] + piv_file[1], pos[2] + piv_file[2]))
                     tri_idx.append(out_i)
-                idx_out.extend(tri_idx)
+                # (x, z, y) is a reflection: reverse the winding so faces stay outward.
+                idx_out.extend((tri_idx[0], tri_idx[2], tri_idx[1]))
         tri_total += len(idx_out) // 3
         meshes_out.append({'node': node_index[bone], 'original_vertices': len(verts_out),
                            'submeshes': [{'material': 0, 'vertices': verts_out, 'indices': idx_out}]})
@@ -618,7 +625,7 @@ def export_lma(meshes, arm_actions):
         'lma': 'export/sf_a_g_m4a1.lma', 'lma_bytes': len(blob),
         'nodes': [n['name'] for n in nodes],
         'sockets': {n['name']: n['pos'] for n in nodes if n['name'] in SOCKETS},
-        'component_bones': {k: [round(c * U_PER_MM, 4) for c in (p[0], p[2], -p[1])] for k, p in BONES.items()},
+        'component_bones': {k: [round(c, 4) for c in to_file(p)] for k, p in BONES.items()},
         'bounds_units': {'lo': [round(c, 4) for c in lo], 'hi': [round(c, 4) for c in hi],
                          'length_mm': round((hi[0] - lo[0]) * 2.33, 1), 'height_mm': round((hi[1] - lo[1]) * 2.33, 1)},
         'triangles': tri_total, 'part_meshes': len(meshes_out),
