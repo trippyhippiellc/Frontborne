@@ -162,14 +162,14 @@ never replaces a shipped texture.
 
 ### Fresh apply
 
-A fresh `git clone --depth 1` of `main` was prepared with the pinned OpenSF upstream
-(`9c3c278dea08123c8a09a86f727b7e836c855f57`) and the same copies `Get-Source.ps1` makes
-(`fork/home/Home.cpp.*` joined, `fork/devcontent/*` into `Shared/Game`, `fork/online/*` into
-shared/client paths, `Servers.cpp` joined, `Transitions.cpp` copied), then
-`python3 fork/Apply-Fork.py <game>` was run. **Result: exit 0, "Fork applied (N files written)".**
-In that fresh tree `gen_remakes.py` and `check_remakes.py --lma-check /tmp/lma_check` were run
-with the same results as above. (Exact fresh-tree count is recorded in the final commit message
-and below after the run.)
+A fresh `git clone --depth 1` of `main` (commit `081a96f`) was prepared with the pinned OpenSF
+upstream (`9c3c278dea08123c8a09a86f727b7e836c855f57`) and the same copies `Get-Source.ps1` makes
+(252 upstream files copied; `vendor/` and `Client/Content/fidelity` moved; `fork/home/Home.cpp.*`
+joined, `fork/devcontent/*` into `Shared/Game`, `fork/online/*` into shared/client paths,
+`Servers.cpp` and `Transitions.cpp` written), then `python3 game/fork/Apply-Fork.py <repo>/game`
+was run. **Result: exit 0, "Fork applied (492 files written)".** In that fresh tree
+`gen_remakes.py` exited 0 with the same six models, and `check_remakes.py --lma-check /tmp/lma_check`
+reported **369 checks, 0 failures** (archive 7,796,161 bytes, 12 files, sha256 48c358678f6c24d3).
 
 ## Still not verified / what to confirm on Windows
 
