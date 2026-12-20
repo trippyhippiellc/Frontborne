@@ -49,6 +49,10 @@ def build_one(gid, out_dir, write=True):
     assert abs(muzzle[1]) < 0.01 and abs(muzzle[2]) < 0.01, f"{gid}: muzzle is off the bore axis"
     assert abs((hi[0] - lo[0]) - meta["length_mm"]) < 6.0, \
         f"{gid}: {hi[0] - lo[0]:.1f} mm long, expected {meta['length_mm']}"
+    assert abs(sight_y - meta["sight_y"]) < 0.05, f"{gid}: sight_y {sight_y} != {meta['sight_y']}"
+    assert (hi[0] - lo[0]) > (hi[1] - lo[1]) and (hi[0] - lo[0]) > (hi[2] - lo[2]), \
+        f"{gid}: length is not the largest dimension (orientation check)"
+    assert muzzle[0] > 0.0 and eject[2] > 0.0, f"{gid}: muzzle must be +X and ejection port on +Z"
     part_tris = mb.part_tris()
     assert all(part_tris.get(p, 0) > 0 for p in meta["parts"]), f"{gid}: a listed part has no triangles"
 
@@ -78,6 +82,7 @@ def build_one(gid, out_dir, write=True):
         "nodes": [n["name"] for n in back["nodes"]],
         "muzzle_node_mm": [round(c, 2) for c in muzzle], "eject_node_mm": [round(c, 2) for c in eject],
         "sight_y_mm": round(sight_y, 2),
+        "facing": "+X (muzzle forward), +Y up, +Z right of shooter",
         "material_layer": layer_of(meta),
         "triangles": tris, "vertices": verts, "lma": stats,
         "parts": part_tris,

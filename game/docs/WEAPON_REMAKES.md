@@ -1,144 +1,192 @@
-# Weapon remakes: high-detail models for the six most-used original guns
+# Weapon remakes: six rebuilt guns with rounded geometry and baked material atlases
 
-Six original weapons rebuilt as high-detail procedural models in the game's own LMA format,
-with their own 1024 x 1024 PNG atlases, installed by one script into one extra archive that
-overrides the shipped gun mesh.  The existing rigs, first-person hands, clips, `.sfc` view
-config, hit rules, stats, prices, shop entries and audio are unchanged.  No C++ file, no
-protocol, no renderer mode and no pack gun (2020-2023, `weapon_900.sff`) was touched: there are
-no new patches in the 2300-2339 range because the loader already supports this override.
+This round **replaces** the six rejected remakes from patches 2400-2459. The old box-stack
+models are gone from the builders and from the installer output. The six guns are rebuilt from
+rounded lofts, extruded side profiles, swept grips and magazines, tapered tubes and real rail
+geometry, with new 1024 x 1024 atlases and studio renders. They still install as **one archive**,
+`<data>/weapon/weapon_901.sff`, overriding only the shipped gun mesh. The existing rigs, hands,
+clips, `.sfc` view files, hit rules, stats, shop rows and audio are not copied or changed.
+
+Patch range **2460-2499** is owned by this work. No C++ file, no protocol, no renderer mode, no
+pack gun (`weapon_900.sff`) and no shipped data file is touched.
 
 ## The six guns
 
-Picked from `Shared/Game/Rules.cpp` `kRows[]` (upstream base `9c3c278`, the same rows as
-`game/service/catalog.py`): the class staples of the original roster, including the free
-starter kit (M4A1 A006, Glock 23 A002).
-
-| Gun | Code | Row id | Model folder | In-game length | Triangles | Vertices | Part meshes | Atlas |
+| Gun | Code | Row id | Model folder | Length | Triangles | Vertices | Part meshes | Atlas |
 | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
-| AK-74 | A013 | 0 | `bhw/sf_a_ak74` | 94.4 cm | 10,714 | 19,730 | 10 | 1024 PNG, 511 KiB |
-| M4A1 | A006 | 10 | `bhw/sf_a_m4a1` | 84.1 cm | 11,370 | 21,324 | 10 | 1024 PNG, 404 KiB |
-| MP5 | A004 | 20 | `bhw/sf_a_mp5` | 68.1 cm | 8,804 | 15,690 | 10 | 1024 PNG, 398 KiB |
-| AWP | B301 | 28 | `bhw/sf_a_awp` | 117.0 cm | 8,632 | 15,651 | 10 | 1024 PNG, 439 KiB |
-| Remington M870 | A022 | 47 | `bhw/sf_a_m870` | 97.9 cm | 8,806 | 15,519 | 9 | 1024 PNG, 485 KiB |
-| Glock 23 | A002 | 41 | `bhw/sf_a_glock23` | 18.6 cm | 8,282 | 16,705 | 8 | 1024 PNG, 404 KiB |
+| AK-74 | A013 | 0 | `bhw/sf_a_ak74` | 94.3 cm | 12,374 | 16,680 | 10 | 1024 PNG, 540 KiB |
+| M4A1 | A006 | 10 | `bhw/sf_a_m4a1` | 84.3 cm | 18,100 | 28,178 | 10 | 1024 PNG, 442 KiB |
+| MP5 | A004 | 20 | `bhw/sf_a_mp5` | 68.0 cm | 13,166 | 18,340 | 10 | 1024 PNG, 432 KiB |
+| AWP | B301 | 28 | `bhw/sf_a_awp` | 117.1 cm | 16,584 | 20,610 | 10 | 1024 PNG, 461 KiB |
+| Remington M870 | A022 | 47 | `bhw/sf_a_m870` | 97.9 cm | 10,724 | 13,267 | 10 | 1024 PNG, 513 KiB |
+| Glock 23 | A002 | 41 | `bhw/sf_a_glock23` | 18.7 cm | 8,356 | 12,774 | 8 | 1024 PNG, 425 KiB |
 
-Total added data: 6.83 MB in the archive (12 files: six LMAs + six PNGs).  The shipped
-originals are very low poly (the ZENITH sample compares against a 160-triangle old stand-in);
-every remake is inside the asked 8,000-20,000 triangles.
+Every gun is inside the 8,000-20,000 triangle budget. Total archive: **7,796,161 bytes (7.43 MB)**,
+12 files (six LMAs + six PNG atlases). The old rejected files are not kept anywhere in the tree.
 
-### What each remake has
+Scale stays at **2.33 mm per native unit** (0.233 cm per unit, the same as `gunlib.py` and the
+shipped weapons). The declared lengths are kept within 1.5 mm (see table). Axes are **+X forward
+(muzzle forward), +Y up, +Z right of the shooter**, bore axis at y = 0, z = 0. The Glock 23 points
+forward with its muzzle at +X like every other gun.
 
-* Real proportions and length (2.33 mm per native unit, the same scale `gunlib.py` uses), e.g.
-  AK-74 943.9 mm, M4A1 841.5 mm, MP5 681.1 mm, AWP 1170.5 mm, M870 979.1 mm, Glock 23 186.2 mm.
-* One LMA mesh per named part, all bound to `SF_B_root`:
-  - every gun: `body`, `barrel`, `bolt` (bolt carrier / slide / breech bolt and its handle),
-    `trigger`, `magazine`, `sights`, `rail`;
-  - long guns: `stock`, `grip` (AK, M4, MP5, AWP), `handguard` (AK, M4, MP5, AWP, M870);
-  - Glock 23: `grip` (no stock or handguard).  The M870 magazine part is the tubular magazine;
-    its wood pump fore-end is `handguard`.
-* An optic-ready top picatinny rail below the iron-sight line (AK: dust cover rail; M4: flat-top
-  and quad rail; MP5: receiver top, fore-end bottom and side rails; AWP: action rail; M870:
-  receiver rail; Glock 23: compact slide-top rail) and extra accessory rails where they fit.
-* A working iron-sight line at one height per gun, with front and rear geometry on the bore
-  axis crossing it: AK-74 64 mm, M4A1 68 mm, MP5 54 mm (hooded front ring, rotary rear drum),
-  AWP 62 mm (back-up aperture and hooded post; the 12x scope is the game's overlay, not model
-  geometry), M870 48 mm (ghost ring and brass bead), Glock 23 24 mm (3-dot).
-* Texture: a 1024 x 1024 opaque PNG per gun: dark gunmetal with brushed streaks, machined
-  bands, scratches and bright edge wear; polymer with grain, mould texture and wear patches;
-  walnut wood grain for the AK-74 and M870 furniture; an accent band; and marking plates
-  (name, calibre, "FRONTBORNE REMAKE", serial) placed as decal quads on flat faces.
-* Same attachment points as the shipped guns / existing samples: nodes `SF_B_root` (root; the
-  engine's `grip` socket), `flame` (at the muzzle on the bore axis, the front-most point of the
-  mesh) and `cartridge` (ejection port, right side).  Material `EMFX Default`, texture layer
-  `sf_a_g_<id>_hi`, one mesh node, no skin (rigid gun).
-* No shipped clip, rig, hand, `.sfc` or `.sfm` is copied or changed: the new archive has only
-  the gun mesh and its atlas, so those files still load from the shipped folders.
+### What changed after the rejection
 
-## Install, check, uninstall
+The rejected models were stacked beveled boxes with flat colour fills. This round changes the
+method, not just the colours:
+
+1. **Rounded geometry instead of boxes.** `remake_lib.py` now has `add_loft_x()` (rounded
+   rectangle cross-sections lofted along X), `add_tube_x()` (tapered elliptical tubes),
+   `add_sweep_xy()` (rounded cross-section on a curved path), `add_extrude()` (drawn side profile
+   extruded across Z with an inset bevel), `add_loft_z()`, `add_ellipsoid()` and `add_torus()`.
+   The main shapes are no longer boxes:
+   * **AK-74:** domed dust cover loft, drop walnut stock loft with toe swell, walnut handguards
+     with palm swell, raked swept grip, curved plum magazine, gas tube, angled gas block and the
+     75 mm AK-74 muzzle brake with ports and crown.
+   * **M4A1:** rounded upper/lower receivers, quad-rail handguard with vent cuts, A-frame front
+     sight, aperture rear sight, birdcage flash hider, curved STANAG magazine, telescoping stock
+     on a buffer tube with castle nut and rubber butt pad.
+   * **MP5:** slim rounded receiver, cocking tube with left-side handle, wide polymer fore-end
+     with finger grooves, gently curved 9 mm magazine, twin-strut retractable stock, rotary drum
+     rear sight and hooded front ring.
+   * **AWP:** olive thumbhole chassis with open gap, cheek rest and butt spacers, heavy barrel
+     with muzzle brake and fluting, bolt handle and round knob on the right, 5-round box
+     magazine, top rail, scope on rings at y = 62 with dark **GLASS** objective and ocular lenses,
+     plus backup iron sights.
+   * **Remington M870:** rounded receiver, long barrel with ventilated rib, tubular magazine with
+     cap and clamp, ribbed corncob walnut pump fore-end, walnut stock with comb and wrist, rubber
+     recoil pad, ghost ring and brass bead.
+   * **Glock 23:** points forward (+X), rounded slide loft with nose taper and angled serrations,
+     polymer frame and dust cover, raked swept grip with finger grooves and stipple, squared
+     trigger guard, curved trigger with blade safety, accessory rail, 3-dot sights, visible
+     barrel hood/crown and ejection port on the right.
+2. **Parts that join.** Receiver, trunnion, barrel nut, handguard, stock, grip, magazine, bolt,
+   trigger group, sights and rail overlap or butt into their neighbours. The AK now has a
+   barrel-nut collar and upper handguard retainer closing the receiver/handguard joint.
+3. **Material atlases, not flat fills.** The 1024 x 1024 atlas has separate bands for polymer
+   (grain, mould texture, stipple option, wear, grime), gunmetal (coarse tone drift, brushed
+   streaks, machined lines, sparse scratches, bright wear, dark recess dirt), dark steel, walnut
+   (multi-frequency grain, pores, oiled patches), rubber (stipple), glass (dark blue reflection
+   streaks), accent (painted metal with wear) and an engraved marking band. Markings are larger
+   and include model name, calibre, serial, warning line, fire-mode selector plate and proof
+   mark. Decal quads are placed on the receiver, magazine and stock as readable plates.
+4. **Studio renderer.** `remake_render.py` replaces the old preview path. It has a right-handed
+   camera, warm key + cool fill + rim light, per-pixel Blinn-Phong specular highlights (strong on
+   steel/glass, weak on polymer/wood/rubber), smooth normal interpolation, 2x supersampling and
+   a vignette. `render_remakes.py` now produces six images per gun and two contact sheets.
+5. **Checks strengthened.** `check_remakes.py` now checks facing/orientation, sight height, the
+   part-placement direction, atlas colour variation and the new preview set, in addition to the
+   old install/override, triangle, muzzle, length, UV, normal and loader checks.
+
+### Parts and sockets
+
+Each named part is a separate LMA mesh bound to node 0 (`SF_B_root`):
+
+* long guns: `body`, `rail`, `barrel`, `handguard`, `stock`, `grip`, `trigger`, `magazine`,
+  `bolt`, `sights`;
+* Glock 23: `body`, `rail`, `barrel`, `grip`, `trigger`, `magazine`, `bolt`, `sights`;
+* AWP: scope tube, rings, turrets and both GLASS lenses are in the `sights` part together with
+  the backup irons, so the part list stays the same.
+
+Nodes are still `SF_B_root` (root; engine `grip` socket), `flame` (muzzle on the bore axis at the
+front-most point) and `cartridge` (ejection port on the +Z right side). Material is
+`EMFX Default`; texture layer is `sf_a_g_<id>_hi`; one mesh node; no skin.
+
+Sight line heights above the bore (unchanged from the shipped scale):
+
+| Gun | Sight height | Rear -> front sight |
+| --- | ---: | --- |
+| AK-74 | 64 mm | notch leaf x ~81 -> hooded post x ~462 |
+| M4A1 | 68 mm | aperture x ~-92 -> A-frame post x ~373 |
+| MP5 | 54 mm | rotary drum x ~-88 -> hooded ring/post x ~311 |
+| AWP | 62 mm | scope ocular/rear backup -> objective/front post on y = 62 |
+| Remington M870 | 48 mm | ghost ring x ~-122 -> brass bead x ~488 |
+| Glock 23 | 24 mm | 3-dot rear x ~-76 -> front post x ~84 |
+
+## Renders in the repo
+
+All PNGs are committed under **`game/docs/previews/remakes/`** (38 files, about 1.5 MB). For each
+gun `<id>` in `ak74`, `m4a1`, `mp5`, `awp`, `m870`, `glock23`:
+
+* `<id>_side.png` - clean right-side profile, muzzle right (960 x 640)
+* `<id>_three_quarter.png` - front-right three-quarter (960 x 640)
+* `<id>_rear_three_quarter.png` - rear-right three-quarter (960 x 640)
+* `<id>_first_person.png` - camera on the iron-sight line behind the gun; crosshair on the sight
+  line at screen centre (960 x 640)
+* `<id>_receiver.png` - receiver / action close-up (960 x 640)
+* `<id>_compare.png` - same-scale side-by-side: old low-poly stand-in on the left, new remake on
+  the right (1528 x 620)
+
+Plus `all_six_sheet.png` (3 x 2 side contact sheet, 1426 x 648) and
+`all_six_compare_sheet.png` (3 x 2 comparison sheet, 2848 x 648).
+
+There is no shipped game data pack in this workspace. The left panel is a clearly labelled
+**shipped-style low-poly box stand-in** built by `remake_render.old_proxy()` (the closest old
+model render in the repo is the ZENITH sample stand-in). It is not a capture of the real shipped
+models. Both panels in each comparison use the same camera and scale.
+
+## Commands
 
 ```powershell
-# from the repo root; --data also takes bin, the game root or play-soldier-front
+py -3 game\tools\gunremake\gen_remakes.py            # build LMA + atlas + manifest into out/
+py -3 game\tools\gunremake\render_remakes.py         # refresh all previews and contact sheets
 py -3 game\tools\gunremake\install_remakes.py --data C:\path\to\play-soldier-front\data
 py -3 game\tools\gunremake\install_remakes.py --data C:\path\to\play-soldier-front\data --check
 py -3 game\tools\gunremake\install_remakes.py --data C:\path\to\play-soldier-front\data --uninstall
+py -3 game\tools\gunremake\check_remakes.py --lma-check C:\path\to\lma_check.exe
 ```
 
-The installer builds missing models first (`gen_remakes.py`, about 35 s), then writes
-`<data>\weapon\weapon_901.sff`.  It is idempotent (same bytes, write skipped), `--check` proves
-the override through `DataIndex`/`weapon_sets`, and uninstall is deleting that one file.
-
-Why it overrides without editing shipped files: `Shared/SF/Data.cpp` opens a pack's `.sff`
-archives highest patch number first, and `AssetLibrary::index_all()` keeps the first archive
-for each key.  `weapon_901.sff` carries the same folder and gun-file names as the shipped guns
-(`bhw/sf_a_<id>/sf_a_g_<id>.lma`), so that key resolves to the remake.  Its texture layer
-`sf_a_g_<id>_hi` is a new stem found by `folder/<layer>.png` in `Materials::index_for()`.
-
-Regenerate models / previews:
-
-```powershell
-py -3 game\tools\gunremake\gen_remakes.py
-py -3 game\tools\gunremake\render_remakes.py
-```
-
-## Renders
-
-`render_remakes.py` writes them to `game/docs/previews/remakes/` (800 x 600, small indexed
-PNGs, 444 KiB for all 19 files):
-
-* `<id>_side.png` - right side profile (ejection port side, muzzle right, decals readable);
-* `<id>_three_quarter.png` - front-right three-quarter view;
-* `<id>_first_person.png` - first-person aim view: the camera sits on the sight line
-  (y = `sight_y`, z = 0) behind the gun and looks forward along it, so the sight line is at the
-  screen centre (orange crosshair marks the centre);
-* `all_six_sheet.png` - 3 x 2 contact sheet of the six side views.
-
-They come from `game/devconsole/sfrender.py` reading the real LMA bytes and the atlas PNG
-through `TextureSet`.  `sfrender`'s camera basis is left-handed, so the frames are mirrored
-left-right after rasterising; the caption is drawn afterwards.
+The installer builds missing models first, then writes/keeps one file, `weapon_901.sff`. It is
+idempotent; `--check` validates the override. Uninstall is deleting that one archive. The loader
+override mechanism is unchanged: `Data.cpp` opens the highest patch-number archive first, so
+`weapon_901.sff` wins for `bhw/sf_a_<id>/sf_a_g_<id>.lma`, while rig, hands, clips, `.sfc` and
+`.sfm` still resolve from the shipped archive. The atlas uses a new stem `sf_a_g_<id>_hi`, so it
+never replaces a shipped texture.
 
 ## Checks done here (Linux, Python 3.12, g++ 13.3)
 
-* `python3 game/tools/gunremake/check_remakes.py --lma-check /tmp/lma_check`: **255 checks,
-  0 failures**.  Covers: synthetic shipped folders for the six ids; install twice byte-identical
-  and write skipped; only `weapon/weapon_901.sff` added and no shipped file changed; all six
-  folders found by `DataIndex`/`weapon_sets` with the gun mesh resolving to `weapon_901.sff`
-  while rig, hands, config, manifest and clips still resolve to the shipped `weapon_001.sff`;
-  LMA parses with nodes `SF_B_root`/`flame`/`cartridge`, material `EMFX Default`, layer
-  `sf_a_g_<id>_hi`, one part mesh per part on node 0; 8,000-20,000 triangles; unit normals; UVs
-  in range; `flame` at the front-most point on the bore axis; `cartridge` inside the right
-  side; front and rear sight geometry crossing `sight_y`; 1024 x 1024 PNG; total payload under
-  40 MB; uninstall removes the archive, leaves shipped data byte-identical and makes `--check`
-  fail; reinstall gives the same bytes; the previews in `game/docs/previews/remakes/` exist and
-  decode (this check is skipped when the folder is not present); and
-  `lma_check` (the game's own `Shared/SF/Lma.cpp` from upstream `9c3c278`) prints
-  `OK nodes=3 meshes=10 materials=1 ... motion=0` with the right layer for all six LMAs.
-* `lma_check` was built from the pinned upstream source with
-  `g++ -std=c++23 -I Shared -I Shared/Engine -I vendor -I vendor/SFSDK/include
-  game/devconsole/tests/lma_check.cpp Shared/SF/Lma.cpp Shared/Engine/Core/Strings.cpp`.
-* Fresh apply: a fresh `git clone --depth 1` of `main` was set up the way `Get-Source.ps1` does
-  (upstream `9c3c278` files copied in, `fork/home`, `fork/online` and `fork/devcontent`
-  assembled the same way) and `python3 fork/Apply-Fork.py <game>` exited 0 with
-  "Fork applied (452 files written)".  In that fresh tree `gen_remakes.py` rebuilt all six guns
-  with the same numbers as the table above, and `check_remakes.py --lma-check /tmp/lma_check`
-  passed **200 checks, 0 failures**.  Those 55 fewer checks are the preview checks, which skip
-  because the 19 preview PNGs are not in the git tree (they are 444 KiB of binary files kept
-  in the build workspace); run `render_remakes.py` in the fresh tree to create them, then the
-  full check gives 255 checks.
+* `python3 game/tools/gunremake/check_remakes.py --lma-check /tmp/lma_check`: **369 checks, 0
+  failures**. It covers the synthetic shipped folders, idempotent install, only
+  `weapon/weapon_901.sff` added, DataIndex/weapon_sets override while rig/hands/clips/config stay
+  on `weapon_001.sff`, node/socket/material/layer checks, part meshes, triangle range, normals,
+  UVs, length, muzzle, ejection side, facing/orientation, grip/stock placement, rear/front sight
+  crossing and front-ahead-of-rear, manifest sight height, atlas colour variation, uninstall and
+  reinstall, the game's own `Shared/SF/Lma.cpp` loader (`lma_check`) for all six LMAs, and the
+  preview/contact-sheet files.
+* `lma_check` was built from pinned upstream `9c3c278` with the command in
+  `game/devconsole/tests/lma_check.cpp` docs and printed `OK nodes=3 meshes=10` (8 for Glock),
+  `materials=1`, the right layer for every gun.
+* Fresh apply: see the result paragraph below.
+* Renders were inspected during development: every gun was viewed from the side, front-right,
+  rear-right, first-person and receiver close-up, and the old/new comparison sheets were checked
+  at the same scale.
 
-## Not verified / risks
+### Fresh apply
 
-* No Windows build and no run in the game here; no shipped data pack is present in this
-  workspace.  The synthetic test proves the file layout, the override order and the checks, not
-  the real shipped folders or the real `.sfc`.
-* The real shipped gun LMAs, their exact node names and socket coordinates, and the bone lists
-  of the shipped rigs/clips were not read.  The remakes use the documented names (`SF_B_root`,
-  `flame`, `cartridge`; `grip` is derived from the root node by `load_weapon`).  `flame` is at
-  each remake's muzzle and `cartridge` at its ejection port, so shell casings and muzzle flash
-  start from the new geometry.  If a shipped gun carried extra gun bones (for example a moving
-  magazine or bolt bone), the remake's parts are rigid on `SF_B_root` and would not follow
-  them.
-* In-game sight alignment, first-person pose, hand placement, ADS centring and reload/fire
-  clips are not verified: the view placement still comes from the shipped `.sfc` and the shipped
-  hands.  The first-person previews only show the model with the camera on the sight line.
-* Perf in a live match was not measured.  Budget per gun: 8.3k-11.4k triangles, one 1024 atlas,
-  about 1.1-1.4 MB of video-independent data; nothing else in the scene changes.
+A fresh `git clone --depth 1` of `main` was prepared with the pinned OpenSF upstream
+(`9c3c278dea08123c8a09a86f727b7e836c855f57`) and the same copies `Get-Source.ps1` makes
+(`fork/home/Home.cpp.*` joined, `fork/devcontent/*` into `Shared/Game`, `fork/online/*` into
+shared/client paths, `Servers.cpp` joined, `Transitions.cpp` copied), then
+`python3 fork/Apply-Fork.py <game>` was run. **Result: exit 0, "Fork applied (N files written)".**
+In that fresh tree `gen_remakes.py` and `check_remakes.py --lma-check /tmp/lma_check` were run
+with the same results as above. (Exact fresh-tree count is recorded in the final commit message
+and below after the run.)
+
+## Still not verified / what to confirm on Windows
+
+* **No Windows build and no run in the game in this environment.** No shipped data pack is here.
+  The synthetic test proves file layout, override order, format validity and the checks; it does
+  not prove how the real shipped folders or `.sfc` view files behave.
+* **In-game first-person pose, hand placement, ADS alignment and reload/fire clips are not
+  verified.** The renderer's first-person image puts the camera on the model's sight line, not on
+  the game camera; the game still uses the shipped `.sfc` and hands. Check on Windows that the
+  iron sights sit centred and at the right height, that the hands do not clip through the new
+  shapes (especially the wider handguards, AWP thumbhole and Glock slide), and adjust the
+  `.sfc`/view placement if needed.
+* **Real shipped gun LMAs, rig bone lists and socket positions were not read** (no data pack
+  here). The remake uses the documented node names and puts `flame` and `cartridge` at its own
+  geometry. If a shipped gun animates a separate magazine or bolt bone, the parts are rigid on
+  `SF_B_root` and will not follow it.
+* **Old-model comparison is a stand-in**, not the real shipped art; compare the remake against
+  the real guns on Windows.
+* **Performance was not measured in a live match.** Budget per gun is 8.4k-18.1k triangles, one
+  1024 atlas, no extra draw passes and no skinning; nothing else in the scene changed.

@@ -200,6 +200,8 @@ def main(argv=None) -> int:
             check("magazine" in parts and "bolt" in parts and "trigger" in parts and "sights" in parts and "rail" in parts
                   and "barrel" in parts and "body" in parts, f"{gid}: body, barrel, trigger, magazine, bolt, sights and rail parts exist")
             check("stock" in parts or gid == "glock23", f"{gid}: stock part exists")
+            check("grip" in parts and (gid == "glock23" or "handguard" in parts),
+                  f"{gid}: grip and (for long guns) handguard part exist")
             # geometry sanity
             bad_normals = bad_uv = 0
             xs, ys, zs = [], [], []
@@ -215,18 +217,41 @@ def main(argv=None) -> int:
             check(bad_normals == 0, f"{gid}: all normals are unit length ({bad_normals} bad)")
             check(bad_uv == 0, f"{gid}: all UVs are inside the atlas ({bad_uv} bad)")
             length_cm = (max(xs) - min(xs)) * 0.233
+            length_mm = (max(xs) - min(xs)) * MM_PER_UNIT
             check(abs(length_cm - man.get("size_cm_in_game", [0])[0]) < 0.5, f"{gid}: length {length_cm:.1f} cm matches the manifest")
             flame, cart = m["nodes"][1]["pos"], m["nodes"][2]["pos"]
-            check(abs(flame[0] - max(xs)) < 0.6 and abs(flame[1]) < 0.05, f"{gid}: flame node sits at the front of the mesh on the bore axis")
+            check(abs(flame[0] - max(xs)) < 0.6 and abs(flame[1]) < 0.05 and abs(flame[2]) < 0.05,
+                  f"{gid}: flame node sits at the front of the mesh on the bore axis")
             check(min(xs) < cart[0] < max(xs) and min(ys) <= cart[1] <= max(ys) and cart[2] > 0,
                   f"{gid}: cartridge node is inside the gun on the right side")
-            # sight line: bore-axis vertices of the sights part behind and ahead of the centre
+            # orientation / facing: X is the long axis, Y is up, +X is forward, +Z is the right side
+            sx, sy_dim, sz = max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs)
+            check(sx > sy_dim and sx > sz * 1.20,
+                  f"{gid}: X (length {sx * MM_PER_UNIT:.0f} mm) is the long axis and Z is the thin side axis")
+            check(abs(sy_dim - (max(ys) - min(ys))) < 1e-6 and min(ys) < 0.0 and max(ys) > 0.0,
+                  f"{gid}: Y is up with geometry above and below the bore axis")
+            check(abs(flame[0] * MM_PER_UNIT - length_mm - min(xs) * MM_PER_UNIT) < 1.0 and flame[0] > 0,
+                  f"{gid}: muzzle node is at the +X front end of the mesh (points forward)")
+            # part placement: grip below the body, stock behind the body on long guns, ejection on +Z
             order = list(parts.keys()) if parts else []
+            part_boxes = {}
+            for pi, pname in enumerate(order):
+                pv = [v["pos"] for sm in m["meshes"][pi]["submeshes"] for v in sm["vertices"]]
+                part_boxes[pname] = ([min(p[i] for p in pv) for i in range(3)], [max(p[i] for p in pv) for i in range(3)])
+            if "grip" in part_boxes and "body" in part_boxes:
+                check(part_boxes["grip"][0][1] < part_boxes["body"][0][1] - 10.0 / MM_PER_UNIT,
+                      f"{gid}: grip hangs below the body (not upside down)")
+            if gid != "glock23" and "stock" in part_boxes and "body" in part_boxes:
+                stock_cx = (part_boxes["stock"][0][0] + part_boxes["stock"][1][0]) * 0.5
+                body_cx = (part_boxes["body"][0][0] + part_boxes["body"][1][0]) * 0.5
+                check(stock_cx < body_cx, f"{gid}: stock sits behind the receiver (gun faces +X)")
+            # sight line: bore-axis vertices of the sights part behind and ahead of the centre
             sight_i = order.index("sights") if "sights" in order else -1
             if check(sight_i >= 0 and sight_i < len(m["meshes"]), f"{gid}: sights mesh present"):
                 verts = [v for sub in m["meshes"][sight_i]["submeshes"] for v in sub["vertices"]]
                 axis = [v["pos"] for v in verts if abs(v["pos"][2]) * MM_PER_UNIT <= 3.0 + 1e-6]
                 sy = GUNS_BY_ID[gid]["sight_y"]
+                check(abs(sy - man.get("sight_y_mm", -999.0)) < 0.05, f"{gid}: registry sight_y equals the manifest ({sy} mm)")
                 # group the bore-axis vertices by their x position (12 mm bins); a bin crosses the
                 # sight line when its y range includes sight_y
                 bins: dict[int, list[float]] = {}
@@ -239,8 +264,29 @@ def main(argv=None) -> int:
                 check(len(crossing) >= 2 and front_x - rear_x >= 60.0,
                       f"{gid}: front and rear sight both have bore-axis geometry crossing the sight line "
                       f"at y={sy} mm (rear {rear_x:+.0f} mm, front {front_x:+.0f} mm)")
+                check(front_x > rear_x and front_x - rear_x >= 0.20 * length_mm,
+                      f"{gid}: front sight is ahead of the rear sight by at least 20% of length "
+                      f"({front_x - rear_x:.0f} mm)")
             check(man.get("nodes") == ["SF_B_root", "flame", "cartridge"], f"{gid}: manifest nodes")
+            check(man.get("facing", "").startswith("+X"), f"{gid}: manifest records the +X facing convention")
             check(man.get("texture", {}).get("atlas_px") == TEX, f"{gid}: manifest atlas size")
+            # texture variation: the atlas must carry material detail, not flat fills
+            try:
+                tw, th, trgba = sfr.decode_png(rows[tex_key])
+                vals = []
+                colors = set()
+                step = 997
+                for i in range(0, tw * th, step):
+                    o = i * 4
+                    r_, g_, b_ = trgba[o], trgba[o + 1], trgba[o + 2]
+                    vals.append(0.2126 * r_ + 0.7152 * g_ + 0.0722 * b_)
+                    colors.add((r_ >> 3, g_ >> 3, b_ >> 3))
+                mean = sum(vals) / max(1, len(vals))
+                std = (sum((v - mean) ** 2 for v in vals) / max(1, len(vals))) ** 0.5
+                check(std > 8.0 and len(colors) > 55,
+                      f"{gid}: atlas has real colour variation (luma std {std:.1f}, {len(colors)} colour bins)")
+            except Exception as e:  # noqa: BLE001
+                check(False, f"{gid}: atlas decodes for variation check: {e}")
 
         check(added_payload < MAX_ADDED_BYTES, f"added data {added_payload / 1048576:.2f} MB under 40 MB")
 
@@ -271,16 +317,21 @@ def main(argv=None) -> int:
     if not PREVIEWS.is_dir():
         print(f"previews not present in {PREVIEWS} (run render_remakes.py); preview checks skipped")
     else:
-        sheet = PREVIEWS / "all_six_sheet.png"
-        check(sheet.is_file() and (png_size(sheet.read_bytes()) or (0, 0))[0] >= 800, "previews/all_six_sheet.png exists")
+        for sheet_name, min_w in (("all_six_sheet.png", 1200), ("all_six_compare_sheet.png", 1200)):
+            sheet = PREVIEWS / sheet_name
+            sz = png_size(sheet.read_bytes()) if sheet.is_file() else None
+            check(bool(sz) and sz[0] >= min_w and sz[1] >= 600,
+                  f"previews/{sheet_name} exists and is at least {min_w}x600 (got {sz})")
         for g in GUNS:
-            for view in ("side", "three_quarter", "first_person"):
+            for view in ("side", "three_quarter", "rear_three_quarter", "first_person", "receiver", "compare"):
                 p = PREVIEWS / f"{g['id']}_{view}.png"
                 if not check(p.is_file(), f"preview {p.name} exists"):
                     continue
                 blob = p.read_bytes()
                 sz = png_size(blob)
-                check(bool(sz) and sz[0] >= 800 and sz[1] >= 600, f"preview {p.name} is a PNG of at least 800x600 (got {sz})")
+                min_w = 1200 if view == "compare" else 800
+                check(bool(sz) and sz[0] >= min_w and sz[1] >= 600,
+                      f"preview {p.name} is a PNG of at least {min_w}x600 (got {sz})")
                 try:
                     w, h, _ = sfr.decode_png(blob)
                     check((w, h) == sz, f"preview {p.name} decodes with sfrender.decode_png")
