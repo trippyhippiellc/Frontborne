@@ -36,14 +36,14 @@ finds Visual Studio 2022 or 2026.
 | Dedicated server (same `Server/Source` and `Shared` files) | https://github.com/TsyVM/OpenSF-Server | `c25e19dfff2d4d9532c697bff66e7f1c137628d3` |
 
 The two upstream trees have identical `Shared/` and `Server/Source/` files, so this fork keeps one
-copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same core. The upstream protocol is 25; Frontborne's protocol version is 38 (Free-for-All: `Mode::FreeForAll`; 37 added the smoke grenade
+copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same core. The upstream protocol is 25; Frontborne's protocol version is 39 (Gunsmith: 14-slot modular weapon parts in the `MatchPlayer`/`Spawn` attach arrays and in `Rearm`, `Game/Attachments.hpp`; 38 Free-for-All: `Mode::FreeForAll`; 37 added the smoke grenade
 and flashbang, `FragAction`/`FragFx` kind and counts, `FlashBlind`; 36 the frag grenade, 35
 the Battle Royale teams in ModeState, 28 the zone/item state and `BrAction`, 27 the Ranked match id,
 and 26 the room view mode and the aiming flag).
 The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(455 small unified diffs against the pinned upstream base), the new
+(463 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `fork/devcontent/DevContent.hpp/.cpp` (copied to
 `Shared/Game/` by `Get-Source.ps1`), `devconsole/`, `CMakeLists.txt`, the launcher, build/setup
 scripts and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
@@ -160,7 +160,7 @@ room settings, MatchLoad and MatchOver flow through the same server-authoritativ
 Room view is chosen per room like any other mode (First Person or Third Person; no new camera).
 Battle Royale landed at wire protocol **28**: `Mode::BattleRoyale`, `Objective::Crate`, the zone/armour/medkit fields
 at the end of `ModeState`, and the client-to-server `BrAction` message (crate pickup / medkit use).
-The current protocol on `main` is **38**; client and server both use `kProtocolVersion = 38`.
+The current protocol on `main` is **39**; client and server both use `kProtocolVersion = 39`. Gunsmith (39) added the 14-slot modular weapon parts: see `docs/GUNSMITH.md`.
 
 **Starting a match:** From Home open **Battle Royale**. The mode screen offers
 **Unranked / Ranked**, **Solo / Duo / Trio / Squad** and a lobby size (8, 12 or 16 players) with
@@ -250,7 +250,7 @@ This is a plain-language summary. It is not a claim that the game is hack proof.
 - Headshot vs chest/leg hits, wall penetration, shots on an unseen enemy, shotgun pellets, dead-player shooting/medkit attempts, Battle Royale armour/medkit interruption and zone damage.
 - Rooms: join a full room, join in-progress with and without free join, join a started Battle Royale match, non-host start/rule change, rule change after start, ranked room rule/ranked-match tampering, and spectators.
 - Service: over-limit register/sign-in/queue/report returns 429; replaying the same signed server request returns 401; a fresh signed duplicate ranked report returns 409; ranked rating changes only from the assigned server's report.
-- Confirm protocol **38** still handshakes (no wire format changed in this round).
+- Confirm protocol **39** still handshakes (14-slot attach arrays in `MatchPlayer`/`Spawn` and `Rearm`; Gunsmith raised it from 38).
 
 ## Look and wording
 
@@ -416,7 +416,7 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 game/
   service/                      Frontborne online service (Python 3, tests, README)
   devconsole/                   Frontborne Dev Console (Python 3 stdlib tool, tests, Blender scripts)
-  fork/patches/                 455 unified diffs against the pinned upstream base
+  fork/patches/                 463 unified diffs against the pinned upstream base
   fork/devcontent/              DevContent.hpp/.cpp copied to Shared/Game by Get-Source.ps1
   fork/Apply-Fork.py            applies the patches with py -3
   fork/hitbox_selftest.cpp      standalone hitbox check (Round 9, not part of the build)
