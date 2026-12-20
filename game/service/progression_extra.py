@@ -15,6 +15,7 @@ import challenges
 import ed25519
 import fairplay
 from progression import *  # noqa: F401,F403
+from catalog_attachments import PART_LIMIT, PLATFORMS, gameplay_count
 from catalog_cosmetics import CAMO_BY_ID, LOOK_BY_ID, camo_by_key, look_by_key
 from progression import (
     _account_me,
@@ -73,12 +74,15 @@ def shop_payload(store, acc):
         })
     owned_attach = set(acc.get("owned_attachments", []))
     for at in ATTACHMENTS:
+        classes = sorted({PLATFORMS[m]["klass"] for m in at["platforms"] if m in PLATFORMS})
         items.append({
             "id": at["id"], "code": at["code"], "name": at["name"], "model": "",
-            "slot": at["slot"], "klass": ", ".join(at["classes"]), "price": at["price"],
-            "starter": False, "owned": at["code"] in owned_attach,
+            "slot": at["slot"], "klass": ", ".join(classes), "price": at["price"],
+            "starter": bool(at["starter"]), "owned": at["code"] in owned_attach,
             "kind": "attachment", "force": 0xFF, "tab": at["slot"],
-            "classes": list(at["classes"]), "mods": dict(at["mods"]), "color": at["color"],
+            "classes": classes, "platforms": list(at["platforms"]), "mods": dict(at["changes"]),
+            "asset": at["asset"], "cosmetic": bool(at["cosmetic"]),
+            "unlock_level": int(at["unlock_level"]), "color": at["color"],
         })
     owned_camo_set = set(acc.get("owned_camos", []))
     for c in CAMOS:
@@ -298,6 +302,8 @@ def save_loadout(store, acc, weapons, force=None, equipped=None, attachments=Non
                 if not compatible(item, weapon):
                     return False, item["name"] + " does not fit the " + weapon["name"] + "."
                 kit[slot] = item["code"]
+            if gameplay_count(kit) > PART_LIMIT:
+                return False, "A kit can carry at most %d gameplay parts (cosmetics do not count)." % PART_LIMIT
             if kit:
                 chosen_kits[weapon["code"]] = kit
             else:
