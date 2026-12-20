@@ -36,14 +36,14 @@ finds Visual Studio 2022 or 2026.
 | Dedicated server (same `Server/Source` and `Shared` files) | https://github.com/TsyVM/OpenSF-Server | `c25e19dfff2d4d9532c697bff66e7f1c137628d3` |
 
 The two upstream trees have identical `Shared/` and `Server/Source/` files, so this fork keeps one
-copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same core. The upstream protocol is 25; Frontborne's protocol version is 39 (Gunsmith: 14-slot modular weapon parts in the `MatchPlayer`/`Spawn` attach arrays and in `Rearm`, `Game/Attachments.hpp`; 38 Free-for-All: `Mode::FreeForAll`; 37 added the smoke grenade
+copy. `FrontborneServer.exe` is built from `Server/Source/main.cpp` and the same core. The upstream protocol is 25; Frontborne's protocol version is 40 (Kill Confirmed and Gun Game: 17 modes widen `ChannelInfo`/`ServerGames` mode masks to `u32`; 39 Gunsmith: 14-slot modular weapon parts in the `MatchPlayer`/`Spawn` attach arrays and in `Rearm`, `Game/Attachments.hpp`; 38 Free-for-All: `Mode::FreeForAll`; 37 added the smoke grenade
 and flashbang, `FragAction`/`FragFx` kind and counts, `FlashBlind`; 36 the frag grenade, 35
 the Battle Royale teams in ModeState, 28 the zone/item state and `BrAction`, 27 the Ranked match id,
 and 26 the room view mode and the aiming flag).
 The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(493 small unified diffs against the pinned upstream base), the new
+(516 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `fork/devcontent/DevContent.hpp/.cpp` (copied to
 `Shared/Game/` by `Get-Source.ps1`), `devconsole/`, `CMakeLists.txt`, the launcher, build/setup
 scripts and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
@@ -126,6 +126,7 @@ queue keeps waiting and says so; the player is not dropped.
   panel. With it ticked, one queued player gets one bot as the opponent on their own This PC
   local server. The dev bypass default is unchanged.
 - **Rating:** hidden Elo MMR starts at 1000; K factor 32; expected score
+  `1 / (1 + 10^((opponent - own) / 400))`; win score 1, draw 0.5, loss 0. Expected score
   `1 / (1 + 10^((opponent - own) / 400))`; win score 1, draw 0.5, loss 0. Every win or loss
   moves the rating by at least 1 point. A solo-vs-bot dev match treats the bot side as rating
   1000. A human vs human match uses the opponent's rating. Rating never drops below 100.
@@ -141,7 +142,7 @@ queue keeps waiting and says so; the player is not dropped.
 - **Anti-cheat basics:** ranked results are applied only from the signed game-server report
   (`/v1/server/report`, server credentials verified like other server requests), never from a
   client request. The service checks the match exists, is still assigned, belongs to that server
-  (or for a local dev-bot match, to a This PC server registered to the assigned player) and names
+  (or for a local dev-bot match, to a This PC server registered to the assigned player), and names
   exactly the assigned players. Only the first result is applied; a duplicate is rejected with
   409. The client cannot submit a ranked result.
 - **History and persistence:** each player's rating, best, wins/losses/draws, last 50 results
@@ -160,7 +161,7 @@ room settings, MatchLoad and MatchOver flow through the same server-authoritativ
 Room view is chosen per room like any other mode (First Person or Third Person; no new camera).
 Battle Royale landed at wire protocol **28**: `Mode::BattleRoyale`, `Objective::Crate`, the zone/armour/medkit fields
 at the end of `ModeState`, and the client-to-server `BrAction` message (crate pickup / medkit use).
-The current protocol on `main` is **39**; client and server both use `kProtocolVersion = 39`. Gunsmith (39) added the 14-slot modular weapon parts: see `docs/GUNSMITH.md`.
+The current protocol on `main` is **40**; client and server both use `kProtocolVersion = 40`. Kill Confirmed and Gun Game (40) widened the mode masks to `u32` (17 modes): see `docs/KILL_CONFIRMED.md` and `docs/GUNGAME.md`. Gunsmith (39) added the 14-slot modular weapon parts: see `docs/GUNSMITH.md`.
 
 **Starting a match:** From Home open **Battle Royale**. The mode screen offers
 **Unranked / Ranked**, **Solo / Duo / Trio / Squad** and a lobby size (8, 12 or 16 players) with
@@ -190,7 +191,7 @@ the boundary as an orange wall (ground ring, tall pillars and upper rings) in bo
 person plus the next circle on the ground; the radar dial draws the current and next circles.
 
 **Loot crates:** At match start the server places up to 24 crates on walkable nav nodes (soldier-
-fits cells, typically not crouch-only) inside the starting circle, spaced apart and never inside
+fits cells, typically not crouch-only) near the map centre, spaced apart and never inside
 geometry. Each crate is a server `Objective::Crate` with a fixed cycling table: Gun, Ammo, Gun,
 Armor, Medkit, Ammo, Gun, Medkit (repeated). Gun crates pick from the base primary weapons
 (Rifle/SMG/Shotgun/Sniper, non-admin) and give that gun with a full magazine and its reserve;
@@ -250,7 +251,7 @@ This is a plain-language summary. It is not a claim that the game is hack proof.
 - Headshot vs chest/leg hits, wall penetration, shots on an unseen enemy, shotgun pellets, dead-player shooting/medkit attempts, Battle Royale armour/medkit interruption and zone damage.
 - Rooms: join a full room, join in-progress with and without free join, join a started Battle Royale match, non-host start/rule change, rule change after start, ranked room rule/ranked-match tampering, and spectators.
 - Service: over-limit register/sign-in/queue/report returns 429; replaying the same signed server request returns 401; a fresh signed duplicate ranked report returns 409; ranked rating changes only from the assigned server's report.
-- Confirm protocol **39** still handshakes (14-slot attach arrays in `MatchPlayer`/`Spawn` and `Rearm`; Gunsmith raised it from 38).
+- Confirm protocol **40** still handshakes (u32 `ChannelInfo::modes` and `ServerGames::modes_off`; Kill Confirmed and Gun Game raised it from 39).
 
 ## Look and wording
 
@@ -416,7 +417,7 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 game/
   service/                      Frontborne online service (Python 3, tests, README)
   devconsole/                   Frontborne Dev Console (Python 3 stdlib tool, tests, Blender scripts)
-  fork/patches/                 493 unified diffs against the pinned upstream base
+  fork/patches/                 516 unified diffs against the pinned upstream base
   fork/devcontent/              DevContent.hpp/.cpp copied to Shared/Game by Get-Source.ps1
   fork/Apply-Fork.py            applies the patches with py -3
   fork/hitbox_selftest.cpp      standalone hitbox check (Round 9, not part of the build)
