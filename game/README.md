@@ -126,7 +126,6 @@ queue keeps waiting and says so; the player is not dropped.
   panel. With it ticked, one queued player gets one bot as the opponent on their own This PC
   local server. The dev bypass default is unchanged.
 - **Rating:** hidden Elo MMR starts at 1000; K factor 32; expected score
-  `1 / (1 + 10^((opponent - own) / 400))`; win score 1, draw 0.5, loss 0. Expected score
   `1 / (1 + 10^((opponent - own) / 400))`; win score 1, draw 0.5, loss 0. Every win or loss
   moves the rating by at least 1 point. A solo-vs-bot dev match treats the bot side as rating
   1000. A human vs human match uses the opponent's rating. Rating never drops below 100.
@@ -142,7 +141,7 @@ queue keeps waiting and says so; the player is not dropped.
 - **Anti-cheat basics:** ranked results are applied only from the signed game-server report
   (`/v1/server/report`, server credentials verified like other server requests), never from a
   client request. The service checks the match exists, is still assigned, belongs to that server
-  (or for a local dev-bot match, to a This PC server registered to the assigned player), and names
+  (or for a local dev-bot match, to a This PC server registered to the assigned player) and names
   exactly the assigned players. Only the first result is applied; a duplicate is rejected with
   409. The client cannot submit a ranked result.
 - **History and persistence:** each player's rating, best, wins/losses/draws, last 50 results
@@ -191,7 +190,7 @@ the boundary as an orange wall (ground ring, tall pillars and upper rings) in bo
 person plus the next circle on the ground; the radar dial draws the current and next circles.
 
 **Loot crates:** At match start the server places up to 24 crates on walkable nav nodes (soldier-
-fits cells, typically not crouch-only) near the map centre, spaced apart and never inside
+fits cells, typically not crouch-only) inside the starting circle, spaced apart and never inside
 geometry. Each crate is a server `Objective::Crate` with a fixed cycling table: Gun, Ammo, Gun,
 Armor, Medkit, Ammo, Gun, Medkit (repeated). Gun crates pick from the base primary weapons
 (Rifle/SMG/Shotgun/Sniper, non-admin) and give that gun with a full magazine and its reserve;
