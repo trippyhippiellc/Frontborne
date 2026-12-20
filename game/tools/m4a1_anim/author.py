@@ -90,15 +90,15 @@ def add_left(P: dict, delta):
 # shipped magazine / charging handle / trigger / bolt motion.  When only the shipped gun is
 # installed these extra tracks collect as unused bones and change nothing.  Bind data below is
 # from game/assets/m4a1/m4a1_manifest.json (component_bones; LMA frame: +X forward, +Y up,
-# +Z right of the shooter).
+# +Z left of the shooter, the same as the shipped M4A1).
 NEW_GUN_ROOT = "SF_B_root"
 NEW_GUN_BIND = {
-    "FB_M4_bolt": (42.9185, 0.0, 3.4335),
+    "FB_M4_bolt": (42.9185, 0.0, -3.4335),
     "FB_M4_charge": (0.0, 7.2961, 0.0),
     "FB_M4_mag": (54.0773, -12.8755, 0.0),
     "FB_M4_trigger": (25.7511, -15.8798, 0.0),
-    "FB_M4_cover": (68.0258, -4.721, 6.9528),
-    "FB_M4_selector": (18.0258, -14.5923, -6.6524),
+    "FB_M4_cover": (68.0258, -4.721, -6.9528),
+    "FB_M4_selector": (18.0258, -14.5923, 6.6524),
     "FB_M4_stock": (-45.0644, -4.721, 0.0),
 }
 NEW_GUN_ALIGN = (0.0, 0.0, 0.0)   # computed below: new root position in shipped gun-body space
@@ -135,7 +135,7 @@ def finish_new_gun(P: dict, bolt=0.0, cover=0.0, trigger=0.0, mag=(0.0, 0.0, 0.0
                        "rot": list(ml.quat_from_mat(W3))}
     for name, bind in NEW_GUN_BIND.items():
         P[name] = {"pos": list(bind), "rot": [0.0, 0.0, 0.0, 1.0]}
-    # New-gun frame: +X forward, +Y up, +Z right (the shipped rig's +Z is left; mirror z tilts).
+    # New-gun frame: +X forward, +Y up, +Z left, the same frame as the shipped rig.
     ml.translate(P, "FB_M4_mag", (mag[0], mag[1], mag[2]))
     ml.rotate(P, "FB_M4_mag", X, mag_tilt[0])
     ml.rotate(P, "FB_M4_mag", Z, mag_tilt[1])
