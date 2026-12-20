@@ -11,7 +11,9 @@ Output in --out:
 
 Rules implemented (see README.md for the source references):
   * metres -> native units: 1 unit = cm_per_unit / 100 m (0.233 cm = 2.33 mm for weapons).
-  * Blender (+X muzzle, +Z up, -Y right) -> file (+X muzzle, +Y up, +Z right).
+  * Blender (+X muzzle, +Z up, +Y shooter's left / -Y right) -> file (+X muzzle, +Y up,
+    +Z shooter's left / -Z right).  The file frame has the opposite handedness, so the
+    mapping is a mirror and every triangle's index order is reversed to keep faces outward.
   * objects named SF_B_root / flame / cartridge / Camera01 / SF_* (and armature bones) become
     LMA nodes at their world positions; every other mesh object becomes a named part node
     (child of SF_B_root) so the engine mesh name is "gun:<part>"; a mesh whose object name
@@ -54,7 +56,7 @@ def parse_args():
     ap.add_argument("--out", required=True, help="output folder")
     ap.add_argument("--id", default="", help="short asset id (default: scene fb_asset_name or blend name)")
     ap.add_argument("--name", default="", help="LMA file stem (default: sf_a_g_<id>)")
-    ap.add_argument("--cm-per-unit", type=float, default=None, help="game cm per native unit (default 0.233 or scene value)")
+    ap.add_argument("--cm-per-unit", type=float, default=None, help="game cm per native unit (default: 0.233 or scene value)")
     ap.add_argument("--profile", choices=["weapon", "asset"], default="weapon", help="validation profile")
     ap.add_argument("--max-tris", type=int, default=20000)
     ap.add_argument("--min-tris", type=int, default=0)
@@ -461,7 +463,8 @@ def export_scene(args):
                             sub["vertices"].append({"original": vi if has_skin else 0,
                                                     "pos": pos, "normal": nf, "uv": (u, v)})
                         idx_three.append(local)
-                    sub["indices"] += idx_three
+                    # The file frame is a mirror of Blender's, so rewind the face to keep it outward.
+                    sub["indices"] += (idx_three[2], idx_three[1], idx_three[0])
                     tri_count += 1
                 if not sub_by_mat:
                     warnings.append(f"{o.name}: no triangles")
@@ -551,8 +554,9 @@ def export_scene(args):
         "names": {"id": asset_id, "lma": lma_path.name, "asset": name},
         "source": {"blend": bpy.data.filepath, "exporter": f"Blender {bpy.app.version_string} / fb_export.py {fc.VERSION}"},
         "scale": {"cm_per_unit": cm_per_unit, "mm_per_unit": cm_per_unit * 10.0,
-                  "blender_frame": "+X muzzle, +Z up, -Y weapon right (metres)",
-                  "file_frame": "+X muzzle, +Y up, +Z weapon right (native units)"},
+                  "blender_frame": "+X muzzle, +Z up, +Y weapon left (-Y right) (metres)",
+                  "file_frame": "+X muzzle, +Y up, +Z weapon left (-Z right) (native units)"},
+        "mapping": "file = (b.x/s, b.z/s, b.y/s), s = cm_per_unit/100 (a mirror; triangle winding reversed)",
         "material_layer": (materials[0]["layers"][0] if materials and materials[0].get("layers") else ""),
         "materials": materials,
         "textures": tex_written,

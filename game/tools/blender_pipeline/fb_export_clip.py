@@ -12,7 +12,8 @@ Each part carries:
   * a rotation track (20-byte keys, x y z w, seconds) when the bone rotates.
 Tracks are sampled at --fps (30 fps, like the shipped clips) from the action's frame range.
 Times are seconds from the first frame.  Coordinates are native file units in the weapon
-file frame (+X muzzle, +Y up, +Z right), the same frame the model exporter writes.
+file frame (+X muzzle, +Y up, +Z shooter's left / -Z right), the same frame the model
+exporter writes; positions use fc.to_file_point and rotations fc.quat_from_blender.
 
 Limits: this exporter assumes bind nodes are translation-only, like the nodes written by
 fb_export.py (and the shipped weapons' SF_B_root / flame / cartridge / part nodes).  Clips
@@ -42,7 +43,7 @@ import fb_lma as fl  # noqa: E402
 
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    ap = argparse.ArgumentParser(description="Export a Blender action as an LMA motion clip")
+    ap = argparse.ArgumentParser(description="Export a Blender action as a Frontborne LMA motion clip")
     ap.add_argument("--out", required=True, help="output .lma clip path")
     ap.add_argument("--action", default="", help="action name (default: the armature's active action)")
     ap.add_argument("--armature", default="", help="armature object name (default: the only/first armature)")
