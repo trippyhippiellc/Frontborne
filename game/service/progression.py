@@ -16,7 +16,8 @@ import challenges
 import ed25519
 import fairplay
 from catalog import SLOT_CELLS, STARTER_CODES, WEAPON_BY_CODE, WEAPON_BY_ID, WEAPONS
-from catalog_attachments import ATTACH_SLOTS, ATTACHMENT_BY_CODE, ATTACHMENT_BY_ID, ATTACHMENTS, compatible
+from catalog_attachments import (ATTACH_SLOTS, ATTACHMENT_BY_CODE, ATTACHMENT_BY_ID, ATTACHMENTS, PART_LIMIT, PLATFORMS,
+                               STARTER_ATTACHMENTS, compatible, gameplay_count, normalize_kit)
 from catalog_cosmetics import (CAMO_BY_CODE, CAMO_BY_ID, CAMOS, LOOK_BY_CODE, LOOK_BY_ID, LOOKS, STARTER_LOOK,
                                camo_by_key, look_by_key, unlock_met, unlock_payload)
 from catalog_gear import FORCE_BY_CODE, FORCE_BY_ID, FORCES, ITEM_BY_CODE, ITEM_BY_ID, ITEMS, STARTER_FORCES
@@ -297,6 +298,11 @@ def ensure_account(acc):
         code = str(code)
         if code in ATTACHMENT_BY_CODE and code not in owned_attach:
             owned_attach.append(code)
+    # Starter parts (the standard receiver and ammo, starter reticle and skin) are owned by every
+    # account, so a fresh profile already has a working Gunsmith kit.
+    for code in STARTER_ATTACHMENTS:
+        if code not in owned_attach:
+            owned_attach.append(code)
     acc["owned_attachments"] = owned_attach
     chosen = {}
     raw_attach = acc.get("attachments") if isinstance(acc.get("attachments"), dict) else {}
@@ -304,16 +310,7 @@ def ensure_account(acc):
         weapon = WEAPON_BY_CODE.get(str(wcode))
         if not weapon or not isinstance(slots, dict):
             continue
-        clean = {}
-        for slot, acode in slots.items():
-            if slot not in ATTACH_SLOTS:
-                continue
-            item = ATTACHMENT_BY_CODE.get(str(acode))
-            if not item or item["code"] not in owned_attach:
-                continue
-            if item["slot"] != slot or not compatible(item, weapon):
-                continue
-            clean[slot] = item["code"]
+        clean = normalize_kit(weapon, slots, owned_attach)
         if clean:
             chosen[weapon["code"]] = clean
     acc["attachments"] = chosen
