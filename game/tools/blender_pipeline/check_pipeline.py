@@ -4,7 +4,8 @@
 Plain Python 3 driver; it starts Blender headless for each step:
   make test asset -> validate scene -> export LMA -> validate LMA -> optional game loader
   -> render 7 views + sheet -> re-import -> re-export -> compare round trip
-  -> export a clip from an action -> pack a weapon archive on a synthetic data folder.
+  -> handedness probe (Blender +Y left must land on file +Z) -> export a clip from an action
+  -> pack a weapon archive on a synthetic data folder.
 
 Run from the repo root:
   python3 game/tools/blender_pipeline/check_pipeline.py --blender /path/to/blender --lma-check /path/to/lma_check
@@ -241,6 +242,138 @@ def main():
             print("    DIFF:", p)
         raise SystemExit("FAILED: round trip differs")
     ok("round trip", "positions, normals, UVs, nodes, materials identical after rounding")
+
+    # 7c. Handedness probe.  The shipped weapons ground truth: the LMA file frame is +X muzzle,
+    # +Y up, +Z shooter's LEFT (-Z right; the shipped M4A1 cartridge socket sits at -Z), and the
+    # engine's to_engine(x,y,z) = (-z, y, x) maps file -Z onto engine +X (right).  Blender is
+    # right-handed with +Y = shooter's left, so file = (b.x, b.z, b.y) / s is a mirror: the left
+    # corner must land on file +Z, the left face must face file +Z with winding to match, and
+    # the round trip must return the corner to Blender +Y.  All checks below are hard-coded in
+    # metres and units; they fail if the handedness sign is flipped back.
+    probe_blend = test_dir / "handedness_probe.blend"
+    probe_exp = out / "handedness"
+    probe_script = test_dir / "make_handedness_probe.py"
+    tex_file = test_dir / "pipeline_test_tex.png"
+    probe_script.write_text(
+        "import bpy\n"
+        "bpy.ops.wm.read_factory_settings(use_empty=True)\n"
+        "scene = bpy.context.scene\n"
+        "A = (0.010, 0.000, 0.000)\n"
+        "B = (0.060, 0.000, 0.000)\n"
+        "C = (0.010, 0.030, 0.000)   # shooter's left: +Y in Blender\n"
+        "D = (0.010, 0.000, 0.020)\n"
+        "verts = [A, B, C, D]\n"
+        "faces = [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)]   # outward normals\n"
+        "me = bpy.data.meshes.new('probe')\n"
+        "me.from_pydata(verts, [], faces)\n"
+        "me.update()\n"
+        "uvl = me.uv_layers.new(name='UVMap')\n"
+        "for i, loop in enumerate(me.loops):\n"
+        "    uvl.data[i].uv = (0.125 + 0.625 * verts[loop.vertex_index][0] / 0.060, 0.5)\n"
+        "mat = bpy.data.materials.new('ProbeMat')\n"
+        "mat.use_nodes = True\n"
+        "img = bpy.data.images.load(r'%s')\n"
+        "bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')\n"
+        "tex = mat.node_tree.nodes.new('ShaderNodeTexImage')\n"
+        "tex.image = img\n"
+        "mat.node_tree.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])\n"
+        "me.materials.append(mat)\n"
+        "ob = bpy.data.objects.new('probe', me)\n"
+        "scene.collection.objects.link(ob)\n"
+        "root = bpy.data.objects.new('SF_B_root', None)\n"
+        "scene.collection.objects.link(root)\n"
+        "flame = bpy.data.objects.new('flame', None)\n"
+        "scene.collection.objects.link(flame)\n"
+        "flame.parent = root\n"
+        "flame.location = B\n"
+        "cart = bpy.data.objects.new('cartridge', None)\n"
+        "scene.collection.objects.link(cart)\n"
+        "cart.parent = root\n"
+        "cart.location = (0.030, -0.010, 0.005)   # right side: -Y in Blender\n"
+        "scene['fb_cm_per_unit'] = 0.233\n"
+        "bpy.ops.wm.save_as_mainfile(filepath=r'%s')\n" % (tex_file, probe_blend),
+        encoding="utf-8")
+    run([blender, "-b", "--python-exit-code", "1", "--python", str(probe_script)], "7c make handedness probe")
+    run(blender_cmd(blender, script("fb_export.py"),
+                    ["--out", probe_exp, "--id", "handcheck", "--name", "handcheck",
+                     "--texture-stem", "pipeline_test_tex", "--material-name", "EMFX Default",
+                     "--profile", "weapon", "--max-tris", "100"], blend=probe_blend),
+        "7d export handedness probe")
+    probe_lma = probe_exp / "handcheck.lma"
+    probe = fl.read_lma_file(probe_lma)
+    probe_rep = fl.validate_model(probe, profile="weapon", tex_dirs=[probe_exp], max_tris=100)
+    if not probe_rep["ok"]:
+        raise SystemExit("FAILED: handedness probe validation: " + "; ".join(probe_rep["errors"]))
+    probe_sub = probe["meshes"][0]["submeshes"][0]
+    pverts = [tuple(float(c) for c in v["pos"]) for v in probe_sub["vertices"]]
+    pnorms = [tuple(float(c) for c in v["normal"]) for v in probe_sub["vertices"]]
+    pidx = probe_sub["indices"]
+    units_per_m = 1.0 / fc.cm_to_metres(fc.WEAPON_CM_PER_UNIT)   # 0.233 cm/unit -> 429.185 units/m
+    want_left = (0.010 * units_per_m, 0.000, 0.030 * units_per_m)   # C: +0.030 m on +Y lands on file +Z
+    want_b = (0.060 * units_per_m, 0.000, 0.000)
+    want_d = (0.010 * units_per_m, 0.020 * units_per_m, 0.000)
+
+    def near(p, q, tol=0.02):
+        return all(abs(p[c] - q[c]) <= tol for c in range(3))
+
+    max_z = max(p[2] for p in pverts)
+    left_hits = [i for i, p in enumerate(pverts) if near(p, want_left)]
+    if not left_hits or abs(max_z - want_left[2]) > 0.02:
+        raise SystemExit("FAILED: handedness: the shooter's-left corner (Blender +Y, 0.030 m) must land on "
+                         f"file +Z = +{want_left[2]:.3f} units; max file z is {max_z:.3f}")
+    if any(p[2] < -0.02 for p in pverts):
+        raise SystemExit("FAILED: handedness: a probe vertex is at negative file Z; the frame is mirrored")
+    left_tris = []
+    for t in range(0, len(pidx), 3):
+        tri = pidx[t:t + 3]
+        pts = [pverts[i] for i in tri]
+        if (any(near(p, want_left) for p in pts) and any(near(p, want_b) for p in pts)
+                and any(near(p, want_d) for p in pts)):
+            left_tris.append(tri)
+    if len(left_tris) != 1:
+        raise SystemExit(f"FAILED: handedness: expected one left face with corners B, C, D; found {len(left_tris)}")
+    tri = left_tris[0]
+    p0, p1, p2 = (pverts[i] for i in tri)
+    e1 = [p1[c] - p0[c] for c in range(3)]
+    e2 = [p2[c] - p0[c] for c in range(3)]
+    geo = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+    glen = math.sqrt(sum(c * c for c in geo)) or 1.0
+    geo = [c / glen for c in geo]
+    # outward normal of (B, C, D) in Blender is (0.316, 0.527, 0.791); mirrored to file = (x, z, y)
+    want_n = (0.3162, 0.7906, 0.5270)
+    if any(abs(geo[c] - want_n[c]) > 0.02 for c in range(3)) or geo[2] < 0.5:
+        raise SystemExit("FAILED: handedness: left-face winding normal is "
+                         f"{tuple(round(c, 3) for c in geo)}, expected (0.316, 0.791, 0.527) = facing file +Z")
+    for i in tri:
+        if not all(abs(pnorms[i][c] - want_n[c]) <= 0.02 for c in range(3)):
+            raise SystemExit(f"FAILED: handedness: left-face vertex normal {tuple(round(c, 3) for c in pnorms[i])} "
+                             f"does not face file +Z like the winding ({want_n})")
+    # Round trip: the probe LMA back into Blender must put the left corner on +Y again and
+    # keep winding consistent with the normals (no inside-out faces).
+    probe_rt = test_dir / "handedness_roundtrip.blend"
+    run(blender_cmd(blender, script("fb_import.py"), ["--lma", probe_lma, "--out", probe_rt], factory=True),
+        "7e re-import handedness probe")
+    run(blender_cmd(blender, script("fb_validate.py"), ["--profile", "weapon", "--max-tris", "100"], blend=probe_rt),
+        "7f validate re-imported handedness probe")
+    dump_json = test_dir / "handedness_roundtrip.json"
+    dump_script = test_dir / "dump_handedness_probe.py"
+    dump_script.write_text(
+        "import bpy, json, sys\n"
+        "from pathlib import Path\n"
+        "out = sys.argv[sys.argv.index('--') + 1]\n"
+        "ob = bpy.data.objects['probe']\n"
+        "mw = ob.matrix_world\n"
+        "data = {'verts': [list(mw @ v.co) for v in ob.data.vertices]}\n"
+        "Path(out).write_text(json.dumps(data), encoding='utf-8')\n",
+        encoding="utf-8")
+    run([blender, "-b", "--python-exit-code", "1", str(probe_rt), "--python", str(dump_script), "--",
+         str(dump_json)], "7g dump re-imported handedness probe")
+    rt_verts = json.loads(dump_json.read_text(encoding="utf-8"))["verts"]
+    rt_left = [v for v in rt_verts if abs(v[0] - 0.010) <= 1e-4 and abs(v[1] - 0.030) <= 1e-4 and abs(v[2]) <= 1e-4]
+    if not rt_left or any(v[1] < -1e-4 for v in rt_verts):
+        raise SystemExit("FAILED: handedness round trip: the shooter's-left corner did not return to Blender +Y")
+    ok("handedness probe", f"Blender +Y 0.030 m -> file z {want_left[2]:+.3f} (+Z = shooter's left); "
+                           f"left-face normal/winding {tuple(round(c, 3) for c in geo)}; round trip returns to +Y")
 
     # 8. clip export from an action on the re-imported rig
     rig_blend = test_dir / "rig_anim.blend"
