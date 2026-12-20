@@ -176,7 +176,7 @@ try {
     Write-Host '  wrote Client\Source\Game\Screens\Home.cpp from fork\home parts.'
 
     # New C++ sources kept with the fork layer (Round 10): copied into the tree before the patches.
-    foreach ($f in @('DevContent.hpp', 'DevContent.cpp', 'SoldierHit.hpp', 'SoldierHit.cpp', 'Smoothness.hpp', 'ThirdPersonCamera.hpp', 'HudLayout.hpp', 'UiLayout.hpp', 'Attachments.hpp', 'GunsmithParts.hpp', 'Cosmetics.hpp', 'WeaponMotion.hpp', 'MatchRules.hpp', 'DeathCam.hpp', 'Combat.hpp', 'HudFeedback.hpp', 'Minimap.hpp', 'BotModes.hpp', 'BotNav.hpp', 'OptionsModel.hpp', 'Transitions.hpp', 'Frag.hpp', 'Throwables.hpp')) {
+    foreach ($f in @('DevContent.hpp', 'DevContent.cpp', 'SoldierHit.hpp', 'SoldierHit.cpp', 'Smoothness.hpp', 'ThirdPersonCamera.hpp', 'HudLayout.hpp', 'UiLayout.hpp', 'Attachments.hpp', 'GunsmithParts.hpp', 'Cosmetics.hpp', 'WeaponMotion.hpp', 'MatchRules.hpp', 'DeathCam.hpp', 'Combat.hpp', 'HudFeedback.hpp', 'Minimap.hpp', 'BotModes.hpp', 'BotNav.hpp', 'OptionsModel.hpp', 'Transitions.hpp', 'Frag.hpp', 'Throwables.hpp', 'Domination.hpp')) {
         $src = Join-Path $Root ('fork\devcontent\' + $f)
         if (Test-Path -LiteralPath $src) {
             Copy-Item -LiteralPath $src -Destination (Join-Path $Root ('Shared\Game\' + $f)) -Force
