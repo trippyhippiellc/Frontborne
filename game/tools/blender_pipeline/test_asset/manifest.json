@@ -6,15 +6,16 @@
   "asset": "pipeline_test"
  },
  "source": {
-  "blend": "/tmp/fbtest_final/test_asset/pipeline_test.blend",
+  "blend": "/tmp/fbhand_full/test_asset/pipeline_test.blend",
   "exporter": "Blender 4.5.9 LTS / fb_export.py 1.0"
  },
  "scale": {
   "cm_per_unit": 0.233,
   "mm_per_unit": 2.33,
-  "blender_frame": "+X muzzle, +Z up, -Y weapon right (metres)",
-  "file_frame": "+X muzzle, +Y up, +Z weapon right (native units)"
+  "blender_frame": "+X muzzle, +Z up, +Y weapon left (-Y right) (metres)",
+  "file_frame": "+X muzzle, +Y up, +Z weapon left (-Z right) (native units)"
  },
+ "mapping": "file = (b.x/s, b.z/s, b.y/s), s = cm_per_unit/100 (a mirror; triangle winding reversed)",
  "material_layer": "pipeline_test_tex",
  "materials": [
   {
@@ -29,7 +30,7 @@
    "stem": "pipeline_test_tex",
    "file": "pipeline_test_tex.png",
    "bytes": 3064,
-   "source": "/tmp/fbtest_final/test_asset/pipeline_test_tex.png"
+   "source": "/tmp/fbhand_full/test_asset/pipeline_test_tex.png"
   }
  ],
  "nodes": [
@@ -39,7 +40,7 @@
    "file_pos": [
     0.0,
     0.0,
-    -0.0
+    0.0
    ],
    "world_file_pos": [
     0.0,
@@ -58,17 +59,17 @@
    "file_pos": [
     62.6609,
     8.5837,
-    2.5751
+    -2.5751
    ],
    "world_file_pos": [
     62.6609,
     8.5837,
-    2.5751
+    -2.5751
    ],
    "cm": [
     14.6,
     2.0,
-    0.6
+    -0.6
    ]
   },
   {
@@ -77,17 +78,17 @@
    "file_pos": [
     8.5837,
     13.7339,
-    14.5923
+    -14.5923
    ],
    "world_file_pos": [
     8.5837,
     13.7339,
-    14.5923
+    -14.5923
    ],
    "cm": [
     2.0,
     3.2,
-    3.4
+    -3.4
    ]
   },
   {
@@ -96,7 +97,7 @@
    "file_pos": [
     0.0,
     0.0,
-    -0.0
+    0.0
    ],
    "world_file_pos": [
     0.0,
@@ -115,7 +116,7 @@
    "file_pos": [
     0.0,
     0.0,
-    -0.0
+    0.0
    ],
    "world_file_pos": [
     0.0,
@@ -167,7 +168,7 @@
  "lma": {
   "file": "pipeline_test.lma",
   "bytes": 14555,
-  "sha256": "41a3d7289cf44300b79acb67c3aa87c1901587273dcabf334d72b5bfa492cf5c"
+  "sha256": "8ea0b78dbdbdf1a8be9736e05b12165feed97aebf986b697290cc99bca4fcbf3"
  },
- "built_at": "2026-12-19T21:54:15"
+ "built_at": "2026-12-20T00:19:16"
 }

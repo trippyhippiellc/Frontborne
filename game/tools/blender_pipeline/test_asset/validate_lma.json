@@ -21,12 +21,12 @@
     "flame": [
      62.6609,
      8.5837,
-     2.5751
+     -2.5751
     ],
     "cartridge": [
      8.5837,
      13.7339,
-     14.5923
+     -14.5923
     ],
     "test_body": [
      0.0,
@@ -48,7 +48,7 @@
    "textures": [
     {
      "stem": "pipeline_test_tex",
-     "file": "/tmp/fbtest_final/export/pipeline_test_tex.png",
+     "file": "/tmp/fbhand_full/export/pipeline_test_tex.png",
      "bytes": 3064,
      "ext": ".png",
      "format": "png",
@@ -62,12 +62,12 @@
    "flame": [
     62.6609,
     8.5837,
-    2.5751
+    -2.5751
    ],
    "cartridge": [
     8.5837,
     13.7339,
-    14.5923
+    -14.5923
    ],
    "bounds_file_units": {
     "lo": [
@@ -103,7 +103,7 @@
      "submeshes": 1
     }
    ],
-   "file": "/tmp/fbtest_final/export/pipeline_test.lma",
+   "file": "/tmp/fbhand_full/export/pipeline_test.lma",
    "bytes": 14555,
    "header_version": [
     1,

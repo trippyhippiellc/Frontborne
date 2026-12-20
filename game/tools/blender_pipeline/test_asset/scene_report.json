@@ -72,7 +72,7 @@
     {
      "material": "PT_Atlas",
      "layer": "pipeline_test_tex",
-     "texture": "/tmp/fbtest_final/test_asset/pipeline_test_tex.png",
+     "texture": "/tmp/fbhand_full/test_asset/pipeline_test_tex.png",
      "uses": 2,
      "image": {
       "bytes": 3064,
