@@ -1,0 +1,152 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -17,7 +17,9 @@
+ 
+ #include "Game/App.hpp"
+ #include "Game/Domination.hpp"
++#include "Game/GunGame.hpp"
+ #include "Game/HudLayout.hpp"
++#include "Game/KillConfirmed.hpp"
+ #include "Game/HudFeedback.hpp"
+ #include "Game/Settings.hpp"
+ #include "Game/Ui/Ui.hpp"
+@@ -204,7 +206,7 @@
+         const ModeEventKind kind = ModeEventKind(e.kind);
+         const bool point = kind == ModeEventKind::Planted || kind == ModeEventKind::Defused || kind == ModeEventKind::Delivered || kind == ModeEventKind::Escaped ||
+                            kind == ModeEventKind::ConsoleTaken || kind == ModeEventKind::StrongholdTaken || kind == ModeEventKind::GirlRescued ||
+-                           kind == ModeEventKind::FlagCaptured;
++                           kind == ModeEventKind::FlagCaptured || kind == ModeEventKind::DogTagConfirmed || kind == ModeEventKind::DogTagDenied;
+         const bool treasure = kind == ModeEventKind::TreasureOpened && e.value != 0;
+         if (point || treasure) {
+             const bool horror = settings_.mode == Mode::Horror || settings_.mode == Mode::Horror2;
+@@ -388,6 +390,36 @@
+                 audio_->special_point();
+             }
+             break;
++        case ModeEventKind::DogTagConfirmed: {
++            // Kill Confirmed: an enemy tag taken confirms the kill (+1 for the collector's side).
++            const VanU32 ink = Team(e.team) == team_ ? ui::col(pal.good) : ui::col(pal.red);
++            mode_note(name(e.who) + " confirmed " + name(e.other) + "'s tag  (+1)", ink);
++            if (e.who == me_) (void)audio_->sounds().play_cue(Sounds::Cue::PickupItem, 0.8f);
++            break;
++        }
++        case ModeEventKind::DogTagDenied: {
++            // Kill Confirmed: a fallen teammate's tag secured; the enemy gets nothing.
++            const VanU32 ink = Team(e.team) == team_ ? ui::col(pal.blue) : ui::col(pal.red);
++            mode_note(name(e.who) + " denied " + name(e.other) + "'s tag  (+1)", ink);
++            if (e.who == me_) (void)audio_->sounds().play_cue(Sounds::Cue::PickupItem, 0.8f);
++            break;
++        }
++        case ModeEventKind::DogTagExpired:
++            if (Team(e.team) == team_) mode_note("A friendly dog tag was lost", ui::col(pal.warn));
++            else mode_note("An enemy dog tag expired", ui::col(pal.text_dim));
++            break;
++        case ModeEventKind::GunGameAdvance:
++            if (e.who == me_ && e.value < gg::kLadderSize) {
++                mode_note(std::string("Advanced to ") + gg::weapon_name_at(e.value), ui::col(pal.gold_bright));
++                (void)audio_->sounds().play_cue(Sounds::Cue::PickupItem, 0.78f);
++            }
++            break;
++        case ModeEventKind::GunGameDemoted:
++            if (e.who == me_ && e.value < gg::kLadderSize) {
++                mode_note(std::string("Knife death: back to ") + gg::weapon_name_at(e.value), ui::col(pal.warn));
++                banner_ = "DROPPED ONE GUN", banner_at_ = now;
++            }
++            break;
+         case ModeEventKind::SidesChanged: {
+             // The half: everyone is on the other side (each soldier's next spawn says so too).
+             auto other = [](Team t) { return t == Team::Red ? Team::Blue : t == Team::Blue ? Team::Red : t; };
+@@ -704,6 +736,8 @@
+         case Mode::Occupy: return red ? "Take both missile consoles, or bring the sample to one" : "Hold the missile consoles";
+         case Mode::Pirate: return eng::str::format("Hold the strongholds: first side to %u", unsigned(settings_.goal));
+         case Mode::Domination: return eng::str::format("Hold the flags: first side to %u points", unsigned(settings_.goal));
++        case Mode::KillConfirmed: return eng::str::format("Confirm their tags: first side to %u", unsigned(settings_.goal));
++        case Mode::GunGame: return std::string("Reach the knife: a knife kill wins");
+         case Mode::BattleRoyale: return eng::str::format("%u ALIVE   %u KILLS", unsigned(mode_state_.br_alive), unsigned(mode_state_.br_kills));
+         default: return {};
+     }
+@@ -992,6 +1026,56 @@
+             }
+         }
+     }
++    // Kill Confirmed (patches 2540-2579): the running score strip and the tag prompt. Enemy
++    // tags are red, your side's tags are blue (the same colours as their world markers).
++    if (settings_.mode == Mode::KillConfirmed) {
++        char sc[96];
++        std::snprintf(sc, sizeof sc, "RED %u   :   %u BLUE    /    FIRST TO %u", unsigned(red_score_), unsigned(blue_score_), unsigned(settings_.goal));
++        ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), sc, ui::Align::Center);
++        ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx, y, ui::col(pal.text), sc, ui::Align::Center);
++        y += L.objective_line_h + 2.0f * s;
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx, y, ui::col(pal.text_dim), "ENEMY TAG = CONFIRM (RED)   /   OWN TAG = DENY (BLUE)", ui::Align::Center);
++        y += L.objective_line_h;
++        if (alive_) {
++            const ObjectiveNow* near_tag = nullptr;
++            float best_d = kc::kTagPickupRadius * 3.0f;
++            for (const ObjectiveNow& o : mode_state_.objectives) {
++                if (Objective(o.kind) != Objective::DogTag) continue;
++                const float d = eng::length(o.at - move_.origin);
++                if (d <= best_d) best_d = d, near_tag = &o;
++            }
++            if (near_tag) {
++                const bool own = Team(near_tag->team) == team_;
++                char prompt[96];
++                std::snprintf(prompt, sizeof prompt, "%s DOG TAG - %s   (%.0f s)", own ? "FRIENDLY" : "ENEMY", own ? "GRAB TO DENY" : "GRAB TO CONFIRM", double(std::max(0.0f, near_tag->timer)));
++                const float py = L.prompt.y0;
++                const float tw = std::min(ui::text_size(ui::font_bold(), hudv2::kFontBody, prompt).x / ui::scale() + 44.0f, L.prompt.w());
++                dl->AddRectFilled(ui::stage(cx - tw * 0.5f, py - 4), ui::stage(cx + tw * 0.5f, py + 26), VAN_COL32(9, 14, 20, 215), ui::px(4));
++                dl->AddRect(ui::stage(cx - tw * 0.5f, py - 4), ui::stage(cx + tw * 0.5f, py + 26), own ? ui::col(pal.blue, 0.85f) : ui::col(pal.red, 0.85f), ui::px(4), 0, ui::px(1.2f));
++                ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx, py, own ? ui::col(pal.blue) : ui::col(pal.red), prompt, ui::Align::Center, false);
++            }
++        }
++    }
++    // Gun Game (patches 2540-2579): the current ladder gun, its number on the ladder and the next
++    // gun (or the knife's win). The ladder index comes from the server's ModeState role rank.
++    if (settings_.mode == Mode::GunGame) {
++        const RoleNow* mine = role_of(me_);
++        const int idx = gg::clamp_index(mine ? int(mine->rank) : 0);
++        char now_gun[128], next_gun[128];
++        std::snprintf(now_gun, sizeof now_gun, "GUN %d / %d   %s", idx + 1, gg::kLadderSize, gg::weapon_name_at(idx));
++        const int nx = gg::next_index(idx);
++        if (nx < 0) std::snprintf(next_gun, sizeof next_gun, "LAST GUN - A KNIFE KILL WINS THE MATCH");
++        else std::snprintf(next_gun, sizeof next_gun, "NEXT: %s", gg::weapon_name_at(nx));
++        ui::text(dl, ui::font_heading(), hudv2::kFontHead * s, cx, y, ui::col(pal.gold_bright), now_gun, ui::Align::Center);
++        y += 24.0f * s;
++        ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx, y, nx < 0 ? ui::col(pal.warn) : ui::col(pal.text_dim), next_gun, ui::Align::Center);
++        y += 18.0f * s;
++        // A slim ladder bar: how far up the fourteen guns the soldier is.
++        const float bw = 260.0f * s, bx = cx - bw * 0.5f;
++        dl->AddRectFilled(ui::stage(bx, y), ui::stage(bx + bw, y + 6.0f * s), VAN_COL32(9, 14, 20, 210), ui::px(3));
++        dl->AddRectFilled(ui::stage(bx, y), ui::stage(bx + bw * (float(idx + 1) / float(gg::kLadderSize)), y + 6.0f * s), ui::col(pal.gold), ui::px(3));
++        y += 14.0f * s;
++    }
+     // The Pirate Ship's three strongholds, their colours and who is taking them.
+     if (settings_.mode == Mode::Pirate) {
+         float sx = cx - 60;
+@@ -1118,6 +1202,14 @@
+                 label(o.at, std::string_view(letter, 1), ink, nullptr, 140);
+                 break;
+             }
++            case Objective::DogTag: {
++                // Kill Confirmed: red for an enemy's tag (confirm), blue for your side's (deny).
++                const VanU32 ink = Team(o.team) == team_ ? ui::col(pal.blue) : ui::col(pal.red);
++                char tag_txt[24];
++                std::snprintf(tag_txt, sizeof tag_txt, "TAG %.0fs", double(std::max(0.0f, o.timer)));
++                label(o.at, tag_txt, ink, nullptr, 45);
++                break;
++            }
+             case Objective::Treasure:
+                 if (o.state == 1 || o.state == 2) label(o.at, "TREASURE", ui::col(pal.gold), "ui/texture/icon/ui_icon_piratemode_3dpos_tresurebox.tga", 60);
+                 break;
+@@ -1240,6 +1332,12 @@
+                 mark(o.at, ink, letter);
+                 break;
+             }
++            case Objective::DogTag: {
++                // Kill Confirmed minimap: the same red (enemy) and blue (own) tag marks.
++                const VanU32 ink = Team(o.team) == team_ ? ui::col(pal.blue) : ui::col(pal.red);
++                mark(o.at, ink, "T");
++                break;
++            }
+             case Objective::Treasure:
+                 if (o.state == 1 || o.state == 2) mark(o.at, ui::col(pal.gold), "$");
+                 break;

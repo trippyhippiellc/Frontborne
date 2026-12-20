@@ -1,0 +1,27 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -1307,9 +1307,11 @@
+ const TabBoard& tab_board(Mode m) {
+     switch (m) {
+         case Mode::TeamDeathmatch:
+-        case Mode::TeamSlayer: return kDeathmatchTab;
++        case Mode::TeamSlayer:
++        case Mode::GunGame: return kDeathmatchTab;
+         case Mode::SingleBattle:
+         case Mode::FreeForAll: return kPrivTab;   // one list of every soldier: name, kills, deaths, ping
++        case Mode::KillConfirmed: return kOccupyTab;   // Kill, Death, Confirms, Denies, Ping
+         case Mode::Training: return kPracTab;
+         case Mode::CaptureTheCaptain:
+         case Mode::Captain: return kCtcTab;
+@@ -1375,7 +1377,10 @@
+         const char* label = c.what == TabCol::Kill ? "KILL" : c.what == TabCol::Death ? "DEATH" : c.what == TabCol::Assist ? "ASSIST"
+                           : c.what == TabCol::Score ? "SCORE" : c.what == TabCol::Headshot ? "HS" : c.what == TabCol::Ping ? "PING"
+                           : (settings_.mode == Mode::Domination && c.what == TabCol::Extra0) ? "CAPS"
+-                          : (settings_.mode == Mode::Domination && c.what == TabCol::Extra1) ? "DEFENDS" : "STAT";
++                          : (settings_.mode == Mode::Domination && c.what == TabCol::Extra1) ? "DEFENDS"
++                          : (settings_.mode == Mode::KillConfirmed && c.what == TabCol::Extra0) ? "CONFIRMS"
++                          : (settings_.mode == Mode::KillConfirmed && c.what == TabCol::Extra1) ? "DENIES"
++                          : (settings_.mode == Mode::GunGame && c.what == TabCol::Extra0) ? "GUN" : "STAT";
+         // Header label and row value share one centre (SL.col_x[i] == X(c.x)).
+         ui::text(dl, ui::font_bold(), hudv2::kFontSmall * s, X(c.x), y0 + 11 * s, ui::col(pal.text_dim), label, ui::Align::Center);
+     }

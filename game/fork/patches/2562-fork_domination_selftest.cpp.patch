@@ -1,0 +1,11 @@
+--- a/fork/domination_selftest.cpp
++++ b/fork/domination_selftest.cpp
+@@ -101,7 +101,7 @@
+     MapRules br_map;
+     br_map.battle_royale = true;
+     check(!mode_offers(Mode::Domination, pirate_map) && mode_offers(Mode::Domination, br_map), "not offered on the Pirate Ship; a normal map that also lists Battle Royale still offers Domination");
+-    check(kProtocolVersion == 39, "protocol version is 39 (Domination adds Mode = 14, Objective::Flag, three ModeEvent kinds; no new message or field)");
++    check(kProtocolVersion >= 39, "protocol version is at least 39 (Domination needs 39: Mode = 14, Objective::Flag, three ModeEvent kinds; later rounds raise it)");
+ }
+ 
+ // ── Capture maths ─────────────────────────────────────────────────────────────
