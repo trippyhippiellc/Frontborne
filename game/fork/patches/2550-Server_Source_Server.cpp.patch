@@ -1,0 +1,44 @@
+--- a/Server/Source/Server.cpp
++++ b/Server/Source/Server.cpp
+@@ -1052,7 +1052,7 @@
+             c.capacity = u16(std::clamp(s->get_int("capacity", 300), 1, 4096));
+             for (std::string_view m : eng::str::split(s->get("modes"), ','))
+                 for (int k = 0; k < int(Mode::Count); ++k)
+-                    if (eng::str::iequals(eng::str::trim(m), mode_info(Mode(k)).short_name) || eng::str::iequals(eng::str::trim(m), mode_name(Mode(k)))) c.modes |= u16(1u << k);
++                    if (eng::str::iequals(eng::str::trim(m), mode_info(Mode(k)).short_name) || eng::str::iequals(eng::str::trim(m), mode_name(Mode(k)))) c.modes |= u32(1u << k);
+             for (std::string_view m : eng::str::split(s->get("maps"), ',')) c.maps.emplace_back(eng::str::trim(m));
+             c.hidden = s->get_bool("hidden", false);
+             c.order = u8(std::clamp(s->get_int("order", c.id), 0, 255));
+@@ -1240,12 +1240,12 @@
+     }
+     for (std::string_view m : eng::str::split(cfg.root().get("modes_off"), ','))
+         for (int k = 0; k < int(Mode::Count); ++k)
+-            if (eng::str::iequals(eng::str::trim(m), mode_info(Mode(k)).short_name) || eng::str::iequals(eng::str::trim(m), mode_name(Mode(k)))) games_.modes_off |= u16(1u << k);
++            if (eng::str::iequals(eng::str::trim(m), mode_info(Mode(k)).short_name) || eng::str::iequals(eng::str::trim(m), mode_name(Mode(k)))) games_.modes_off |= u32(1u << k);
+     for (std::string_view m : eng::str::split(cfg.root().get("maps_off"), ','))
+         if (!eng::str::trim(m).empty()) games_.maps_off.emplace_back(eng::str::trim(m));
+     sanitize(games_);
+     if (games_.modes_off || !games_.maps_off.empty())
+-        LOG_INFO("Games: %d game type(s) and %zu map(s) switched off", std::popcount(unsigned(games_.modes_off)), games_.maps_off.size());
++        LOG_INFO("Games: %d game type(s) and %zu map(s) switched off", std::popcount(games_.modes_off), games_.maps_off.size());
+ }
+ 
+ bool Server::save_games() {
+@@ -1259,7 +1259,7 @@
+     cfg.section("").set("modes_off", modes);
+     cfg.section("").set("maps_off", maps);
+     return eng::fs::write_text_file(file, "# What this server plays: its Game Masters switch game types and maps off in the game (F9, Games).\n"
+-                                          "# modes_off: TB, TDM, SB, SNP, CTC, CPT, HOR, TRN, TS, OCC, HR2, PIR, BR, FFA, DOM (or the full names). maps_off: level ids.\n" +
++                                          "# modes_off: TB, TDM, SB, SNP, CTC, CPT, HOR, TRN, TS, OCC, HR2, PIR, BR, FFA, DOM, KC, GG (or the full names). maps_off: level ids.\n" +
+                                               cfg.serialize());
+ }
+ 
+@@ -1275,7 +1275,7 @@
+     if (!a.game_master()) return staff_result(p.id, false, "Only the server's Game Masters choose what it plays.");
+     ServerGames g = m.games;
+     sanitize(g);
+-    if (g.modes_off == u16((1u << unsigned(Mode::Count)) - 1)) return staff_result(p.id, false, "Leave at least one game type on.");
++    if (g.modes_off == u32((1u << unsigned(Mode::Count)) - 1)) return staff_result(p.id, false, "Leave at least one game type on.");
+     if (g == games_) return staff_result(p.id, true, "Nothing changed.");
+     games_ = std::move(g);
+     if (!save_games()) LOG_ERROR("Games: %s cannot be written", eng::str::narrow(games_file().wstring()).c_str());

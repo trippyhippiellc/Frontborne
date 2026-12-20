@@ -1,0 +1,41 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -275,7 +275,7 @@
+     const bool there = has_objective && eng::length(Vec3{objective.x - p.position.x, 0, objective.z - p.position.z}) < 200.0f;
+     // Domination: every bot goes to its flag (patches 2380-2419); the other game types keep
+     // sending a bot hunting one time in four.
+-    const bool always_objective = settings_.mode == Mode::Domination;
++    const bool always_objective = settings_.mode == Mode::Domination || settings_.mode == Mode::KillConfirmed;
+     if (has_objective && (there || always_objective || b.rng.next() % 4 != 0)) {
+         if (eng::length(objective - b.objective_at) > 60.0f || b.objective_cell < 0) {
+             b.objective_at = objective;
+@@ -417,16 +417,17 @@
+ void Match::bot_fire(Player& p, double now) {
+     BotBrain& b = *p.bot;
+     const WeaponDef* w = weapon(p.loadout[0]);
+-    if (!w || w->magazine <= 0 || p.downed) return;
++    const bool melee = w && w->klass == WeaponClass::Knife;
++    if (!w || p.downed || (!melee && w->magazine <= 0)) return;
+     if (now < b.reload_until || now < b.next_shot) return;
+-    if (b.clip <= 0) {
++    if (!melee && b.clip <= 0) {
+         b.reload_until = now + w->reload_time;
+         b.clip = w->magazine;
+         b.reload_from = now;
+         return;
+     }
+     const combat::BotSkillParams k = bot_params(b);
+-    --b.clip;
++    if (!melee) --b.clip;
+     b.next_shot = now + combat::fire_interval(*w);
+     p.fired_at = now;
+     if (now - p.pose.fired_at > 0.35) p.pose.burst_from = now;
+@@ -506,7 +507,7 @@
+     for (auto& [id, o] : players_) {
+         // Free-for-All: every other living soldier, bot or human, is a valid target (BotModes.hpp);
+         // the other game types keep their own enemy test. Either way the nearest one is taken.
+-        const bool hostile = settings_.mode == Mode::FreeForAll ? botm::ffa_target_valid(p.id, id, o.alive, o.team == Team::Observer)
++        const bool hostile = (settings_.mode == Mode::FreeForAll || settings_.mode == Mode::GunGame) ? botm::ffa_target_valid(p.id, id, o.alive, o.team == Team::Observer)
+                                                                : (id != p.id && o.alive && o.team != Team::Observer && enemies(p, o));
+         if (o.left || !hostile) continue;
+         const float d = eng::length(o.position - p.position);

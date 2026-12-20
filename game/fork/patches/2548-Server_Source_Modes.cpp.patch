@@ -1,0 +1,249 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -197,7 +197,9 @@
+ 
+ void Match::mode_round_start(double now) {
+     objs_.clear();
++    if (objs_.capacity() < 128) objs_.reserve(128);   // live tags and map pieces: no per-frame allocation
+     escaped_ = escape_needed_ = 0;
++    gg_winner_ = 0;
+     mode_phase_ = 0;
+     mode_phase_ends_ = 0;
+     mode_dirty_ = true;
+@@ -237,6 +239,7 @@
+         p.armor_tier = 0;
+         p.gun_tier = {0, 0};
+         p.dom_flag = -1;
++        p.gg_index = 0;
+         if (battle_royale()) p.team = p.team == Team::Observer ? Team::Observer : Team::None;
+         if (horror() && p.team != Team::Observer) p.team = Team::Blue;
+     }
+@@ -521,6 +524,20 @@
+                 s.health = u16(kHorror2Human);
+             }
+             break;
++        case Mode::GunGame: {
++            // Gun Game (patches 2540-2579): only the ladder gun in slot 0, no custom kit, no
++            // attachments; a random spawn point every life and respawn.
++            const int idx = gg::clamp_index(p.gg_index);
++            p.gg_index = u8(idx);
++            s.loadout = kNoLoadout;
++            s.loadout[0] = gg::weapon_id_at(idx);
++            s.attach.fill(0);
++            p.attach.fill(0);
++            p.hand = 0;
++            s.index = u8(rng_() % 251);
++            s.here = false;
++            break;
++        }
+         case Mode::TeamSlayer:
+             p.protected_until = now + kProtectSeconds;
+             if (p.rage >= kRageDeaths) {
+@@ -745,6 +762,44 @@
+                     }
+             }
+             break;
++        case Mode::KillConfirmed:
++            // Kill Confirmed (patches 2540-2579): the fallen soldier drops a tag where he died.
++            // Team points come only from the tags (kc_tick); a kill itself adds none.
++            if (kc::tag_drops(suicide)) {
++                for (;;) {
++                    int count = 0;
++                    Obj* oldest = nullptr;
++                    for (Obj& o : objs_)
++                        if (o.kind == Objective::DogTag) {
++                            ++count;
++                            if (!oldest || o.until < oldest->until) oldest = &o;
++                        }
++                    if (count < kc::kMaxLiveTags || !oldest) break;
++                    objs_.erase(objs_.begin() + (oldest - objs_.data()));
++                }
++                Obj t;
++                t.kind = Objective::DogTag;
++                t.team = victim.team;
++                t.who = victim.id;
++                t.at = t.home = victim.died_at;
++                t.radius = kc::kTagPickupRadius;
++                t.until = now + double(kc::kTagLifetimeSeconds);
++                objs_.push_back(t);
++            }
++            break;
++        case Mode::GunGame:
++            // Gun Game (patches 2540-2579): one kill moves the killer one gun up; a kill with
++            // the knife wins at once. A death while holding the knife drops the soldier one gun.
++            if (!suicide) {
++                const gg::KillResult kr = gg::kill_result(attacker.gg_index);
++                if (kr.won) gg_winner_ = attacker.id;
++                else if (kr.index != int(attacker.gg_index)) gg_change_gun(attacker, kr.index, now);
++            }
++            if (const int back = gg::death_index(victim.gg_index); back != int(victim.gg_index)) {
++                victim.gg_index = u8(back);
++                mode_event(ModeEventKind::GunGameDemoted, victim.id, Team::None, u8(back), victim.died_at);
++            }
++            break;
+         default:
+             break;
+     }
+@@ -1290,6 +1345,9 @@
+     // ── Domination: the flags, their capture and the points for holding them ──
+     if (settings_.mode == Mode::Domination) dom_tick(now);
+ 
++    // ── Kill Confirmed: the tags on the floor, their timeouts and pickups ──
++    if (settings_.mode == Mode::KillConfirmed) kc_tick(now);
++
+     // ── Team Slayer: magazines on the floor ──
+     if (settings_.mode == Mode::TeamSlayer && !objs_.empty()) {
+         for (Obj& m : objs_) {
+@@ -2433,6 +2491,7 @@
+         if (now < p.rage_until) r.flags |= kRoleRage, r.boost = std::max(r.boost, float(p.rage_until - now));
+         if (now < p.protected_until) r.flags |= kRoleProtected;
+         if (now < p.cleanse_until) r.flags |= kRoleCleansed;
++        if (settings_.mode == Mode::GunGame) r.rank = p.gg_index;   // ladder gun index for the HUD
+         if (p.picking) r.flags |= kRolePicking;
+         if (mode_tells(viewer, p, now) && enemies(viewer, p)) r.flags |= kRoleSeen;
+         if (settings_.mode == Mode::TeamSlayer && viewer.last_killer == p.id) r.flags |= kRoleKiller;
+@@ -2445,7 +2504,7 @@
+         ModeState s = base;
+         for (const auto& [id, p] : players_)
+             if (!p.left && (p.role != MatchRole::None || p.picking || p.health_max != kMaxHealth || now < p.protected_until || now < p.rage_until || now < p.cleanse_until ||
+-                            (settings_.mode == Mode::TeamSlayer && v.last_killer == id) || mode_tells(v, p, now)))
++                            settings_.mode == Mode::GunGame || (settings_.mode == Mode::TeamSlayer && v.last_killer == id) || mode_tells(v, p, now)))
+                 s.roles.push_back(role_of(p, v));
+         if (undead(v)) {
+             const UndeadDef& d = undead_def(v.undead);
+@@ -2492,9 +2551,9 @@
+     // The recording keeps everyone's view as the first watcher would have it.
+     ModeState rec = base;
+     for (const auto& [id, p] : players_)
+-        if (!p.left && (p.role != MatchRole::None || p.health_max != kMaxHealth)) {
++        if (!p.left && (p.role != MatchRole::None || p.health_max != kMaxHealth || settings_.mode == Mode::GunGame)) {
+             RoleNow r;
+-            r.player = id, r.role = u8(p.role), r.undead = u8(p.undead), r.rank = p.rank, r.health_max = u16(std::clamp(p.health_max, 0, 65535));
++            r.player = id, r.role = u8(p.role), r.undead = u8(p.undead), r.rank = settings_.mode == Mode::GunGame ? p.gg_index : p.rank, r.health_max = u16(std::clamp(p.health_max, 0, 65535));
+             rec.roles.push_back(r);
+         }
+     record(encode(rec));
+@@ -2730,6 +2789,35 @@
+             // No objective: bots hunt with the shared bot AI (Bots.cpp); the target loop picks the
+             // nearest living soldier, bot or human, and every one of them is an enemy.
+             return false;
++        case Mode::KillConfirmed: {
++            // Kill Confirmed (patches 2540-2579): go for the nearest tag when it is close and
++            // safe (healthy, no seen enemy near); otherwise fall through to the shared hunt.
++            if (p.team != Team::Red && p.team != Team::Blue) return false;
++            const Obj* best = nullptr;
++            float best_d = 1e30f;
++            for (const Obj& o : objs_)
++                if (o.kind == Objective::DogTag && now < o.until)
++                    if (const float d = eng::length(o.at - p.position); d < best_d) best = &o, best_d = d;
++            if (!best) return false;
++            bool seen = false;
++            float nearest_enemy = 1e30f;
++            for (const auto& [id, o] : players_) {
++                if (id == p.id || o.left || !o.alive || !enemies(p, o)) continue;
++                auto it = p.sees.find(id);
++                if (it == p.sees.end() || it->second <= now) continue;
++                seen = true;
++                nearest_enemy = std::min(nearest_enemy, eng::length(o.position - p.position));
++            }
++            const float hp = p.health_max > 0 ? float(std::max(0, p.health)) / float(p.health_max) : 0.0f;
++            if (!kc::bot_should_seek(best_d, hp, nearest_enemy, seen)) return false;
++            if (kc::bot_at_tag(p.position, best->at)) { goal = p.position; use = false; return true; }
++            goal = best->at;
++            use = false;
++            return true;
++        }
++        case Mode::GunGame:
++            // No objective: every bot hunts with the ladder gun it carries (Bots.cpp).
++            return false;
+         case Mode::Domination: {
+             // Domination (patches 2380-2419): flags by role (Game/Domination.hpp). A third of the
+             // bots attack the enemy-held flag nearest them, a third hold one of their own, a
+@@ -2833,4 +2921,87 @@
+     }
+ }
+ 
++// ── Kill Confirmed and Gun Game (patches 2540-2579) ───────────────────────────
++
++// One tick of Kill Confirmed: tags time out after kTagLifetimeSeconds, and any living soldier
++// standing within kTagPickupRadius takes a tag automatically (no new message). An enemy tag
++// confirms the kill for the collector's side; the fallen soldier's own side denies the enemy.
++void Match::kc_tick(double now) {
++    bool any = false;
++    for (size_t i = 0; i < objs_.size();) {
++        Obj& o = objs_[i];
++        if (o.kind != Objective::DogTag) {
++            ++i;
++            continue;
++        }
++        any = true;
++        if (kc::tag_expired(now, o.until)) {
++            mode_event(ModeEventKind::DogTagExpired, 0, o.team, 0, o.at, o.who);
++            objs_.erase(objs_.begin() + ptrdiff_t(i));
++            mode_dirty_ = true;
++            continue;
++        }
++        Player* taker = nullptr;
++        float best_d = 1e30f;
++        for (auto& [id, p] : players_) {
++            if (p.left || !p.loaded || !p.alive) continue;
++            if (!kc::can_pick_up(p.position, o.at, p.team)) continue;
++            const float d = eng::length(p.position - o.at);
++            if (d < best_d) best_d = d, taker = &p;
++        }
++        if (!taker) {
++            ++i;
++            continue;
++        }
++        const kc::Pickup gain = kc::pickup_result(o.team, taker->team);
++        if (taker->team == Team::Red) red_ = u16(std::min(65535, int(red_) + gain.team_points));
++        else if (taker->team == Team::Blue) blue_ = u16(std::min(65535, int(blue_) + gain.team_points));
++        taker->score = u16(std::min(65535, int(taker->score) + gain.player_points));
++        ++taker->extra[gain.deny ? kc::kDenyExtra : kc::kConfirmExtra];
++        mode_event(gain.deny ? ModeEventKind::DogTagDenied : ModeEventKind::DogTagConfirmed, taker->id, taker->team, 0, o.at, o.who);
++        objs_.erase(objs_.begin() + ptrdiff_t(i));
++        mode_dirty_ = true;
++        send_score();
++    }
++    // Live tags count down on the HUD: send the state while any lie on the floor.
++    if (any && !objs_.empty()) mode_dirty_ = true;
++}
++
++// Gun Game: put `p` on the ladder gun at `index` in hand now. The server's p.loadout[0] (hits,
++// bot fire, snapshots) and the client's hands (Rearm slot 0) change together; no attachments.
++void Match::gg_change_gun(Player& p, int index, double now) {
++    (void)now;
++    const int idx = gg::clamp_index(index);
++    p.gg_index = u8(idx);
++    p.loadout = kNoLoadout;
++    p.loadout[0] = gg::weapon_id_at(idx);
++    p.own_loadout = p.loadout;
++    p.attach.fill(0);
++    p.hand = 0;
++    const WeaponDef* w = weapon(p.loadout[0]);
++    p.clip[0] = w ? w->magazine : 0;
++    p.reserve[0] = w ? w->reserve : 0;
++    p.reload_done[0] = 0;
++    p.reload_seen[0] = 0;
++    if (p.bot) {
++        p.bot->clip = p.clip[0];
++        p.bot->reserve = p.reserve[0];
++        p.bot->reload_until = 0;
++        p.bot->next_shot = 0;
++        p.bot->recoil = p.bot->recoil_yaw = p.bot->cone = p.bot->move_cone = 0.0f;
++        p.bot->burst_shot = 0;
++    }
++    Rearm r;
++    r.player = p.id;
++    r.slot = 0;
++    r.weapon = p.loadout[0];
++    r.clip = p.clip[0];
++    r.reserve = p.reserve[0];
++    r.attach.fill(0);
++    to_all(encode(r));
++    mode_event(ModeEventKind::GunGameAdvance, p.id, Team::None, u8(idx), p.position);
++    mode_dirty_ = true;
++    send_mode_state(now);
++}
++
+ }  // namespace lsfs
