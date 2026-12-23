@@ -82,67 +82,176 @@ struct FlagState {
 //  - one side inside and the flag is neutral: it captures (kCaptureSeconds, faster with more);
 //  - one side inside and the other side owns it: it neutralises it first (kNeutraliseSeconds);
 //    the flag is neutral then, and the next step starts to capture it;
-//  - nobody inside: progress falls back at kDecayFactor of the rate (a neutral flag stays).
+//  - nobody inside: the progress falls back slowly (kDecayFactor of the rate).
 inline Step step_flag(FlagState& f, int reds, int blues, float dt) {
-    if (dt <= 0.0f) return Step::None;
-    const bool r = reds > 0, b = blues > 0;
-    if (r && b) {
-        f.contested = true;
-        return Step::Contested;
+    reds = std::max(0, reds);
+    blues = std::max(0, blues);
+    f.contested = reds > 0 && blues > 0;
+    if (f.contested) return Step::Contested;
+    if (reds == 0 && blues == 0) {
+        if (f.progress <= 0.0f) {
+            f.progress = 0.0f;
+            f.taker = Team::None;
+            return Step::None;
+        }
+        const float rate = f.owner == Team::None ? kCaptureSeconds : kNeutraliseSeconds;
+        f.progress = std::max(0.0f, f.progress - kDecayFactor * std::max(0.0f, dt) / rate);
+        if (f.progress <= 0.0f) f.taker = Team::None;
+        return f.progress > 0.0f ? Step::Progress : Step::None;
     }
-    f.contested = false;
-    const Team side = r ? Team::Red : b ? Team::Blue : Team::None;
-    const int n = r ? reds : blues;
-    if (side == Team::None) {
+    const Team team = reds > 0 ? Team::Red : Team::Blue;
+    const int friends = team == Team::Red ? reds : blues;
+    const float speed = capture_speed(friends, 0);
+    if (f.owner == team) {
+        // Defenders on their own flag push an enemy take back to nothing.
         if (f.progress > 0.0f) {
-            f.progress = std::max(0.0f, f.progress - kDecayFactor * capture_speed(1, 0) * dt / kCaptureSeconds);
+            f.progress = std::max(0.0f, f.progress - speed * std::max(0.0f, dt) / kNeutraliseSeconds);
             if (f.progress <= 0.0f) f.taker = Team::None;
-            return Step::Progress;
+            return f.progress > 0.0f ? Step::Progress : Step::None;
         }
         f.taker = Team::None;
         return Step::None;
     }
-    if (f.owner == side) {
-        // Its own flag: any enemy progress left on it falls away.
-        if (f.taker != Team::None && f.taker != side) {
-            f.progress = std::max(0.0f, f.progress - kDecayFactor * capture_speed(1, 0) * dt / kCaptureSeconds);
-            if (f.progress <= 0.0f) f.taker = Team::None;
-        }
-        return Step::None;
-    }
-    if (f.taker != side) {
-        // A new side on the point (or the progress was the other side's): start its own.
-        f.taker = side;
-        if (f.owner != Team::None) f.progress = 0.0f;
-    }
-    const float speed = capture_speed(n, 0);
-    if (f.owner != Team::None) {
-        // Neutralise first, then capture.
-        if (f.progress < 1.0f) {
-            f.progress = std::min(1.0f, f.progress + speed * dt / kNeutraliseSeconds);
-            if (f.progress >= 1.0f) {
-                f.owner = Team::None;
-                f.progress = 0.0f;
-                f.taker = side;
-                return Step::Neutralised;
-            }
-            return Step::Progress;
-        }
-    }
-    f.progress = std::min(1.0f, f.progress + speed * dt / kCaptureSeconds);
-    if (f.progress >= 1.0f) {
-        f.owner = side;
+    if (f.taker != team) {
+        // Another side's partial take (or nobody's) is lost when this side arrives.
+        f.taker = team;
         f.progress = 0.0f;
-        f.taker = Team::None;
-        return Step::Captured;
+    }
+    const float d = std::max(0.0f, dt);
+    if (f.owner == Team::None) {
+        f.progress += speed * d / kCaptureSeconds;
+        if (f.progress >= 1.0f) {
+            f.owner = team;       // f.taker stays `team`: who took it
+            f.progress = 0.0f;
+            return Step::Captured;
+        }
+    } else {
+        f.progress += speed * d / kNeutraliseSeconds;
+        if (f.progress >= 1.0f) {
+            f.owner = Team::None; // f.taker stays `team`: who neutralised it
+            f.progress = 0.0f;
+            return Step::Neutralised;
+        }
     }
     return Step::Progress;
 }
 
-// Whether a soldier at `at` counts as standing on the flag at `flag`.
-inline bool inside_flag(const Vec3& flag, const Vec3& at) {
-    const float dx = at.x - flag.x, dz = at.z - flag.z;
-    return dx * dx + dz * dz <= kFlagRadius * kFlagRadius && std::fabs(at.y - flag.y) <= kFlagHeight;
+// Is a soldier at `feet` inside the flag's radius? Flat distance only (line of sight is not
+// needed), with `height` cm of floor tolerance.
+inline bool inside_flag(const Vec3& feet, const Vec3& at, float radius = kFlagRadius, float height = kFlagHeight) {
+    const float dx = feet.x - at.x, dz = feet.z - at.z;
+    return dx * dx + dz * dz <= radius * radius && std::fabs(feet.y - at.y) <= height;
 }
 
-}   // namespace lsf::dom
+// ── Scoring ───────────────────────────────────────────────────────────────────
+
+// Points one team gets at one scoring tick for the `held` flags it owns.
+inline int tick_points(int held) { return std::max(0, held) * kPointsPerFlag; }
+
+// The score cap reached by either side? (goal 0: no cap, a practice game.)
+inline bool cap_reached(u16 red, u16 blue, int goal) {
+    return goal > 0 && (int(red) >= goal || int(blue) >= goal);
+}
+
+// The winning side at the end: the higher score; on a tie the side holding more flags; a tie in
+// both is a draw (Team::None).
+inline Team winner(u16 red, u16 blue, int red_flags, int blue_flags) {
+    if (red != blue) return red > blue ? Team::Red : Team::Blue;
+    if (red_flags != blue_flags) return red_flags > blue_flags ? Team::Red : Team::Blue;
+    return Team::None;
+}
+
+// ── Flag placement ────────────────────────────────────────────────────────────
+
+// The flags when a map gives no dom_points: the map centre (B) and two flags mirrored across
+// the main lane (A and C), `spread` cm either side of the lane through the centre. `lane` is
+// the flat direction from one side's spawns to the other's (only its XZ direction is used).
+struct FlagPoints {
+    Vec3 at[kFlagCount]{};
+};
+
+inline FlagPoints fallback_flags(const Vec3& centre, const Vec3& lane, float spread = kFallbackSpread) {
+    float lx = lane.x, lz = lane.z;
+    float d = std::sqrt(lx * lx + lz * lz);
+    if (d < 1e-4f) {
+        lx = 1.0f, lz = 0.0f, d = 1.0f;
+    }
+    lx /= d, lz /= d;
+    const float px = -lz, pz = lx;   // across the lane
+    FlagPoints out{};
+    out.at[1] = centre;
+    out.at[0] = Vec3{centre.x - px * spread, centre.y, centre.z - pz * spread};
+    out.at[2] = Vec3{centre.x + px * spread, centre.y, centre.z + pz * spread};
+    return out;
+}
+
+// A flag's letter: 0 -> 'A', 1 -> 'B', 2 -> 'C'.
+inline char flag_letter(int index) { return char('A' + ((index % kFlagCount) + kFlagCount) % kFlagCount); }
+
+// The numeric index of a named point: "dom_a" / "dom_b" / "dom_c" -> 0 / 1 / 2, else -1.
+inline int named_flag_index(std::string_view name) {
+    if (name.size() != 5) return -1;
+    if (name[0] != 'd' && name[0] != 'D') return -1;
+    if (name[1] != 'o' && name[1] != 'O') return -1;
+    if (name[2] != 'm' && name[2] != 'M') return -1;
+    if (name[3] != '_') return -1;
+    const char c = name[4];
+    if (c < 'a' || c >= 'a' + kFlagCount) return -1;
+    return int(c - 'a');
+}
+
+// ── Bots ──────────────────────────────────────────────────────────────────────
+
+// A bot's job in Domination: a third attack the enemy-held flag nearest it, a third hold one of
+// its own flags, a third push the neutral flag.
+enum class BotRole : u8 { Attack = 0, Defend = 1, Push = 2 };
+
+// The role of a bot by its id: every third bot takes the next role, so each third of a team's
+// bots has one job.
+inline BotRole bot_role(u32 id) { return BotRole(id % 3); }
+
+struct BotFlag {
+    Team owner = Team::None;
+    Vec3 at{};
+};
+
+inline float flat_distance(const Vec3& a, const Vec3& b) {
+    const float dx = a.x - b.x, dz = a.z - b.z;
+    return std::sqrt(dx * dx + dz * dz);
+}
+
+// How much a role wants a flag of this owner: 0 its own job, 1 the next best, 2 the last
+// resort (so a bot whose job's flags are all claimed still defends or attacks somewhere).
+inline int role_preference(BotRole role, Team team, Team owner) {
+    const bool own = owner == team;
+    const bool neutral = owner == Team::None;
+    switch (role) {
+        case BotRole::Attack: return !own && !neutral ? 0 : neutral ? 1 : 2;
+        case BotRole::Defend: return own ? 0 : neutral ? 1 : 2;
+        default: return neutral ? 0 : !own ? 1 : 2;   // Push
+    }
+}
+
+// The flag a bot of `role` on `team` at `self` should go to: the wanted flag nearest it among
+// those whose `claims` (bots already on their way, one per flag) are below kMaxBotAttackers.
+// -1 when every flag is full. A `claims` entry at or above kMaxBotAttackers is skipped, so no
+// flag ever gets more than two bots.
+inline int pick_flag(BotRole role, Team team, const Vec3& self, std::span<const BotFlag> flags, std::span<const u8> claims) {
+    int best = -1, best_pref = 99;
+    float best_d = 1e30f;
+    const size_t n = std::min(flags.size(), claims.size());
+    for (size_t i = 0; i < n; ++i) {
+        if (claims[i] >= u8(kMaxBotAttackers)) continue;
+        const int pref = role_preference(role, team, flags[i].owner);
+        const float d = flat_distance(self, flags[i].at);
+        if (pref < best_pref || (pref == best_pref && d < best_d)) best = int(i), best_pref = pref, best_d = d;
+    }
+    return best;
+}
+
+// A bot stops when it is inside this share of the flag's radius (it holds the point from there).
+inline bool bot_stop_inside(const Vec3& pos, const Vec3& flag_at, float radius = kFlagRadius) {
+    return flat_distance(pos, flag_at) <= radius * kBotStopFraction;
+}
+
+}  // namespace lsf::dom
