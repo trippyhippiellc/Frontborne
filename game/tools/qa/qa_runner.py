@@ -467,18 +467,51 @@ def check_phase0_static():
         body = launcher[start_at:start_at + 6000]
         if "Win.Close()" in body and "stays open" not in body:
             errs.append("launcher Start-Game still closes the launcher window")
-    for num, name in (("2970", "GunsmithParts.hpp"), ("2971", "Combat.hpp"), ("2972", "Smoothness.hpp")):
+    for num, name in (("2970", "GunsmithParts.hpp"), ("2971", "Combat.hpp"), ("2972", "Smoothness.hpp"),
+                      ("2973", "Protocol.hpp"), ("2974", "Movement.hpp"), ("2975", "Movement.cpp"),
+                      ("2976", "Rules.hpp"), ("2977", "Rules.cpp"), ("2978", "Modes.hpp"), ("2979", "Modes.cpp"),
+                      ("2980", "UiLayout.hpp"), ("2981", "Match.hpp"), ("2982", "Match.cpp"),
+                      ("2983", "Modes.cpp"), ("2984", "Bots.cpp"), ("2985", "Home.cpp"),
+                      ("2986", "Lobby.cpp"), ("2987", "Transitions.cpp"), ("2988", "Objectives.cpp"),
+                      ("2989", "Hud.cpp")):
         hits = list((GAME / "fork" / "patches").glob(f"{num}-*{name}.patch"))
         if not hits:
             errs.append(f"missing patch {num} for {name}")
-    if not (GAME / "fork" / "phase0_selftest.cpp").is_file():
+    dc = GAME / "fork" / "devcontent"
+    sd = dc / "SearchDestroy.hpp"
+    ctf = dc / "CaptureFlag.hpp"
+    if not sd.is_file() or "kRoundsToWin = 4" not in sd.read_text(encoding="utf-8", errors="replace"):
+        errs.append("missing SearchDestroy.hpp (4 of 7 rounds) in fork/devcontent")
+    if not ctf.is_file() or "kFlagCount = 2" not in ctf.read_text(encoding="utf-8", errors="replace"):
+        errs.append("missing CaptureFlag.hpp (two flags) in fork/devcontent")
+    gs = (GAME / "Get-Source.ps1").read_text(encoding="utf-8", errors="replace")
+    for name in ("SearchDestroy.hpp", "CaptureFlag.hpp"):
+        if f"'{name}'" not in gs:
+            errs.append(f"Get-Source.ps1 does not copy {name}")
+    selftest = GAME / "fork" / "phase0_selftest.cpp"
+    if not selftest.is_file():
         errs.append("missing fork/phase0_selftest.cpp")
+    else:
+        st = selftest.read_text(encoding="utf-8", errors="replace")
+        for needle in ("Mode::SearchDestroy", "Mode::CaptureTheFlag", "kProneSpeed", "kWallJumpUp", "kHurdleMaxHeight"):
+            if needle not in st:
+                errs.append(f"phase0_selftest.cpp does not cover {needle}")
+    mv = GAME / "fork" / "movement_selftest.cpp"
+    if not mv.is_file():
+        errs.append("missing fork/movement_selftest.cpp")
+    else:
+        mt = mv.read_text(encoding="utf-8", errors="replace")
+        if "test_phase0_moves" not in mt:
+            errs.append("movement_selftest.cpp does not cover test_phase0_moves")
     if errs:
         return False, "; ".join(errs)
-    return True, "Phase 0 patches 2970-2972 present, phase0_selftest present, launcher stays open"
+    return True, "Phase 0 patches 2973-2989 present, S&D/CTF headers and movement checks covered, launcher stays open"
 
 CHECKS = [
     ("phase0-static", "phase0", check_phase0_static),
+    ("phase0-movement-selftest", "phase0", lambda: check_cpp_selftest(
+        "movement_selftest", "fork/movement_selftest.cpp",
+        ["Shared/Game/Movement.cpp", "Shared/Engine/Physics/CollisionMesh.cpp"])),
     ("phase0-selftest", "phase0", lambda: check_cpp_selftest("phase0_selftest", "fork/phase0_selftest.cpp", [
         "Shared/Game/Rules.cpp", "Shared/Game/DevContent.cpp", "Shared/Game/Registry.cpp", "Shared/Game/Shop.cpp",
         "Shared/Game/Items.cpp", "Shared/Game/Wear.cpp", "Shared/Game/Movement.cpp",
