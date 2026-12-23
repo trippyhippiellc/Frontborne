@@ -128,6 +128,37 @@ def parse_patch(text, patch_name):
     return target, hunks
 
 
+def match_blank_loose(lines, old, start):
+    """Find `old` near `start`, skipping blank lines in the file that the patch context
+    left out (patch 2701's second hunk has a `}` straight before a comment, but the file
+    has a blank line there). Every non-blank old line must match exactly and in order;
+    nothing else is skipped. Returns (first, end) line indexes, or None. The end index is
+    after the last matched line, so blank lines skipped inside the span are replaced too."""
+    if not any(c.strip() for c in old):
+        return None
+    offsets = [0]
+    for off in range(1, 2000):
+        offsets.append(-off)
+        offsets.append(off)
+    for off in offsets:
+        cand = start + off
+        if cand < 0 or cand >= len(lines):
+            continue
+        i = cand
+        ok = True
+        for c in old:
+            if c.strip():
+                while i < len(lines) and not lines[i].strip():
+                    i += 1
+            if i >= len(lines) or lines[i] != c:
+                ok = False
+                break
+            i += 1
+        if ok:
+            return cand, i
+    return None
+
+
 def apply_hunk(lines, hunk, patch_name):
     body = hunk["body"]
     old = [c for t, c in body if t in (" ", "-")]
@@ -152,24 +183,31 @@ def apply_hunk(lines, hunk, patch_name):
                     break
             if found is not None:
                 break
-    if found is None:
-        # Get-Source.ps1 can run again on an existing tree. Files owned by the fork layer
-        # (fork/transitions/Transitions.cpp, launcher/FrontborneLauncher.ps1) are not reset by
-        # it, so a hunk that already holds its new text is left as it is instead of failing the
-        # whole setup.
-        if lines[start:start + len(new)] == new:
-            return lines
-        for off in range(1, 2000):
-            for cand in (start - off, start + off):
-                if cand >= 0 and lines[cand:cand + len(new)] == new:
-                    return lines
-        # A hunk whose old text is gone but whose new text is already at that place is a
-        # re-run on an existing tree. Other cases fail with the message below.
-        raise ValueError(
-            f"{patch_name}: hunk at line {hunk['old_start']} does not match the file.\n"
-            "The source tree is not the pinned upstream commit or was already patched."
-        )
-    return lines[:found] + new + lines[found + len(old):]
+    if found is not None:
+        return lines[:found] + new + lines[found + len(old):]
+    # A patch whose context left out a blank line still fits: match its non-blank lines,
+    # replace the whole span, and say so (this is how 2701 applies).
+    loose = match_blank_loose(lines, old, start)
+    if loose is not None:
+        a, b = loose
+        print(f"  note: {patch_name}: hunk at line {hunk['old_start']} matched across a blank line the patch context left out")
+        return lines[:a] + new + lines[b:]
+    # Get-Source.ps1 can run again on an existing tree. Files owned by the fork layer
+    # (fork/transitions/Transitions.cpp, launcher/FrontborneLauncher.ps1) are not reset by
+    # it, so a hunk that already holds its new text is left as it is instead of failing the
+    # whole setup.
+    if lines[start:start + len(new)] == new:
+        return lines
+    for off in range(1, 2000):
+        for cand in (start - off, start + off):
+            if cand >= 0 and lines[cand:cand + len(new)] == new:
+                return lines
+    # A hunk whose old text is gone but whose new text is already at that place is a
+    # re-run on an existing tree. Other cases fail with the message below.
+    raise ValueError(
+        f"{patch_name}: hunk at line {hunk['old_start']} does not match the file.\n"
+        "The source tree is not the pinned upstream commit or was already patched."
+    )
 
 
 def apply_patch(game_root, patch_file):

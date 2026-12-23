@@ -15,6 +15,7 @@ source reconstruction check, and the repository already stores the audio manifes
 Use --audio to run those two steps as Get-Source.ps1 does.
 """
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -84,6 +85,9 @@ def main() -> int:
     ap.add_argument("--upstream", help="already extracted OpenSF-Client-<commit> folder")
     ap.add_argument("--out", required=True, help="output tree (must not exist or be empty)")
     ap.add_argument("--audio", action="store_true", help="also run the audio generators")
+    ap.add_argument("--check", action="store_true",
+                    help="verify every fork patch applied (count matches fork/patches) and that a second "
+                         "Apply-Fork run changes nothing; exit 1 otherwise")
     args = ap.parse_args()
 
     repo_game = Path(__file__).resolve().parents[2]  # game/
@@ -162,10 +166,38 @@ def main() -> int:
         print("  wrote Client/Source/Game/Screens/Transitions.cpp from fork/transitions")
 
         # 4. Apply fork patches.
-        rc = subprocess.run([sys.executable, str(out / "fork/Apply-Fork.py"), str(out)]).returncode
+        first = subprocess.run([sys.executable, str(out / "fork/Apply-Fork.py"), str(out)],
+                               capture_output=True, text=True)
+        print(first.stdout, end="")
+        if first.stderr:
+            print(first.stderr, end="", file=sys.stderr)
+        first_output = first.stdout
+        rc = first.returncode
         if rc != 0:
             print(f"ERROR: Apply-Fork.py failed with exit code {rc}")
             return rc
+
+        if args.check:
+            # Regression guard (AGENT1): every patch must be accounted for (written or already
+            # applied) and a second run on the same tree must write nothing.
+            n_patch = len(list((out / "fork" / "patches").glob("*.patch")))
+            second = subprocess.run([sys.executable, str(out / "fork/Apply-Fork.py"), str(out)],
+                                    capture_output=True, text=True)
+            m1 = re.search(r"Fork applied \((\d+) files written, (\d+) already applied\)", second.stdout)
+            m0 = re.search(r"Fork applied \((\d+) files written, (\d+) already applied\)", first_output)
+            if not m0:
+                print("CHECK FAILED: first Apply-Fork run did not report a summary")
+                return 1
+            written, skipped = int(m0.group(1)), int(m0.group(2))
+            if written + skipped != n_patch:
+                print(f"CHECK FAILED: {n_patch} patches in fork/patches but Apply-Fork accounted for {written + skipped}")
+                return 1
+            if second.returncode != 0 or not m1 or int(m1.group(1)) != 0 or int(m1.group(2)) != n_patch:
+                print("CHECK FAILED: second Apply-Fork run was not a no-op")
+                print(second.stdout[-2000:])
+                return 1
+            print(f"CHECK OK: {n_patch} patches applied ({written} written, {skipped} already applied); "
+                  "second run wrote 0 files")
 
         if args.audio:
             for script in ("tools/gen_audio.py", "tools/audio_music.py"):
