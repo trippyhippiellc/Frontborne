@@ -1,0 +1,38 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -2632,6 +2632,11 @@
+                 ++me->rejected_shots;
+                 break;
+             }
++            // The carried gun must be the one in hand: a gun on the sling cannot be fired.
++            if (carried_slot != int(me->hand)) {
++                ++me->rejected_shots;
++                break;
++            }
+             // The gun as this soldier's attached kit makes it (damage, pellets, magazine, rate).
+             const WeaponDef eff = effective_weapon(*me, size_t(carried_slot));
+             w = &eff;
+@@ -2782,15 +2787,21 @@
+             if (!decode(data, t) || !me->alive || me->downed) break;
+             const auto okf = [](float v) { return std::isfinite(v); };
+             if (!okf(t.origin.x) || !okf(t.origin.y) || !okf(t.origin.z) || !okf(t.velocity.x) || !okf(t.velocity.y) || !okf(t.velocity.z)) break;
++            // Only a grenade can be thrown, and only the one in hand.
++            const WeaponDef* tw = weapon(t.weapon);
++            if (!tw || tw->klass != WeaponClass::Grenade) {
++                ++me->bad_actions;
++                break;
++            }
+             // Remembered until it goes off (Msg::Shoot with a grenade): a blast is believed for these.
+-            if (const WeaponDef* tw = weapon(t.weapon); tw && tw->klass == WeaponClass::Grenade) {
++            {
+                 int slot = -1;
+                 for (size_t c = 0; c < kLoadoutSlots; ++c)
+                     if (me->loadout[c] == t.weapon) {
+                         slot = int(c);
+                         break;
+                     }
+-                if (slot < 0) {
++                if (slot < 0 || slot != int(me->hand)) {
+                     ++me->bad_actions;
+                     break;
+                 }

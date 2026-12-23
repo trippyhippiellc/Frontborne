@@ -73,7 +73,7 @@ share accounts, rooms or recordings.
   arrives; Bravo respawns with 100 HP and is alive in snapshots.
 - Alpha sends `LeaveRoom` and gets `RoomLeft`.
 
-## What `authority` checks (13 checks)
+## What `authority` checks (21 checks)
 
 - A newer `Input` tick is accepted within the speed allowance.
 - An older (out-of-order) `Input` tick is ignored.
@@ -81,6 +81,12 @@ share accounts, rooms or recordings.
 - Bravo is killed and respawns; a dead soldier's injected position is ignored
   (the server's own spawn applies).
 - `Shoot` with a weapon id the soldier does not carry is rejected.
+- With the primary in hand, `Shoot` naming the carried sidearm is rejected (no
+  `ShotFx`, no damage). After `Input::weapon_slot = 1` puts the sidearm in hand
+  (seen in `Snapshot.weapon`), the same shot is accepted and Bravo sees `ShotFx`.
+- With the sidearm in hand, `Throw` naming the carried frag grenade is rejected
+  (no `GrenadeFx`). After `Input::weapon_slot` selects the grenade cell, the same
+  throw is accepted and Bravo sees `GrenadeFx`.
 - Chat flood (80 rapid `Chat`) is rate limited and warned in the server log.
 - Room command flood (80 rapid `SetLoadout`) is throttled and produces a bounded
   number of `RoomState` replies (20 in the measured run).
