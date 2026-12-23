@@ -1,0 +1,406 @@
+--- a/Client/Source/Game/Net/SessionTvas.cpp
++++ b/Client/Source/Game/Net/SessionTvas.cpp
+@@ -6,12 +6,14 @@
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
+ #include "Game/Cosmetics.hpp"
++#include "Game/Settings.hpp"
+ #include "Game/Tvas.hpp"
+ #include "Game/TvasJson.hpp"
+ #include "Game/TvasProto.hpp"
+ 
+ #include <algorithm>
+ #include <ctime>
++#include <fstream>
+ 
+ namespace lsf {
+ 
+@@ -177,6 +179,7 @@
+     dev_profile_ = true;
+     dev_name_ = eng::str::sanitize_line(code_name, kNameMax);
+     if (dev_name_.size() < 2) dev_name_ = "Recruit";
++    offline_account_loaded_ = false;
+     tvas_.set_offline(true);
+     token_file_.clear();
+     tv = Tv{};
+@@ -191,6 +194,195 @@
+     tv.news.clear();
+     tv_error.clear();
+     ev_tv_signed_in = ev_tv_refused = ev_tv_signed_out = false;
++    offline_account_init();
++}
++
++// ── Offline dev account (Phase 0) ───────────────────────────────────────────────
++// The local profile owns every non-admin weapon, every Gunsmith part, every look and camo, so
++// Profile, Loadout, Shop and Inventory are usable with no sign-in. Loadout, kits, camos, looks,
++// coins and statistics are saved to offline_<name>.cfg beside settings.cfg and survive a restart.
++
++namespace {
++
++std::vector<std::string> off_split(std::string_view s, char sep) {
++    std::vector<std::string> out;
++    size_t at = 0;
++    while (at <= s.size()) {
++        const size_t next = s.find(sep, at);
++        const size_t end = next == std::string_view::npos ? s.size() : next;
++        out.emplace_back(s.substr(at, end - at));
++        if (next == std::string_view::npos) break;
++        at = next + 1;
++    }
++    return out;
++}
++
++std::string off_join(const std::vector<std::string>& v, char sep) {
++    std::string out;
++    for (size_t i = 0; i < v.size(); ++i) {
++        if (i) out.push_back(sep);
++        out += v[i];
++    }
++    return out;
++}
++
++}  // namespace
++
++std::filesystem::path Session::offline_account_path() const {
++    const std::filesystem::path dir = Settings::file().parent_path();
++    return dir / ("offline_" + dev_name_ + ".cfg");
++}
++
++void Session::offline_account_init() {
++    if (!dev_profile_ || offline_account_loaded_) return;
++    offline_account_loaded_ = true;
++    AccountProfile& ap = account;
++    ap = AccountProfile{};
++    ap.known = true;
++    ap.coins = 60000;
++    ap.look = "LOOK01";
++    ap.force = 0;
++    ap.owned_forces = {0};
++    tv.xp = 0, tv.sp = 60000, tv.coins = ap.coins;
++    // Everything the dev profile may test is owned.
++    for (const WeaponDef& w : weapons()) {
++        if (w.admin_only) continue;
++        if (!w.code.empty()) ap.owned.push_back(w.code);
++    }
++    if (const WeaponDef* m4 = weapon_by_model("m4a1"); m4 && std::find(ap.owned.begin(), ap.owned.end(), m4->code) == ap.owned.end()) ap.owned.push_back(m4->code);
++    for (const AttachDef& a : attachments()) if (a.code && *a.code) ap.owned_attachments.push_back(a.code);
++    for (const LookDef& l : looks()) if (l.code && *l.code) ap.owned_looks.push_back(l.code);
++    for (const CamoDef& c : camos()) if (c.code && *c.code) ap.owned_camos.push_back(c.code);
++    // Starter kit from Rules' issued loadout.
++    const Loadout kit = starter_loadout();
++    ap.loadout = {};
++    for (size_t i = 0; i < kLoadoutSlots && i < ap.loadout.size(); ++i) {
++        if (kit[i] == kNoWeapon) continue;
++        if (const WeaponDef* w = weapon(kit[i])) ap.loadout[i] = w->code;
++    }
++    profile.code_name = dev_name_;
++    profile.force = 0;
++    profile.loadout = kNoLoadout;
++    for (size_t i = 0; i < kLoadoutSlots; ++i) {
++        const u16 id = weapon_from_saved(ap.loadout[i]);
++        profile.loadout[i] = id;
++    }
++    // Read the saved local account when there is one.
++    std::ifstream in(offline_account_path());
++    if (in) {
++        std::string line;
++        while (std::getline(in, line)) {
++            if (!line.empty() && line.back() == '\r') line.pop_back();
++            const size_t eq = line.find('=');
++            if (eq == std::string::npos) continue;
++            const std::string key = line.substr(0, eq);
++            const std::string val = line.substr(eq + 1);
++            if (key == "coins") ap.coins = u32(std::max(0, std::atoi(val.c_str())));
++            else if (key == "xp") tv.xp = u32(std::max(0, std::atoi(val.c_str())));
++            else if (key == "sp") tv.sp = u32(std::max(0, std::atoi(val.c_str())));
++            else if (key == "owned") {
++                ap.owned = off_split(val, ',');
++                std::erase_if(ap.owned, [](const std::string& c) { return c.empty() || !weapon_by_code(c); });
++            } else if (key == "loadout") {
++                const auto v = off_split(val, ',');
++                for (size_t i = 0; i < kLoadoutSlots && i < ap.loadout.size(); ++i) ap.loadout[i] = i < v.size() ? v[i] : std::string();
++            } else if (key == "look") ap.look = val;
++            else if (key == "owned_looks") ap.owned_looks = off_split(val, ',');
++            else if (key == "owned_camos") ap.owned_camos = off_split(val, ',');
++            else if (key == "owned_attachments") ap.owned_attachments = off_split(val, ',');
++            else if (key == "camos") {
++                ap.camos.clear();
++                for (const std::string& pair : off_split(val, ';')) {
++                    const size_t c = pair.find('=');
++                    if (c != std::string::npos) ap.camos[pair.substr(0, c)] = pair.substr(c + 1);
++                }
++            } else if (key == "kit") {
++                const size_t colon = val.find(':');
++                if (colon != std::string::npos) {
++                    const std::string wcode = val.substr(0, colon);
++                    const auto slots = off_split(val.substr(colon + 1), '|');
++                    std::array<std::string, kAttachSlots> kit{};
++                    for (size_t i = 0; i < kAttachSlots && i < slots.size(); ++i) kit[i] = slots[i];
++                    if (!wcode.empty()) ap.attach_kits[wcode] = kit;
++                }
++            }
++        }
++        if (ap.look.empty()) ap.look = "LOOK01";
++        ap.owned_looks.erase(std::remove(ap.owned_looks.begin(), ap.owned_looks.end(), std::string()), ap.owned_looks.end());
++        if (std::find(ap.owned_looks.begin(), ap.owned_looks.end(), ap.look) == ap.owned_looks.end()) ap.owned_looks.push_back(ap.look);
++    }
++    // The M4A1 V3 kit line for previews.
++    ap.v3_kit = {};
++    ap.v3_kit_line.clear();
++    if (auto it = ap.attach_kits.find(gunsmith_data::kV3WeaponCode); it != ap.attach_kits.end()) {
++        std::string line = std::string(v3kit::kSaveHeader) + "|" + gunsmith_data::kV3WeaponCode;
++        for (size_t i = 0; i < v3kit::kKitSlots && i < kAttachSlots; ++i) line += "|" + std::string(attach_slot_id(AttachSlot(i))) + "=" + it->second[i];
++        if (v3kit::load_text(line, ap.v3_kit)) ap.v3_kit_line = v3kit::save_text(ap.v3_kit);
++        else ap.v3_kit = {};
++    }
++    tv.coins = ap.coins;
++    profile.code_name = dev_name_;
++    profile.xp = tv.xp, profile.sp = tv.sp;
++    for (size_t i = 0; i < kLoadoutSlots; ++i) profile.loadout[i] = weapon_from_saved(ap.loadout[i]);
++    offline_account_save();
++    offline_account_shop();
++}
++
++void Session::offline_account_save() {
++    if (!dev_profile_) return;
++    const AccountProfile& ap = account;
++    std::ofstream out(offline_account_path(), std::ios::trunc);
++    if (!out) return;
++    out << "coins=" << ap.coins << "\n";
++    out << "xp=" << tv.xp << "\n";
++    out << "sp=" << tv.sp << "\n";
++    out << "owned=" << off_join(ap.owned, ',') << "\n";
++    std::vector<std::string> slots;
++    for (const std::string& c : ap.loadout) slots.push_back(c);
++    out << "loadout=" << off_join(slots, ',') << "\n";
++    out << "look=" << ap.look << "\n";
++    out << "owned_looks=" << off_join(ap.owned_looks, ',') << "\n";
++    out << "owned_camos=" << off_join(ap.owned_camos, ',') << "\n";
++    out << "owned_attachments=" << off_join(ap.owned_attachments, ',') << "\n";
++    std::vector<std::string> cm;
++    for (const auto& [w, c] : ap.camos) cm.push_back(w + "=" + c);
++    out << "camos=" << off_join(cm, ';') << "\n";
++    for (const auto& [w, kit] : ap.attach_kits) {
++        std::vector<std::string> k(kit.begin(), kit.end());
++        out << "kit=" << w << ":" << off_join(k, '|') << "\n";
++    }
++}
++
++void Session::offline_account_shop() {
++    if (!dev_profile_) return;
++    offline_account_init();
++    shop_items.clear();
++    auto slot_name = [](Slot s) -> const char* {
++        switch (s) {
++            case Slot::Primary: return "primary";
++            case Slot::Secondary: return "secondary";
++            case Slot::Melee: return "melee";
++            default: return "throw";
++        }
++    };
++    for (const WeaponDef& w : weapons()) {
++        if (w.admin_only || w.code.empty()) continue;
++        if (w.klass == WeaponClass::Knife && w.price == 0 && w.model != "m9") continue;
++        ShopItem item;
++        item.id = w.id;
++        item.code = w.code;
++        item.name = w.name;
++        item.slot = slot_name(w.slot);
++        item.klass = weapon_class_name(w.klass);
++        item.price = std::max<u32>(1, w.price / 100);
++        item.owned = std::find(account.owned.begin(), account.owned.end(), w.code) != account.owned.end();
++        item.starter = issued(w.id);
++        item.kind = "weapon";
++        shop_items.push_back(std::move(item));
++    }
++    shop_error.clear();
++    shop_loading = false;
++    shop_loaded = true;
+ }
+ 
+ u64 Session::tv_now() const { return u64(eng::i64(std::time(nullptr)) + tv.clock_skew); }
+@@ -321,7 +513,13 @@
+ }
+ 
+ void Session::request_account_profile(bool force) {
+-    if (dev_profile_ || !tv.signed_in) return;
++    if (dev_profile_) {
++        offline_account_init();
++        account.loading = false;
++        account.error.clear();
++        return;
++    }
++    if (!tv.signed_in) return;
+     if (account.loading && !force) return;
+     if (!force && now_ - account_profile_asked_ < 3.0) return;
+     account_profile_asked_ = now_;
+@@ -338,7 +536,11 @@
+ }
+ 
+ void Session::request_account_shop(bool force) {
+-    if (dev_profile_ || !tv.signed_in || shop_loading) return;
++    if (dev_profile_) {
++        offline_account_shop();
++        return;
++    }
++    if (!tv.signed_in || shop_loading) return;
+     if (!force && now_ - account_shop_asked_ < 2.0) return;
+     account_shop_asked_ = now_;
+     shop_loading = true;
+@@ -376,7 +578,35 @@
+ }
+ 
+ void Session::buy_shop_item(const std::string& code) {
+-    if (dev_profile_ || !tv.signed_in || code.empty()) return;
++    if (dev_profile_) {
++        offline_account_init();
++        const ShopItem* item = nullptr;
++        for (const ShopItem& s : shop_items) if (s.code == code) item = &s;
++        if (!item) {
++            account.message_ok = false;
++            account.message = "That item is not in the shop.";
++            return;
++        }
++        if (item->owned) {
++            account.message_ok = true;
++            account.message = "You already own that.";
++            return;
++        }
++        if (account.coins < item->price) {
++            account.message_ok = false;
++            account.message = "Not enough coins.";
++            return;
++        }
++        account.coins -= item->price;
++        account.owned.push_back(code);
++        tv.coins = account.coins;
++        account.message_ok = true;
++        account.message = std::string(item->name) + " bought.";
++        offline_account_save();
++        offline_account_shop();
++        return;
++    }
++    if (!tv.signed_in || code.empty()) return;
+     Json b;
+     b["item"] = code;
+     tv_post("/v1/shop/buy", b, [this](const TvReply& r) {
+@@ -392,7 +622,22 @@
+ }
+ 
+ void Session::save_account_loadout(const std::array<std::string, 6>& codes) {
+-    if (dev_profile_ || !tv.signed_in) return;
++    if (dev_profile_) {
++        offline_account_init();
++        account.loadout = codes;
++        account.message_ok = true;
++        account.message = "Loadout saved (local profile).";
++        SetLoadout m;
++        m.force = profile.force;
++        for (size_t i = 0; i < kLoadoutSlots; ++i) {
++            m.weapons[i] = weapon_from_saved(codes[i]);
++            profile.loadout[i] = m.weapons[i];
++        }
++        offline_account_save();
++        if (state_ == State::SignedIn) send(m);
++        return;
++    }
++    if (!tv.signed_in) return;
+     Json slots = Json::array();
+     for (size_t i = 0; i < codes.size(); ++i) slots.push(codes[i]);
+     Json b;
+@@ -415,7 +660,26 @@
+ }
+ 
+ void Session::save_account_attachments(const std::string& weapon_code, const std::array<std::string, kAttachSlots>& slots) {
+-    if (dev_profile_ || !tv.signed_in || weapon_code.empty()) return;
++    if (dev_profile_) {
++        offline_account_init();
++        if (weapon_code.empty()) return;
++        bool any = false;
++        for (const std::string& c : slots) any = any || !c.empty();
++        if (any) account.attach_kits[weapon_code] = slots;
++        else account.attach_kits.erase(weapon_code);
++        if (weapon_code == gunsmith_data::kV3WeaponCode) {
++            v3kit::Kit v3{};
++            std::string line = std::string(v3kit::kSaveHeader) + "|" + weapon_code;
++            for (size_t i = 0; i < v3kit::kKitSlots && i < kAttachSlots; ++i) line += "|" + std::string(attach_slot_id(AttachSlot(i))) + "=" + slots[i];
++            if (v3kit::load_text(line, v3)) account.v3_kit = v3, account.v3_kit_line = v3kit::save_text(v3);
++            else account.v3_kit = {}, account.v3_kit_line.clear();
++        }
++        account.message_ok = true;
++        account.message = "Attachments saved (local profile).";
++        offline_account_save();
++        return;
++    }
++    if (!tv.signed_in || weapon_code.empty()) return;
+     Json b;
+     Json& kit = b["attachments"][weapon_code];
+     for (size_t i = 0; i < slots.size() && i < kAttachSlots; ++i) kit[attach_slot_id(AttachSlot(i))] = slots[i];
+@@ -454,7 +718,17 @@
+ }
+ 
+ void Session::save_account_camo(const std::string& weapon_code, const std::string& camo_code) {
+-    if (dev_profile_ || !tv.signed_in || weapon_code.empty()) return;
++    if (dev_profile_) {
++        offline_account_init();
++        if (weapon_code.empty()) return;
++        if (camo_code.empty()) account.camos.erase(weapon_code);
++        else account.camos[weapon_code] = camo_code;
++        account.message_ok = true;
++        account.message = camo_code.empty() ? "Camo removed." : "Camo equipped.";
++        offline_account_save();
++        return;
++    }
++    if (!tv.signed_in || weapon_code.empty()) return;
+     Json b;
+     b["camos"][weapon_code] = camo_code;
+     tv_post("/v1/loadout", b, [this, weapon_code, camo_code](const TvReply& r) {
+@@ -471,7 +745,17 @@
+ }
+ 
+ void Session::save_account_look(const std::string& look_code) {
+-    if (dev_profile_ || !tv.signed_in || look_code.empty()) return;
++    if (dev_profile_) {
++        offline_account_init();
++        if (look_code.empty()) return;
++        account.look = look_code;
++        if (std::find(account.owned_looks.begin(), account.owned_looks.end(), look_code) == account.owned_looks.end()) account.owned_looks.push_back(look_code);
++        account.message_ok = true;
++        account.message = "Operator look equipped (local profile).";
++        offline_account_save();
++        return;
++    }
++    if (!tv.signed_in || look_code.empty()) return;
+     Json b;
+     b["look"] = look_code;
+     tv_post("/v1/loadout", b, [this, look_code](const TvReply& r) {
+@@ -512,7 +796,13 @@
+ }
+ 
+ void Session::claim_daily_reward() {
+-    if (dev_profile_ || !tv.signed_in) return;
++    if (dev_profile_) {
++        offline_account_init();
++        account.message_ok = true;
++        account.message = "Daily rewards are online-only (local profile).";
++        return;
++    }
++    if (!tv.signed_in) return;
+     Json b;
+     b["kind"] = std::string("daily");
+     b["index"] = 0u;
+@@ -528,7 +818,13 @@
+ }
+ 
+ void Session::claim_challenge(const std::string& id) {
+-    if (dev_profile_ || !tv.signed_in || id.empty()) return;
++    if (dev_profile_) {
++        offline_account_init();
++        account.message_ok = true;
++        account.message = "Challenges are online-only (local profile).";
++        return;
++    }
++    if (!tv.signed_in || id.empty()) return;
+     Json b;
+     b["id"] = id;
+     tv_post("/v1/challenges/claim", b, [this](const TvReply& r) {
