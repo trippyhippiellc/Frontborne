@@ -26,14 +26,17 @@ No shared wire contract changed. Protocol version stays `kProtocolVersion = 40`,
 | `game/fork/patches/2805-Client_Source_Game_World_GameWorld.hpp.patch` | `GameWorld` gains `last_snap_tick_` / `have_snap_tick_`. |
 | `game/fork/patches/2806-Client_Source_Game_World_GameWorld.cpp.patch` | Snapshot tick is monotonic (wrap-safe guard); reset on load. `round_time_` is only snapped when the local countdown is unset/finished or disagrees by more than 1 s (removes countdown jitter/drift from network timing). A remote soldier whose last snapshot state is older than 1.5 s is not drawn (ghost cull). |
 | `game/fork/patches/2807-Client_Source_Game_World_Effects.cpp.patch` | Same 1.5 s stale-remote cull in the effects layer. |
+| `game/fork/patches/2808-Server_Source_Match.cpp.patch` | Follow-up round. `Msg::Shoot`: a carried gun must be the one in hand (`carried_slot == me->hand`), else `rejected_shots` and drop. `Msg::Throw`: only a grenade weapon can be thrown, it must be carried and its cell must be the one in hand (`slot == me->hand`), else `bad_actions` and drop. |
+| `game/fork/patches/2809-fork_domination_selftest.cpp.patch` | Follow-up round. The Domination self-test reads the protocol floor from `dom::kMinProtocolVersion` (shared `Game/Domination.hpp`) and the current version from `kProtocolVersion` (`Game/Rules.hpp`); no number is written in the test. |
+| `game/fork/devcontent/Domination.hpp` | Follow-up round. Adds `kMinProtocolVersion = 39` (first protocol that carries Domination) next to the mode's other values; copied to `Shared/Game/Domination.hpp` by `Get-Source.ps1`. |
 | `game/tools/nettest/proxy.py` | UDP impairment proxy: one-way delay, jitter, loss, duplication, reordering; control port `cut <seconds>` / `stats`. |
-| `game/tools/nettest/matrix_harness.cpp` | Two protocol clients against one real server. Modes `flow`, `authority`, `reconnect`; PASS/FAIL lines and one `METRICS {json}` line. |
+| `game/tools/nettest/matrix_harness.cpp` | Two protocol clients against one real server. Modes `flow`, `authority`, `reconnect`; PASS/FAIL lines and one `METRICS {json}` line. Follow-up: records `ShotFx`/`GrenadeFx`, `make_input` takes `weapon_slot`, `authority` has 4 hand-slot cases (21 checks). |
 | `game/tools/nettest/build.sh` | g++ build of the real dedicated server (`FrontborneServer`, same source list as `tools/baseline/build_and_run_linux.sh`) and the harness into `/tmp/frontborne-nettest`. |
 | `game/tools/nettest/run_matrix.py` | Scenario runner: fresh server folder + two proxies per scenario, JSON report. |
 | `game/tools/nettest/README.md` | Commands, scenario list, what each mode checks, limits. |
 | `game/docs/workstreams/AGENT3.md` | This file. |
 
-Patch numbers used: 2800-2807 (inside 2800-2899). No other agent's patches, `game/service/`,
+Patch numbers used: 2800-2809 (inside 2800-2899). No other agent's patches, `game/service/`,
 `game/devconsole/`, gameplay rules, or creative assets were touched.
 
 ## Protocol audit
@@ -263,7 +266,7 @@ running server; "IMPLEMENTED" means present and reviewed here but not exercised 
 |---|---|---|
 | Positions and movement | RUNTIME VERIFIED | Server clamps every `Input` position delta to `kMaxSpeed * 1.15 * gap` (gap capped 0.75 s; horizontal and vertical allowances, first packet after spawn gets extra), counts teleports (`teleports`) and rejects non-finite values. Fixed: new-tick ordering, dead/observer positions (2801). Measured: 5000 cm teleport clamped to 1380 cm; stale/duplicate ticks moved 0.0 cm; honest walk accepted within clamp at 0-200 ms and loss. |
 | Health, damage, death, respawn | RUNTIME VERIFIED | `Match::damage`/`kill`/`Spawn` server-side; client `Shoot` claims hits, server checks weapon owned, fire-rate timing, range, ray/LOS (`point_open`/`line_of_sight`/`sees`), body pose history. `Kill` + respawn at 100 HP verified; a dead soldier's injected `Input` position ignored (2801). |
-| Inventory ownership / equipment | RUNTIME VERIFIED | `Shoot` with a weapon id not carried is rejected (measured). Loadout sets (`SetLoadout`) are bounded by the room token bucket; equip/rearm rules stay in existing server code. |
+| Inventory ownership / equipment | RUNTIME VERIFIED | `Shoot` with a weapon id not carried is rejected (measured). `Shoot` with a carried weapon that is not the one in hand is rejected, and `Throw` with a carried grenade not in hand (or any non-grenade weapon) is rejected; both accepted when `Input::weapon_slot` moves the matching cell to hand (patch 2808, measured). Loadout sets (`SetLoadout`) are bounded by the room token bucket; equip/rearm rules stay in existing server code. |
 | Ammo and reload | STATICALLY VERIFIED | Server-side ammo mirror and reload timing in `Match.cpp` (pre-existing); not exercised by my harness (no reload scenario). |
 | Action timing (fire rate, slide/mantle, throw, skills, streaks) | STATICALLY VERIFIED | Pre-existing checks: `last_shot` gap, `check_special_move`, throw/streak cooldowns. Harness fires at its own weapon cadence; rejected shots counted as `bad_actions` and shown in the server's anticheat line. |
 | Hit registration / visibility | RUNTIME VERIFIED (basic) | Kill by `Shoot` with hits confirmed; shots at a hidden target rejected (server log "hits on soldiers out of sight"). Under 1-5 % loss and 0-200 ms, kills still landed (lag up to 35 cm compensated by server pose history). |
@@ -290,7 +293,8 @@ python3 tools/nettest/run_matrix.py --data /tmp/fbdata --out /tmp/frontborne-net
 ```
 
 Result: **16/16 scenarios passed** (report generated 2026-12-23T17:51:41Z). Every scenario has 12
-checks (`flow`), 13 (`authority`, `reconnect`) or a full flow before and after restart.
+checks (`flow`), 13 (`reconnect`) or a full flow before and after restart. (`authority` has 21
+checks since patch 2808; see the follow-up round at the end of this file.)
 
 | Scenario | Result | Time | Snap rate Hz | Snap avg / max ms | Tick Hz | RTT ms | Loss reported | Walk sent / server cm | Lag cm | Backsteps | Clock drift s | Checks |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -370,3 +374,95 @@ change server-side validation/state handling and client-side local behaviour.
 Known limitation (no wire change made): on other clients a reconnected soldier's `Spawn` carries
 no name and `MatchLoad` is not re-sent to them, so their name/loadout for the new session id may
 stay blank until the next `MatchLoad`. The server-side model, id and seat are correct.
+
+## Follow-up round: hand-slot authority and Domination protocol assertion
+
+Main at `0e813386fd88a5374f6e419816d415ca7fede2c9` (551 fork patches before this round). Patches
+2808-2809 added. No shared wire contract changed: protocol stays `kProtocolVersion = 40`.
+
+### 1. Stale Domination protocol assertion (patch 2809 + `fork/devcontent/Domination.hpp`)
+
+Cause: `fork/domination_selftest.cpp` compared `kProtocolVersion` with the literal `39`; the
+protocol had moved to 40, so one of 117 checks failed. Patch 2562 had changed `== 39` to `>= 39`
+in the prepared tree, which passes today but still hard-codes the number in the test.
+Fix: `fork/devcontent/Domination.hpp` now declares the single value for the mode:
+
+```cpp
+inline constexpr u32 kMinProtocolVersion = 39;   // first protocol that carries Domination
+```
+
+and the self-test checks `kProtocolVersion >= dom::kMinProtocolVersion`. The current version
+comes from `kProtocolVersion` (`Shared/Game/Rules.hpp`), the mode's floor comes from
+`dom::kMinProtocolVersion` (`Game/Domination.hpp`); the test holds no number of its own.
+
+Command (prepared tree, from `game/`):
+
+```bash
+g++ -std=c++23 -O2 -IShared -Ivendor/SFSDK/include fork/domination_selftest.cpp \
+  Shared/Game/{Rules,DevContent,Registry,Shop,Items,Wear,Movement,Modes,Navigation}.cpp \
+  Shared/Engine/Physics/CollisionMesh.cpp \
+  Shared/Engine/Core/{Config,Strings,FileSystem,Log,Json,Xml,Time,Crypto}.cpp \
+  -o /tmp/a3fix/domination_selftest
+/tmp/a3fix/domination_selftest
+```
+
+Result: `Result: 117 checks, 0 failed`.
+
+### 2. Shoot and Throw without the right item in hand (patch 2808)
+
+The gap was real. In `Server/Source/Match.cpp` the `Msg::Shoot` handler looked up the weapon in
+`me->loadout[]` and checked `last_shot`/clip, but never compared the cell with `me->hand`; the
+`Msg::Throw` handler checked that a grenade was carried and its origin/velocity, but not that
+its cell was in hand, and a `Throw` naming a non-grenade weapon skipped validation and was
+broadcast as `GrenadeFx`. A client could therefore fire any carried gun from the sling, throw a
+carried grenade from its pouch, or make a rifle "throw".
+
+Close on the server (same rejection style as the existing unowned-weapon shot):
+
+- `Msg::Shoot`: after `carried_slot` is found, `if (carried_slot != int(me->hand)) { ++me->rejected_shots; break; }`.
+- `Msg::Throw`: `if (!tw || tw->klass != WeaponClass::Grenade) { ++me->bad_actions; break; }`,
+  then after finding the grenade cell `if (slot < 0 || slot != int(me->hand)) { ++me->bad_actions; break; }`.
+
+`me->hand` is the server's own state, set from `Input::weapon_slot` (only a carried cell is
+accepted). The real client blocks firing during the draw animation and sends `weapon_slot` at
+30 Hz, so the hand state is ahead of any shot or throw it sends.
+
+Authority cases added to `game/tools/nettest/matrix_harness.cpp` (authority mode, now 21 checks;
+the harness also records `ShotFx` and `GrenadeFx`):
+
+- primary in hand, `Shoot` naming the carried sidearm: rejected (no `ShotFx`, no damage);
+- `Input::weapon_slot = 1` puts the sidearm in hand (`Snapshot.weapon`); same shot accepted,
+  Bravo sees `ShotFx` for that weapon;
+- sidearm in hand, `Throw` naming the carried frag grenade: rejected (no `GrenadeFx`);
+- `Input::weapon_slot` = grenade cell puts it in hand; same throw accepted, Bravo sees
+  `GrenadeFx` for that weapon.
+
+### Commands and results of this round
+
+```bash
+cd game
+bash tools/nettest/build.sh . /tmp/frontborne-nettest          # built FrontborneServer + matrix_harness
+python3 tools/nettest/run_matrix.py --data /tmp/fbdata --bin /tmp/frontborne-nettest \
+  --out /tmp/a3fix/matrix_report.json
+```
+
+Result: **16/16 scenarios passed** (report generated 2026-12-23T18:58:21Z), all 12-check `flow`
+scenarios + 13-check `reconnect` + 21-check `authority` + `server_restart` (flow exit 0 before
+and after stop/start). `authority`: 21 checks, 0 failed, teleport 1380.0 cm, dup/stale 0.0 cm,
+RoomState replies 20.
+
+Negative control (same authority scenario against the server built without patch 2808): 21
+checks, **2 failed** — "shoot with a carried sidearm that is not in hand is rejected" and
+"throw with a carried grenade that is not in hand is rejected". With patch 2808: 21 checks,
+0 failed. This proves the gap was real and the new checks detect it.
+
+Patch chain check: patch 2562 then 2809 applied to the repository's `fork/domination_selftest.cpp`
+base, and 2808 applied to the pre-fix `Server/Source/Match.cpp`, all applied cleanly with
+`patch -p1`.
+
+### Still blocked / not verified
+
+- Windows/MSVC build and the real game client: not available on this Linux VM (unchanged).
+- `game/service/` restart and TVAS flow (Agent 4), 3+ player rooms, real WAN/hardware (unchanged).
+- The harness does not test a full match with the real client's input timing; it drives
+  `Input::weapon_slot` and `Shoot`/`Throw` directly on the wire.
