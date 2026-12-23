@@ -1,0 +1,138 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -34,6 +34,27 @@
+ 
+ namespace {
+ 
++// M4A1 V3 (fork, step B): whether a kit selects any V3 module part (kV3Modules), and a
++// stable key for the composed view model cached by that kit.
++std::string v3_kit_key(const v3kit::Kit& kit) {
++    std::string key = "v3";
++    for (const std::uint16_t id : kit) {
++        key += ':';
++        key += std::to_string(id);
++    }
++    return key;
++}
++
++bool v3_kit_active(const v3kit::Kit& kit) {
++    for (const std::uint16_t id : kit)
++        if (id != 0 && v3kit::module_for_part(id)) return true;
++    return false;
++}
++
++}  // namespace
++
++namespace {
++
+ // A gun with sights the player can aim down. Sniper rifles use their scope instead, and blades
+ // and throwables have nothing to look through.
+ bool has_iron_sights(const WeaponDef& w) { return w.klass != WeaponClass::Knife && w.klass != WeaponClass::Grenade && !w.scoped; }
+@@ -297,7 +318,18 @@
+             }
+         return nullptr;
+     };
++    // M4A1 V3 (fork, step B): a cell whose M4A1 kit selects V3 modules gets the composed V3
++    // model (sf::load_v3_weapon: base receiver plus each part at its kV3Sockets socket). The
++    // whole-gun load_sf path stays for every other weapon and for a player with no V3 kit
++    // (including the old weapon_902 M4A1 override the weapon archive carries).
++    std::string m4_config;
++    for (const sf::WeaponSet& s : sets)
++        if (s.id == v3kit::kV3Platform) {
++            m4_config = s.config;
++            break;
++        }
+     std::map<u16, std::shared_ptr<sf::Model>> weapon_models;
++    std::map<std::string, std::shared_ptr<sf::Model>> v3_models;
+     // Yours, and every primary and sidearm in the match: any of them may be put down and taken up.
+     std::vector<u16> first_person(loadout_.begin(), loadout_.end());
+     for (const MatchPlayer& mp : load.players)
+@@ -314,6 +346,18 @@
+         const WeaponDef* w = weapon(wid);
+         say(0.65f + 0.2f * float(n++) / float(std::max<size_t>(1, first_person.size())), w ? "Checking the " + w->name : "Checking the weapons");
+         if (!w) continue;
++        if (w->model == v3kit::kV3Platform) {
++            for (size_t c = 0; c < kLoadoutSlots; ++c) {
++                if (loadout_[c] != wid) continue;
++                const v3kit::Kit kit = v3_kit_for(int(c));
++                if (!v3_kit_active(kit)) continue;
++                const std::string key = v3_kit_key(kit);
++                if (v3_models.contains(key)) continue;
++                std::string e;
++                if (auto m = sf::load_v3_weapon(app_.data(), kit, m4_config, &e)) v3_models[key] = std::make_shared<sf::Model>(std::move(*m));
++                else LOG_WARN("V3 %s: %s", w->name.c_str(), e.c_str());
++            }
++        }
+         if (auto m = load_sf(w->model)) {
+             if (!w->skin.empty()) {
+                 // A skin laid over the gun's own texture (the admin variants).
+@@ -456,6 +500,7 @@
+         force_models_ = std::move(force_models);
+         hit_meshes_ = std::move(hit_meshes);
+         weapon_models_ = std::move(weapon_models);
++        v3_models_ = std::move(v3_models);
+         carried_models_ = std::move(carried);
+         motions_ = std::move(motions);
+         case_models_[0] = cases[0], case_models_[1] = cases[1];
+@@ -496,6 +541,17 @@
+         }
+         view_models_[wid] = std::move(a);
+     }
++    for (auto& [key, model] : v3_models_) {
++        if (v3_view_models_.contains(key)) continue;
++        Animated a;
++        a.model = model;
++        a.gpu = renderer_.upload_model(*model, sf::Pack::Weapon);
++        for (const sf::ModelMesh& mesh : model->meshes) {
++            if (mesh.name.starts_with("hands:")) a.hands_box.add(mesh.bounds);
++            if (mesh.name.starts_with("gun:") || mesh.name.starts_with("wr:")) a.gun_box.add(mesh.bounds);
++        }
++        v3_view_models_[key] = std::move(a);
++    }
+     for (auto& dm : dev_models_)
+         if (dm.model && !dm.gpu) dm.gpu = renderer_.upload_model(*dm.model, sf::Pack::Force);
+     for (auto& dp : dev_props_)
+@@ -2587,6 +2643,16 @@
+ }
+ 
+ Animated* GameWorld::view_model_for(u16 wid) {
++    // M4A1 V3 (fork, step B): a cell carrying the M4A1 with a V3 module kit draws the composed
++    // V3 view model; with no V3 kit (or no V3 model yet) the whole-gun view model stays.
++    if (const WeaponDef* w = weapon(wid); w && w->model == v3kit::kV3Platform) {
++        for (size_t c = 0; c < kLoadoutSlots; ++c) {
++            if (loadout_[c] != wid) continue;
++            const v3kit::Kit kit = v3_kit_for(int(c));
++            if (!v3_kit_active(kit)) continue;
++            if (auto it = v3_view_models_.find(v3_kit_key(kit)); it != v3_view_models_.end()) return &it->second;
++        }
++    }
+     auto it = view_models_.find(wid);
+     return it == view_models_.end() ? nullptr : &it->second;
+ }
+@@ -3178,6 +3244,13 @@
+ 
+ // ── Your guns ────────────────────────────────────────────────────────────────────
+ 
++v3kit::Kit GameWorld::v3_kit_for(int slot) const {
++    v3kit::Kit kit{};
++    if (slot < 0 || slot >= int(kLoadoutSlots)) return kit;
++    for (size_t i = 0; i < v3kit::kKitSlots; ++i) kit[i] = attach_[size_t(slot) * kAttachSlots + i];
++    return v3kit::sanitize(kit);
++}
++
+ const WeaponDef* GameWorld::my_weapon(int slot) const {
+     if (slot < 0 || slot >= int(kLoadoutSlots)) return nullptr;
+     const size_t c = size_t(slot);
+@@ -3186,6 +3259,12 @@
+     // The gun as the cell's attachment kit makes it (patches 0620-0659). Cached per cell: the
+     // copy is rebuilt only when the weapon or its kit changes, never per frame.
+     AttachKit kit = kit_from_wire(attach_, c);
++    // M4A1 V3 (fork): the V3 tables are the strict kit for the M4A1; other guns keep the
++    // general Gunsmith kit as it is.
++    if (base->model == v3kit::kV3Platform) {
++        const v3kit::Kit v3 = v3_kit_for(slot);
++        for (size_t i = 0; i < kAttachSlots; ++i) kit.ids[i] = v3[i];
++    }
+     const std::array<u16, kAttachSlots> raw = kit.ids;
+     if (armed_id_[c] == base->id && armed_kit_[c] == raw) return &armed_[c];
+     sanitize_kit(*base, kit);

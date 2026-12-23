@@ -1,0 +1,18 @@
+--- a/Client/Source/Game/Render/ModelStage.hpp
++++ b/Client/Source/Game/Render/ModelStage.hpp
+@@ -13,6 +13,7 @@
+ 
+ #include "Game/Render/WorldRenderer.hpp"
+ #include "Game/Ui/Atlas.hpp"
++#include "Game/V3Kits.hpp"
+ 
+ #include <condition_variable>
+ #include <deque>
+@@ -102,6 +103,7 @@
+     std::condition_variable wake_;
+     std::deque<std::string> queue_;
+     std::map<std::string, Look> looks_;
++    std::map<std::string, v3kit::Kit> v3_kits_;      // "w:<id>" -> the account's M4A1 V3 kit (V3Kits.hpp)
+     std::map<std::string, Loaded> loaded_;          // read, waiting to go onto the card
+     std::map<std::string, bool> asked_;
+     bool stop_ = false;

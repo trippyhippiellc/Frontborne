@@ -1,0 +1,29 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -25,6 +25,7 @@
+ #include "Game/Throwables.hpp"
+ #include "Game/Attachments.hpp"
+ #include "Game/Cosmetics.hpp"
++#include "Game/V3Kits.hpp"
+ #include "Game/WeaponMotion.hpp"
+ #include "Game/SoldierHit.hpp"
+ #include "Game/Ui/Atlas.hpp"
+@@ -415,6 +416,9 @@
+     // The hit body of a look (Game/SoldierHit.hpp): the drawn character model's own skinned mesh.
+     const SoldierHitMesh* hit_mesh_for(const std::string& look) const;
+     Animated* view_model_for(u16 weapon);
++    // M4A1 V3 (fork, step B): the sanitized V3 kit in a loadout cell, and the composed V3 view
++    // models by kit (only cells whose M4A1 kit selects V3 module parts; others use the whole gun).
++    v3kit::Kit v3_kit_for(int slot) const;
+     // A force in character parts (Game/Items.hpp): its model, and the key the match keeps it by.
+     // A look with its own soldier model (Game/Cosmetics.hpp look_model, patches 2180-2219) loads
+     // that body instead of the force's, on the same rig and with the same worn gear.
+@@ -624,6 +628,8 @@
+     // Models (read on the loader thread, uploaded on the main one).
+     std::map<u16, std::shared_ptr<sf::Model>> weapon_models_;   // by weapon id
+     std::map<u16, Animated> view_models_;
++    std::map<std::string, std::shared_ptr<sf::Model>> v3_models_;   // M4A1 V3: by kit
++    std::map<std::string, Animated> v3_view_models_;                  // M4A1 V3: by kit, uploaded
+     std::map<std::string, std::shared_ptr<sf::Model>> force_models_;   // by look_of
+     std::map<std::string, std::shared_ptr<sf::ModelAnimation>, SvLess> motions_;   // "clip|look"
+     mutable std::map<std::string, SoldierHitMesh> hit_meshes_;   // "look": the hit body (Round 11)
