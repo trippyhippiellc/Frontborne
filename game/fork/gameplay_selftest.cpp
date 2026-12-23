@@ -9,8 +9,9 @@
 //   * a downed Battle Royale bot crawls at kBrCrawlSpeed (150 cm/s), not run_speed * 150,
 //   * Domination bots only count same-side claims when picking a flag,
 //   * shared movement over 30/60/90/120/144/165/240/1000 Hz steps: horizontal run distance and
-//     jump apex stay in the same band, and a 64 Hz fixed-step accumulator (the client's) gives
-//     the same step count and the same position at every render frame rate.
+//     jump apex stay in the same band, and a 120 Hz fixed-step accumulator (the client's, the
+//     same rate as the server tick) gives the same step count and the same position at every
+//     render frame rate.
 //
 // Build from a prepared source tree (game root), Linux g++ 13.3:
 //   g++ -std=c++23 -O2 -IShared -IServer/Source -Ivendor/SFSDK/include -Ivendor -Ivendor/stb \
@@ -232,8 +233,9 @@ static void test_movement_frame_rates() {
     const auto mm = std::minmax_element(run_cm.begin(), run_cm.end());
     check(*mm.second - *mm.first < 25.0, "run distance spread over 30..1000 Hz is under 25 cm");
 
-    // The client's fixed 64 Hz accumulator: same input time gives the same number of simulation
-    // steps and the same position at every render frame rate (GameWorld::update).
+    // The client's fixed 120 Hz accumulator, the same rate as the server tick: same input time
+    // gives the same number of simulation steps and the same position at every render frame rate
+    // (GameWorld::update).
     std::vector<Vec3> v = {{-4000, 0, -4000}, {-4000, 0, 4000}, {4000, 0, 4000}, {4000, 0, -4000}};
     std::vector<u32> idx = {0, 1, 2, 0, 2, 3};
     eng::CollisionMesh world;
@@ -241,8 +243,8 @@ static void test_movement_frame_rates() {
     const MovementDef def;
     MoveCmd cmd;
     cmd.forward = 1.0f;
-    const double kStep = 1.0 / 64.0;
-    const double duration = 3.6;   // 230.4 steps: 230 whole steps at every rate
+    const double kStep = 1.0 / 120.0;
+    const double duration = 3.61;  // 433.2 steps: 433 whole steps at every rate
     int first_steps = -1;
     Vec3 first_pos{};
     bool same_steps = true, same_pos = true;
@@ -269,8 +271,8 @@ static void test_movement_frame_rates() {
         }
         std::printf("    %4d Hz fixed step: %d steps, x %.4f cm\n", r, steps, double(s.origin.x));
     }
-    check(same_steps, "fixed 64 Hz accumulator takes the same number of steps at every render rate");
-    check(same_pos, "fixed 64 Hz accumulator gives the same position at every render rate");
+    check(same_steps, "fixed 120 Hz accumulator takes the same number of steps at every render rate");
+    check(same_pos, "fixed 120 Hz accumulator gives the same position at every render rate");
 
     // Slide distance: run up, crouch-tap while sprinting, then measure the slide (about 4 m, 0.65 s).
     for (int r : rates) {

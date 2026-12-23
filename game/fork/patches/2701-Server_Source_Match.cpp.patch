@@ -8,7 +8,7 @@
          p->yaw = yaw;
          p->pitch = pitch;
          p->flags = flags;
-@@ -2280,6 +2281,43 @@
+@@ -2280,7 +2281,43 @@
      for (const Obj& o : objs_) n += o.kind == Objective::Bomb ? 1 : 0;
      return n;
  }
@@ -48,7 +48,7 @@
 +    at = it->second.position;
 +    return true;
 +}
-+
+ 
  // A bullet the shooter's game reported as hitting nobody, followed on through what it can pass
  // (Game/Ballistics.hpp): the soldiers the shooter was not told of are tried, the nearest along the
  // line taken, and the wall takes its share of the damage. Without this a wall could only be shot

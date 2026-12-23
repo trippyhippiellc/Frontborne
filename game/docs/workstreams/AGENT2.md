@@ -54,8 +54,9 @@ The gameplay tree was reconstructed from the pinned OpenSF archive plus all fork
   shooting/reload/ammo, grenades, damage/kill/assists, fall tracking, round/phase timers, scoring,
   vision, snapshots, reconnect/leave), `Bots.cpp` (30 Hz fixed bot step, think/fire/crawl, objective
   goals), `Maps.cpp`.
-- Client prediction/aiming: `Client/Source/Game/World/GameWorld.cpp` (fixed 64 Hz movement
-  accumulator, ADS/scope, fire/reload, slot switching, recoil/spread, hit traces, aim assist hooks)
+- Client prediction/aiming: `Client/Source/Game/World/GameWorld.cpp` (fixed 120 Hz movement
+  accumulator, the same rate as the server tick (patches 2604-2608); ADS/scope, fire/reload,
+  slot switching, recoil/spread, hit traces, aim assist hooks)
   and `Hud.cpp` (crosshair). Client is reconstructed/untracked, so no client change was made.
 - Owned headers inspected: `AimAssist.hpp`, `Training.hpp`, `VisionScan.hpp`. No confirmed defect
   found in them. `VisionScan::mask_unseen` deliberately keeps hidden enemy positions with
@@ -116,9 +117,10 @@ The gameplay tree was reconstructed from the pinned OpenSF archive plus all fork
 ## 3. Movement and frame-rate verification
 
 No production movement bug was confirmed in `Movement.cpp`; the shared mover already matches the
-client prediction and server bot simulation. Client player movement runs a fixed 64 Hz accumulator
-(`GameWorld.cpp`), and bots run a fixed 30 Hz accumulator (`Bots.cpp` `bot_step_`), so render frame
-rate does not change the simulation step sequence.
+client prediction and server bot simulation. Client player movement runs a fixed 120 Hz accumulator
+(`GameWorld.cpp`, patches 2606-2608), the same rate as the server tick; bots run a fixed 30 Hz
+accumulator (`Bots.cpp` `bot_step_`), so render frame rate does not change the simulation step
+sequence.
 
 `fork/gameplay_selftest.cpp` now measures the shared mover at 30, 60, 90, 120, 144, 165, 240 and
 1000 Hz (flat floor, M4A1-like scale 0.95):
@@ -127,8 +129,8 @@ rate does not change the simulation step sequence.
 - Jump apex: 118.44–118.47 cm at all rates.
 - Slide distance after run-up: 412.76 cm (30 Hz), 402.44 (60), 402.79 (90), 402.94 (120), 400.70
   (144), 401.05 (165), 400.39 (240), 398.46 (1000); spread 14.3 cm.
-- Fixed 64 Hz accumulator fed 3.6 s of input at each render rate: exactly 230 steps at every rate
-  and the same final position within 1e-3 cm.
+- Fixed 120 Hz accumulator (matching the server tick) fed 3.61 s of input at each render rate:
+exactly 433 steps at every rate and the same final position within 1e-3 cm.
 - A raw variable-dt loop still shows small discretisation differences (the numbers above). The
   shipped client does not use raw render dt for player movement; it uses the fixed-step accumulator.
   This is reported, not hidden.
@@ -196,6 +198,24 @@ Applied `2700`–`2703` with the project's own `fork/Apply-Fork.py` parser and `
 pre-change copies of `Server/Source/{Match.hpp,Match.cpp,Modes.cpp,Bots.cpp}`. All four reported
 `patched ...`; the resulting files were byte-identical to the working tree versions.
 
+Follow-up on latest main `34167e5`: patch `2701` hunk 2 was regenerated. Its context now keeps
+the blank line between `}` and `// A bullet ...` (old 7 lines, new 43 lines). Checked against the
+unpatched base `Server/Source/Match.cpp`:
+
+- `patch -p1 --dry-run < fork/patches/2701-Server_Source_Match.cpp.patch` -> `checking file
+  Server/Source/Match.cpp`, exit 0; real apply also exit 0 and the added test-hook block matches
+  the working tree exactly.
+- `Apply-Fork.py` `apply_patch` on the same base -> `patched Server/Source/Match.cpp`, `True`.
+
+### 120 Hz documentation correction
+
+Client movement now uses the fixed 120 Hz step (patches 2606-2608), matching the server tick.
+Updated `docs/MOVEMENT.md` (mantle and jump airtime tick values, plus a note that the client
+step matches the server tick) and `fork/gameplay_selftest.cpp` (comments and fixed-step
+accumulator test now use 1/120 s, 3.61 s input = 433 whole steps at 30..1000 Hz). Movement
+aitrime measured at 120 Hz is 0.650 s. Re-ran both tests after the change: `movement_selftest`
+76 checks, 0 failed; `gameplay_selftest` 51 checks, 0 failed.
+
 After rebasing on `origin/main` `4516195`, Agent 3's `2800`/`2801` patches were applied on top of
 `2700`/`2701` in `Server/Source/Match.{hpp,cpp}`. The combined tree compiled and
 `/tmp/fbtests/gameplay_selftest` again reported `51 checks, 0 failed`.
@@ -246,5 +266,11 @@ drops, BR bot crawl and add gameplay simulation test`. It changes six files: `AG
 
 ## 8. Commit / push record
 
-See the final response for commit SHAs and push result. Before each push, fetch `origin/main`; if it
-moved, rebase, re-run the checks, then push without force.
+- Earlier workstream commit: `0e813386fd88a5374f6e419816d415ca7fede2c9` (tree
+  `12cfc7b741280801d2db34cdd359ba206844f421`), now in `origin/main` history.
+- Follow-up commit on latest main `34167e58c612b8229009b84bea55120751187e68`: fixes patch `2701`
+hunk 2 context and corrects the 64 Hz client notes to 120 Hz (server tick). The final SHA is in
+the push report.
+
+Before each push, fetch `origin/main`; if it moved, rebase, re-run the checks, then push without
+force.

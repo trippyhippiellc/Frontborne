@@ -44,11 +44,11 @@ the sprint/tactical-sprint key; the game does not change that setting.
 | Slide ending | after 0.65 s, when blocked to a stop by a wall, or when leaving the ground |
 | Mantle ledge height | above a step and **up to 105 cm** (waist height). 46-105 cm mantles on the ground; a 45 cm or lower step is walked up; 106 cm and above (walls) are refused |
 | Mantle jump | airborne, any top 2-105 cm above the feet is climbed (a jump into a low ledge) |
-| Mantle time | **0.28 s** (17 ticks at 64 Hz = 0.266 s): lift straight up along the face, cross above the top, settle 2 cm |
+| Mantle time | **0.28 s** (34 ticks at 120 Hz = 0.283 s): lift straight up along the face, cross above the top, settle 2 cm |
 | Mantle reach | face must be within 62 cm of the feet centre; target feet centre is 6 cm past the edge plus the 18 cm hull half-width |
 | Jump gravity / speed | **2200 / 722** (was 2000 / 688) |
 | Jump apex | **118.5 cm** (was 118.3 cm, +0.14 cm); jump height is unchanged for map jumps |
-| Jump airtime | **0.641 s** at 64 Hz (was 0.672 s; about 5 % shorter) |
+| Jump airtime | **0.650 s** at 120 Hz (78 ticks; the client step matches the server tick; was 0.672 s; about 3 % shorter) |
 | Camera landing dip | spring 110 stiffness / 20 damping, impulse `min(90, landing_speed x 0.08)`: **1.5 cm** on a normal jump landing, **2.3 cm** at the fastest fall |
 | Crouch eye | 164 cm to 127 cm over `duck_time` **0.15 s** (already smooth; unchanged) |
 | Hull heights (hitboxes) | standing **178 cm**, crouch **141 cm**, air tuck **118 cm** (unchanged) |
@@ -119,7 +119,9 @@ The server checks new claims with the same shared code the client uses.
 
 ## Tests
 
-`game/fork/movement_selftest.cpp` builds with only `Movement.cpp` and `CollisionMesh.cpp`:
+The client runs its own movement on a fixed 120 Hz step, the same rate as the server tick
+(patches 2604-2608). `game/fork/movement_selftest.cpp` builds with only `Movement.cpp` and
+`CollisionMesh.cpp`:
 
 ```
 g++ -std=c++23 -O2 -IShared -Ivendor/SFSDK/include fork/movement_selftest.cpp \
