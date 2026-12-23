@@ -133,8 +133,8 @@ Statuses use the owner's list only.
 - `game/Shared/Game/PerfBudget.hpp` is tracked in the repo and is now included by GameWorld.hpp
   (existing) and indirectly by any file including it; it includes `<windows.h>`/`<psapi.h>` under
   `_WIN32` for `K32GetProcessMemoryInfo` (kernel32, no extra lib).
-- `game/README.md` patch count updated to 556 in the follow-up turn (two places): 551 at the
-  start of the turn + my 2606-2608 + Agent 3's 2808-2809, which landed during the turn.
+- `game/README.md` patch count updated to 559 in the macro-name follow-up (two places): 556 at
+  the start of that turn + my 2609-2611.
 - Telemetry is a header-only static (`lsf::perf::telemetry()`), safe for the single client
   render/sim thread. The dedicated server does not call it.
 - Client fixed simulation timestep: done in the follow-up turn (patches 2606-2608). Note for
@@ -247,6 +247,52 @@ C2466: cannot allocate an array of constant size 0` (from `Shared/Game/Modes.cpp
 - `fork/consistency_check.py` on the reconstructed tree: `335 checks, 1 failed` (only the kCues
   WAV check, as before); gunsmith generator and header checks pass. Reconstruction `--check`:
   `CHECK OK: 556 patches applied (555 written, 1 already applied); second run wrote 0 files`.
+- Not verified: the real MSVC compile. The next Windows build by Austin is the check.
+
+## Follow-up: Windows macro name collisions (main at `8300dbd`)
+
+Austin's next Windows build on `8300dbd` got past the empty-array fix. `lsf_shared`,
+`lsf_vangui_backends`, `lsf_engine_client` and `lsf_server_core` built and linked. The client
+project `Frontborne.vcxproj` then failed in `Client/Source/Game/World/GameWorld.cpp(1566)`:
+`error C2513: 'int': no variable declared before '='` and follow-on errors on lines 1568-1570.
+Cause: `int far = 0;` (patch 1823). `far` is a Windows SDK macro in this client translation unit,
+so MSVC saw `int = 0;`. GNU g++ has no such macro.
+
+- New patches (in my range, after 1823 and after 0301/0706/1867):
+  - `2609-Client_Source_Game_World_GameWorld.cpp.patch`: `far` -> `farthest` (4 lines, the
+    aim-assist candidate pick).
+  - `2610-Server_Source_Bots.cpp.patch`: `Vec3 far{}` -> `far_post` (4 lines, the hunt point)
+    and `const float near` -> `keep_room` (3 lines, the personal space push).
+  - `2611-Server_Source_Modes.cpp.patch`: `std::vector<u32> near` -> `struck` (3 lines, air
+    strike hits, added by patch 0706).
+- `fork/devcontent/SoldierHit.cpp` (tracked fork file, copied to `Shared/Game/SoldierHit.cpp`):
+  `const Vec3 near{...}` -> `closest` (2 lines, line 394-395). No patch was needed.
+- Scan of every `+` line in `game/fork/patches/` and all of `fork/devcontent/`, `fork/online/`,
+  `fork/transitions/`, `fork/home/` for `far`, `near`, `small`, `interface`, `IN`, `OUT`,
+  `OPTIONAL`, `PASCAL`, `CALLBACK`, `TRUE`, `FALSE`, `min`, `max` as names: the fixes above are
+  the only real collisions in fork-added code. Other hits are strings or comments, or Windows API
+  use in `fork/online/Hosting.cpp` (`DWORD`, `FALSE` as real API types/macros). `min`/`max`
+  parameter names exist in `Sounds.hpp/.cpp` and `MatchAudio.cpp`; `NOMINMAX` is defined for the
+  whole build (`CMakeLists.txt`), so the `min`/`max` macros are not defined. No change made.
+- Found but left alone because the lines are upstream-origin (present in the pinned OpenSF base,
+  not added by any fork patch): `Server/Source/Match.cpp` `std::vector<u32> near;` (base line
+  838; now line 1671), `Client/Source/Game/Screens/Clan.cpp` `auto near` lambda, `Ui/Kit.cpp`
+  `small`, `Shared/SF/Level.cpp` `auto far`, `Shared/Game/Navigation.hpp/.cpp` `int near`
+  parameter. These compiled in the Windows server library or sit in files that do not pull
+  `windows.h`. If `Match.cpp` or `Navigation` later includes a Windows header, it will need an
+  upstream fix or a deliberate patch; say if you want one.
+- Not in the Windows build: several `fork/*_selftest.cpp` files define a helper or lambda named
+  `near`; they are built only by hand with g++, never by MSVC, and are outside the scan list.
+- README patch count updated 556 -> **559** in both places.
+- Checks with GNU g++ 13.3 on the reconstructed tree (no MSVC, no clang++ here):
+  `GameWorld.cpp`, `Server/Source/Bots.cpp`, `Server/Source/Modes.cpp` and
+  `Shared/Game/SoldierHit.cpp` pass `-std=c++23 -pedantic-errors -Werror=vla -fsyntax-only`, both
+  plain and with `-Dfar= -Dnear= -Dsmall=` added to imitate the Windows macros. The old
+  `int far = 0;` form fails with `-Dfar=` (`expected unqualified-id before '='`), so the check
+  catches this bug. `sim_step_selftest` 29/0, `v3kit_selftest` 3017/0, `gunsmith_selftest` 71/0,
+  `apply_fork_selftest` 10/0. Reconstruction: `CHECK OK: 559 patches applied (558 written, 1
+  already applied); second run wrote 0 files`. `consistency_check.py`: `335 checks, 1 failed`
+  (only the kCues WAV check); README count checks pass.
 - Not verified: the real MSVC compile. The next Windows build by Austin is the check.
 
 ## Exact commands and results (Linux cloud workspace)
