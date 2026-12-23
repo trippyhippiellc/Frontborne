@@ -192,7 +192,74 @@ inline constexpr PartRow kParts[] = {
     {7183, "GS183", "Urban Digital Skin", 12, 0x400ull, 0x0ull, "gs_skin_m4_urban_digital", 120, 0, 0xFF6B7380u, false, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
     {7191, "GS191", "Gold Tag Charm", 13, 0x400ull, 0x0ull, "gs_charm_m4_gold_tag", 100, 0, 0xFFE8B84Au, false, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
     {7192, "GS192", "Frontborne Emblem Charm", 13, 0x400ull, 0x0ull, "gs_charm_m4_frontborne", 120, 0, 0xFFF47920u, false, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
+    {7174, "GS174", "Cross Reticle", 10, 0x400ull, 0x0ull, "gs_reticle_m4_cross", 80, 0, 0xFF8FE36Au, false, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
 };
-inline constexpr std::size_t kPartCount = 49;
+inline constexpr std::size_t kPartCount = 50;
+
+// M4A1 V3 module and socket table (from data/gunsmith_parts_v3.json; origin test1.blend).
+// Positions are M4A1_ROOT child-local model units (same numbers as the manifest sockets).
+struct V3SocketRow {
+    const char* name;
+    float x, y, z;
+};
+inline constexpr V3SocketRow kV3Sockets[] = {
+    {"Socket_ADS", -94.4206f, 24.8927f, 0.0f},
+    {"Socket_Ejection", -5.1502f, 1.2876f, 9.8712f},
+    {"Socket_Handguard", 32.618f, 0.0f, 0.0f},
+    {"Socket_Laser", 94.4206f, 0.0f, -13.3047f},
+    {"Socket_LeftHand", 74.2489f, -11.588f, 0.0f},
+    {"Socket_Magazine", 2.1459f, -22.7468f, 0.0f},
+    {"Socket_Muzzle", 191.4163f, 0.0f, 0.0f},
+    {"Socket_Optic", -18.0258f, 15.0215f, 0.0f},
+    {"Socket_RearGrip", -44.6352f, -15.0215f, 0.0f},
+    {"Socket_Receiver", 0.0f, 0.0f, 0.0f},
+    {"Socket_Reticle", -18.0258f, 24.8927f, 0.0f},
+    {"Socket_RightHand", -49.7854f, -32.1888f, 0.0f},
+    {"Socket_Stock", -68.6695f, 0.4292f, 0.0f},
+    {"Socket_Underbarrel", 75.1073f, -13.3047f, 0.0f},
+};
+inline constexpr std::size_t kV3SocketCount = 14;
+
+// One row per exported V3 module: the LMA/DDS pair to load and where it sits.
+// socket "M4A1_ROOT" is the root module (receiver base mesh); other sockets are kV3Sockets rows.
+struct V3ModuleRow {
+    const char* module;
+    std::uint8_t slot;
+    std::uint16_t part_id;
+    const char* part_code;
+    const char* asset;
+    const char* socket;
+    const char* lma;
+    const char* dds;
+    const char* texture_stem;
+    std::uint32_t tris;
+    std::uint16_t atlas_size;
+};
+inline constexpr V3ModuleRow kV3Modules[] = {
+    {"base", 0, 7101, "GS101", "gs_receiver_m4_standard", "M4A1_ROOT", "m4v3_base.lma", "m4v3_base.dds", "m4v3_base", 110884, 1024},
+    {"muzzle_CAN", 2, 7014, "AT204", "gs_muzzle_at204", "Socket_Muzzle", "m4v3_muzzle_CAN.lma", "m4v3_muzzle_CAN.dds", "m4v3_muzzle_CAN", 4632, 512},
+    {"muzzle_VENT", 2, 7011, "AT201", "gs_muzzle_at201", "Socket_Muzzle", "m4v3_muzzle_VENT.lma", "m4v3_muzzle_VENT.dds", "m4v3_muzzle_VENT", 7224, 512},
+    {"underbarrel_ANGLE", 4, 7022, "AT302", "gs_underbarrel_at302", "Socket_Underbarrel", "m4v3_underbarrel_ANGLE.lma", "m4v3_underbarrel_ANGLE.dds", "m4v3_underbarrel_ANGLE", 1564, 512},
+    {"underbarrel_VERT", 4, 7021, "AT301", "gs_underbarrel_at301", "Socket_Underbarrel", "m4v3_underbarrel_VERT.lma", "m4v3_underbarrel_VERT.dds", "m4v3_underbarrel_VERT", 3308, 512},
+    {"rear_grip_TAPE", 5, 7131, "GS131", "gs_rear_grip_m4_gs131", "Socket_RearGrip", "m4v3_rear_grip_TAPE.lma", "m4v3_rear_grip_TAPE.dds", "m4v3_rear_grip_TAPE", 2556, 512},
+    {"stock_FIELD", 6, 7141, "GS141", "gs_stock_m4_gs141", "Socket_Stock", "m4v3_stock_FIELD.lma", "m4v3_stock_FIELD.dds", "m4v3_stock_FIELD", 2944, 512},
+    {"stock_LIGHT", 6, 7142, "GS142", "gs_stock_m4_gs142", "Socket_Stock", "m4v3_stock_LIGHT.lma", "m4v3_stock_LIGHT.dds", "m4v3_stock_LIGHT", 1788, 512},
+    {"magazine_LONG", 7, 7031, "AT401", "gs_magazine_at401", "Socket_Magazine", "m4v3_magazine_LONG.lma", "m4v3_magazine_LONG.dds", "m4v3_magazine_LONG", 10608, 512},
+    {"magazine_SHORT", 7, 7034, "AT404", "gs_magazine_at404", "Socket_Magazine", "m4v3_magazine_SHORT.lma", "m4v3_magazine_SHORT.dds", "m4v3_magazine_SHORT", 9376, 512},
+    {"optic_AT101", 9, 7001, "AT101", "gs_optic_at101", "Socket_Optic", "m4v3_optic_AT101.lma", "m4v3_optic_AT101.dds", "m4v3_optic_AT101", 10840, 512},
+    {"optic_AT102", 9, 7002, "AT102", "gs_optic_at102", "Socket_Optic", "m4v3_optic_AT102.lma", "m4v3_optic_AT102.dds", "m4v3_optic_AT102", 9748, 512},
+    {"optic_AT103", 9, 7003, "AT103", "gs_optic_at103", "Socket_Optic", "m4v3_optic_AT103.lma", "m4v3_optic_AT103.dds", "m4v3_optic_AT103", 8024, 512},
+    {"reticle_CHEVRON", 10, 7172, "GS172", "gs_reticle_m4_chevron", "Socket_Reticle", "m4v3_reticle_CHEVRON.lma", "m4v3_reticle_CHEVRON.dds", "m4v3_reticle_CHEVRON", 2, 512},
+    {"reticle_CIRCLE", 10, 7171, "GS171", "gs_reticle_m4_circle_dot", "Socket_Reticle", "m4v3_reticle_CIRCLE.lma", "m4v3_reticle_CIRCLE.dds", "m4v3_reticle_CIRCLE", 380, 512},
+    {"reticle_CROSS", 10, 7174, "GS174", "gs_reticle_m4_cross", "Socket_Reticle", "m4v3_reticle_CROSS.lma", "m4v3_reticle_CROSS.dds", "m4v3_reticle_CROSS", 684, 512},
+    {"reticle_DOT", 10, 7173, "GS173", "gs_reticle_m4_mil_dot", "Socket_Reticle", "m4v3_reticle_DOT.lma", "m4v3_reticle_DOT.dds", "m4v3_reticle_DOT", 124, 512},
+};
+inline constexpr std::size_t kV3ModuleCount = 17;
+
+// V3 kit scope and baked skin (DUNE camo + BLACK finish atlas -> part code below).
+inline constexpr const char* kV3WeaponCode = "A006";
+inline constexpr const char* kV3SkinPartCode = "GS182";
+inline constexpr std::uint16_t kV3SkinPartId = 7182;
+inline constexpr std::uint32_t kV3BudgetFp = 20000, kV3BudgetTp = 14000, kV3BudgetIcon = 3000;
 
 }  // namespace lsf::gunsmith_data
