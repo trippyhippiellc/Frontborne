@@ -20,6 +20,7 @@ $script:SettingsFile = Join-Path $script:DataDir 'launcher.json'
 $script:SessionFile = Join-Path $script:DataDir 'session.json'
 $script:ServiceUrl = 'http://127.0.0.1:8787/'
 $script:CreateMode = $false
+$script:SavedSession = $null
 
 function Brush([string]$Hex) {
     $converter = New-Object System.Windows.Media.BrushConverter
@@ -258,6 +259,7 @@ $xaml = @'
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
             <Button x:Name="BtnForgot" Style="{StaticResource LinkButton}" Content="Forgot password?" Margin="0,0,10,0"/>
             <Button x:Name="BtnDelete" Style="{StaticResource LinkButton}" Content="Delete account" Margin="10,0,0,0"/>
+            <Button x:Name="BtnSignOut" Style="{StaticResource LinkButton}" Content="Sign out" Margin="10,0,0,0" ToolTip="Forget the saved sign-in on this PC"/>
           </StackPanel>
 
           <TextBox x:Name="TxtService" Style="{StaticResource Field}" Height="34" FontSize="12" Padding="10,6" MaxLength="180" Margin="0,14,0,0" ToolTip="Frontborne service address"/>
@@ -319,6 +321,7 @@ function Set-ResetMode([bool]$Reset) {
     (Get-Control 'BtnForgot').Visibility = if ($Reset) { $hide } else { $show }
     (Get-Control 'BtnDelete').Visibility = if ($Reset) { $hide } else { $show }
     (Get-Control 'BtnGuest').Visibility = if ($Reset) { $hide } else { $show }
+    (Get-Control 'BtnSignOut').Visibility = if ($Reset) { $hide } else { $show }
     if (-not $Reset) {
         (Get-Control 'TxtResetToken').Text = ''
         (Get-Control 'TxtResetPass').Password = ''
@@ -331,7 +334,14 @@ function Read-Accounts {
     if (-not (Test-Path -LiteralPath $script:AccountsFile)) { return @() }
     $raw = Get-Content -LiteralPath $script:AccountsFile -Raw -Encoding UTF8
     if ([string]::IsNullOrWhiteSpace($raw)) { return @() }
-    $data = $raw | ConvertFrom-Json
+    try {
+        $data = $raw | ConvertFrom-Json
+    } catch {
+        # Keep the damaged file and start from an empty list, so one bad byte does not lock
+        # offline play out.
+        try { Copy-Item -LiteralPath $script:AccountsFile -Destination ($script:AccountsFile + '.bad') -Force } catch { }
+        return @()
+    }
     if ($null -eq $data -or $null -eq $data.accounts) { return @() }
     return @($data.accounts)
 }
@@ -362,7 +372,9 @@ function Read-LauncherSettings {
             $u = Normalize-ServiceUrl ([string]$data.serviceUrl)
             if ($u) { $script:ServiceUrl = $u }
         }
-    } catch { }
+    } catch {
+        try { Copy-Item -LiteralPath $script:SettingsFile -Destination ($script:SettingsFile + '.bad') -Force } catch { }
+    }
 }
 
 function Save-LauncherSettings([string]$ServiceUrl) {
@@ -387,7 +399,9 @@ function Save-Session([string]$ServiceUrl, [string]$User, [string]$Token) {
 function Invoke-ServiceJson([string]$Base, [string]$Path, $Body, [string]$Token = '') {
     try {
         $json = ConvertTo-Json -InputObject $Body -Compress
-        $req = @{ Method = 'Post'; Uri = ($Base + $Path); ContentType = 'application/json'; Body = $json; TimeoutSec = 4; UseBasicParsing = $true; ErrorAction = 'Stop' }
+        # Base ends with '/' and Path starts with '/': join without the double slash.
+        $uri = $Base.TrimEnd('/') + $Path
+        $req = @{ Method = 'Post'; Uri = $uri; ContentType = 'application/json'; Body = $json; TimeoutSec = 4; UseBasicParsing = $true; ErrorAction = 'Stop' }
         if ($Token) { $req.Headers = @{ Authorization = ('Bearer ' + $Token) } }
         $data = Invoke-RestMethod @req
         return @{ ok = $true; status = 200; data = $data; error = ''; network = $false }
@@ -430,6 +444,62 @@ function Test-SameBytes([byte[]]$A, [byte[]]$B) {
     return ($diff -eq 0)
 }
 
+function Read-SavedSession {
+    $script:SavedSession = $null
+    if (-not (Test-Path -LiteralPath $script:SessionFile)) { return }
+    try {
+        $raw = Get-Content -LiteralPath $script:SessionFile -Raw -Encoding UTF8
+        if ([string]::IsNullOrWhiteSpace($raw)) { return }
+        $data = $raw | ConvertFrom-Json
+        if ($null -eq $data) { return }
+        if ($data.username -and $data.token -and ([string]$data.username) -match '^[A-Za-z0-9_]{2,16}$') {
+            $script:SavedSession = $data
+        }
+    } catch { }
+}
+
+function Clear-SavedSession {
+    $script:SavedSession = $null
+    try { if (Test-Path -LiteralPath $script:SessionFile) { Remove-Item -LiteralPath $script:SessionFile -Force } } catch { }
+}
+
+function Get-GameBuild {
+    $rules = Join-Path $script:GameRoot 'Shared\Game\Rules.hpp'
+    if (-not (Test-Path -LiteralPath $rules)) { return 0 }
+    try {
+        $m = Select-String -LiteralPath $rules -Pattern 'kBuildNumber\s*=\s*(\d+)' | Select-Object -First 1
+        if ($m) { return [int]$m.Matches[0].Groups[1].Value }
+    } catch { }
+    return 0
+}
+
+function Test-ServiceBuild([string]$Base) {
+    # Ask the service which game build it requires. If the service is unreachable or old, the
+    # normal sign-in path already reports it; this check only blocks a known-old game build.
+    try {
+        $uri = $Base.TrimEnd('/') + '/v1/status'
+        $status = Invoke-RestMethod -Method Get -Uri $uri -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
+        $min = 0
+        try { $min = [int]$status.min_build } catch { $min = 0 }
+        $build = Get-GameBuild
+        if ($build -gt 0 -and $min -gt 0 -and $build -lt $min) {
+            return @{ ok = $false; error = ('This game build (' + $build + ') is older than the service requires (' + $min + '). Download the latest main and run Build Frontborne.cmd.') }
+        }
+    } catch { }
+    return @{ ok = $true; error = '' }
+}
+
+function Initialize-LauncherConfig {
+    try {
+        if (-not (Test-Path -LiteralPath $script:DataDir)) {
+            New-Item -ItemType Directory -Path $script:DataDir -Force | Out-Null
+        }
+        if (-not (Test-Path -LiteralPath $script:SettingsFile)) {
+            Save-LauncherSettings $script:ServiceUrl
+        }
+    } catch { }
+}
+
 function Start-Game([string]$ProfileName, [string]$ServiceUrl, [string]$Token) {
     if (-not (Test-Path -LiteralPath $script:ExePath)) {
         Show-Message 'Frontborne.exe was not found in bin. Run Build Frontborne.cmd first.' '#F08A76'
@@ -450,8 +520,20 @@ function Start-Game([string]$ProfileName, [string]$ServiceUrl, [string]$Token) {
         $psi.FileName = $script:ExePath
         $psi.WorkingDirectory = $script:BinDir
         $psi.Arguments = $arguments
-        $psi.UseShellExecute = $true
-        [System.Diagnostics.Process]::Start($psi) | Out-Null
+        $psi.UseShellExecute = $false
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        if ($null -eq $proc) {
+            Show-Message 'Could not start Frontborne.exe. Check bin\Frontborne.exe.' '#F08A76'
+            return
+        }
+        # Watch the first moment: a crash on start comes back here with the exit code, and the
+        # launcher stays open so the player can try again (or pick offline / guest).
+        if ($proc.WaitForExit(1500)) {
+            $code = 0
+            try { $code = $proc.ExitCode } catch { $code = -1 }
+            Show-Message ('Frontborne.exe stopped right after start (exit code ' + $code + '). Check bin\settings.cfg and bin\logs, then try again or run Build Frontborne.cmd.') '#F08A76'
+            return
+        }
         $script:Win.Close()
     } catch {
         Show-Message ('Could not start Frontborne.exe: ' + $_.Exception.Message) '#F08A76'
@@ -523,6 +605,14 @@ $root.Add_MouseLeftButtonDown({
 
 (Get-Control 'BtnSwitch').Add_Click({ Set-CreateMode (-not $script:CreateMode) })
 (Get-Control 'BtnGuest').Add_Click({ Start-Game 'Recruit' '' '' })
+(Get-Control 'BtnSignOut').Add_Click({
+    Clear-SavedSession
+    (Get-Control 'TxtUser').Text = ''
+    (Get-Control 'TxtPass').Password = ''
+    (Get-Control 'TxtConfirm').Password = ''
+    Show-Message 'Signed out on this PC. The saved session was removed.' '#8FE08A'
+    (Get-Control 'TxtUser').Focus() | Out-Null
+})
 (Get-Control 'BtnForgot').Add_Click({ Set-ResetMode $true })
 (Get-Control 'BtnResetBack').Add_Click({ Set-ResetMode $false })
 
@@ -585,6 +675,9 @@ $root.Add_MouseLeftButtonDown({
     if ($script:CreateMode -and $pass -ne $confirm) { Show-Message 'The two passwords are not the same.' '#F08A76'; return }
     (Get-Control 'TxtService').Text = $serviceText
     Save-LauncherSettings $serviceText
+    Show-Message 'Checking the service...' '#C8B98E'
+    $buildCheck = Test-ServiceBuild $serviceText
+    if (-not $buildCheck.ok) { Show-Message $buildCheck.error '#F08A76'; return }
     Show-Message 'Signing in...' '#C8B98E'
     $path = if ($script:CreateMode) { '/v1/account/create' } else { '/v1/session' }
     $body = @{ username = $user; password = $pass; platform = 'launcher' }
@@ -611,6 +704,12 @@ if ($env:FRONTBORNE_SERVICE) {
     Read-LauncherSettings
 }
 (Get-Control 'TxtService').Text = $script:ServiceUrl
+Initialize-LauncherConfig
+Read-SavedSession
+if ($null -ne $script:SavedSession) {
+    (Get-Control 'TxtUser').Text = [string]$script:SavedSession.username
+    (Get-Control 'TxtSubtitle').Text = 'Sign in to continue, or press Sign out to forget the saved session on this PC.'
+}
 (Get-Control 'TxtUser').Focus() | Out-Null
 
 $script:Win.ShowDialog() | Out-Null
