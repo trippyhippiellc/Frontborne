@@ -25,7 +25,7 @@ path on the server and `my_weapon` path on the client, and the same Home "ATTACH
 ## Data model
 
 `game/data/gunsmith_parts.json` (meta, slots, platforms) and the `game/data/gunsmith_parts_*.json`
-part lists (`_at_a`, `_at_b`, `_gs`) together are the single source of truth.
+part lists (`_at_a`, `_at_b`, `_gs`, `_v3`) together are the single source of truth.
 `game/tools/gunsmith/gen_gunsmith.py` validates them and writes
 `game/fork/devcontent/GunsmithParts.hpp` (copied to `Shared/Game/` by `Get-Source.ps1`).
 `game/service/catalog_attachments.py` reads the same files. The consistency check runs
@@ -39,9 +39,11 @@ part lists (`_at_a`, `_at_b`, `_gs`) together are the single source of truth.
 - Each part has `id`, `code`, `name`, `slot`, compatible base platforms (`platforms`, model ids
   such as `m4a1`, 72 platforms in total including the admin-only variants), percent stat changes,
   `asset` name, price, `colour`, `unlock_level` (data only; no unlock UI or gating yet).
-- 49 parts: the existing 24 (AT101-AT406, ids 7001-7036) were converted to the new model and 25
-  new M4A1 parts (GS101-GS192, ids 7101-7192) fill the new slots. Starters owned by every account:
-  GS101, GS151, GS171, GS181.
+- 50 parts: the existing 24 (AT101-AT406, ids 7001-7036) were converted to the new model and 25
+  new M4A1 parts (GS101-GS192, ids 7101-7192) fill the new slots. GS174 Cross Reticle (id 7174,
+  asset `gs_reticle_m4_cross`) is the 50th part: it was added for the M4A1 V3 export so all four
+  reticles are selectable; it is cosmetic, changes no stats, and its price/unlock/colour are copied
+  from GS173. Starters owned by every account: GS101, GS151, GS171, GS181.
 - `part_limit` is 5. `mode_part_limits` is empty (an object of mode name to limit, e.g.
   `{"Battle Royale": 3}`, overrides a mode without recompiling).
 
@@ -89,6 +91,9 @@ and the client (`GameWorld::my_weapon`) use it.
   weapon crate gives a soldier a gun with up to two random compatible gameplay parts
   (`roll_br_kit`, helper: `Loadout rifle crate` style loot); the kit is sent in `Rearm`. Bots get
   the plain gun.
+- M4A1 V3 (`fork/devcontent/V3Kits.hpp`): kit save line format `m4v3|A006|slot=CODE|...` and the
+  V3 kit message (`KitMsg`, 35 bytes) for the same protocol 40 attach arrays; see
+  `game/docs/M4A1_V3_STEP_F.md`.
 
 ## Blender asset specification
 
@@ -125,8 +130,11 @@ pipeline for each part (`asset` field in `data/gunsmith_parts.json`).
 
 ## Not done in this round
 
-- No Blender models, no model loading or socket attachment rendering in the client; parts change
-  data/stats only and are shown as names, colours and effect text in the picker.
+- The M4A1 V3 export (see `game/docs/M4A1_V3.md`, `M4A1_V3_STEP_F.md`) supplies exported LMA/DDS
+  modules and generated tables (`GunsmithParts.hpp` `kV3Sockets`/`kV3Modules`, `fork/devcontent/V3Kits.hpp`:
+  placement, kit save format, kit message). The fork client does not load them yet: the model loader
+  and draw code is upstream. Other parts still change data/stats only and are shown as names, colours
+  and effect text in the picker.
 - `unlock_level` is data only (no unlock UI or gating).
 - BR has no dedicated loadout drop; BR crates roll random parts instead.
 - The Windows client was not compiled here (see the README for the build steps).
