@@ -391,8 +391,8 @@ bool knife_soldier_mesh(const SoldierHitMesh& mesh, const std::vector<Mat4>& ski
         }
         if (!box.valid()) continue;
         // The nearest point of the chunk's box to the eye, for an early out.
-        const Vec3 near{std::clamp(eye.x, box.min.x, box.max.x), std::clamp(eye.y, box.min.y, box.max.y), std::clamp(eye.z, box.min.z, box.max.z)};
-        if (eng::length(near - eye) > reach) continue;
+        const Vec3 closest{std::clamp(eye.x, box.min.x, box.max.x), std::clamp(eye.y, box.min.y, box.max.y), std::clamp(eye.z, box.min.z, box.max.z)};
+        if (eng::length(closest - eye) > reach) continue;
         for (u32 ti : c.tris) {
             const SoldierHitMesh::Tri& tr = mesh.tris[ti];
             const Vec3 cp = closest_on_triangle(eye, posed[tr.a], posed[tr.b], posed[tr.c]);

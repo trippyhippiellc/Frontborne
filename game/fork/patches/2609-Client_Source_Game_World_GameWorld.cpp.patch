@@ -1,0 +1,18 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -1563,11 +1563,11 @@
+                 if (d2 > aa::kMaxRangeCm * aa::kMaxRangeCm) continue;
+                 int at = ncand;
+                 if (ncand == aa::kMaxTargets) {
+-                    int far = 0;
++                    int farthest = 0;
+                     for (int i = 1; i < ncand; ++i)
+-                        if (cand_d2[i] > cand_d2[far]) far = i;
+-                    if (d2 >= cand_d2[far]) continue;
+-                    at = far;
++                        if (cand_d2[i] > cand_d2[farthest]) farthest = i;
++                    if (d2 >= cand_d2[farthest]) continue;
++                    at = farthest;
+                 } else {
+                     ++ncand;
+                 }

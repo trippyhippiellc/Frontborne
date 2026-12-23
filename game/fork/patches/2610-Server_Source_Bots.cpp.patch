@@ -1,0 +1,43 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -395,22 +395,22 @@
+     }
+     if (count == 0) return g.random_node(b.rng, here);
+     const size_t pick = size_t(b.rng.next() % count);
+-    Vec3 far{};
++    Vec3 far_post{};
+     if (use_places) {
+-        far = map_->places[pick].position + Vec3{0, 20, 0};
++        far_post = map_->places[pick].position + Vec3{0, 20, 0};
+     } else {
+         size_t i = 0;
+         for (const sf::LevelSpawn& s : map_->spawns) {
+             if (!mode_.teams || (p.team == Team::Red ? s.team == sf::Team::Blue : s.team == sf::Team::Red)) {
+                 if (i == pick) {
+-                    far = s.position + Vec3{0, 20, 0};
++                    far_post = s.position + Vec3{0, 20, 0};
+                     break;
+                 }
+                 ++i;
+             }
+         }
+     }
+-    const int cell = g.locate(far);
++    const int cell = g.locate(far_post);
+     return cell >= 0 && g.node(cell).component == g.node(here).component ? cell : g.random_node(b.rng, here);
+ }
+ 
+@@ -896,10 +896,10 @@
+             if (oid == p.id || o.left || !o.alive) continue;
+             const Vec3 d = p.position - o.position;
+             const float dsq = d.x * d.x + d.z * d.z;
+-            const float near = o.bot ? 130.0f : 190.0f;   // room kept from the player
+-            if (dsq < near * near && dsq > 1e-4f) {
++            const float keep_room = o.bot ? 130.0f : 190.0f;   // room kept from the player
++            if (dsq < keep_room * keep_room && dsq > 1e-4f) {
+                 const float dlen = std::sqrt(dsq);
+-                const float wgt = (near - dlen) / near;
++                const float wgt = (keep_room - dlen) / keep_room;
+                 push = push + Vec3{d.x / dlen * wgt, 0.0f, d.z / dlen * wgt};
+             }
+         }

@@ -1,0 +1,16 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -2289,10 +2289,10 @@
+         Player* owner = player(by);
+         mode_event(ModeEventKind::AirStrikeHit, by, team, 0, at);
+         if (owner) {
+-            std::vector<u32> near;
++            std::vector<u32> struck;
+             for (auto& [pid, o] : players_)
+-                if (pid != owner->id && !o.left && o.alive && enemies(*owner, o) && within(o.position, at, kStrikeRadius)) near.push_back(pid);
+-            for (u32 pid : near) {
++                if (pid != owner->id && !o.left && o.alive && enemies(*owner, o) && within(o.position, at, kStrikeRadius)) struck.push_back(pid);
++            for (u32 pid : struck) {
+                 Player* o = player(pid);
+                 if (!o || !o->alive) continue;
+                 const int dmg = strike_damage_at(eng::length(o->position - at));
