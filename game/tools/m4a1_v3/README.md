@@ -97,13 +97,20 @@ cut to 20,000 triangles, the third-person asset to 14,000, and the HUD icon to
 
 ## Gunsmith mapping
 
-See `game/docs/M4A1_V3.md` and `game/data/gunsmith_parts_v3.json`. 16 of the
-17 part modules map to existing parts on `main`; `reticle_CROSS` has no matching part
-entry. Barrel, ammo, laser, charm have no V3 geometry. The atlas already contains
-the DUNE camo / BLACK finish colour, so skin selection needs a new bake.
+See `game/docs/M4A1_V3.md`, `M4A1_V3_STEP_F.md` and `game/data/gunsmith_parts_v3.json`.
+All 17 part modules are mapped: 16 to existing parts and `reticle_CROSS` to the new
+part GS174 (id 7174, Cross Reticle, cosmetic, values copied from GS173). The baked
+DUNE camo / BLACK finish maps to GS182 Desert Tan Skin (one finish for now); a new
+skin needs a new bake. Barrel, ammo, laser, charm have no V3 geometry.
+
+`game/tools/gunsmith/gen_gunsmith.py` reads `game/data/gunsmith_parts_v3.json` and generates the V3 module/socket table into
+`game/fork/devcontent/GunsmithParts.hpp`. The kit save format and the kit message
+are in `game/fork/devcontent/V3Kits.hpp`; its g++ selftest is
+`game/fork/v3kit_selftest.cpp`.
 
 ## Not done here
 
-Client rendering of the modules, animation, persistence and multiplayer sync are
-not wired. Windows/D3D11 build and live match are not tested. See
-`game/docs/M4A1_V3.md`.
+Client rendering of the modules, animation and in-engine persistence/multiplayer sync
+are not wired: the model loader and draw code is upstream (`TsyVM/OpenSF-Client`).
+The fork-side data, tables and V3 kit helpers are built and tested (g++ selftest, service
+tests). Windows/D3D11 build and live match are not tested. See `game/docs/M4A1_V3_STEP_F.md`.
