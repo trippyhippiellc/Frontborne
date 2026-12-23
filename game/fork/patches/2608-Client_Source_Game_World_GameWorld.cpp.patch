@@ -1,0 +1,142 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -667,7 +667,7 @@
+     move_ = MoveState{};
+     move_.origin = collision_ ? settle_spawn(move_def_, *collision_, at) : at;
+     move_prev_ = move_;
+-    move_acc_ = 0;
++    move_clock_.reset();
+     step_offset_ = step_offset_prev_ = land_dip_ = land_dip_v_ = 0;
+     yaw_ = yaw;
+     pitch_ = 0;
+@@ -1727,7 +1727,13 @@
+     if (auto_walk_) cmd.buttons |= kButtonWalk;
+     walking_ = cmd.buttons & kButtonWalk;
+     buttons_ = cmd.buttons;
+-    constexpr float kStep = 1.0f / 64.0f;
++    // Fixed 120 Hz simulation steps (patches 2606-2608): the same tick rate as the server
++    // (patches 2604-2605). Frame time goes into move_clock_; whole steps run now and the rest
++    // carries to the next frame, so a slow frame moves the same as a fast one. A long stall
++    // runs at most 8 steps and drops the rest (never a catch-up burst), so a hitch cannot push
++    // the soldier through a wall or a floor. The camera is drawn between the last two steps,
++    // so at any frame rate it glides instead of stepping.
++    const float kStep = float(kSimStep);
+     vm_land_speed_ = 0;
+     if (alive_ && collision_) {
+         const WeaponDef* w = my_weapon(slot_);
+@@ -1745,11 +1751,8 @@
+         }
+         // Aiming down a sight slows the walk a little (a full aim: 72 % of the pace).
+         speed *= combat::move_speed_scale(ads_blend_);
+-        // Fixed steps so a slow frame moves the same as a fast one; the camera is drawn between
+-        // the last two, so at any frame rate it glides instead of stepping 64 times a second.
+-        move_acc_ += dt;
+-        int n = 0;
+-        while (move_acc_ >= kStep && n < 8) {
++        const int n = move_clock_.add(dt);
++        for (int i = 0; i < n; ++i) {
+             move_prev_ = move_;
+             step_offset_prev_ = step_offset_;
+             simulate_move(move_, cmd, kStep, def, *collision_, speed);
+@@ -1770,21 +1773,18 @@
+             const float trail = def.step_height * kStairEyeTrail;
+             step_offset_ = std::clamp(offset, -trail, trail) * std::exp(-kStairEyeCatchUp * kStep);
+             if (std::fabs(step_offset_) < 0.05f) step_offset_ = 0;
+-            move_acc_ -= kStep;
+             ++tick_;
+-            ++n;
+         }
+-        if (n == 8) move_acc_ = 0;   // a long stall: the rest is dropped, not caught up in a burst
+         const MatchAudio::Step step =
+             audio_->track(me_, move_.origin, move_.velocity, move_.on_ground, move_.on_ladder, (cmd.buttons & kButtonWalk) || move_.ducked, true, app_.now());
+         if (step.step) ++steps_heard_;
+         if (step.step || step.landing) footstep_fx(move_.origin, step.material, step.landing);
+     } else {
+         move_prev_ = move_;
+-        move_acc_ = 0;
++        move_clock_.reset();
+         step_offset_ = step_offset_prev_ = 0;
+     }
+-    const float alpha = std::clamp(move_acc_ / kStep, 0.0f, 1.0f);
++    const float alpha = float(move_clock_.alpha());
+     MoveState shown = move_;
+     shown.origin = eng::lerp(move_prev_.origin, move_.origin, alpha);
+     shown.duck_amount = eng::lerpf(move_prev_.duck_amount, move_.duck_amount, alpha);
+@@ -2077,21 +2077,21 @@
+     return cone;
+ }
+ 
+-void GameWorld::update_weapon(float dt) {
+-    eng::Input& in = app_.window().input();
+-    const bool control = !(chat_open_ || VanGui::GetIO().WantTextInput) && !menu_open_ && !match_over_ && alive_ && !dialog_up();
++// One fixed 120 Hz weapon-timer step (patches 2606-2608): fire cooldown, bloom, recoil
++// recovery, reload, draw and bolt timers. update_weapon runs it through weapon_clock_, so
++// these timers do not change with the render frame rate.
++void GameWorld::weapon_timers(float step) {
+     const WeaponDef* w = my_weapon(slot_);
+-    vm_time_ += dt * vm_rate_;
+-    draw_left_ = std::max(0.0f, draw_left_ - dt);
+-    vm_bolt_left_ = std::max(0.0f, vm_bolt_left_ - dt);
+-    // Exact fire rate: remember how far into the frame the cooldown ran out and take that off
+-    // the next shot's cooldown, so the average rounds per minute matches the weapon's stat at
+-    // any frame rate instead of rounding down one frame each shot (Round 13).
+-    fire_overshoot_ = 0.0f;
++    vm_time_ += step * vm_rate_;
++    draw_left_ = std::max(0.0f, draw_left_ - step);
++    vm_bolt_left_ = std::max(0.0f, vm_bolt_left_ - step);
++    // Exact fire rate: remember how far past zero the cooldown ran out and take that off
++    // the next shot's cooldown, so the average rounds per minute matches the weapon's stat
++    // at any frame rate instead of rounding down one step each shot (Round 13).
+     if (fire_cooldown_ > 0.0f) {
+-        fire_cooldown_ -= dt;
++        fire_cooldown_ -= step;
+         if (fire_cooldown_ <= 0.0f) {
+-            fire_overshoot_ = -fire_cooldown_;
++            fire_overshoot_ += -fire_cooldown_;
+             fire_cooldown_ = 0.0f;
+         }
+     }
+@@ -2099,18 +2099,18 @@
+         // Short bloom: each shot opens the cone and the crosshair, and it closes quickly once
+         // the trigger rests or the feet stop (Game/Combat.hpp bloom_step). The view's kick returns
+         // at the weapon's recoil_recover when the burst pauses, and the pattern restarts.
+-        combat::bloom_step(*w, spread_, moving_spread_, flat_speed(move_.velocity) > combat::kStillSpeed, ads_blend_, dt);
++        combat::bloom_step(*w, spread_, moving_spread_, flat_speed(move_.velocity) > combat::kStillSpeed, ads_blend_, step);
+         const bool settling = app_.now() - muzzle_flash_at_ > std::max(0.12, 1.0 * 60.0 / std::max(1.0f, w->rpm));
+         if (settling) {
+-            combat::recoil_recover_step(recoil_pitch_, recoil_yaw_, *w, dt, ads_blend_);
++            combat::recoil_recover_step(recoil_pitch_, recoil_yaw_, *w, step, ads_blend_);
+             burst_shot_ = 0;
+         }
+-        const float ease = 1.0f - std::exp(-dt / 0.035f);
++        const float ease = 1.0f - std::exp(-step / 0.035f);
+         kick_pitch_ += (recoil_pitch_ - kick_pitch_) * ease;
+         kick_yaw_ += (recoil_yaw_ - kick_yaw_) * ease;
+     }
+     if (reload_left_ > 0) {
+-        reload_left_ -= dt;
++        reload_left_ -= step;
+         if (reload_left_ <= 0 && w) {
+             const int need = w->magazine - clip_[size_t(slot_)];
+             const int take = std::min(need, reserve_[size_t(slot_)]);
+@@ -2118,8 +2118,20 @@
+             reserve_[size_t(slot_)] -= take;
+         }
+     }
++}
++
++void GameWorld::update_weapon(float dt) {
++    eng::Input& in = app_.window().input();
++    const bool control = !(chat_open_ || VanGui::GetIO().WantTextInput) && !menu_open_ && !match_over_ && alive_ && !dialog_up();
++    // Fixed 120 Hz weapon clock (patches 2606-2608), the same rate as the server tick (patches
++    // 2604-2605): whole steps run now and the rest carries to the next frame. A long stall runs
++    // at most 8 steps and drops the rest.
++    fire_overshoot_ = 0.0f;
++    const float step = float(weapon_clock_.step);
++    for (int n = weapon_clock_.add(dt); n > 0; --n) weapon_timers(step);
+     // The procedural handling motion (WeaponMotion.hpp): follows these same timers and input.
+     update_view_motion(dt);
++    const WeaponDef* w = my_weapon(slot_);
+     if (!control) {
+         trigger_released_ = true;
+         burst_left_ = 0;

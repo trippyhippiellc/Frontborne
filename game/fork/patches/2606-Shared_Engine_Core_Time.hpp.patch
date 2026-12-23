@@ -1,0 +1,48 @@
+--- a/Shared/Engine/Core/Time.hpp
++++ b/Shared/Engine/Core/Time.hpp
+@@ -46,4 +46,45 @@
+     }
+ };
+ 
++// Fixed-step accumulator for a loop driven by a variable frame delta (patches 2606-2608). The
++// client runs its weapon timers and its own movement on this at the server's 120 Hz tick:
++//   eng::time::FixedAccumulator clock(1.0 / 120.0);
++//   for (int n = clock.add(dt); n > 0; --n) step(clock.step);
++// The whole steps a frame covers run now and the rest carries to the next frame, so the
++// simulation runs the same at any render rate. A long stall runs at most max_steps (8) steps;
++// the rest is dropped, never caught up in a burst.
++struct FixedAccumulator {
++    double step = 1.0 / 120.0;
++    double acc = 0.0;
++    long long steps = 0;     // total steps taken
++    long long dropped = 0;   // steps dropped after a long stall (diagnostics)
++
++    FixedAccumulator() = default;
++    explicit FixedAccumulator(double step_seconds) : step(step_seconds > 0 ? step_seconds : 1.0 / 120.0) {}
++
++    // Add one frame's time (seconds). Returns the number of fixed steps to run now.
++    int add(double dt, int max_steps = 8) {
++        if (dt > 0) acc += dt;
++        int n = 0;
++        while (acc >= step && n < max_steps) {
++            acc -= step;
++            ++n;
++        }
++        if (acc >= step) {
++            dropped += (long long)(acc / step);
++            acc = 0.0;
++        }
++        steps += n;
++        return n;
++    }
++    // Where the frame sits between the last step and the next (0..1), for drawing in between.
++    double alpha() const {
++        const double a = step > 0 ? acc / step : 0.0;
++        return a < 0.0 ? 0.0 : a > 1.0 ? 1.0 : a;
++    }
++    // Simulation time run so far (seconds of whole steps).
++    double time() const { return double(steps) * step; }
++    void reset() { acc = 0.0; }
++};
++
+ }  // namespace eng::time

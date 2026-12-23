@@ -1,0 +1,31 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -35,6 +35,7 @@
+ #include "SF/Level.hpp"
+ #include "SF/Model.hpp"
+ #include "Engine/Core/Strings.hpp"
++#include "Engine/Core/Time.hpp"
+ 
+ #include <atomic>
+ #include <cmath>
+@@ -399,6 +400,7 @@
+     void handle_messages();
+     void on_message(std::span<const u8> data);
+     void update_local(float dt);
++    void weapon_timers(float step);
+     void update_weapon(float dt);
+     void update_remote(float dt);
+     void fire();
+@@ -669,7 +671,11 @@
+     MovementDef move_def_;
+     MoveState move_;
+     MoveState move_prev_;          // a tick ago: the camera is drawn between the two
+-    float move_acc_ = 0;           // time not yet stepped
++    // Fixed 120 Hz simulation clocks (patches 2606-2608), the same rate as the server tick
++    // (patches 2604-2605): one for local movement, one for the weapon timers.
++    static constexpr double kSimStep = 1.0 / 120.0;
++    eng::time::FixedAccumulator move_clock_{kSimStep};
++    eng::time::FixedAccumulator weapon_clock_{kSimStep};
+     // Stairs: the feet go up (or down) a whole step in one tick; the eye follows over a moment,
+     // this far behind them, closing (Quake's and Source's step smoothing). Kept a tick at a time
+     // and drawn between the last two, as the feet are: taken off all at once while the drawn feet
