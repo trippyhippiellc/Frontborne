@@ -47,20 +47,26 @@ try {
     if (-not $pyExe) {
         throw 'Python 3 was not found on PATH (tried "py -3" and "python"). Install Python 3 from https://www.python.org/downloads/windows/, then open a new window and run Build Frontborne.cmd again.'
     }
-    & cmake --version | Select-Object -First 1
-
-    # 2. Pinned upstream source + Frontborne fork + vendor/ (only when missing).
-    $sourceOk = (Test-Path -LiteralPath (Join-Path $Root 'Shared\Game\Protocol.hpp')) -and
-                (Test-Path -LiteralPath (Join-Path $Root 'Client\Source\Game\Screens\Home.cpp')) -and
-                (Test-Path -LiteralPath (Join-Path $Root 'vendor\VanGUI\cmake')) -and
-                (Test-Path -LiteralPath (Join-Path $Root 'fork\.ready'))
-    if (-not $sourceOk) {
-        Write-Host '[2/4] Preparing the pinned OpenSF source tree and build dependencies (first run, one download)...'
-        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'Get-Source.ps1')
-        if ($LASTEXITCODE -ne 0) { throw 'Get-Source.ps1 failed. Read the message above (check the internet connection).' }
-    } else {
-        Write-Host '[2/4] Source tree and build dependencies are present.'
+    $cmakeLine = (& cmake --version | Select-Object -First 1)
+    Write-Host $cmakeLine
+    if ($cmakeLine -match 'cmake version ([0-9]+)\.([0-9]+)') {
+        $cmVer = [int]$Matches[1] * 100 + [int]$Matches[2]
+        if ($cmVer -lt 328) {
+            throw "CMake 3.28 or newer is required (found: $cmakeLine). Install a newer CMake from https://cmake.org/download/ and open a new window."
+        }
     }
+
+    # 2. Pinned upstream source + Frontborne fork + vendor/. Get-Source.ps1 is idempotent: it
+    # exits at once when the tree and its patch stamp are current, and re-applies the fork when
+    # the patch set changed.
+    $firstSetup = -not (Test-Path -LiteralPath (Join-Path $Root 'fork\.ready'))
+    if ($firstSetup) {
+        Write-Host '[2/4] Preparing the pinned OpenSF source tree and build dependencies (first run, one download)...'
+    } else {
+        Write-Host '[2/4] Checking the pinned OpenSF source tree and fork patches...'
+    }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'Get-Source.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Get-Source.ps1 failed. Read the message above (check the internet connection).' }
 
     # 3. Configure and build. Visual Studio 2022 (generator 17) and 2026 (generator 18) are both
     # found with vswhere; the cached generator is checked and a mismatched build folder removed.
