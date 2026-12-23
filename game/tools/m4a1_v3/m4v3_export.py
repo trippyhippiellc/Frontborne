@@ -538,7 +538,8 @@ def main():
         return modules.get(f"{slot}_{variant}", {}).get("objects", [])
     default_objs = list(base_objs)
     for slot, key in (("muzzle", "muzzle"), ("magazine", "magazine"), ("stock", "stock"),
-                      ("underbarrel", "underbarrel"), ("rear_grip", "rear_grip"), ("optic", "optic"), ("reticle", "reticle")):
+                      ("underbarrel", "underbarrel"), ("rear_grip", "rear_grip"),
+                      ("optic", "optic"), ("reticle", "reticle")):
         default_objs += variant_objs(slot, str(preview.get(key, "")))
     jobs.append(("default", None, None, default_objs, root_w, 2048, extra))
     jobs.append(("fp", None, None, default_objs, root_w, 2048, extra))
