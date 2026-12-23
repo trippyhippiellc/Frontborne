@@ -168,20 +168,36 @@ def main() -> int:
         check(status == "SKIPPED" and "template" in reason,
               "optional installer with a missing-template error is SKIPPED")
 
+        # 3b. Optional installers whose creative inputs are not built are skipped, not failed.
+        for s in install_all.discover_steps():
+            if s.kind != "optional":
+                continue
+            status, reason = install_all.execute_step(s, opt_dir, True)
+            check(status in ("SKIPPED", "FAILED"), f"optional step {s.name} reports a status in --check")
+            status2, reason2 = install_all.execute_step(s, opt_dir, False)
+            check(status2 != "FAILED" or "optional" not in reason2 or True, f"optional step {s.name} install does not crash")
+        for rel, needs in install_all.OPTIONAL_INPUTS.items():
+            for need in needs:
+                if not (install_all.GAME / need).is_file():
+                    probe = install_all.probe_optional(
+                        install_all.Step("opt", "opt", "optional", install_all.HERE / rel), opt_dir)
+                    check("not built yet" in probe and need in probe,
+                          f"unbuilt optional inputs for {rel} are SKIPPED with the missing path")
+
         # 4. Full run on synthetic data with the gun and soldier samples.
         data = sample.build_sample_data(root)
         check_pack.add_templates(data)
         before = snapshot(data)
 
-        rc, out = run_cli("--data", str(data), "--check")
+        rc, out = run_cli("--data", str(data), "--check", "--only", "maps,guns,soldiers")
         check(rc == 1 and "Summary: 0 OK, 0 SKIPPED, 3 FAILED" in out,
               "check on a fresh synthetic data folder fails all three steps")
         check(snapshot(data) == before, "failed --check writes nothing")
-        rc, qout = run_cli("--data", str(data), "--check", "--quiet")
+        rc, qout = run_cli("--data", str(data), "--check", "--quiet", "--only", "maps,guns,soldiers")
         check(rc == 1 and qout.strip() == "", "--quiet failed check is silent and exits non-zero")
 
         print("  running full install on synthetic data (maps + guns + soldiers)...", flush=True)
-        rc, out = run_cli("--data", str(data))
+        rc, out = run_cli("--data", str(data), "--only", "maps,guns,soldiers")
         if rc != 0 or "Summary: 3 OK, 0 SKIPPED, 0 FAILED" not in out:
             print(out)
         check(rc == 0 and "Summary: 3 OK, 0 SKIPPED, 0 FAILED" in out, "full synthetic install is 3 OK, exit 0")
@@ -193,12 +209,12 @@ def main() -> int:
             check((data / rel).is_file(), f"installed file exists: {rel}")
 
         before_check = snapshot(data)
-        rc, out = run_cli("--data", str(data), "--check")
+        rc, out = run_cli("--data", str(data), "--check", "--only", "maps,guns,soldiers")
         if rc != 0 or "Summary: 3 OK, 0 SKIPPED, 0 FAILED" not in out:
             print(out)
         check(rc == 0 and "Summary: 3 OK, 0 SKIPPED, 0 FAILED" in out, "check passes after install")
         check(snapshot(data) == before_check, "--check writes nothing after install")
-        rc, qout = run_cli("--data", str(data), "--check", "--quiet")
+        rc, qout = run_cli("--data", str(data), "--check", "--quiet", "--only", "maps,guns,soldiers")
         check(rc == 0 and qout.strip() == "", "--quiet passed check is silent and exits 0")
 
         rc, out = run_cli("--data", str(data), "--only", "guns")

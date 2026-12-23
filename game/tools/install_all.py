@@ -306,10 +306,47 @@ def _check_command(step: Step, data: Path) -> list[str]:
     return _python_cmd() + [str(step.script), "--data", str(data), "--check"]
 
 
+# Optional installers whose inputs are creative builds made by separate tools (Blender
+# pipeline / authoring scripts), not stored in the repo. Until those inputs exist the step is
+# SKIPPED with the exact missing path, instead of failing the whole check.
+OPTIONAL_INPUTS = {
+    "m4a1/install_m4a1.py": ("assets/m4a1/export/sf_a_g_m4a1.lma",),
+    "m4a1_anim/install.py": ("tools/m4a1_anim/out/clips/sf_a_m_m4a1_draw.LMA",),
+}
+
+
+def probe_optional(step: Step, data: Path) -> str:
+    if step.kind != "optional":
+        return ""
+    try:
+        rel = step.script.resolve().relative_to(HERE.resolve()).as_posix()
+    except ValueError:
+        rel = step.script.name
+    needs = OPTIONAL_INPUTS.get(rel)
+    if needs:
+        missing = [p for p in needs if not (GAME / p).is_file()]
+        if missing:
+            return ("optional content inputs are not built yet (missing " + ", ".join(missing) +
+                    "); run that tool's own build script first. Skipped.")
+    if step.script.name == "install_remakes.py":
+        # The gun-remake install overrides the shipped m4a1 folder, so that folder must exist.
+        try:
+            sr, index = _data_index(data)
+            if not any(s["id"] == "m4a1" for s in sr.weapon_sets(index)):
+                return "required template data not present: data has no shipped m4a1 weapon folder"
+        except Exception as exc:  # noqa: BLE001 - missing data is a skip, not a crash
+            return f"required template data not present: {exc}"
+    return ""
+
+
 def execute_step(step: Step, data: Path, check: bool) -> tuple[str, str]:
     """Returns (status, reason); status is OK, SKIPPED or FAILED."""
     if not step.script.is_file():
         return "SKIPPED", f"installer not present: {step.script}"
+
+    probe = probe_optional(step, data)
+    if probe:
+        return "SKIPPED", probe
 
     if check:
         if step.kind == "maps":

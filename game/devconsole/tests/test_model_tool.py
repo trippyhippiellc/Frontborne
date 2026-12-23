@@ -208,6 +208,11 @@ class ModelToolTests(unittest.TestCase):
             self.assertEqual(m["materials"][0]["layers"], ["sf_c_delta_texture"])
 
 
+SAMPLE_LMA = SAMPLE_DIR / "frontborne_soldier_v2.lma"
+SAMPLE_BUILT = SAMPLE_LMA.is_file()
+
+
+@unittest.skipUnless(SAMPLE_BUILT, "sample_soldier/frontborne_soldier_v2.lma is generated, not stored in git; run sample_soldier/build_soldier.py first")
 class SampleSoldierTests(unittest.TestCase):
     def test_sample_soldier_file_is_valid_and_on_the_delta_skeleton(self):
         path = SAMPLE_DIR / "frontborne_soldier_v2.lma"
