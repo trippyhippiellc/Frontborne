@@ -199,7 +199,7 @@ def metric_deltas(report_player, body, won, place, ranked_mode=None):
         mode = int(b.get("mode", -1))
     except (TypeError, ValueError):
         mode = -1
-    is_br = ranked_mode == "br" or mode == 13 or bool(b.get("battle_royale"))
+    is_br = ranked_mode == "br" or mode in (12, 13) or bool(b.get("battle_royale"))
     if is_br:
         d["br_matches"] = 1
         if place is not None:

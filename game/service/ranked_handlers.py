@@ -20,6 +20,45 @@ import progression
 import ranked
 from store import HEARTBEAT_SECONDS, now
 
+RANKED_QUEUE_TIMEOUT = 300
+MATCH_ABANDON_SECONDS = 6 * 3600
+
+
+def _skill_of(s, aid):
+    rec = s.db.get("ranked_records", {}).get(str(int(aid)))
+    if isinstance(rec, dict):
+        return ranked.normalise_record(rec)["rating"]
+    return ranked.START_RATING
+
+
+def prune_ranked_queue(s):
+    """Remove timed-out queue entries, missing/banned accounts and abandoned matches."""
+    t = now()
+    changed = False
+    queue = s.db.get("ranked_queue", [])
+    fresh = []
+    for entry in queue:
+        try:
+            aid = int(entry.get("account", 0) or 0)
+        except (TypeError, ValueError):
+            changed = True
+            continue
+        acc = s.db["accounts"].get(str(aid))
+        since = int(entry.get("since", t) or t)
+        if not acc or s.is_banned(acc) or t - since > RANKED_QUEUE_TIMEOUT:
+            changed = True
+            continue
+        fresh.append(entry)
+    if changed:
+        s.db["ranked_queue"] = fresh
+    for matches in (s.db.get("ranked_matches", {}), s.db.get("quick_matches", {})):
+        for match in matches.values():
+            if match.get("status") == "assigned" and t - int(match.get("created", t) or t) > MATCH_ABANDON_SECONDS:
+                match["status"] = "abandoned"
+                match["abandoned_at"] = t
+                changed = True
+    return changed
+
 
 def _ranked_record(h, aid):
     s = h.store
@@ -217,14 +256,18 @@ def ranked_create_match(h, entries, dev_bots, mode="tdm", team_size=1, view=0):
 
 def ranked_matchmake(h):
     s = h.store
+    changed = prune_ranked_queue(s)
     queue = s.db["ranked_queue"]
     if not queue:
+        if changed:
+            s.save()
         return
     queue.sort(key=lambda e: (int(e.get("since", 0) or 0), int(e.get("account", 0) or 0)))
     allowed_bots = bool(getattr(s, "ranked_dev_bots", False))
     remaining = []
     by_key = {}
-    changed = False
+    if changed:
+        s.db["ranked_queue"] = list(queue)
     for entry in queue:
         sid = int(entry.get("server_id", 0) or 0)
         mode = str(entry.get("mode", "tdm") or "tdm")
@@ -263,7 +306,9 @@ def ranked_matchmake(h):
         entry["view"] = view
         by_key.setdefault((sid, mode, team_size, view), []).append(entry)
     for (sid, mode, team_size, view), entries in by_key.items():
-        entries.sort(key=lambda e: (int(e.get("since", 0) or 0), int(e.get("account", 0) or 0)))
+        # Skill-based pairing: closest ratings play first; arrival order breaks ties.
+        entries.sort(key=lambda e: (_skill_of(s, e.get("account", 0)), int(e.get("since", 0) or 0),
+                                    int(e.get("account", 0) or 0)))
         if mode == "br":
             # Battle Royale: a lobby opens as soon as two humans are queued; bots fill the rest.
             while len(entries) >= 2:
@@ -286,6 +331,8 @@ def ranked_matchmake(h):
 
 def ranked_queue_payload(h, aid):
     s = h.store
+    if prune_ranked_queue(s):
+        s.save()
     aid = int(aid)
     for pos, entry in enumerate(s.db["ranked_queue"]):
         if int(entry.get("account", 0)) == aid:

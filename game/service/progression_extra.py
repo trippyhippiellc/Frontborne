@@ -582,6 +582,23 @@ def delete_account(store, acc, password):
     db["presence"].pop(str(aid), None)
     db["ranked_records"].pop(str(aid), None)
     db["ranked_queue"] = [e for e in db.get("ranked_queue", []) if int(e.get("account", 0)) != aid]
+    db["quick_queue"] = [e for e in db.get("quick_queue", []) if int(e.get("account", 0)) != aid]
+    # Pending assigned matches that included this account can no longer be completed.
+    for matches in (db.get("ranked_matches", {}), db.get("quick_matches", {})):
+        for match in matches.values():
+            if match.get("status") == "assigned" and any(int(p.get("account", 0)) == aid for p in match.get("players", [])):
+                match["status"] = "abandoned"
+                match["abandoned_at"] = now()
+    # Hosted servers owned by the account, their join codes and reconnect windows go too.
+    owned_servers = [sid for sid, server in db.get("servers", {}).items()
+                     if int(server.get("owner", 0) or 0) == aid and not server.get("code_registered")]
+    for sid in owned_servers:
+        db["servers"].pop(sid, None)
+    owned_ids = set(int(sid) for sid in owned_servers if str(sid).isdigit())
+    db["joincodes"] = {code: rec for code, rec in db.get("joincodes", {}).items()
+                        if int(rec.get("server", 0) or 0) not in owned_ids and int(rec.get("owner", 0) or 0) != aid}
+    db["reconnects"] = {key: rec for key, rec in db.get("reconnects", {}).items()
+                        if int(rec.get("server", 0) or 0) not in owned_ids and int(rec.get("account", 0) or 0) != aid}
     db["events"] = [e for e in db.get("events", []) if int(e.get("to", 0)) != aid]
     db["mail"] = [m for m in db.get("mail", []) if int(m.get("to", 0)) != aid]
     for cid in list(db.get("clans", {}).keys()):

@@ -8,8 +8,10 @@ import json
 import os
 import re
 import secrets
+import shutil
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import ed25519
@@ -20,6 +22,48 @@ PBKDF2_ROUNDS = 200000
 SESSION_SECONDS = 30 * 24 * 3600
 ONLINE_SECONDS = 90
 HEARTBEAT_SECONDS = 90
+SCHEMA_VERSION = 2
+NONCE_FILE = "server_nonces.json"
+
+
+def atomic_write_bytes(path, data, mode=None):
+    """Write bytes to a unique temp file in the same folder, fsync, then replace the target.
+
+    A crash leaves either the old file or the new one, never a half-written file. When mode is
+    given the temp file is created with that permission before any bytes are written.
+    """
+    path = Path(path)
+    temp = path.with_name(".%s.%d.%s.tmp" % (path.name, os.getpid(), uuid.uuid4().hex[:8]))
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    fd = os.open(str(temp), flags, mode if mode is not None else 0o644)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if mode is not None:
+            try:
+                os.chmod(temp, mode)
+            except OSError:
+                pass
+        os.replace(temp, path)
+    except Exception:
+        try:
+            temp.unlink()
+        except OSError:
+            pass
+        raise
+    # Best effort: flush the folder entry so the rename survives a power loss (POSIX only).
+    try:
+        dir_fd = os.open(str(path.parent), os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except OSError:
+        pass
 
 
 def now():
@@ -102,6 +146,9 @@ class Store:
         self.register_code = register_code
         self.registration_open = registration_open
         self.ranked_dev_bots = False
+        self.started_at = time.time()
+        self.request_count = 0
+        self.error_count = 0
         # In-memory abuse guards (not persisted): per-window request limits and used server nonces.
         self.rate_limits = {
             "register": (20, 60),
@@ -123,9 +170,13 @@ class Store:
             "leaderboard": (120, 60),
             "leaderboard_ip": (240, 60),
             "admin_ip": (120, 60),
+            "joincode": (60, 60),
+            "social": (120, 60),
+            "social_ip": (240, 60),
+            "report_user": (20, 60),
         }
         self._rate_buckets = {}
-        self._nonces = {}
+        self._nonces = self._load_nonces()
         # Simple login backoff: failed attempts per account name, until blocked.
         self._login_fails = {}
         self._login_blocks = {}
@@ -151,11 +202,7 @@ class Store:
             except OSError:
                 pass
         token = secrets.token_hex(32)
-        path.write_text(token + "\n", encoding="utf-8")
-        try:
-            os.chmod(path, 0o600)
-        except OSError:
-            pass
+        atomic_write_bytes(path, (token + "\n").encode("utf-8"), 0o600)
         return token
 
     def check_admin_token(self, token):
@@ -174,11 +221,7 @@ class Store:
                 pass
         seed = secrets.token_bytes(32)
         pub = ed25519.public_key(seed)
-        self.key_file.write_text(json.dumps({"seed": seed.hex(), "public": pub.hex()}, indent=2), encoding="utf-8")
-        try:
-            os.chmod(self.key_file, 0o600)
-        except OSError:
-            pass
+        atomic_write_bytes(self.key_file, json.dumps({"seed": seed.hex(), "public": pub.hex()}, indent=2).encode("utf-8"), 0o600)
         return seed, pub
 
     def _load_db(self):
@@ -188,15 +231,33 @@ class Store:
                 if isinstance(db, dict):
                     return self._normalise(db)
             except Exception:
-                backup = self.db_file.with_suffix(".broken.json")
+                # Keep the damaged file for inspection instead of overwriting it.
+                stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+                backup_name = self.db_file.with_name("%s.broken-%s.json" % (self.db_file.stem, stamp))
                 try:
-                    self.db_file.replace(backup)
+                    shutil.copy2(self.db_file, backup_name)
                 except OSError:
                     pass
+        # Try the last good backup before falling back to an empty database.
+        backup_file = self.db_file.with_name(self.db_file.name + ".bak")
+        if backup_file.exists():
+            try:
+                backup = json.loads(backup_file.read_text(encoding="utf-8"))
+                if isinstance(backup, dict):
+                    normalised = self._normalise(backup)
+                    try:
+                        atomic_write_bytes(self.db_file, json.dumps(normalised, indent=1, sort_keys=True).encode("utf-8"))
+                    except OSError:
+                        pass
+                    return normalised
+            except Exception:
+                pass
         return self._normalise({})
 
     @staticmethod
     def _normalise(db):
+        previous = int(db.get("schema", 1) or 1)
+        db["schema"] = SCHEMA_VERSION
         db.setdefault("accounts", {})
         db.setdefault("next_account", 1)
         db.setdefault("sessions", {})
@@ -220,13 +281,54 @@ class Store:
         db.setdefault("quick_next_match", 1)
         db.setdefault("joincodes", {})
         db.setdefault("reconnects", {})
+        db.setdefault("reports", [])
+        db.setdefault("next_report", 1)
+        db.setdefault("migrations", [])
+        if previous < SCHEMA_VERSION:
+            log = db.setdefault("migrations", [])
+            log.append({"from": previous, "to": SCHEMA_VERSION, "at": now()})
+            db["migrations"] = log[-20:]
         return db
 
     def save(self):
-        temp = self.db_file.with_suffix(".tmp")
-        temp.write_text(json.dumps(self.db, indent=1, sort_keys=True), encoding="utf-8")
-        os.replace(temp, self.db_file)
+        """Write the database atomically and keep the previous good file as a .bak copy."""
+        with self.lock:
+            data = json.dumps(self.db, indent=1, sort_keys=True).encode("utf-8")
+            backup_file = self.db_file.with_name(self.db_file.name + ".bak")
+            if self.db_file.exists():
+                try:
+                    atomic_write_bytes(backup_file, self.db_file.read_bytes())
+                except OSError:
+                    pass
+            atomic_write_bytes(self.db_file, data)
 
+    def _load_nonces(self):
+        path = self.dir / NONCE_FILE
+        if not path.exists():
+            return {}
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+        if not isinstance(raw, dict):
+            return {}
+        t = time.time()
+        out = {}
+        for key, expiry in raw.items():
+            try:
+                value = float(expiry)
+            except (TypeError, ValueError):
+                continue
+            if value > t:
+                out[str(key)] = value
+        return out
+
+    def _save_nonces(self):
+        path = self.dir / NONCE_FILE
+        try:
+            atomic_write_bytes(path, json.dumps(self._nonces, separators=(",", ":")).encode("utf-8"))
+        except OSError:
+            pass
     # -- abuse guards ------------------------------------------------------
     def rate_allowed(self, scope, key, limit, window):
         t = time.time()
@@ -297,11 +399,13 @@ class Store:
             items = sorted(self._nonces.items(), key=lambda kv: kv[1])
             for old_key, _ in items[:len(self._nonces) - 8191]:
                 self._nonces.pop(old_key, None)
-        key = (int(server_id), str(nonce))
+        key = "%d:%s" % (int(server_id), str(nonce))
         if self._nonces.get(key, 0) > t:
             return True
         # Remember it for the whole accepted clock window (600 s) plus a little slack.
+        # The nonce list is saved to server_nonces.json so a restart cannot reopen the replay window.
         self._nonces[key] = t + 620.0
+        self._save_nonces()
         return False
 
     # -- signing -----------------------------------------------------------

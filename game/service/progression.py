@@ -115,7 +115,7 @@ def grant_xp(acc, amount):
         amount = max(0, min(int(amount), 10_000_000))
     except (TypeError, ValueError):
         amount = 0
-    before_xp = _clamp_count(acc.get("xp", 0))
+    before_xp = _clamp_count(acc.get("xp", 0), XP_RANK_MAX[-1])
     before_level = xp_level(before_xp)
     acc["xp"] = min(before_xp + amount, XP_RANK_MAX[-1])
     after_level = xp_level(acc["xp"])

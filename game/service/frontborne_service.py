@@ -18,9 +18,12 @@ import datetime
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
+import signal
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,6 +37,7 @@ import matchmaking
 import progression
 import ranked_handlers
 import server_handlers
+import service_ops
 import social_handlers
   # noqa: E402
 from store import (  # noqa: E402
@@ -60,8 +64,28 @@ class Handler(BaseHTTPRequestHandler):
         return self.server.store
 
     def log_message(self, fmt, *args):
+        logger = getattr(self.server, "logger", None)
         if self.server.verbose:
-            sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+            if logger is not None:
+                logger.info(service_ops.redact(fmt % args), extra={"client": self.address_string()})
+            else:
+                sys.stderr.write("%s %s\n" % (self.address_string(), service_ops.redact(fmt % args)))
+
+    def log_request(self, code="-", size="-"):
+        if not self.server.verbose:
+            return
+        logger = getattr(self.server, "logger", None)
+        if logger is None:
+            return
+        try:
+            path = service_ops.redact(self.path.split("?", 1)[0])
+        except Exception:
+            path = ""
+        status = int(code) if str(code).isdigit() else str(code)
+        logger.info("request", extra={
+            "client": self.address_string(), "method": getattr(self, "command", ""),
+            "path": path, "status": status,
+        })
 
     # -- output ------------------------------------------------------------
     def send_json(self, status, obj, signed=False, extra_headers=None):
@@ -169,6 +193,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def dispatch(self, method):
         path = self.path.split("?", 1)[0]
+        self.store.request_count = int(getattr(self.store, "request_count", 0)) + 1
         try:
             body = self.read_json() if method == "POST" else {}
         except ValueError as exc:
@@ -178,7 +203,13 @@ class Handler(BaseHTTPRequestHandler):
             with self.store.lock:
                 self.route(method, path, body)
         except Exception as exc:  # keep the service alive; log the cause
-            sys.stderr.write("error on %s %s: %r\n" % (method, path, exc))
+            self.store.error_count = int(getattr(self.store, "error_count", 0)) + 1
+            logger = getattr(self.server, "logger", None)
+            if logger is not None:
+                logger.error("internal error on %s %s: %r" % (method, path, exc),
+                             extra={"client": self.address_string(), "method": method, "path": path, "status": 500})
+            else:
+                sys.stderr.write("error on %s %s: %s\n" % (method, path, service_ops.redact(repr(exc))))
             try:
                 self.fail(500, "The Frontborne service hit an internal error.")
             except Exception:
@@ -187,6 +218,9 @@ class Handler(BaseHTTPRequestHandler):
     def route(self, method, path, body):
         if path == "/" and method == "GET":
             self.send_json(200, {"service": "Frontborne online service", "version": 1, "status": "ok"})
+            return
+        if path in ("/v1/health", "/v1/ready", "/healthz") and method == "GET":
+            self.handle_health()
             return
         if path == "/v1/status" and method == "GET":
             self.handle_status()
@@ -279,9 +313,49 @@ class Handler(BaseHTTPRequestHandler):
         self.fail(404, "Not found.")
 
     # -- basic endpoints ---------------------------------------------------
+    def handle_health(self):
+        s = self.store
+        t = now()
+        cutoff = t - HEARTBEAT_SECONDS
+        try:
+            sessions_active = sum(1 for sess in s.db["sessions"].values()
+                                  if t - int(sess.get("last_seen", 0) or 0) <= SESSION_SECONDS)
+        except Exception:
+            sessions_active = 0
+        servers_online = sum(1 for srv in s.db["servers"].values()
+                             if int(srv.get("last_seen", 0) or 0) >= cutoff)
+        try:
+            db_bytes = s.db_file.stat().st_size if s.db_file.exists() else 0
+        except OSError:
+            db_bytes = 0
+        self.send_json(200, {
+            "ok": True,
+            "status": "ok",
+            "service": "Frontborne online service",
+            "version": 2,
+            "time": t,
+            "uptime_seconds": int(max(0.0, time.time() - float(getattr(s, "started_at", time.time())))),
+            "registration_open": bool(s.registration_open),
+            "schema": int(s.db.get("schema", 1) or 1),
+            "counts": {
+                "accounts": len(s.db.get("accounts", {})),
+                "sessions_active": sessions_active,
+                "servers_online": servers_online,
+                "ranked_queue": len(s.db.get("ranked_queue", [])),
+                "quick_queue": len(s.db.get("quick_queue", [])),
+                "match_reports": len(s.db.get("match_reports", {})),
+            },
+            "storage": {"db_bytes": int(db_bytes)},
+            "metrics": {"requests": int(getattr(s, "request_count", 0)),
+                        "errors": int(getattr(s, "error_count", 0))},
+        })
+
     def handle_status(self):
         s = self.store
         self.send_json(200, {
+            "service": "Frontborne online service",
+            "version": 2,
+            "schema": int(s.db.get("schema", 1) or 1),
             "registration_open": s.registration_open,
             "min_build": 0,
             "forgot_password": "Ask the host for a reset code: run frontborne_service.py --reset-token NAME.",
@@ -297,9 +371,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def new_session(self, acc, body=None):
         s = self.store
+        t = now()
+        # Drop sessions that already ran out so the table cannot grow without limit.
+        expired = [tok for tok, ss in s.db["sessions"].items()
+                   if t - int(ss.get("last_seen", 0) or 0) > SESSION_SECONDS]
+        for tok in expired:
+            s.db["sessions"].pop(tok, None)
         token = secrets.token_urlsafe(32)
-        s.db["sessions"][token] = {"account": acc["id"], "last_seen": now(), "platform": str((body or {}).get("platform", ""))[:32]}
-        acc["last_seen"] = now()
+        s.db["sessions"][token] = {"account": acc["id"], "last_seen": t, "platform": str((body or {}).get("platform", ""))[:32]}
+        acc["last_seen"] = t
         # Drop old sessions of this account if many pile up.
         mine = [(tok, ss.get("last_seen", 0)) for tok, ss in s.db["sessions"].items() if int(ss["account"]) == acc["id"]]
         if len(mine) > 12:
@@ -428,25 +508,26 @@ class Service(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, store, verbose=False):
+    def __init__(self, address, store, verbose=False, logger=None):
         self.store = store
         self.verbose = verbose
+        self.logger = logger or logging.getLogger("frontborne")
         super().__init__(address, Handler)
 
 
-def make_service(host, port, data_dir, register_code="frontborne", registration_open=True, verbose=False, ranked_dev_bots=False, rate_limits=None):
+def make_service(host, port, data_dir, register_code="frontborne", registration_open=True, verbose=False, ranked_dev_bots=False, rate_limits=None, logger=None):
     store = Store(data_dir, register_code=register_code, registration_open=registration_open)
     store.ranked_dev_bots = bool(ranked_dev_bots)
     if rate_limits:
         store.rate_limits.update(rate_limits)
-    return Service((host, port), store, verbose=verbose)
+    return Service((host, port), store, verbose=verbose, logger=logger)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Frontborne online service")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8787)
-    parser.add_argument("--data", default=str(Path(__file__).resolve().parent / "data"))
+    parser.add_argument("--host", default=os.environ.get("FRONTBORNE_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("FRONTBORNE_PORT", "8787") or "8787"))
+    parser.add_argument("--data", default=os.environ.get("FRONTBORNE_DATA", str(Path(__file__).resolve().parent / "data")))
     parser.add_argument("--register-code", default=os.environ.get("FRONTBORNE_REGISTER_CODE", "frontborne"))
     parser.add_argument("--open-registration", action="store_true", default=True)
     parser.add_argument("--closed-registration", dest="open_registration", action="store_false")
@@ -454,9 +535,35 @@ def main(argv=None):
                         default=os.environ.get("FRONTBORNE_RANKED_DEV_BOTS", "").strip().lower() in ("1", "true", "yes", "on"),
                         help="Allow ranked solo queue to fill the opponent with a dev bot (testing only)")
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--env", choices=("dev", "prod"), default=os.environ.get("FRONTBORNE_ENV", "dev").strip().lower() or "dev",
+                        help="Deployment mode. prod refuses the default registration code (also env FRONTBORNE_ENV)")
+    parser.add_argument("--allow-default-code", action="store_true",
+                        help="Prod only: explicitly allow the default registration code (not recommended)")
+    parser.add_argument("--log-file", default=os.environ.get("FRONTBORNE_LOG_FILE", ""),
+                        help="Write rotating JSON logs (5 MB x 5) to this file (also env FRONTBORNE_LOG_FILE)")
+    parser.add_argument("--backup", metavar="FILE", default="",
+                        help="Zip the data folder into FILE and exit")
+    parser.add_argument("--restore", metavar="FILE", default="",
+                        help="Validate FILE (a --backup zip) and restore its database into --data, then exit")
     parser.add_argument("--reset-token", metavar="USERNAME", default="",
                         help="Print a signed 15-minute password-reset code for USERNAME, then exit")
     args = parser.parse_args(argv)
+    if args.backup:
+        ok, text = service_ops.backup_data(args.data, args.backup)
+        print(text, flush=True)
+        return 0 if ok else 1
+    if args.restore:
+        ok, text = service_ops.restore_data(args.data, args.restore)
+        print(text, flush=True)
+        return 0 if ok else 1
+    default_code = args.register_code in ("", "frontborne")
+    loopback = args.host in ("127.0.0.1", "localhost", "::1")
+    if args.env == "prod" and default_code and not args.allow_default_code:
+        print("ERROR: prod needs a custom --register-code / FRONTBORNE_REGISTER_CODE (or --allow-default-code).", file=sys.stderr)
+        return 2
+    logger = service_ops.setup_logging(args.log_file, verbose=not args.quiet)
+    if not loopback and default_code:
+        print("WARNING: listening on %s with the default server register code. Set --register-code for any real deployment." % args.host, flush=True)
     store = Store(args.data, register_code=args.register_code, registration_open=args.open_registration)
     store.ranked_dev_bots = bool(args.ranked_dev_bots)
     if args.reset_token:
@@ -466,17 +573,38 @@ def main(argv=None):
             return 1
         print(progression.make_reset_token(store, acc), flush=True)
         return 0
-    httpd = Service((args.host, args.port), store, verbose=not args.quiet)
-    print("Frontborne service on http://%s:%d/ (data: %s)" % (args.host, httpd.server_address[1], store.dir), flush=True)
+    httpd = Service((args.host, args.port), store, verbose=not args.quiet, logger=logger)
+    print("Frontborne service on http://%s:%d/ (data: %s, env: %s)" % (args.host, httpd.server_address[1], store.dir, args.env), flush=True)
     print("Signing key id %d: %s" % (store.key_id, store.pub.hex()), flush=True)
-    print("Dedicated server register code: %s" % (args.register_code or "(off)"), flush=True)
+    print("Dedicated server register code: %s" % ("off" if not args.register_code else ("default" if default_code else "set")), flush=True)
     print("Ranked dev bot fill: %s" % ("on" if store.ranked_dev_bots else "off"), flush=True)
+    if args.log_file:
+        print("Log file: %s" % args.log_file, flush=True)
+    logger.info("service started", extra={"status": "startup"})
+
+    def _stop(signum, frame):
+        logger.info("shutdown requested (signal %d)" % int(signum))
+        threading.Thread(target=httpd.shutdown, daemon=True).start()
+
+    for sig in (signal.SIGINT, getattr(signal, "SIGTERM", None)):
+        if sig is None:
+            continue
+        try:
+            signal.signal(sig, _stop)
+        except (ValueError, OSError):
+            pass
     try:
-        httpd.serve_forever()
+        httpd.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:
-        print("Stopping.", flush=True)
+        pass
     finally:
         httpd.server_close()
+        try:
+            store.save()
+        except OSError as exc:
+            logger.error("final save failed: %s" % service_ops.redact(repr(exc)))
+        logger.info("service stopped")
+        print("Stopping.", flush=True)
     return 0
 
 

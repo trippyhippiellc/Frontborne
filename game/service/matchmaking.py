@@ -11,7 +11,10 @@ the player is told to use the Ranked queue.
 """
 
 import ranked
-from store import now
+from store import HEARTBEAT_SECONDS, now
+
+QUEUE_TIMEOUT = 300
+MATCH_ABANDON_SECONDS = 6 * 3600
 
 QUICK_MODES = ("tdm", "sd", "dom", "ffa", "sniper", "br", "kc", "gg")
 QUICK_MODE_NAMES = {
@@ -86,9 +89,28 @@ def _create_match(store, entries, bot_fill, server_id):
     return match
 
 
+def prune_quick(store):
+    """Drop stale queue entries and close abandoned assigned matches. Returns True when changed."""
+    db = store.db
+    t = now()
+    changed = False
+    fresh = [e for e in db.get("quick_queue", []) if t - int(e.get("since", t) or t) <= QUEUE_TIMEOUT]
+    if len(fresh) != len(db.get("quick_queue", [])):
+        db["quick_queue"] = fresh
+        changed = True
+    for match in db.get("quick_matches", {}).values():
+        if match.get("status") == "assigned" and t - int(match.get("created", t) or t) > MATCH_ABANDON_SECONDS:
+            match["status"] = "abandoned"
+            match["abandoned_at"] = t
+            changed = True
+    return changed
+
+
 def quick_queue_payload(store, aid):
     db = store.db
     aid = int(aid)
+    if prune_quick(store):
+        store.save()
     for pos, entry in enumerate(db["quick_queue"]):
         if int(entry.get("account", 0)) == aid:
             elapsed = max(0, now() - int(entry.get("since", now()) or now()))
@@ -160,6 +182,11 @@ def quick_queue_join(store, acc, body):
         return 400, "That server id is not valid."
     bot_fill = bool(body.get("bot_fill", True))
     db = store.db
+    if sid > 0:
+        server = db["servers"].get(str(sid))
+        if not server or int(server.get("last_seen", 0) or 0) < now() - HEARTBEAT_SECONDS:
+            return 409, "That quick play server is offline or not registered."
+    prune_quick(store)
     # Drop this account's old queue entry, then look for a waiting human with the same options.
     db["quick_queue"] = [e for e in db["quick_queue"] if int(e.get("account", 0)) != aid]
     partner = None
@@ -189,6 +216,7 @@ def quick_queue_join(store, acc, body):
 
 def quick_queue_cancel(store, acc):
     aid = int(acc["id"])
+    prune_quick(store)
     store.db["quick_queue"] = [e for e in store.db["quick_queue"] if int(e.get("account", 0)) != aid]
     store.save()
     return {"ok": True, "state": "idle"}

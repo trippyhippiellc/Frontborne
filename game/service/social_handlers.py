@@ -7,6 +7,25 @@ import datetime
 
 from store import CLAN_RE, clean_mark, now
 
+
+def _blocked(store, first_id, second_id):
+    """True when either account has blocked the other."""
+    first = store.db["relations"].get(str(first_id), {}) or {}
+    second = store.db["relations"].get(str(second_id), {}) or {}
+    return first.get(str(second_id)) == "blocked" or second.get(str(first_id)) == "blocked"
+
+
+def muted(acc):
+    try:
+        return int(acc.get("muted_until", 0) or 0) > now()
+    except (TypeError, ValueError):
+        return False
+
+
+def _mute_text(acc):
+    left = max(1, int(acc.get("muted_until", 0) or 0) - now())
+    return "You are muted for another %d seconds." % left
+
 def handle_friends(h, method, body, acc):
     s = h.store
     aid = acc["id"]
@@ -54,6 +73,8 @@ def handle_friends(h, method, body, acc):
     elif op == "accept":
         if not target or rels.get(str(target["id"])) != "incoming":
             ok, reply_text = False, "No friend request from that soldier."
+        elif _blocked(s, aid, target["id"]):
+            ok, reply_text = False, "That soldier cannot be added."
         else:
             tid = target["id"]
             set_rel(tid, "friend")
@@ -121,6 +142,12 @@ def handle_whisper(h, body, acc):
     if not text:
         h.send_json(200, {"ok": False, "text": "Write a message first."})
         return
+    if muted(acc):
+        h.send_json(200, {"ok": False, "text": _mute_text(acc)})
+        return
+    if _blocked(s, acc["id"], target["id"]):
+        h.send_json(200, {"ok": False, "text": "That soldier cannot be messaged."})
+        return
     if s.online(target["id"]):
         s.add_event(target["id"], "whisper", {"from": acc["code_name"], "text": text, "role": 0})
         s.save()
@@ -171,7 +198,13 @@ def handle_mail(h, method, body, acc):
         h.send_json(200, h.mailbox_for(acc))
         return
     op = str(body.get("op", "")).strip().lower()
-    mid = int(body.get("id", 0) or 0)
+    try:
+        mid = int(body.get("id", 0) or 0)
+    except (TypeError, ValueError):
+        out = h.mailbox_for(acc)
+        out.update({"ok": False, "text": "That mail id is not valid."})
+        h.send_json(200, out)
+        return
     mine = [m for m in s.db["mail"] if int(m["to"]) == acc["id"]]
     for m in mine:
         if op == "read" and m["id"] == mid:
@@ -215,6 +248,12 @@ def handle_mail_send(h, body, acc):
     if not text:
         h.send_json(200, {"ok": False, "text": "Write a message first."})
         return
+    if muted(acc):
+        h.send_json(200, {"ok": False, "text": _mute_text(acc)})
+        return
+    if _blocked(s, acc["id"], target["id"]):
+        h.send_json(200, {"ok": False, "text": "That soldier cannot be messaged."})
+        return
     h.add_mail(target, acc, text)
     s.save()
     h.send_json(200, {"ok": True, "text": "Message sent to " + target["code_name"] + "."})
@@ -230,7 +269,16 @@ def handle_invite(h, body, acc):
     if not s.online(target["id"]):
         h.send_json(200, {"ok": False, "text": target["code_name"] + " is not online."})
         return
-    sid = int(body.get("server", 0) or 0)
+    if target.get("invites", True) is False:
+        h.send_json(200, {"ok": False, "text": target["code_name"] + " does not take invitations."})
+        return
+    if _blocked(s, acc["id"], target["id"]):
+        h.send_json(200, {"ok": False, "text": "That soldier cannot be invited."})
+        return
+    try:
+        sid = int(body.get("server", 0) or 0)
+    except (TypeError, ValueError):
+        sid = 0
     server = s.db["servers"].get(str(sid))
     if not server:
         h.send_json(200, {"ok": False, "text": "That server is not registered."})
@@ -332,6 +380,8 @@ def handle_clan(h, method, body, acc):
     if op == "chat":
         if clan is None:
             ok, text = False, "You are not in a clan."
+        elif muted(acc):
+            ok, text = False, _mute_text(acc)
         else:
             line = str(body.get("text", "")).strip()[:240]
             if not line:

@@ -280,3 +280,74 @@ persistence. Ranked tests cover solo queue waiting and two-player match
 assignment, win/loss and draw rating updates, leaderboard ordering, duplicate
 and unsigned/wrong-server/extra-player report rejection, the dev-bot opt-in
 option, and ranked persistence across a restart.
+
+## Operations, persistence and hardening (Workstream 4)
+
+**Storage and recovery.** All state stays in `frontborne.json` (schema version 2, migrations recorded
+in `migrations`). Every save writes a unique temp file, fsyncs it, keeps the previous good file as
+`frontborne.json.bak`, then atomically replaces the live file. On start the service tries the live
+file; if it is damaged it keeps a copy named `frontborne.broken-<time>.json` and restores
+`frontborne.json.bak`. Old data files without `schema` are upgraded in place with defaults filled
+in; no existing account or progression data is dropped. Server request nonces are kept in
+`server_nonces.json` so a signed request cannot be replayed after a restart. The service is a
+single-process store for one data folder; do not point two live instances at the same folder.
+
+**Backup and restore.** Stop the service first, then:
+
+```powershell
+py -3 service\frontborne_service.py --data service\data --backup service\backups\frontborne-2026-12-23.zip
+py -3 service\frontborne_service.py --data service\data --restore service\backups\frontborne-2026-12-23.zip
+```
+
+`--backup` zips `frontborne.json`, `frontborne.json.bak`, `signing_key.json`, `server_nonces.json`
+and `admin_token.txt` (keep the zip private; it holds the signing key). `--restore` checks that the
+zip has a valid database with an accounts table, saves the current database as
+`frontborne.pre-restore-<time>.json` and `frontborne.pre-restore.json`, then swaps the restored one
+in. It keeps an existing `signing_key.json` and only copies the backup key when the folder has none.
+
+**Health and monitoring.** `GET /v1/health` (also `/v1/ready`, `/healthz`) returns `ok`, uptime,
+schema version, account/session/server/queue/report counts, database size in bytes and request and
+error counters. It needs no sign-in and contains no tokens or secrets. `/v1/status` keeps the older
+fields plus `service`, `version` and `schema`.
+
+**Logging.** `--log-file FILE` (or env `FRONTBORNE_LOG_FILE`) writes JSON lines to a rotating log:
+5 MB per file, 5 old files kept. Messages are redacted: bearer tokens, passwords, reset/session
+tokens, admin tokens, seeds and public key fields show `[redacted]`. The server register code is
+never printed; startup says `default`, `set` or `off`.
+
+**Environment separation.** `--env dev|prod` (env `FRONTBORNE_ENV`, default `dev`) and env
+`FRONTBORNE_HOST`, `FRONTBORNE_PORT`, `FRONTBORNE_DATA`. `prod` refuses to start with the default
+server register code unless `--allow-default-code` is given. Listening on a non-loopback address
+with the default code prints a warning in dev. The listener is plain HTTP: put it behind a TLS
+reverse proxy for the public internet. The service handles SIGTERM/SIGINT: it stops accepting
+requests, closes the listener and saves the database before exit.
+
+**Matchmaking, accounts and social fixes.**
+- Quick Play and Ranked queue entries time out after 300 seconds. Assigned matches not completed in
+  6 hours are marked abandoned and are no longer delivered. Quick Play with a `server_id` checks
+  that the server is registered and heartbeating.
+- Ranked pairing is skill-based inside each server/mode/team size/view bucket: closest ratings are
+  paired first, arrival order breaks ties. Banned or deleted accounts and abandoned matches are
+  removed before pairing.
+- Password change bumps the account revision, ends every other session and invalidates old reset
+  codes. Account deletion also removes the account's queue entries, hosted This PC servers, join
+  codes, reconnect windows, and abandons pending matches that named it.
+- A block stops whispers, mail and invites in both directions. Admin mute (`/v1/admin/mute` with
+  `minutes`, `/v1/admin/unmute`; tool: `admin_tool.py mute|unmute NAME --minutes N`) stops whispers,
+  mail and clan chat until the mute time ends, and the mute time still travels in the join ticket.
+  `POST /v1/report` (account, reason, optional text) stores a player report; `GET /v1/admin/reports`
+  and `admin_tool.py reports` list the latest 200.
+- `/v1/thispc` reuses the server id for the same account and public key and refuses more than 16
+  fresh local server registrations per account. Heartbeat numbers are clamped instead of failing
+  with 500. Register code checks use a constant-time compare. Whisper, mail, report and join-code
+  calls have rate limits.
+
+**Tests.** `python3 -m unittest test_agent4` covers the above, including concurrent registrations
+and logins, corrupt database recovery from backup, schema migration, nonce replay after restart,
+backup/restore validation and rollback copy, queue timeouts, skill pairing, blocking/muting, XP
+above 10M, BR mode 12 challenges, health output and a real subprocess SIGTERM shutdown. Run all
+service tests with:
+
+```bash
+cd game/service && python3 -m unittest test_service test_hosting test_lan_discovery test_meta test_armory test_attachments test_fairplay test_friends test_agent4
+```

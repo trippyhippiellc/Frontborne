@@ -139,6 +139,13 @@ def handle_account_path(self, method, path, body, acc):
         salt = secrets.token_bytes(16)
         acc["salt"] = salt.hex()
         acc["hash"] = hashlib.pbkdf2_hmac("sha256", new.encode("utf-8"), salt, PBKDF2_ROUNDS).hex()
+        # A password change invalidates old reset codes and every other signed-in session.
+        acc["rev"] = int(acc.get("rev", 1)) + 1
+        header = self.headers.get("Authorization", "")
+        current = header[7:].strip() if header.lower().startswith("bearer ") else ""
+        for tok in [t for t, sess in s.db["sessions"].items()
+                    if int(sess.get("account", 0)) == int(acc["id"]) and t != current]:
+            s.db["sessions"].pop(tok, None)
         s.save()
         self.send_json(200, {"ok": True, "me": s.me(acc)})
         return True
@@ -158,12 +165,16 @@ def handle_account_path(self, method, path, body, acc):
         self.handle_friends(method, body, acc)
         return True
     if path == "/v1/whisper" and method == "POST":
+        if not self.rate_guard("social", acc["id"]) or not self.rate_guard("social_ip", self.client_ip()):
+            return True
         self.handle_whisper(body, acc)
         return True
     if path == "/v1/mail":
         self.handle_mail(method, body, acc)
         return True
     if path == "/v1/mail/send" and method == "POST":
+        if not self.rate_guard("social", acc["id"]) or not self.rate_guard("social_ip", self.client_ip()):
+            return True
         self.handle_mail_send(body, acc)
         return True
     if path == "/v1/clan":
@@ -225,6 +236,29 @@ def handle_account_path(self, method, path, body, acc):
         acc["rev"] = acc.get("rev", 1) + 1
         s.save()
         self.send_json(200, {"ok": True, "text": "Saved.", "me": s.me(acc)})
+        return True
+    if path == "/v1/report" and method == "POST":
+        if not self.rate_guard("report_user", acc["id"]):
+            return True
+        target = s.find_account(str(body.get("code_name", body.get("name", ""))).strip())
+        reason = str(body.get("reason", "")).strip()[:200]
+        note = str(body.get("text", "")).strip()[:500]
+        if not target or target["id"] == acc["id"]:
+            self.send_json(200, {"ok": False, "text": "No soldier has that code name."})
+            return True
+        if not reason:
+            self.fail(400, "Say why you are reporting that soldier.")
+            return True
+        rid = int(s.db.get("next_report", 1) or 1)
+        s.db["next_report"] = rid + 1
+        reports = s.db.setdefault("reports", [])
+        reports.append({"id": rid, "from": int(acc["id"]), "from_name": acc["code_name"],
+                        "target": int(target["id"]), "target_name": target["code_name"],
+                        "reason": reason, "text": note, "time": now()})
+        if len(reports) > 500:
+            del reports[:-500]
+        s.save()
+        self.send_json(200, {"ok": True, "text": "Report sent to the staff.", "id": rid})
         return True
     if path == "/v1/invite" and method == "POST":
         self.handle_invite(body, acc)

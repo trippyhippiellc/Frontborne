@@ -63,7 +63,13 @@ def main(argv=None):
     p_unban.add_argument("account")
     p_kick = sub.add_parser("kick", help="Sign an account out everywhere and clear its presence")
     p_kick.add_argument("account")
+    p_mute = sub.add_parser("mute", help="Stop an account from chatting, whispering and mailing for a time")
+    p_mute.add_argument("account")
+    p_mute.add_argument("--minutes", type=int, default=60)
+    p_unmute = sub.add_parser("unmute", help="Let a muted account talk again")
+    p_unmute.add_argument("account")
     sub.add_parser("list", help="List banned accounts")
+    sub.add_parser("reports", help="List player reports")
     args = parser.parse_args(argv)
     if not args.command:
         parser.print_help()
@@ -75,11 +81,15 @@ def main(argv=None):
         return 2
     if args.command == "list":
         status, payload = call(args.service, token, "GET", "/v1/admin/bans")
+    elif args.command == "reports":
+        status, payload = call(args.service, token, "GET", "/v1/admin/reports")
     else:
         path = "/v1/admin/" + args.command
         body = {"account": args.account}
         if args.command == "ban":
             body["reason"] = args.reason
+        elif args.command == "mute":
+            body["minutes"] = args.minutes
         status, payload = call(args.service, token, "POST", path, body)
     if status == 200 and payload.get("ok", True):
         print(json.dumps(payload, indent=2, sort_keys=True))

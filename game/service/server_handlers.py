@@ -6,11 +6,26 @@ frontborne_service.py.
 """
 import base64
 import hashlib
+import hmac
 
 import ed25519
 import progression
 import ranked_handlers
-from store import now
+from store import HEARTBEAT_SECONDS, now
+
+MAX_THISPC_PER_ACCOUNT = 16
+
+
+def _int(value, default=0, low=None, high=None):
+    try:
+        number = int(value if value is not None else default)
+    except (TypeError, ValueError):
+        number = int(default)
+    if low is not None and number < low:
+        number = low
+    if high is not None and number > high:
+        number = high
+    return number
 
 # -- server endpoints --------------------------------------------------
 
@@ -58,7 +73,7 @@ def handle_server_redeem(h, body):
     s = h.store
     code = str(body.get("code", "")).strip()
     pubkey = str(body.get("pubkey", "")).strip().lower()
-    if not s.register_code or code != s.register_code:
+    if not s.register_code or not hmac.compare_digest(code, str(s.register_code)):
         h.fail(403, "That registration code is not right.")
         return
     try:
@@ -104,17 +119,17 @@ def handle_server(h, path, body):
         server["motd"] = str(body.get("motd", ""))[:200]
         server["region"] = str(body.get("region", ""))[:24]
         server["description"] = str(body.get("description", server.get("description", "")))[:200]
-        server["port"] = int(body.get("port", server.get("port", 27240)) or 27240)
-        addr = str(body.get("public_address", "") or "").strip()
+        server["port"] = _int(body.get("port", server.get("port", 27240)), 27240, 1, 65535)
+        addr = str(body.get("public_address", "") or "").strip()[:128]
         server["address"] = addr or ip or "127.0.0.1"
-        server["players"] = int(body.get("players", 0) or 0)
-        server["slots"] = int(body.get("slots", 0) or 0)
+        server["players"] = _int(body.get("players", 0), 0, 0, 1024)
+        server["slots"] = _int(body.get("slots", 0), 0, 0, 1024)
         server["locked"] = bool(body.get("locked", False))
         server["listed"] = bool(body.get("listed", True))
-        server["min_rank"] = int(body.get("min_rank", 0) or 0)
+        server["min_rank"] = _int(body.get("min_rank", 0), 0, 0, 100000)
         server["manifest"] = str(body.get("manifest", ""))[:80]
-        server["pack_bytes"] = int(body.get("pack_bytes", 0) or 0)
-        server["build"] = int(body.get("build", 0) or 0)
+        server["pack_bytes"] = _int(body.get("pack_bytes", 0), 0, 0, 10 ** 12)
+        server["build"] = _int(body.get("build", 0), 0, 0, 10 ** 9)
         server["map"] = str(body.get("map", server.get("map", "")))[:32]
         server["mode"] = str(body.get("mode", server.get("mode", "")))[:24]
         server["state"] = str(body.get("state", server.get("state", "")))[:12]
@@ -194,6 +209,28 @@ def handle_thispc(h, acc, body):
             raise ValueError
     except ValueError:
         h.fail(400, "The local server public key is not valid.")
+        return
+    aid = int(acc["id"])
+    # The same This PC key signs in again: reuse its id instead of making a new server record.
+    for existing in s.db["servers"].values():
+        if existing.get("this_pc") and int(existing.get("owner", 0) or 0) == aid and existing.get("pubkey") == pubkey:
+            existing["name"] = acc["code_name"] + "'s server"
+            existing["owner_name"] = acc["code_name"]
+            h.send_json(200, {"server_id": int(existing["id"]), "ok": True})
+            return
+    mine = [srv for srv in s.db["servers"].values()
+            if srv.get("this_pc") and int(srv.get("owner", 0) or 0) == aid]
+    if len(mine) >= MAX_THISPC_PER_ACCOUNT:
+        cutoff = now() - HEARTBEAT_SECONDS
+        stale = [srv for srv in mine if int(srv.get("last_seen", 0) or 0) < cutoff]
+        if stale:
+            stale.sort(key=lambda srv: int(srv.get("last_seen", 0) or 0))
+            for srv in stale[:max(1, len(mine) - MAX_THISPC_PER_ACCOUNT + 1)]:
+                s.db["servers"].pop(str(srv["id"]), None)
+        mine = [srv for srv in s.db["servers"].values()
+                if srv.get("this_pc") and int(srv.get("owner", 0) or 0) == aid]
+    if len(mine) >= MAX_THISPC_PER_ACCOUNT:
+        h.fail(409, "Too many local servers are registered for this account. Stop a few old ones first.")
         return
     sid = s.db["next_server"]
     s.db["next_server"] = sid + 1
