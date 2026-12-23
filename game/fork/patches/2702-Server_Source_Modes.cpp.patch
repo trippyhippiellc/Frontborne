@@ -1,0 +1,51 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -200,6 +200,7 @@
+     if (objs_.capacity() < 128) objs_.reserve(128);   // live tags and map pieces: no per-frame allocation
+     escaped_ = escape_needed_ = 0;
+     gg_winner_ = 0;
++    dom_last_tick_ = now;
+     mode_phase_ = 0;
+     mode_phase_ends_ = 0;
+     mode_dirty_ = true;
+@@ -593,6 +594,10 @@
+     (void)weapon_id;
+     // A team kill scores nothing, as a soldier's own death does not.
+     const bool suicide = attacker.id == victim.id || (flags & kKillTeam);
++    // Kill Confirmed: a fall is applied to the victim as attacker == victim, but it is not a
++    // suicide and drops a tag (Game/KillConfirmed.hpp), as does a team kill; only a real
++    // self-kill drops none.
++    const bool tag_suicide = attacker.id == victim.id && !(flags & kKillFall);
+     // Whatever the victim carried or was doing goes down with him.
+     for (Obj& o : objs_) {
+         if (o.kind == Objective::Item && o.state == 1 && o.who == victim.id) drop_item(o, victim.died_at, now);
+@@ -765,7 +770,7 @@
+         case Mode::KillConfirmed:
+             // Kill Confirmed (patches 2540-2579): the fallen soldier drops a tag where he died.
+             // Team points come only from the tags (kc_tick); a kill itself adds none.
+-            if (kc::tag_drops(suicide)) {
++            if (kc::tag_drops(tag_suicide)) {
+                 for (;;) {
+                     int count = 0;
+                     Obj* oldest = nullptr;
+@@ -2834,7 +2839,7 @@
+             }
+             if (n == 0) return false;
+             for (const auto& [id, o] : players_) {
+-                if (&o == &p || !o.bot || o.left || !o.alive || o.dom_flag < 0 || o.dom_flag >= dom::kFlagCount) continue;
++                if (&o == &p || !o.bot || o.left || !o.alive || o.team != p.team || o.dom_flag < 0 || o.dom_flag >= dom::kFlagCount) continue;
+                 u8& c = claims[size_t(o.dom_flag)];
+                 c = u8(std::min(255, int(c) + 1));
+             }
+@@ -2866,7 +2871,10 @@
+ // One tick of Domination: every flag's capture maths (Game/Domination.hpp step_flag), the
+ // capture and neutralise announcements, and one point a second for every flag a side holds.
+ void Match::dom_tick(double now) {
+-    const float dt = float(std::clamp(now - next_tick_, 0.0, 0.25));
++    // Capture progress runs on the time since the last Domination tick; next_tick_ is reset at the
++    // top of mode_tick before dom_tick is called, so using it here made dt always zero.
++    const float dt = float(std::clamp(now - dom_last_tick_, 0.0, 0.25));
++    dom_last_tick_ = now;
+     for (Obj& o : objs_) {
+         if (o.kind != Objective::Flag) continue;
+         int reds = 0, blues = 0;

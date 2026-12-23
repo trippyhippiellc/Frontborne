@@ -1,0 +1,27 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -86,6 +86,16 @@
+     u32 test_add_bot(Team team);
+     void test_plant_bomb(const eng::Vec3& at);
+     int test_bombs() const;
++    // Gameplay regression test hooks (fork/gameplay_selftest.cpp): a kill with chosen flags, a
++    // soldier's scoreboard extra counters, a Domination flag's owner and position, the live dog
++    // tags, and a side's team score.
++    void test_kill(u32 attacker, u32 victim, u16 flags, double now);
++    int test_extra(u32 id, int i) const;
++    int test_flag_owner(int index) const;
++    bool test_flag_pos(int index, eng::Vec3& at, float& radius) const;
++    int test_dog_tags() const;
++    int test_team_score(Team t) const;
++    bool test_position(u32 id, eng::Vec3& at) const;
+     // Out of the match. `deserted`: he went of his own accord (left, dropped) before the end: a
+     // forfeit on his record and his guns' wear for it; put out by a vote or the host, not.
+     void leave(u32 peer, bool deserted = true);
+@@ -467,6 +477,7 @@
+     void dom_tick(double now);
+     int flags_held(Team t) const;
+     double dom_next_tick_ = 0;
++    double dom_last_tick_ = 0;   // previous dom_tick time: capture progress uses this, not next_tick_
+     // Kill Confirmed (Server/Modes.cpp): tag timers and automatic pickups by proximity.
+     void kc_tick(double now);
+     // Gun Game (Server/Modes.cpp): put a soldier on the ladder gun at `index`, in hand now (Rearm).

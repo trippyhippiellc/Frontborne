@@ -1,0 +1,12 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -988,7 +988,8 @@
+     cmd.yaw = p.bot->yaw = eng::length_sq(to) > 1.0e-4f ? eng::forward_to_yaw(to) : p.bot->yaw;
+     cmd.pitch = 0.0f;
+     cmd.forward = 1.0f;
+-    simulate_move(p.move, cmd, dt, move_def_, map_->collision, float(kBrCrawlSpeed));
++    // simulate_move takes a scale on run_speed, not cm/s: kBrCrawlSpeed / run_speed gives 150 cm/s.
++    simulate_move(p.move, cmd, dt, move_def_, map_->collision, float(kBrCrawlSpeed) / std::max(1.0f, move_def_.run_speed));
+     p.position = p.move.origin;
+     p.velocity = p.move.velocity;
+     p.yaw = cmd.yaw;

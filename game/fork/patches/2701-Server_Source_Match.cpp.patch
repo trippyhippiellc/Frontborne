@@ -1,0 +1,54 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -2144,6 +2144,7 @@
+     if (Player* p = player(id)) {
+         p->position = feet;
+         p->move.origin = feet;
++        p->move.on_ground = (flags & kFlagOnGround) != 0;
+         p->yaw = yaw;
+         p->pitch = pitch;
+         p->flags = flags;
+@@ -2280,6 +2281,43 @@
+     for (const Obj& o : objs_) n += o.kind == Objective::Bomb ? 1 : 0;
+     return n;
+ }
++void Match::test_kill(u32 attacker_id, u32 victim_id, u16 flags, double now) {
++    Player* a = player(attacker_id);
++    Player* v = player(victim_id);
++    if (a && v) kill(*a, *v, kNoWeapon, flags, now);
++}
++int Match::test_extra(u32 id, int i) const {
++    auto it = players_.find(id);
++    if (it == players_.end() || i < 0 || i >= 3) return 0;
++    return it->second.extra[size_t(i)];
++}
++int Match::test_flag_owner(int index) const {
++    for (const Obj& o : objs_)
++        if (o.kind == Objective::Flag && o.index == index) return int(o.team);
++    return -1;
++}
++bool Match::test_flag_pos(int index, Vec3& at, float& radius) const {
++    for (const Obj& o : objs_)
++        if (o.kind == Objective::Flag && o.index == index) {
++            at = o.at;
++            radius = o.radius;
++            return true;
++        }
++    return false;
++}
++int Match::test_dog_tags() const {
++    int n = 0;
++    for (const Obj& o : objs_) n += o.kind == Objective::DogTag ? 1 : 0;
++    return n;
++}
++int Match::test_team_score(Team t) const { return t == Team::Red ? red_ : t == Team::Blue ? blue_ : 0; }
++bool Match::test_position(u32 id, Vec3& at) const {
++    auto it = players_.find(id);
++    if (it == players_.end()) return false;
++    at = it->second.position;
++    return true;
++}
++
+ // A bullet the shooter's game reported as hitting nobody, followed on through what it can pass
+ // (Game/Ballistics.hpp): the soldiers the shooter was not told of are tried, the nearest along the
+ // line taken, and the wall takes its share of the damage. Without this a wall could only be shot
