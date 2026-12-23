@@ -2,6 +2,7 @@
 /build/
 /build-*/
 /bin/
+/perf-out/
 # Materialized pinned upstream source and build SDKs (Get-Source.ps1). The repo stores the
 # Frontborne fork layer (fork/, launcher/, scripts, README); Get-Source.ps1 fills these in.
 /CMakeLists.txt
@@ -18,6 +19,7 @@
 *.log
 
 /fork/.ready
+/fork/.applied
 
 # Online service runtime data and Python caches
 /service/data/
