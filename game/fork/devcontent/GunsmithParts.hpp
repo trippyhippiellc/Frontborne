@@ -162,7 +162,7 @@ inline constexpr PartRow kParts[] = {
     {7025, "AT305", "Laser Sight", 4, 0xEFE21F800FFFFFFFull, 0xECull, "gs_underbarrel_at305", 120, 0, 0xFFE85A5Au, false, false, 0.0f, 14.9f, 0.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 1.0f, "", "", 2},
     {7026, "AT306", "Foregrip Rail", 4, 0xFFFFFFFFFFFFFFFFull, 0xFFull, "gs_underbarrel_at306", 80, 0, 0xFFB0B0A0u, false, false, 0.0f, 4.2f, 7.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 2},
     {7031, "AT401", "Extended Mag", 7, 0xFFFFFFFFFFFFFFFFull, 0xFFull, "gs_magazine_at401", 120, 0, 0xFFE8B84Au, false, false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -9.1f, 25.0f, 1.0f, "", "", 2},
-    {7032, "AT402", "Fast Mag", 7, 0xFFFFFFFFFFFFFFFFull, 0xFFull, "gs_magazine_at402", 130, 0, 0xFF62C7E8u, false, false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 25.0f, 0.0f, 1.0f, "", "", 1},
+    {7032, "AT402", "Fast Mag", 7, 0xFFFFFFFFFFFFFFFFull, 0xFFull, "gs_magazine_at402", 130, 0, 0xFF62C7E8u, false, false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 25.0f, 0.0f, 1.0f, "", "", 1},
     {7033, "AT403", "Drum Mag", 7, 0xEFD200700FFFFFFFull, 0x7Cull, "gs_magazine_at403", 220, 0, 0xFFA85A4Au, false, false, 0.0f, -4.8f, 0.0f, 0.0f, 0.0f, 0.0f, -20.0f, 60.0f, 1.0f, "", "", 3},
     {7034, "AT404", "Light Mag", 7, 0xFFFFFFFFFFFFFFFFull, 0xFFull, "gs_magazine_at404", 110, 0, 0xFF8FE36Au, false, false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 5.0f, 13.6f, 0.0f, 1.0f, "", "", 2},
     {7035, "AT405", "Quickdraw Mag", 7, 0xEFE21F800FFFFFFFull, 0xECull, "gs_magazine_at405", 140, 0, 0xFFC88AFFu, false, false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 8.0f, 22.0f, 0.0f, 1.0f, "", "", 2},
@@ -216,7 +216,7 @@ inline constexpr V3SocketRow kV3Sockets[] = {
     {"Socket_Reticle", -18.0258f, 24.8927f, 0.0f},
     {"Socket_RightHand", -49.7854f, -32.1888f, 0.0f},
     {"Socket_Stock", -68.6695f, 0.4292f, 0.0f},
-    {"Socket_Underbarrel", 75.1073f, -13.3047f, 0.0f},
+    {"Socket_Underbarrel", 75.1073f, -11.1588f, 0.0f},
 };
 inline constexpr std::size_t kV3SocketCount = 14;
 
