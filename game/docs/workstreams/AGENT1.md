@@ -133,7 +133,8 @@ Statuses use the owner's list only.
 - `game/Shared/Game/PerfBudget.hpp` is tracked in the repo and is now included by GameWorld.hpp
   (existing) and indirectly by any file including it; it includes `<windows.h>`/`<psapi.h>` under
   `_WIN32` for `K32GetProcessMemoryInfo` (kernel32, no extra lib).
-- `game/README.md` patch count updated to 554 in the follow-up turn (two places).
+- `game/README.md` patch count updated to 556 in the follow-up turn (two places): 551 at the
+  start of the turn + my 2606-2608 + Agent 3's 2808-2809, which landed during the turn.
 - Telemetry is a header-only static (`lsf::perf::telemetry()`), safe for the single client
   render/sim thread. The dedicated server does not call it.
 - Client fixed simulation timestep: done in the follow-up turn (patches 2606-2608). Note for
@@ -170,7 +171,8 @@ Start head: `0e813386fd88a5374f6e419816d415ca7fede2c9` (551 patches).
 - Result on `0e81338`: `Fork applied (550 files written, 1 already applied)` exit 0;
   `CHECK OK: 551 patches applied (550 written, 1 already applied); second run wrote 0 files`.
   After adding 2606-2608: `CHECK OK: 554 patches applied (553 written, 1 already applied); second
-  run wrote 0 files`.
+  run wrote 0 files`. On the latest main after Agent 3's 2808-2809 (`81238a3`): `CHECK OK: 556
+  patches applied (555 written, 1 already applied); second run wrote 0 files`.
 
 ### 2. Client fixed simulation timestep (patches 2606-2608)
 
@@ -203,10 +205,11 @@ Start head: `0e813386fd88a5374f6e419816d415ca7fede2c9` (551 patches).
 
 ### 3. README patch counts
 
-- `game/README.md` changed from 516 to **554** in both places (551 + 2606-2608).
-- `fork/consistency_check.py` on the reconstructed tree: `335 checks, 1 failed`. The only failure
-  is `every kCues WAV file exists` (generated audio is not produced by this workstream); both
-  README patch-count checks pass.
+- `game/README.md` changed from 516 to **556** in both places: 551 on `0e81338` + my 2606-2608
+  + Agent 3's 2808-2809 (pushed during this turn).
+- `fork/consistency_check.py` on the reconstructed tree at `81238a3` (556 patches): `335 checks,
+  1 failed`. The only failure is `every kCues WAV file exists` (generated audio is not produced
+  by this workstream); both README patch-count checks pass.
 
 ## Exact commands and results (Linux cloud workspace)
 
