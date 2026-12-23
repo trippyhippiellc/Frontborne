@@ -79,7 +79,7 @@ Statuses use the owner's list only.
 | Benchmark CSV log + summarizer | COMPILED | Summarizer tested on a synthetic 120-row CSV (steady rows 90, mean/min/percentiles as expected). CSV writer not run in the game. |
 | Benchmark procedure and Windows script | IMPLEMENTED | Script not executed (no Windows). |
 | Fixed-step server tick schedule (120 Hz deadline-based) | COMPILED | `fixed_step_selftest`: 7 checks, 0 failed; `Server/Source/Server.cpp` compiled to an object with g++ `-O1` on Linux. Real tick rate/jitter not measured. |
-| Client fixed simulation timestep | NOT STARTED | `GameWorld::update(dt)` is variable-step with `dt` clamped to 0.1 s in `App::frame`. Changing it touches gameplay/camera/net prediction code owned by other workstreams; see Coordination. |
+| Client fixed simulation timestep | COMPILED | Follow-up turn (patches 2606-2608): local movement and weapon timers run on `eng::time::FixedAccumulator` at 120 Hz (server tick). Headless `tools/perf/sim_step_selftest`: 29 checks, 0 failed; `GameWorld.cpp` g++ syntax-only exit 0. MSVC and in-game run not done. See "Follow-up turn" below. |
 | Frame scheduling and pacing (client) | STATICALLY VERIFIED | Reviewed: `sleep_precise` uses a high-resolution waitable timer with 0.2 ms spin on Windows 10 1803+; frame limiter sleeps `budget - spent` after present, so period stays ~budget. No code change beyond telemetry. Not measured. |
 | Input latency | NOT STARTED | Reviewed only: input is polled once per frame; `end_frame` runs after present. No instrumentation or change. |
 | Threads / deadlocks / races | NOT STARTED | Not audited beyond the server tick thread. |
@@ -133,12 +133,80 @@ Statuses use the owner's list only.
 - `game/Shared/Game/PerfBudget.hpp` is tracked in the repo and is now included by GameWorld.hpp
   (existing) and indirectly by any file including it; it includes `<windows.h>`/`<psapi.h>` under
   `_WIN32` for `K32GetProcessMemoryInfo` (kernel32, no extra lib).
-- `game/README.md` still says "516" patches; update on request from the owner (not in my file list).
+- `game/README.md` patch count updated to 554 in the follow-up turn (two places).
 - Telemetry is a header-only static (`lsf::perf::telemetry()`), safe for the single client
   render/sim thread. The dedicated server does not call it.
-- Client fixed simulation timestep: needs a decision with Agent 2 (gameplay) and Agent 3
-  (session/network), because `GameWorld::update(dt)` drives movement, weapon timers, view motion
-  and prediction. Not changed here.
+- Client fixed simulation timestep: done in the follow-up turn (patches 2606-2608). Note for
+  Agent 2: the client movement step changed from 64 Hz to 120 Hz (server tick).
+  `docs/MOVEMENT.md` and the comment in `fork/gameplay_selftest.cpp` still say "64 Hz" and the
+  movement tuning numbers were measured at 64 Hz; those files were not edited here.
+- 2805/2806 (Agent 3) and 2950-2955 (Agent 5) touch `GameWorld.{hpp,cpp}` in other places; they
+  apply cleanly after 2606-2608 (full reconstruction passes).
+
+## Follow-up turn (patches 2606-2608, on `main` at `0e81338`)
+
+Start head: `0e813386fd88a5374f6e419816d415ca7fede2c9` (551 patches).
+
+### 1. Rebuild tool: the real failure on current main
+
+- Ran `tools/reconstruct/reconstruct_source.py --archive /tmp/opensf.zip --out /tmp/recon9` on a
+  clean checkout of `0e81338`: it failed with exit 1, but at **patch 2701**, not 0004:
+  `ERROR: 2701-Server_Source_Match.cpp.patch: hunk at line 2280 does not match the file.`
+  Patch 0004 (`App.cpp`) applied fine. Agent 5's clean run at 539 patches was an earlier head.
+- Cause: Agent 2's patch 2701 (commit `0e81338`) has a second hunk whose context is `}` directly
+  followed by `// A bullet ...`, but `Server/Source/Match.cpp` has a blank line between them
+  (added by patch 1704). GNU `patch -p1 --dry-run` fails on the same hunk (exit 1), so the patch
+  is genuinely malformed, not the base file or a stale stamp.
+- Fix (in my file, `fork/Apply-Fork.py`; 2700-2799 belong to Agent 2 and were not edited):
+  `match_blank_loose()` matches a hunk across blank lines in the file that the patch context
+  left out, only when every non-blank old line matches exactly and in order; the note is printed.
+  A hunk with no matching non-blank context still fails with exit 1. `Get-Source.ps1` uses the
+  same Apply-Fork.py, so Windows gets the fix too.
+- Regression guard: `fork/Apply-Fork.py` blank-line recovery, exact offset match, idempotent
+  re-run, re-copied base file and bad-patch failure are tested by
+  `tools/reconstruct/apply_fork_selftest.py` (10 checks, 0 failed). `reconstruct_source.py` has a
+  new `--check` flag: it fails unless every patch is written or already applied and a second
+  Apply-Fork run writes 0 files.
+- Result on `0e81338`: `Fork applied (550 files written, 1 already applied)` exit 0;
+  `CHECK OK: 551 patches applied (550 written, 1 already applied); second run wrote 0 files`.
+  After adding 2606-2608: `CHECK OK: 554 patches applied (553 written, 1 already applied); second
+  run wrote 0 files`.
+
+### 2. Client fixed simulation timestep (patches 2606-2608)
+
+- Finding: local movement already ran inside an inline fixed 64 Hz accumulator (`move_acc_` in
+  `GameWorld::update_local`); weapon timers in `GameWorld::update_weapon` used the raw render
+  delta. Both are now on one shared accumulator at **120 Hz**, the server tick rate (patch 2605).
+- `2606-Shared_Engine_Core_Time.hpp.patch`: adds `eng::time::FixedAccumulator` next to FixedStep:
+  `add(dt)` returns the whole steps the frame covers and carries the rest; at most 8 steps run
+  per frame and the rest is dropped (counted in `dropped`), so a long frame never catches up in
+  a burst; `alpha()` is the 0..1 carry for drawing between steps; `time()` is simulated seconds.
+- `2607-Client_Source_Game_World_GameWorld.hpp.patch` and
+  `2608-Client_Source_Game_World_GameWorld.cpp.patch`: `move_clock_` and `weapon_clock_`
+  (`FixedAccumulator(1/120)`); movement step is 1/120 s through `move_clock_.add(dt)` (was 64 Hz
+  inline); weapon timers (fire cooldown with overshoot carry, bloom, recoil recovery, reload,
+  draw, bolt) moved into `weapon_timers(step)` and run from `weapon_clock_.add(dt)`. View motion is
+  still updated once per frame for smoothing. Camera look, ADS blend, grenade visuals, effects and
+  all app-time timers still use the frame delta or app time; they are presentation, not movement
+  or weapon timing.
+- Headless check `tools/perf/sim_step_selftest.cpp` (reuses Agent 2's movement world/collision
+  approach and does not repeat the raw-delta 30..1000 Hz sweep in `fork/gameplay_selftest.cpp`):
+  29 checks, 0 failed. Same input at 30/60/90/120/144/165/240/1000 Hz gives 360 steps, sim time
+  3.0 s and position z 1992.955 cm at every rate. A 600 rpm cooldown gives 20 shots, first
+  0.0083 s, last 1.9167 s, at every rate (raw delta gives first 0.0334 s at 30 Hz and 0.0010 s at
+  1000 Hz). Forty 0.1 s frames (8 steps run, 4 dropped each) running at a 5 m wall stop at
+  x = 281.75 cm and never overlap it; twelve 0.1 s frames jumping on the floor never go below
+  y = 0 and land again.
+- Checks: `GameWorld.cpp` g++ `-fsyntax-only` exit 0 on the reconstructed tree; `movement_selftest`
+  76/0, `gameplay_selftest` 51/0, `fixed_step_selftest` 7/0 on the reconstructed tree. No MSVC
+  build and no in-game run here.
+
+### 3. README patch counts
+
+- `game/README.md` changed from 516 to **554** in both places (551 + 2606-2608).
+- `fork/consistency_check.py` on the reconstructed tree: `335 checks, 1 failed`. The only failure
+  is `every kCues WAV file exists` (generated audio is not produced by this workstream); both
+  README patch-count checks pass.
 
 ## Exact commands and results (Linux cloud workspace)
 
