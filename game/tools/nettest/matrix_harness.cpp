@@ -71,6 +71,8 @@ struct Client {
     std::vector<u32> damage_events;
     std::string refused, disconnect_reason;
     int malformed_ok = 0;
+    int shot_fx = 0, grenade_fx = 0;
+    u16 last_shot_fx = kNoWeapon, last_grenade_fx = kNoWeapon;
 
     void setup(const char* t, u32 ip) { tag = t; net.set_local_ip(ip); }
     void send(std::vector<u8> msg, bool reliable = true) { net.send(std::move(msg), reliable); }
@@ -79,6 +81,7 @@ struct Client {
         room_state_got = false; match_load_got = false; begun = false; round_started = false; left = false;
         snap_ticks.clear(); snap_times.clear(); snap_round_times.clear(); own_track.clear();
         room_state_count = 0; welcome_count = 0; spawn_count = 0; kill_count = 0; damage_to_me = 0;
+        shot_fx = 0; grenade_fx = 0; last_shot_fx = kNoWeapon; last_grenade_fx = kNoWeapon;
     }
 
     void pump(double now) {
@@ -138,6 +141,8 @@ struct Client {
                 break;
             }
             case Msg::Kill: { Kill m; if (decode(data, m)) ++kill_count; break; }
+            case Msg::ShotFx: { ShotFx m; if (decode(data, m)) { ++shot_fx; last_shot_fx = m.weapon; } break; }
+            case Msg::GrenadeFx: { GrenadeFx m; if (decode(data, m)) { ++grenade_fx; last_grenade_fx = m.weapon; } break; }
             default: break;
         }
     }
@@ -227,12 +232,12 @@ static bool enter_room_and_start(Client& a, Client& b) {
     return true;
 }
 
-static Input make_input(Client& c, Vec3 pos, float yaw, float pitch, u16 flags, u16 buttons) {
+static Input make_input(Client& c, Vec3 pos, float yaw, float pitch, u16 flags, u16 buttons, u8 weapon_slot = 0) {
     Input in;
     in.tick = ++c.tick;
     in.position = pos; in.velocity = {};
     in.yaw = yaw; in.pitch = pitch;
-    in.flags = flags; in.weapon_slot = 0; in.buttons = buttons;
+    in.flags = flags; in.weapon_slot = weapon_slot; in.buttons = buttons;
     return in;
 }
 
@@ -524,6 +529,98 @@ static int run_authority(u16 pa, u16 pb) {
     bool unowned_hit = false;
     for (size_t i = dmg0; i < b.damage_events.size(); ++i) if (b.damage_events[i] == bid) unowned_hit = true;
     check(!unowned_hit, "shoot with an unowned weapon id is rejected");
+
+    // 3b. Shoot and Throw require the weapon in hand to be the one named (patch 2808): a carried
+    //     gun on the sling and a carried grenade not in hand are rejected; the same weapon in
+    //     hand is accepted (ShotFx / GrenadeFx reach Bravo).
+    //     Walk Alpha up to Bravo's respawn so an accepted shot can see and hit him.
+    {
+        const double t0 = now_s();
+        double last = 0, pt = t0;
+        Vec3 ap = a.snaps[aid].position;
+        while (now_s() - t0 < 16.0) {
+            const Vec3 bp = b.snaps[bid].position;
+            const Vec3 d{bp.x - ap.x, 0, bp.z - ap.z};
+            const float dist = length(d);
+            if (dist <= 220.0f) break;
+            const double t = now_s(); const float dt = float(t - pt); pt = t;
+            const Vec3 dir = normalize(d);
+            const float mv = std::min(730.0f * dt, dist - 210.0f);
+            ap = ap + Vec3{dir.x * mv, 0, dir.z * mv};
+            if (t - last >= 0.033) {
+                last = t;
+                a.send(encode(make_input(a, ap, forward_to_yaw(dir), 0, kFlagAlive | kFlagOnGround, 0)), false);
+            }
+            pump_both(&a, &b);
+        }
+        for (int i = 0; i < 20; ++i) pump_both(&a, &b);
+    }
+    const MatchPlayer* aP = nullptr;
+    for (auto& p : a.load.players) if (p.id == aid) aP = &p;
+    const u16 primary_w = aP ? aP->loadout[0] : kNoWeapon;
+    u16 sidearm = aP ? aP->loadout[1] : kNoWeapon;
+    int frag_cell = -1;
+    u16 frag = kNoWeapon;
+    if (aP) {
+        for (int c = int(kFirstThrowCell); c < int(kLoadoutSlots); ++c) {
+            const WeaponDef* w = weapon(aP->loadout[c]);
+            if (w && w->klass == WeaponClass::Grenade) { frag_cell = c; frag = aP->loadout[c]; break; }
+        }
+    }
+    const WeaponDef* side_def = weapon(sidearm);
+    check(sidearm != kNoWeapon && side_def && side_def->klass != WeaponClass::Grenade && frag_cell >= 0,
+          "kit carries a sidearm (cell 1) and a grenade in a throw cell");
+    auto send_slot = [&](u8 slot) {
+        const Vec3 pos = a.snaps[aid].position;
+        a.send(encode(make_input(a, pos, 0, 0, kFlagAlive | kFlagOnGround, 0, slot)), false);
+    };
+    auto send_shot_at_bravo = [&](u16 wid) {
+        const Vec3 origin = a.snaps[aid].position + Vec3{0, 164.0f, 0};
+        const Vec3 target = b.snaps[bid].position + Vec3{0, 120.0f, 0};
+        const Vec3 dir = normalize(target - origin);
+        Shoot s; s.tick = a.tick; s.weapon = wid; s.origin = origin; s.direction = dir; s.end = target;
+        ShotHit h; h.victim = bid; h.zone = u8(HitZone::Chest); h.point = target; h.wall = 0;
+        s.hits.push_back(h);
+        a.send(encode(s), true);
+    };
+    auto send_throw = [&](u16 wid) {
+        const Vec3 eye = a.snaps[aid].position + Vec3{0, 164.0f, 0};
+        Throw t; t.weapon = wid; t.origin = eye + Vec3{55, 0, 0}; t.velocity = Vec3{0, 200.0f, 1000.0f};
+        a.send(encode(t), true);
+    };
+    const bool primary_in_hand = wait_for(1000, [&] { return a.snaps[aid].weapon == primary_w; }, &a, &b);
+    check(primary_in_hand, "primary is in hand before the hand-slot checks");
+    {
+        const int fx0 = b.shot_fx;
+        const size_t d0 = b.damage_events.size();
+        send_shot_at_bravo(sidearm);
+        for (int i = 0; i < 40; ++i) pump_both(&a, &b);
+        bool hit = false;
+        for (size_t i = d0; i < b.damage_events.size(); ++i) if (b.damage_events[i] == bid) hit = true;
+        check(b.shot_fx == fx0 && !hit, "shoot with a carried sidearm that is not in hand is rejected");
+    }
+    send_slot(1);
+    check(wait_for(1500, [&] { return a.snaps[aid].weapon == sidearm; }, &a, &b), "Input::weapon_slot = 1 puts the sidearm in hand");
+    {
+        const int fx0 = b.shot_fx;
+        send_shot_at_bravo(sidearm);
+        const bool got = wait_for(800, [&] { return b.shot_fx > fx0; }, &a, &b);
+        check(got && b.last_shot_fx == sidearm, "shoot with the sidearm in hand is accepted (ShotFx seen by Bravo)");
+    }
+    {
+        const int g0 = b.grenade_fx;
+        send_throw(frag);
+        for (int i = 0; i < 40; ++i) pump_both(&a, &b);
+        check(b.grenade_fx == g0, "throw with a carried grenade that is not in hand is rejected");
+    }
+    send_slot(u8(frag_cell < 0 ? 0 : frag_cell));
+    check(wait_for(1500, [&] { return a.snaps[aid].weapon == frag; }, &a, &b), "Input::weapon_slot = the grenade cell puts the grenade in hand");
+    {
+        const int g0 = b.grenade_fx;
+        send_throw(frag);
+        const bool got = wait_for(800, [&] { return b.grenade_fx > g0; }, &a, &b);
+        check(got && b.last_grenade_fx == frag, "throw with the grenade in hand is accepted (GrenadeFx seen by Bravo)");
+    }
 
     // 4. Chat flood is rate limited.
     a.notices.clear();
