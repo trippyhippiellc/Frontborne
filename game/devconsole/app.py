@@ -405,11 +405,25 @@ def api_import_batch(c: Console, body: dict) -> dict:
 def api_registry(c: Console, body: dict | None) -> dict:
     if body is not None:
         try:
+            problems = sx.validate_registry(body, c.layer_dir)
             sx.save_registry(c.registry_path, body)
-            return {"saved": True, "registry_counts": {k: len(body.get(k, [])) for k in ("weapons", "characters", "props", "items", "textures", "sounds", "assets")}}
+            return {"saved": True, "registry_counts": {k: len(body.get(k, [])) for k in ("weapons", "characters", "props", "items", "textures", "sounds", "assets")},
+                    "validation": problems}
         except Exception as exc:
             return {"error": str(exc)}
     return {"registry": sx.load_registry(c.registry_path), "path": c.registry_path}
+
+
+def api_validate(c: Console) -> dict:
+    """Check the saved registry against the dev layer: missing models, bad references, duplicate ids."""
+    try:
+        reg = sx.load_registry(c.registry_path)
+    except Exception as exc:
+        return {"ok": False, "errors": [str(exc)], "warnings": [], "counts": {}}
+    out = sx.validate_registry(reg, c.layer_dir)
+    out["registry_path"] = c.registry_path
+    out["layer_dir"] = c.layer_dir
+    return out
 
 
 def api_prop(c: Console, body: dict) -> dict:
@@ -550,6 +564,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"jobs": sorted(c.jobs.values(), key=lambda j: j["started"], reverse=True)[:20]})
             if route == "/api/registry":
                 return self._json(api_registry(c, None))
+            if route == "/api/validate":
+                return self._json(api_validate(c))
             if route == "/api/fs":
                 return self._json(api_fs(query))
             return self._json({"error": f"not found: {route}"}, 404)
