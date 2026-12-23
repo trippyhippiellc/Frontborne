@@ -1,0 +1,33 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -1308,7 +1308,8 @@
+     switch (m) {
+         case Mode::TeamDeathmatch:
+         case Mode::TeamSlayer:
+-        case Mode::GunGame: return kDeathmatchTab;
++        case Mode::GunGame:
++        case Mode::SearchDestroy: return kDeathmatchTab;
+         case Mode::SingleBattle:
+         case Mode::FreeForAll: return kPrivTab;   // one list of every soldier: name, kills, deaths, ping
+         case Mode::KillConfirmed: return kOccupyTab;   // Kill, Death, Confirms, Denies, Ping
+@@ -1316,7 +1317,8 @@
+         case Mode::CaptureTheCaptain:
+         case Mode::Captain: return kCtcTab;
+         case Mode::Occupy:
+-        case Mode::Domination: return kOccupyTab;   // Kill, Death, Caps, Defends, Ping
++        case Mode::Domination:
++        case Mode::CaptureTheFlag: return kOccupyTab;   // Kill, Death, Caps, Defends/Flags/Returns, Ping
+         case Mode::Horror: return kZombieTab;
+         case Mode::Horror2: return kZombie2Tab;
+         case Mode::Pirate: return kPirateTab;
+@@ -1380,7 +1382,9 @@
+                           : (settings_.mode == Mode::Domination && c.what == TabCol::Extra1) ? "DEFENDS"
+                           : (settings_.mode == Mode::KillConfirmed && c.what == TabCol::Extra0) ? "CONFIRMS"
+                           : (settings_.mode == Mode::KillConfirmed && c.what == TabCol::Extra1) ? "DENIES"
+-                          : (settings_.mode == Mode::GunGame && c.what == TabCol::Extra0) ? "GUN" : "STAT";
++                          : (settings_.mode == Mode::GunGame && c.what == TabCol::Extra0) ? "GUN"
++                          : (settings_.mode == Mode::CaptureTheFlag && c.what == TabCol::Extra0) ? "FLAGS"
++                          : (settings_.mode == Mode::CaptureTheFlag && c.what == TabCol::Extra1) ? "RETURNS" : "STAT";
+         // Header label and row value share one centre (SL.col_x[i] == X(c.x)).
+         ui::text(dl, ui::font_bold(), hudv2::kFontSmall * s, X(c.x), y0 + 11 * s, ui::col(pal.text_dim), label, ui::Align::Center);
+     }

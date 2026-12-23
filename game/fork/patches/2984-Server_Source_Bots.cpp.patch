@@ -1,0 +1,11 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -267,7 +267,7 @@
+     const bool there = has_objective && eng::length(Vec3{objective.x - p.position.x, 0, objective.z - p.position.z}) < 200.0f;
+     // Domination: every bot goes to its flag (patches 2380-2419); the other game types keep
+     // sending a bot hunting one time in four.
+-    const bool always_objective = settings_.mode == Mode::Domination || settings_.mode == Mode::KillConfirmed;
++    const bool always_objective = settings_.mode == Mode::Domination || settings_.mode == Mode::KillConfirmed || settings_.mode == Mode::CaptureTheFlag || settings_.mode == Mode::SearchDestroy;
+     if (has_objective && (there || always_objective || b.rng.next() % 4 != 0)) {
+         if (eng::length(objective - b.objective_at) > 60.0f || b.objective_cell < 0) {
+             b.objective_at = objective;

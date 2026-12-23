@@ -1,0 +1,86 @@
+--- a/Client/Source/Game/World/Objectives.cpp
++++ b/Client/Source/Game/World/Objectives.cpp
+@@ -20,6 +20,8 @@
+ #include "Game/GunGame.hpp"
+ #include "Game/HudLayout.hpp"
+ #include "Game/KillConfirmed.hpp"
++#include "Game/CaptureFlag.hpp"
++#include "Game/SearchDestroy.hpp"
+ #include "Game/HudFeedback.hpp"
+ #include "Game/Settings.hpp"
+ #include "Game/Ui/Ui.hpp"
+@@ -738,6 +740,13 @@
+         case Mode::Domination: return eng::str::format("Hold the flags: first side to %u points", unsigned(settings_.goal));
+         case Mode::KillConfirmed: return eng::str::format("Confirm their tags: first side to %u", unsigned(settings_.goal));
+         case Mode::GunGame: return std::string("Reach the knife: a knife kill wins");
++        case Mode::SearchDestroy: {
++            bool planted = false;
++            for (const ObjectiveNow& o : mode_state_.objectives) if (Objective(o.kind) == Objective::Bomb && o.state >= 2 && o.state <= 3) planted = true;
++            const char* job = red ? (planted ? "Protect the bomb" : "Plant the bomb at A or B") : (planted ? "Defuse the bomb" : "Defend the sites");
++            return eng::str::format("%s   /   RED %u : %u BLUE   /   FIRST TO %u", job, unsigned(red_score_), unsigned(blue_score_), unsigned(settings_.goal));
++        }
++        case Mode::CaptureTheFlag: return eng::str::format("Capture the enemy flag: first side to %u flags", unsigned(settings_.goal));
+         case Mode::BattleRoyale: return eng::str::format("%u ALIVE   %u KILLS", unsigned(mode_state_.br_alive), unsigned(mode_state_.br_kills));
+         default: return {};
+     }
+@@ -1076,6 +1085,35 @@
+         dl->AddRectFilled(ui::stage(bx, y), ui::stage(bx + bw * (float(idx + 1) / float(gg::kLadderSize)), y + 6.0f * s), ui::col(pal.gold), ui::px(3));
+         y += 14.0f * s;
+     }
++    // Phase 0 Capture the Flag: score strip, both flags' state and the carry prompt.
++    if (settings_.mode == Mode::CaptureTheFlag) {
++        char sc[112];
++        std::snprintf(sc, sizeof sc, "RED %u   :   %u BLUE    /    FIRST TO %u FLAGS", unsigned(red_score_), unsigned(blue_score_), unsigned(settings_.goal));
++        ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx + 1, y + 1, VAN_COL32(0, 0, 0, 200), sc, ui::Align::Center);
++        ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx, y, ui::col(pal.text), sc, ui::Align::Center);
++        y += L.objective_line_h + 2.0f * s;
++        bool carrying = false;
++        for (const ObjectiveNow& o : mode_state_.objectives) {
++            if (Objective(o.kind) != Objective::CtfFlag) continue;
++            const char* st = o.state == 0 ? "HOME" : o.state == 1 ? "TAKEN" : "DROPPED";
++            char line[64];
++            std::snprintf(line, sizeof line, "%s FLAG: %s", Team(o.team) == Team::Red ? "RED" : "BLUE", st);
++            const float off = o.index == 0 ? -120.0f : 120.0f;
++            ui::text(dl, ui::font_bold(), hudv2::kFontSmall, cx + off * s, y, o.state == 0 ? ui::col(pal.text_dim) : ui::col(pal.gold_bright), line, ui::Align::Center);
++            if (Team(o.team) != team_ && o.state == 1 && o.who == me_) carrying = true;
++        }
++        y += L.objective_line_h;
++        if (alive_) {
++            const char* prompt = nullptr;
++            for (const ObjectiveNow& o : mode_state_.objectives) {
++                if (Objective(o.kind) != Objective::CtfFlag) continue;
++                if (Team(o.team) != team_ && ctf::in_radius(move_.origin, o.at, ctf::kPickupRadius) && o.state == 0) prompt = "GRAB THE ENEMY FLAG";
++                if (Team(o.team) == team_ && o.state == 2 && ctf::in_radius(move_.origin, o.at, ctf::kPickupRadius)) prompt = "RETURN YOUR FLAG";
++            }
++            if (carrying) prompt = "FLAG CARRIED - RUN TO YOUR BASE";
++            if (prompt) ui::text(dl, ui::font_bold(), hudv2::kFontBody, cx, L.prompt.y0, ui::col(pal.gold_bright), prompt, ui::Align::Center);
++        }
++    }
+     // The Pirate Ship's three strongholds, their colours and who is taking them.
+     if (settings_.mode == Mode::Pirate) {
+         float sx = cx - 60;
+@@ -1202,6 +1240,12 @@
+                 label(o.at, std::string_view(letter, 1), ink, nullptr, 140);
+                 break;
+             }
++            case Objective::CtfFlag: {
++                const VanU32 ink = Team(o.team) == Team::Red ? ui::col(pal.red) : ui::col(pal.blue);
++                const char* st = o.state == 1 ? "CARRIED" : o.state == 2 ? "DROPPED" : (Team(o.team) == team_ ? "YOUR FLAG" : "ENEMY FLAG");
++                label(o.at, std::string_view(st), ink, nullptr, 140);
++                break;
++            }
+             case Objective::DogTag: {
+                 // Kill Confirmed: red for an enemy's tag (confirm), blue for your side's (deny).
+                 const VanU32 ink = Team(o.team) == team_ ? ui::col(pal.blue) : ui::col(pal.red);
+@@ -1332,6 +1376,11 @@
+                 mark(o.at, ink, letter);
+                 break;
+             }
++            case Objective::CtfFlag: {
++                const VanU32 ink = Team(o.team) == Team::Red ? ui::col(pal.red) : ui::col(pal.blue);
++                mark(o.at, ink, "\u0001");
++                break;
++            }
+             case Objective::DogTag: {
+                 // Kill Confirmed minimap: the same red (enemy) and blue (own) tag marks.
+                 const VanU32 ink = Team(o.team) == team_ ? ui::col(pal.blue) : ui::col(pal.red);

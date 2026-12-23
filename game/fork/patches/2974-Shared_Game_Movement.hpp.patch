@@ -1,0 +1,51 @@
+--- a/Shared/Game/Movement.hpp
++++ b/Shared/Game/Movement.hpp
+@@ -133,6 +133,10 @@
+     bool mantling = false;        // climbing a low ledge: origin follows mantle_from -> mantle_to
+     float mantle_t = 0;           // 0..1 progress of the mantle
+     eng::Vec3 mantle_from, mantle_to;   // start and the top of the ledge
++    bool hurdling = false;        // sprint hurdle: fast mantle path over low cover
++    bool prone = false;           // lying down: 1.0 m/s, crouch hull, eye at kProneEye
++    float prone_amount = 0;       // 0..1 drives the prone eye blend
++    bool wall_jumped = false;     // one wall jump per wall / airtime (cleared on the ground)
+     u16 last_buttons = 0;         // the previous tick's buttons (press edges)
+ };
+ 
+@@ -172,6 +176,15 @@
+ inline constexpr float kMantleCorridor = 34.0f;     // packet position slack around the mantle path
+ inline constexpr float kMantleServerGrace = 0.25f;  // packet grace on the server's mantle timer
+ inline constexpr float kMantleConeScale = 1.25f;    // accuracy penalty while climbing
++// Phase 0 movement: prone, wall jump, sprint hurdle.
++inline constexpr float kProneSpeed = 100.0f;         // cm/s (1.0 m/s)
++inline constexpr float kProneEye = 45.0f;            // cm above the feet
++inline constexpr float kProneBlendSeconds = 0.25f;   // view ease down and back up
++inline constexpr float kWallJumpUp = 680.0f;         // cm/s upward kick off a wall
++inline constexpr float kWallJumpPush = 360.0f;       // cm/s horizontal push away from the wall
++inline constexpr float kWallJumpReach = 40.0f;       // cm probe for a wall in the air
++inline constexpr float kHurdleMaxHeight = 105.0f;    // cm low cover a sprint hurdle clears
++inline constexpr float kHurdleSeconds = 0.28f;       // faster than a standing mantle
+ // Camera landing dip (client only, cm): an impulse on touchdown, then a damped spring. At a
+ // normal jump landing (722 cm/s) the view dips about 1.5 cm and settles in half a second; the
+ // impulse caps at 90 cm/s (about 2.3 cm at most). Visual only: hitboxes and crouch are untouched.
+@@ -228,17 +241,20 @@
+     bool grabbed_ladder = false;  // took hold of a ladder this tick
+     bool climbed = false;         // moved along a ladder this tick
+     bool mantled = false;         // started climbing a low ledge this tick
++    bool hurdled = false;         // started a sprint hurdle over low cover this tick
++    bool wall_jumped = false;     // pushed off a wall in the air this tick
+ };
+ 
+ // Another soldier, known by his flags (proto::PlayerFlags, on the server or in a snapshot): crouched
+ // off his feet is tucked. His hull's height and his eye's, so.
+ inline bool tucked_by_flags(u16 flags) { return (flags & proto::kFlagCrouched) && !(flags & proto::kFlagOnGround); }
++inline bool prone_by_flags(u16 flags) { return (flags & proto::kFlagProne) != 0; }
+ float hull_height_by_flags(const MovementDef& def, u16 flags);
+ float eye_height_by_flags(const MovementDef& def, u16 flags);
+ float hull_height(const MovementDef& def, bool ducked, bool tucked = false);
+ eng::Vec3 hull_half_extents(const MovementDef& def, bool ducked, bool tucked = false);
+ eng::Vec3 hull_center(const MovementDef& def, const eng::Vec3& origin, bool ducked, bool tucked = false);
+-float eye_height(const MovementDef& def, float duck_amount, float tuck_amount = 0, float slide_amount = 0);
++float eye_height(const MovementDef& def, float duck_amount, float tuck_amount = 0, float slide_amount = 0, float prone_amount = 0);
+ eng::Vec3 eye_position(const MovementDef& def, const MoveState& state);
+ 
+ // One tick. `speed_scale` carries the weapon's and the force's speed.

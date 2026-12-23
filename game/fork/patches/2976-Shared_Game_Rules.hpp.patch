@@ -1,0 +1,11 @@
+--- a/Shared/Game/Rules.hpp
++++ b/Shared/Game/Rules.hpp
+@@ -75,6 +75,8 @@
+     Domination,         // three flags A, B, C: capture and hold them for points; respawn
+     KillConfirmed,      // two sides; dog tags confirm kills or deny the enemy; respawn
+     GunGame,            // no teams; a ladder of guns, one kill up, knife kill wins; respawn
++    SearchDestroy,      // Phase 0: attackers plant, defenders defuse; no respawn; 4 of 7 rounds
++    CaptureTheFlag,     // Phase 0: two flags, capture in enemy base, return, timed score limit
+     Count
+ };
+ 

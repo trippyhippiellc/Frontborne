@@ -1,0 +1,206 @@
+--- a/Shared/Game/Movement.cpp
++++ b/Shared/Game/Movement.cpp
+@@ -174,7 +174,8 @@
+ // cuts the ledge corner. Updates origin and velocity for the pose and the server's speed check.
+ void mantle_step(MoveState& s, float dt) {
+     const Vec3 old = s.origin;
+-    s.mantle_t = std::min(1.0f, s.mantle_t + (dt > 1e-6f ? dt / kMantleSeconds : 1.0f));
++    const float dur = s.hurdling ? kHurdleSeconds : kMantleSeconds;
++    s.mantle_t = std::min(1.0f, s.mantle_t + (dt > 1e-6f ? dt / dur : 1.0f));
+     const float t = s.mantle_t;
+     const float lift = smooth01(t / 0.55f);
+     const float across = smooth01((t - 0.55f) / 0.45f);
+@@ -197,6 +198,7 @@
+         s.velocity = {};
+         s.on_ground = true;
+         s.mantling = false;
++        s.hurdling = false;
+     }
+ }
+ 
+@@ -341,17 +343,17 @@
+ Vec3 hull_center(const MovementDef& def, const Vec3& origin, bool ducked, bool tucked) { return origin + Vec3{0, hull_height(def, ducked, tucked) * 0.5f, 0}; }
+ // Tucked, the hull is shorter than a crouch by the legs drawn up: the eye is that much nearer the feet.
+ // Sliding lowers the eye further, to slide_eye, without changing the crouch hull or its hitbox.
+-float eye_height(const MovementDef& def, float duck_amount, float tuck_amount, float slide_amount) {
++float eye_height(const MovementDef& def, float duck_amount, float tuck_amount, float slide_amount, float prone_amount) {
+     const float base = lerpf(def.stand_eye, def.crouch_eye, saturate(duck_amount)) - saturate(tuck_amount) * (def.crouch_height - def.tuck_height);
+-    return lerpf(base, kSlideEye, saturate(slide_amount));
++    return lerpf(lerpf(base, kSlideEye, saturate(slide_amount)), kProneEye, saturate(prone_amount));
+ }
+ Vec3 eye_position(const MovementDef& def, const MoveState& state) {
+-    return state.origin + Vec3{0, eye_height(def, state.duck_amount, state.tuck_amount, state.slide_amount), 0};
++    return state.origin + Vec3{0, eye_height(def, state.duck_amount, state.tuck_amount, state.slide_amount, state.prone_amount), 0};
+ }
+ float hull_height_by_flags(const MovementDef& def, u16 flags) { return hull_height(def, flags & proto::kFlagCrouched, tucked_by_flags(flags)); }
+ float eye_height_by_flags(const MovementDef& def, u16 flags) {
+-    const bool crouched = flags & proto::kFlagCrouched;
+-    return eye_height(def, crouched ? 1.0f : 0.0f, tucked_by_flags(flags) ? 1.0f : 0.0f);
++    const bool crouched = (flags & proto::kFlagCrouched) || (flags & proto::kFlagProne);
++    return eye_height(def, crouched ? 1.0f : 0.0f, tucked_by_flags(flags) ? 1.0f : 0.0f, 0.0f, prone_by_flags(flags) ? 1.0f : 0.0f);
+ }
+ 
+ MoveEvents simulate_move(MoveState& s, const MoveCmd& cmd, float dt, const MovementDef& def, const CollisionMesh& world, float speed_scale) {
+@@ -373,6 +375,20 @@
+     }
+ 
+     const u16 buttons = cmd.buttons;
++    // Phase 0: prone toggle and one wall jump per wall / airtime.
++    if (s.on_ground) s.wall_jumped = false;
++    const bool prone_edge = (buttons & proto::kButtonProne) && !(s.last_buttons & proto::kButtonProne);
++    if (prone_edge && s.on_ground && !s.sliding && !s.mantling && !s.on_ladder) {
++        if (!s.prone) {
++            s.prone = true;
++            s.ducked = true;
++            s.tucked = false;
++            if (s.tac_left > 0.0f) { s.tac_left = 0.0f; s.tac_recharge = kTacSprintRechargeSeconds; }
++        } else if (fits(def, world, s.origin, false)) {
++            s.prone = false;
++            s.ducked = false;
++        }
++    }
+     // A mantle in progress: keep following its locked path (up, across, settle) without gravity,
+     // ground checks or player steering. It ends on top and normal movement resumes next tick.
+     if (s.mantling) {
+@@ -402,7 +418,7 @@
+     if (s.tac_left <= 0.0f && s.tac_recharge > 0.0f) s.tac_recharge = std::max(0.0f, s.tac_recharge - dt);
+     s.tac_tap_age = std::min(1.0e6f, s.tac_tap_age + dt);
+     const bool sprint_pressed = (buttons & proto::kButtonSprint) && !(s.last_buttons & proto::kButtonSprint);
+-    const bool wants_run = fmove > 0.1f && !(buttons & proto::kButtonWalk) && !s.ducked && !s.sliding && !s.on_ladder &&
++    const bool wants_run = fmove > 0.1f && !(buttons & proto::kButtonWalk) && !s.ducked && !s.prone && !s.sliding && !s.on_ladder &&
+                            !(buttons & (proto::kButtonFire | proto::kButtonAim));
+     if (sprint_pressed) {
+         if (s.tac_tap_age <= kTacSprintDoubleTapSeconds && s.tac_left <= 0.0f && s.tac_recharge <= 0.0f && wants_run && s.on_ground) {
+@@ -424,7 +440,7 @@
+     // flat direction and speed curve, uses the crouch hull and pose, and drops the view to
+     // slide_eye. It ends after 0.65 s, when blocked to a stop, or when it leaves the ground.
+     const bool crouch_edge = (buttons & proto::kButtonCrouch) && !(s.last_buttons & proto::kButtonCrouch);
+-    if (crouch_edge && !s.sliding && s.slide_ready && s.on_ground && !s.ducked && !s.on_ladder &&
++    if (crouch_edge && !s.sliding && s.slide_ready && s.on_ground && !s.ducked && !s.prone && !s.on_ladder &&
+         (buttons & proto::kButtonSprint) && !(buttons & (proto::kButtonWalk | proto::kButtonAim)) && fmove > 0.2f &&
+         pre_speed >= std::max(kSlideMinSpeed, base_speed * kSlideTriggerScale)) {
+         const float dir_len = pre_speed > 1e-4f ? pre_speed : 1.0f;
+@@ -447,7 +463,7 @@
+     // where it was. The eye's share of a tuck moves with the feet in the same tick, so the view holds
+     // still through it. A slide owns the crouch hull until it ends; Ctrl held then stays crouched,
+     // Ctrl already let go stands up on the next tick.
+-    const bool want_duck = (buttons & proto::kButtonCrouch) && !s.sliding;
++    const bool want_duck = ((buttons & proto::kButtonCrouch) || s.prone) && !s.sliding;
+     if (s.sliding) {
+         s.ducked = true;
+         s.tucked = false;
+@@ -460,7 +476,7 @@
+             s.ducked = s.tucked = true;
+             s.duck_amount = s.tuck_amount = 1.0f;
+         }
+-    } else if (!want_duck && s.ducked) {
++    } else if (!want_duck && s.ducked && !s.prone) {
+         if (s.on_ground) {
+             if (fits(def, world, s.origin, false)) s.ducked = s.tucked = false;
+         } else {
+@@ -489,6 +505,8 @@
+     if (s.tucked && s.on_ground && fits(def, world, s.origin, true, false)) s.tucked = false;
+     const float duck_rate = def.duck_time > 0 ? dt / def.duck_time : 1.0f;
+     const auto ease = [duck_rate](float now, float target) { return now < target ? std::min(target, now + duck_rate) : std::max(target, now - duck_rate); };
++    const float prone_rate = kProneBlendSeconds > 0 ? dt / kProneBlendSeconds : 1.0f;
++    s.prone_amount = s.prone ? std::min(1.0f, s.prone_amount + prone_rate) : std::max(0.0f, s.prone_amount - prone_rate);
+     s.duck_amount = ease(s.duck_amount, s.ducked ? 1.0f : 0.0f);
+     s.tuck_amount = ease(s.tuck_amount, s.tucked ? 1.0f : 0.0f);
+     const float slide_rate = kSlideBlendSeconds > 0.0f ? dt / kSlideBlendSeconds : 1.0f;
+@@ -497,9 +515,13 @@
+     // Mantle: running forward on the ground (not the Walk button) or jumping forward into a low
+     // ledge. find_mantle proves the ledge, the room above and on top, and the height limit; the
+     // path is then locked and followed in mantle_step, with ordinary collision movement skipped.
+-    if (!s.sliding && !s.ducked && !s.on_ladder && fmove > 0.2f && (!s.on_ground || !(buttons & proto::kButtonWalk))) {
++    if (!s.sliding && !s.ducked && !s.prone && !s.on_ladder && fmove > 0.2f && (!s.on_ground || !(buttons & proto::kButtonWalk))) {
+         MantlePlan plan;
+         if (find_mantle(def, world, s.origin, forward, plan, !s.on_ground)) {
++            // Sprint hurdle: jump pressed on the press edge while sprinting into low cover.
++            const bool jump_edge = (buttons & proto::kButtonJump) && !(s.last_buttons & proto::kButtonJump);
++            s.hurdling = jump_edge && s.on_ground && (buttons & proto::kButtonSprint) && !(buttons & proto::kButtonWalk) &&
++                         plan.rise <= kHurdleMaxHeight;
+             s.mantling = true;
+             s.mantle_t = 0.0f;
+             s.mantle_from = plan.from;
+@@ -517,6 +539,7 @@
+                 s.tac_recharge = kTacSprintRechargeSeconds;
+             }
+             events.mantled = true;
++            events.hurdled = s.hurdling;
+             mantle_step(s, dt);
+             s.last_buttons = buttons;
+             return events;
+@@ -552,13 +575,64 @@
+     // Tactical sprint is the normal run's speed times 1.25 (never while sliding; the slide has its
+     // own speed curve).
+     if (s.tac_left > 0.0f && !s.sliding) max_speed *= kTacSprintSpeedScale;
++    if (s.prone && s.on_ground) max_speed = kProneSpeed;
+     // Landing recovery: the first moments after a jump or fall are a little slower.
+     if (s.land_recover > 0.0f && s.on_ground) max_speed *= kLandRecoverScale;
+     const float wish_speed = std::min(wish_len, 1.0f) * max_speed;
+ 
+     // Jump on press, not hold. On a ladder it lets go and pushes off the rungs.
+     if (cmd.buttons & proto::kButtonJump) {
+-        if (!s.jump_held && !s.sliding && s.on_ladder) {
++        if (s.prone && !s.jump_held && s.on_ground) {
++            // Getting up from prone: the jump key stands the soldier up (no jump this tick).
++            if (fits(def, world, s.origin, false)) s.prone = false, s.ducked = false;
++            s.jump_held = true;
++        } else if (!s.jump_held && !s.sliding && !s.on_ground && !s.on_ladder && !s.wall_jumped && s.prone == false) {
++            // Wall jump: once per wall / airtime, pushing away along the wall's normal.
++            const Vec3 dir = wish_len > 1e-4f ? wish_dir : forward;
++            const Vec3 from = s.origin;
++            const TraceResult wall = world.trace_box(hull_center(def, from, s.ducked, s.tucked),
++                hull_center(def, from + dir * kWallJumpReach, s.ducked, s.tucked), hull_half_extents(def, s.ducked, s.tucked));
++            if (!wall.start_solid && wall.fraction < 0.999f && std::fabs(wall.normal.y) < 0.5f) {
++                Vec3 out{wall.normal.x, 0.0f, wall.normal.z};
++                if (length_sq(out) > 1e-6f) out = normalize(out);
++                s.velocity.x = out.x * kWallJumpPush;
++                s.velocity.z = out.z * kWallJumpPush;
++                s.velocity.y = kWallJumpUp;
++                s.wall_jumped = true;
++                s.on_ground = false;
++                events.jumped = true;
++                events.wall_jumped = true;
++            }
++        } else if (!s.jump_held && !s.sliding && !s.prone && s.on_ground && (buttons & proto::kButtonSprint) &&
++                   !(buttons & proto::kButtonWalk) && fmove > 0.2f) {
++            // Sprint hurdle: jump pressed while sprinting at low cover clears it on the fast
++            // mantle path; the standing mantle path is unchanged when Jump is not pressed.
++            MantlePlan hplan;
++            if (find_mantle(def, world, s.origin, forward, hplan, false) && hplan.rise <= kHurdleMaxHeight) {
++                s.mantling = true;
++                s.hurdling = true;
++                s.mantle_t = 0.0f;
++                s.mantle_from = hplan.from;
++                s.mantle_to = hplan.to;
++                s.velocity = {};
++                s.on_ground = false;
++                s.on_ladder = false;
++                s.ducked = false;
++                s.tucked = false;
++                s.duck_amount = 0.0f;
++                s.tuck_amount = 0.0f;
++                s.slide_amount = 0.0f;
++                if (s.tac_left > 0.0f) { s.tac_left = 0.0f; s.tac_recharge = kTacSprintRechargeSeconds; }
++                events.mantled = true;
++                events.hurdled = true;
++                mantle_step(s, dt);
++                s.last_buttons = buttons;
++                return events;
++            }
++        }
++        if (events.wall_jumped || events.hurdled) {
++            s.jump_held = true;
++        } else if (!s.jump_held && !s.sliding && s.on_ladder) {
+             Vec3 out = s.ladder_normal;
+             out.y = 0.0f;
+             if (length_sq(out) > 1e-6f) out = normalize(out);
+@@ -696,6 +770,7 @@
+             if (s.velocity.y < 0) s.velocity.y = 0;
+         }
+     }
++    if (s.on_ground) s.wall_jumped = false;
+     s.last_buttons = buttons;
+     return events;
+ }

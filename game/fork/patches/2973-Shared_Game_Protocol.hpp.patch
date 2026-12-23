@@ -1,0 +1,19 @@
+--- a/Shared/Game/Protocol.hpp
++++ b/Shared/Game/Protocol.hpp
+@@ -972,6 +972,8 @@
+     // sprint rule), and the trigger/aim keys so the shared movement code drops a tactical sprint
+     // when the player fires or aims. All fit in the existing u16 Input::buttons: no wire change.
+     kButtonSprint = 1 << 7,
++    // Phase 0 movement: prone toggle (existing u16 buttons field, no wire change).
++    kButtonProne = 1 << 8,
+ };
+ 
+ enum PlayerFlags : u16 {
+@@ -997,6 +999,7 @@
+     kFlagSliding = 1 << 12,
+     kFlagTacSprint = 1 << 13,
+     kFlagMantling = 1 << 14,
++    kFlagProne = 1 << 15,   // Phase 0: prone (lowest eye, crouch hull, 1.0 m/s)
+ };
+ 
+ // The client's own movement, sent every tick. The rewrite trusts a client with its own position

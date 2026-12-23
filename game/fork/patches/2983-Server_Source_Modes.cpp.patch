@@ -1,0 +1,257 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -241,6 +241,9 @@
+         p.gun_tier = {0, 0};
+         p.dom_flag = -1;
+         p.gg_index = 0;
++        p.ctf_flag = -1;
++        p.ctf_caps = 0;
++        p.ctf_returns = 0;
+         if (battle_royale()) p.team = p.team == Team::Observer ? Team::Observer : Team::None;
+         if (horror() && p.team != Team::Observer) p.team = Team::Blue;
+     }
+@@ -342,7 +345,67 @@
+                 return;
+             }
+         };
+-        if (settings_.mode == Mode::TeamBattle) {
++        if (settings_.mode == Mode::SearchDestroy) {
++            // Search and Destroy: use the map's bomb sites when it has them, else two fallback
++            // sites either side of the map centre across the red-blue lane.
++            u8 k = 0;
++            for (const sf::LevelObjective& lo : m.objectives)
++                if (eng::str::lower(lo.type) == "bomb") {
++                    Obj o;
++                    o.kind = Objective::Site;
++                    o.index = k++;
++                    o.at = o.home = lo.position;
++                    o.radius = kSiteReach;
++                    objs_.push_back(o);
++                }
++            if (k == 0) {
++                const Vec3 centre = (m.bounds.min + m.bounds.max) * 0.5f;
++                Vec3 red{0, 0, 0}, blue{0, 0, 0};
++                int nr = 0, nb = 0;
++                for (const sf::LevelSpawn& s : m.spawns) {
++                    if (s.team == sf::Team::Red) red = red + s.position, ++nr;
++                    else if (s.team == sf::Team::Blue) blue = blue + s.position, ++nb;
++                }
++                Vec3 lane = (nr > 0 && nb > 0) ? blue / float(nb) - red / float(nr) : Vec3{0, 0, 1};
++                lane.y = 0.0f;
++                const float ll = eng::length(lane);
++                lane = ll > 1e-3f ? lane / ll : Vec3{0, 0, 1};
++                const Vec3 across{-lane.z, 0.0f, lane.x};
++                for (int j = 0; j < 2; ++j) {
++                    const Vec3 raw = centre + lane * 600.0f + across * (j == 0 ? -600.0f : 600.0f);
++                    const int c = stand_cell(m.nav, raw, walked_, kSiteReach);
++                    Obj o;
++                    o.kind = Objective::Site;
++                    o.index = u8(j);
++                    o.at = o.home = c >= 0 ? m.nav.node(c).pos : raw;
++                    o.radius = kSiteReach;
++                    objs_.push_back(o);
++                }
++            }
++        } else if (settings_.mode == Mode::CaptureTheFlag) {
++            // Capture the Flag: one flag per team at its base (the team's spawn centroid, snapped
++            // to a walkable stand cell). Objective::CtfFlag: index 0 Red, 1 Blue; team = owner;
++            // state 0 home, 1 carried, 2 dropped; who = carrier.
++            Vec3 home[2]{};
++            int n[2] = {0, 0};
++            for (const sf::LevelSpawn& s : m.spawns) {
++                if (s.team == sf::Team::Red) home[0] = home[0] + s.position, ++n[0];
++                else if (s.team == sf::Team::Blue) home[1] = home[1] + s.position, ++n[1];
++            }
++            const Vec3 centre = (m.bounds.min + m.bounds.max) * 0.5f;
++            for (int k = 0; k < 2; ++k) {
++                Vec3 raw = n[k] > 0 ? home[k] / float(n[k]) : centre + Vec3{k == 0 ? -ctf::kFallbackSpread : ctf::kFallbackSpread, 0, 0};
++                const int c = stand_cell(m.nav, raw, walked_, ctf::kPickupRadius);
++                Obj o;
++                o.kind = Objective::CtfFlag;
++                o.index = u8(k);
++                o.team = k == 0 ? Team::Red : Team::Blue;
++                o.state = u8(ctf::FlagState::Home);
++                o.at = o.home = c >= 0 ? m.nav.node(c).pos : raw;
++                o.radius = ctf::kPickupRadius;
++                objs_.push_back(o);
++            }
++        } else if (settings_.mode == Mode::TeamBattle) {
+             switch (m.rules.mission) {
+                 case Mission::Blast: {
+                     u8 k = 0;
+@@ -479,7 +542,7 @@
+     // on one of them (he plants it at a site; if he falls it drops there for another to take up).
+     strikes_.clear();
+     sentries_.clear();
+-    if (settings_.mode == Mode::TeamBattle && map_ && map_->rules.mission == Mission::Blast && !side[0].empty()) {
++    if (bomb_mode() && !side[0].empty()) {
+         Player& c = *side[0][size_t(rng_() % side[0].size())];
+         c.carrier = true;
+         mode_event(ModeEventKind::CarrierSet, c.id, Team::Red, 0, c.position);
+@@ -609,7 +672,7 @@
+     // to walk over and take up again.
+     if (victim.carrier) {
+         victim.carrier = false;
+-        if (settings_.mode == Mode::TeamBattle && map_ && map_->rules.mission == Mission::Blast && !find_obj(Objective::Bomb)) {
++        if (bomb_mode() && !find_obj(Objective::Bomb)) {
+             Obj b;
+             b.kind = Objective::Bomb;
+             b.state = 6;   // dropped, waiting for an attacker
+@@ -845,13 +908,14 @@
+             // The match clock (br_maps.cfg match_seconds) ran out with the final circle left.
+             finish(now);
+             return;
+-        case Mode::TeamBattle: {
++        case Mode::TeamBattle:
++        case Mode::SearchDestroy: {
+             // A bomb set keeps the round going until it goes off or is made safe.
+             if (const Obj* b = find_obj(Objective::Bomb); b && (b->state == 2 || b->state == 3)) {
+                 round_ends_ = b->until + 1.0;
+                 return;
+             }
+-            const bool dual = map_ && map_->rules.mission == Mission::Dual;
++            const bool dual = settings_.mode == Mode::TeamBattle && map_ && map_->rules.mission == Mission::Dual;
+             mode_end_round(dual ? Team::None : Team::Blue, RoundReason::TimeUp, now);
+             return;
+         }
+@@ -976,9 +1040,9 @@
+     auto holding_use = [&](const Player& p, float seconds) { return p.alive && p.use_from > 0 && now - p.use_from >= seconds; };
+ 
+     // ── Team Battle's missions, and Occupy's sample ──
+-    if (settings_.mode == Mode::TeamBattle || settings_.mode == Mode::Occupy) {
++    if (settings_.mode == Mode::TeamBattle || settings_.mode == Mode::Occupy || settings_.mode == Mode::SearchDestroy) {
+         const Mission mission = map_ ? map_->rules.mission : Mission::Elimination;
+-        if (settings_.mode == Mode::TeamBattle && mission == Mission::Blast) {
++        if (bomb_mode()) {
+             Obj* bomb = find_obj(Objective::Bomb);
+             // A dropped bomb: an attacker walks over it to take it up again.
+             if (bomb && bomb->state == 6) {
+@@ -1349,6 +1413,7 @@
+ 
+     // ── Domination: the flags, their capture and the points for holding them ──
+     if (settings_.mode == Mode::Domination) dom_tick(now);
++    if (settings_.mode == Mode::CaptureTheFlag) ctf_tick(now);
+ 
+     // ── Kill Confirmed: the tags on the floor, their timeouts and pickups ──
+     if (settings_.mode == Mode::KillConfirmed) kc_tick(now);
+@@ -2603,8 +2668,9 @@
+         return true;
+     };
+     switch (settings_.mode) {
++        case Mode::SearchDestroy:
+         case Mode::TeamBattle: {
+-            const Mission mission = map_ ? map_->rules.mission : Mission::Elimination;
++            const Mission mission = settings_.mode == Mode::SearchDestroy ? Mission::Blast : (map_ ? map_->rules.mission : Mission::Elimination);
+             if (mission == Mission::Blast) {
+                 // Search & Destroy (patches 1660-1669): bots play the bomb. Attackers take up a
+                 // dropped bomb if nearest, carry it to a site by a route, plant as a player does
+@@ -2854,6 +2920,21 @@
+             use = false;
+             return true;
+         }
++        case Mode::CaptureTheFlag: {
++            if (p.team != Team::Red && p.team != Team::Blue) return false;
++            const int base_i = p.team == Team::Red ? 0 : 1;
++            const int enemy_i = 1 - base_i;
++            const Obj* own = find_obj(Objective::CtfFlag, base_i);
++            const Obj* enemy = find_obj(Objective::CtfFlag, enemy_i);
++            if (!own || !enemy) return false;
++            if (p.ctf_flag >= 0) { goal = own->home; use = false; return true; }   // carrier runs home
++            const int t = ctf::bot_target(p.id, p.team, int(own->state), int(enemy->state), false);
++            const Obj* target = t == base_i ? own : t == enemy_i ? enemy : nullptr;
++            if (!target) return false;
++            goal = target->state == u8(ctf::FlagState::Home) ? target->stand : target->at;
++            use = false;
++            return true;
++        }
+         default:
+             return false;
+     }
+@@ -2975,6 +3056,87 @@
+     if (any && !objs_.empty()) mode_dirty_ = true;
+ }
+ 
++// ── Capture the Flag ──────────────────────────────────────────────────────────
++void Match::ctf_tick(double now) {
++    Obj* flags[2] = {find_obj(Objective::CtfFlag, 0), find_obj(Objective::CtfFlag, 1)};
++    if (!flags[0] || !flags[1]) return;
++    // Carried flags follow their carrier; a fallen carrier drops the flag where he fell.
++    for (int k = 0; k < 2; ++k) {
++        Obj& f = *flags[k];
++        if (f.state == u8(ctf::FlagState::Carried)) {
++            Player* c = player(f.who);
++            if (!c || !c->alive || c->left) {
++                f.state = u8(ctf::FlagState::Dropped);
++                f.at = c ? c->died_at : f.at;
++                f.who = 0;
++                for (auto& [id, p] : players_) if (p.ctf_flag == k) p.ctf_flag = -1;
++                mode_event(ModeEventKind::CtfDropped, 0, f.team, u8(k), f.at);
++                mode_dirty_ = true;
++            } else {
++                f.at = c->position;
++            }
++        }
++    }
++    for (int k = 0; k < 2; ++k) {
++        Obj& f = *flags[k];
++        const Team owner = f.team;
++        if (f.state == u8(ctf::FlagState::Home)) {
++            for (auto& [id, p] : players_) {
++                if (!p.alive || !p.loaded || p.ctf_flag >= 0) continue;
++                if (p.team == Team::None || p.team == Team::Observer || p.team == owner) continue;
++                if (!ctf::in_radius(p.position, f.at, ctf::kPickupRadius)) continue;
++                f.state = u8(ctf::FlagState::Carried);
++                f.who = id;
++                p.ctf_flag = k;
++                mode_event(ModeEventKind::CtfTaken, id, p.team, u8(k), p.position);
++                mode_dirty_ = true;
++                break;
++            }
++        } else if (f.state == u8(ctf::FlagState::Carried)) {
++            Player* c = player(f.who);
++            if (!c || !c->alive || c->team == owner) continue;
++            const int base_i = c->team == Team::Red ? 0 : 1;
++            if (!ctf::in_radius(c->position, flags[base_i]->home, ctf::kBaseRadius)) continue;
++            // Capture in the enemy base: one point for the carrier's side, flag back home.
++            if (c->team == Team::Red) red_ = u16(std::min(65535, int(red_) + 1));
++            else blue_ = u16(std::min(65535, int(blue_) + 1));
++            ++c->ctf_caps;
++            c->extra[0] = c->ctf_caps;
++            f.state = u8(ctf::FlagState::Home);
++            f.who = 0;
++            f.at = f.home;
++            c->ctf_flag = -1;
++            mode_event(ModeEventKind::CtfCaptured, c->id, c->team, u8(k), c->position);
++            send_score();
++            mode_dirty_ = true;
++        } else if (f.state == u8(ctf::FlagState::Dropped)) {
++            // Own team touches its dropped flag to return it; an enemy touches it to take it.
++            for (auto& [id, p] : players_) {
++                if (!p.alive || !p.loaded || !ctf::in_radius(p.position, f.at, ctf::kPickupRadius)) continue;
++                if (p.team == owner) {
++                    f.state = u8(ctf::FlagState::Home);
++                    f.who = 0;
++                    f.at = f.home;
++                    ++p.ctf_returns;
++                    p.extra[1] = p.ctf_returns;
++                    mode_event(ModeEventKind::CtfReturned, id, p.team, u8(k), p.position);
++                    send_score();
++                    mode_dirty_ = true;
++                    break;
++                }
++                if ((p.team == Team::Red || p.team == Team::Blue) && p.ctf_flag < 0) {
++                    f.state = u8(ctf::FlagState::Carried);
++                    f.who = id;
++                    p.ctf_flag = k;
++                    mode_event(ModeEventKind::CtfTaken, id, p.team, u8(k), p.position);
++                    mode_dirty_ = true;
++                    break;
++                }
++            }
++        }
++    }
++}
++
+ // Gun Game: put `p` on the ladder gun at `index` in hand now. The server's p.loadout[0] (hits,
+ // bot fire, snapshots) and the client's hands (Rearm slot 0) change together; no attachments.
+ void Match::gg_change_gun(Player& p, int index, double now) {

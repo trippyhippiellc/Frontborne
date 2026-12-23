@@ -1,0 +1,11 @@
+--- a/Shared/Game/Modes.cpp
++++ b/Shared/Game/Modes.cpp
+@@ -117,6 +117,8 @@
+         case Mode::Domination:
+         case Mode::KillConfirmed:
+         case Mode::GunGame:
++        case Mode::SearchDestroy:
++        case Mode::CaptureTheFlag:
+         case Mode::CaptureTheCaptain:
+         case Mode::Captain: return !own;
+         case Mode::Sniper: return m.sniper;

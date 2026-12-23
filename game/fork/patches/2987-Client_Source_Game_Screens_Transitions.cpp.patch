@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Screens/Transitions.cpp
++++ b/Client/Source/Game/Screens/Transitions.cpp
+@@ -86,6 +86,8 @@
+     const std::string m = lower_ascii(mode);
+     if (m == "dom" || m == "domination") return "DOMINATION";
+     if (m == "kc" || m == "killconfirmed" || m == "kill confirmed") return "KILL CONFIRMED";
++    if (m == "snd" || m == "searchanddestroy") return "SEARCH AND DESTROY";
++    if (m == "ctf" || m == "capturetheflag") return "CAPTURE THE FLAG";
+     if (m == "gg" || m == "gungame" || m == "gun game") return "GUN GAME";
+     if (m == "tdm" || m == "teamdeathmatch") return "TEAM DEATHMATCH";
+     if (m == "sd" || m == "teambattle") return "SEARCH & DESTROY";

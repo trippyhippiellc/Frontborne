@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/Screens/Lobby.cpp
++++ b/Client/Source/Game/Screens/Lobby.cpp
+@@ -88,6 +88,8 @@
+         case Mode::Domination: return "Two sides fight over three flags, A, B and C. Stand on a flag to capture it; an enemy flag is neutralised first. Every flag held scores a point a second: first side to the score cap wins, or the higher score when the clock runs out. Soldiers come back.";
+         case Mode::KillConfirmed: return "Every fallen soldier drops a dog tag. Grab an enemy tag to confirm the kill; grab a teammate's tag to deny the enemy. Tags lie for about ten seconds. First side to the confirm goal wins, or the higher score when the clock runs out. Soldiers come back.";
+         case Mode::GunGame: return "Free-for-all on one ladder of real guns, light to heavy, ending with the knife. Every kill moves you one gun up; a knife kill wins the match at once. Die with the knife and you drop one gun. Random spawns, no custom loadouts or attachments. Soldiers come back.";
++        case Mode::SearchDestroy: return "Attackers carry the bomb and plant it at a site; defenders stop the plant or defuse. No respawn inside a round. A round is won by the bomb, a defuse or wiping the other side; the first side to 4 rounds wins (4 of 7).";
++        case Mode::CaptureTheFlag: return "Two flags, one at each base. Take the enemy flag to your own base to score; touch your own dropped flag to return it. First side to the flag limit wins, or the higher score when the clock runs out. Soldiers come back.";
+         default: return nullptr;
+     }
+ }

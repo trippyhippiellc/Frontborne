@@ -1,0 +1,22 @@
+--- a/Shared/Game/Rules.cpp
++++ b/Shared/Game/Rules.cpp
+@@ -4,6 +4,8 @@
+ #include "Game/Domination.hpp"
+ #include "Game/GunGame.hpp"
+ #include "Game/KillConfirmed.hpp"
++#include "Game/SearchDestroy.hpp"
++#include "Game/CaptureFlag.hpp"
+ #include "Game/Registry.hpp"
+ 
+ #include "Engine/Core/Strings.hpp"
+@@ -43,6 +45,10 @@
+         {"Kill Confirmed", "KC", true, false, true, u8(kc::kScoreCapDefault), kc::kScoreCapMin, kc::kScoreCapMax, kc::kScoreCapStep, "Confirms", u8(kc::kMinutesDefault), G::TeamPoints, {"Confirms", "Denies"}},
+         // Gun Game (patches 2540-2579): free-for-all weapon ladder; no score cap, no custom kit.
+         {"Gun Game", "GG", false, false, true, 0, 0, 0, 1, "", u8(gg::kMinutesDefault), G::None, {"Gun"}},
++        // Phase 0: Search and Destroy (attackers plant, defenders defuse, no respawn in the round, 4 of 7).
++        {"Search and Destroy", "S&D", true, true, false, sd::kRoundsToWin, sd::kMinRounds, sd::kMaxGoal, 1, "Rounds to win", sd::kRoundMinutes, G::RoundsToWin, {}},
++        // Phase 0: Capture the Flag (two flags, capture in the enemy base, flag return, timed score limit).
++        {"Capture the Flag", "CTF", true, false, true, ctf::kScoreDefault, ctf::kScoreMin, ctf::kScoreMax, ctf::kScoreStep, "Flags", ctf::kMinutesDefault, G::TeamPoints, {"Flags", "Returns"}},
+     };
+     static_assert(std::size(kModes) == size_t(Mode::Count));
+     return kModes[std::min<size_t>(size_t(mode), size_t(Mode::Count) - 1)];

@@ -1,0 +1,29 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -1097,7 +1097,8 @@
+         if (settings_.goal > 0) {
+             if (mode_.goal == GoalKind::TeamPoints || mode_.goal == GoalKind::TeamKills) {
+                 // Domination's cap is the same team-points cap (Game/Domination.hpp cap_reached).
+-                const bool capped = settings_.mode == Mode::Domination ? dom::cap_reached(red_, blue_, settings_.goal) : (red_ >= settings_.goal || blue_ >= settings_.goal);
++                const bool capped = settings_.mode == Mode::Domination ? dom::cap_reached(red_, blue_, settings_.goal)
++                    : settings_.mode == Mode::CaptureTheFlag ? ctf::cap_reached(int(red_), int(blue_), settings_.goal) : (red_ >= settings_.goal || blue_ >= settings_.goal);
+                 if (capped) finish(now);
+             } else if (mode_.goal == GoalKind::PlayerKills) {
+                 for (auto& [id, p] : players_) {
+@@ -1198,6 +1199,7 @@
+         r.kills = p.kills, r.deaths = p.deaths,         r.assists = p.assists, r.score = p.score;
+         r.extra = p.extra;
+         if (settings_.mode == Mode::GunGame) r.extra[0] = u16(int(p.gg_index) + 1);
++        if (settings_.mode == Mode::CaptureTheFlag) r.extra[0] = p.ctf_caps, r.extra[1] = p.ctf_returns;
+         r.headshots = p.headshots;
+         r.damage = u16(std::min<u32>(p.damage_dealt, 65535));
+         sc.rows.push_back(r);
+@@ -1763,7 +1765,7 @@
+ 
+ // S&D freeze time: the opening seconds of an assault round, before anyone may be hurt.
+ bool Match::snd_frozen(double now) const {
+-    return settings_.mode == Mode::TeamBattle && map_ && map_->rules.mission == Mission::Blast && now - round_started_ < kSpawnProtection;
++    return bomb_mode() && now - round_started_ < kSpawnProtection;
+ }
+ 
+ // The explosion: distance falloff (Game/Frag.hpp), map walls block, exact proto::HitZone body

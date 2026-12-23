@@ -1,0 +1,31 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -18,6 +18,8 @@
+ #include "Game/GunGame.hpp"
+ #include "Game/V3Kits.hpp"
+ #include "Game/KillConfirmed.hpp"
++#include "Game/CaptureFlag.hpp"
++#include "Game/SearchDestroy.hpp"
+ #include "Game/Modes.hpp"
+ #include "Game/Movement.hpp"
+ #include "Game/Replay.hpp"
+@@ -281,6 +283,9 @@
+         std::array<u8, 2> gun_tier{0, 0};
+         // Domination (patches 2380-2419): the flag a bot has claimed, 0..2 or -1 for none.
+         int dom_flag = -1;
++        // Phase 0 Capture the Flag: flag carried (-1 none), captures and returns.
++        int ctf_flag = -1;
++        u16 ctf_caps = 0, ctf_returns = 0;
+         // Gun Game (patches 2540-2579): the ladder gun's index (0 the first pistol .. last the knife).
+         u8 gg_index = 0;
+         // Throwables round 2 (patches 2140-2179): one smoke and one flash each life, their own
+@@ -479,6 +484,9 @@
+     // Domination (Server/Modes.cpp): the flags' capture and score ticks, and how many flags a
+     // side holds right now (the tie break when the score is level).
+     void dom_tick(double now);
++    // Phase 0 Capture the Flag: flag pickup, drop, return and capture.
++    void ctf_tick(double now);
++    bool bomb_mode() const { return settings_.mode == Mode::SearchDestroy || (settings_.mode == Mode::TeamBattle && map_ && map_->rules.mission == Mission::Blast); }
+     int flags_held(Team t) const;
+     double dom_next_tick_ = 0;
+     double dom_last_tick_ = 0;   // previous dom_tick time: capture progress uses this, not next_tick_
