@@ -8,3 +8,7 @@
 *.obj
 *.pdb
 *.log
+
+# M4A1 V3 reference and generated outputs
+/ref/
+/game/assets/m4a1_v3/out/
