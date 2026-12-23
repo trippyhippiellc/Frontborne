@@ -177,7 +177,7 @@ prepared as `Get-Source.ps1` does and patched in order with `game/fork/patches`.
 ### Step B: V3 modular load and draw (patches 2563-2568)
 
 | Patch | File | Change |
-| --- | --- |
+| --- | --- | --- |
 | 2563 | `Shared/SF/Model.hpp` | declares `sf::load_v3_weapon(data, kit, config_key, error)` |
 | 2564 | `Shared/SF/Model.cpp` | composes the V3 view model: the `base` row of `kV3Modules`, then each slot's part from `placement_for_part` (its `kV3Sockets` socket) placed there; textures resolve in `bhw/sf_a_m4a1_v3/`; sockets `flame`, `cartridge`, `sight` come from the base module; first-person eye from the shipped M4A1 `.sfc` |
 | 2565 | `Client/Source/Game/World/GameWorld.hpp` | `v3_kit_for`, `v3_models_`, `v3_view_models_` |
