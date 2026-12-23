@@ -211,6 +211,44 @@ Start head: `0e813386fd88a5374f6e419816d415ca7fede2c9` (551 patches).
   1 failed`. The only failure is `every kCues WAV file exists` (generated audio is not produced
   by this workstream); both README patch-count checks pass.
 
+## Follow-up: MSVC zero-size array build blocker (main at `5decc43`)
+
+Austin's Windows build on `5decc43` applied all 556 patches and configured CMake with Visual
+Studio 17 2022. The MSVC compile then failed in `Shared\Game\GunsmithParts.hpp(122)`: `error
+C2466: cannot allocate an array of constant size 0` (from `Shared/Game/Modes.cpp` and
+`Shared/SF/Model.cpp`). GNU g++ accepts this as an extension; MSVC does not.
+
+- Cause: `data/gunsmith_parts.json` has `"mode_part_limits": {}`, so the generator wrote
+  `inline constexpr ModeLimitRow kModeLimits[] = {};` and `kModeLimitCount = 0`. An empty array
+  with a deduced bound is a zero-size array.
+- Fix in `tools/gunsmith/gen_gunsmith.py`: new `emit_array()` writes every row table. When the
+  table is empty it writes one zero placeholder row (`{},  // placeholder row: ...`) and the
+  count constant stays 0, so no code reads it (`Attachments.hpp` loops to `kModeLimitCount`).
+  All six row tables (slots, platforms, mode limits, parts, V3 sockets, V3 modules) use it. The
+  JSON and the meaning of the data are unchanged. Also fixed a latent generator bug on the
+  `kV3SkinPartId` line (`a(".." % x if cond else 0)` would call `a(0)` when the skin code is
+  missing; now the condition is inside the `%`); output is unchanged for the current data.
+- Regenerated `fork/devcontent/GunsmithParts.hpp`: one added line at line 123. The reconstructed
+  `Shared/Game/GunsmithParts.hpp` matches it byte for byte; `gen_gunsmith.py --check` passes
+  (`14 slots, 72 platforms, 50 parts, 17 V3 modules, 14 V3 sockets`).
+- Whole-tree scan on the reconstructed tree (patches applied, `tools/` included; `vendor/`
+  skipped): no other `[] = { }` array, no zero-size array declaration, no flexible array member,
+  no VLA, no `__attribute__`/`__typeof__`/`__builtin_`/`typeof`, no statement expressions, no
+  case ranges, no `__int128`. The only `#pragma clang` lines are in upstream
+  `Shared/Game/Replay.cpp` (MSVC ignores unknown pragmas). No fix needed.
+- Checks with GNU g++ 13.3 on the reconstructed tree (no clang++ installed here, no MSVC):
+  `Shared/Game/Modes.cpp` and `Shared/SF/Model.cpp` pass `-std=c++23 -pedantic-errors
+  -Werror=vla -fsyntax-only`; a TU that includes all 48 headers in `Shared/Game/` plus
+  `fork/online/Hosting.hpp` (49 headers; `LanDiscovery.hpp` is already in `Shared/Game/`)
+  passes the same flags; 32 of 32 `fork/*.cpp` pass the same syntax-only check
+  once the selftests get their own include paths; `v3kit_selftest` 3017/0 (built with
+  `-pedantic-errors`), `gunsmith_selftest` 71/0. A small test with the old `[] = {}` form fails
+  the same g++ flags with `error: zero-size array`, so the check catches this class of bug.
+- `fork/consistency_check.py` on the reconstructed tree: `335 checks, 1 failed` (only the kCues
+  WAV check, as before); gunsmith generator and header checks pass. Reconstruction `--check`:
+  `CHECK OK: 556 patches applied (555 written, 1 already applied); second run wrote 0 files`.
+- Not verified: the real MSVC compile. The next Windows build by Austin is the check.
+
 ## Exact commands and results (Linux cloud workspace)
 
 ```bash
