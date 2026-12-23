@@ -1,15 +1,26 @@
-// Frontborne performance budget guard (patches 1860-1899).
+// Frontborne performance budget guard (patches 1860-1899, telemetry 2600-2602).
 //
 // One header with the fixed caps the client already respects (pool sizes from Game/Feedback.hpp,
 // the match player count from Game/Rules.hpp), a tiny text cache (a string is rebuilt only when
-// its value changes) and the state of the F7 perf overlay. Plain values and std::string only, no
-// engine include, so the headless self-test builds on any machine:
+// its value changes), the state of the F7 perf overlay and the frame telemetry window used by
+// the overlay and the benchmark CSV log. Plain values and std::string only, no engine include,
+// so the headless self-tests build on any machine:
 //   g++ -std=c++23 -O2 -IShared fork/perf_selftest.cpp -o perf_selftest && ./perf_selftest
+//   g++ -std=c++23 -O2 -IShared tools/perf/telemetry_selftest.cpp -o telemetry_selftest && ./telemetry_selftest
 #pragma once
 
 #include "Game/Feedback.hpp"
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <psapi.h>
+#endif
+
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -174,5 +185,122 @@ struct Overlay {
         ping_ms = clamp_count(ping_now, kMaxCounterDisplay);
     }
 };
+
+// ── Frame telemetry (patches 2600-2602) ────────────────────────────────────────
+// A fixed-size ring of the last kTelemetrySamples frames. No allocation: arrays only. App::frame
+// calls frame() once per frame with the frame time, CPU work time (before the frame-limit sleep),
+// simulation time (world update) and network processing time (poll and flush). summary() sorts
+// one copy of the ring to give average FPS, 1% low FPS, p50/p95/p99 frame time and the section
+// means. It is meant to run once per second (overlay, benchmark CSV), not per frame.
+inline constexpr int kTelemetrySamples = 2048;
+
+struct Summary {
+    int samples = 0;
+    double span_ms = 0;     // sum of frame times in the ring
+    double fps = 0;         // sample count / span
+    double avg_ms = 0;      // mean frame time
+    double p50_ms = 0, p95_ms = 0, p99_ms = 0;
+    double low1_fps = 0;    // 1% low: 1000 / mean of the worst 1% frame times
+    double cpu_ms = 0;      // mean CPU frame work (before pacing sleep)
+    double sim_ms = 0;      // mean simulation update time
+    double net_ms = 0;      // mean network poll/flush time
+    double mem_mb = 0;      // process working set in MB (Windows; 0 where not available)
+};
+
+class Telemetry {
+public:
+    static constexpr int kSamples = kTelemetrySamples;
+
+    void clear() {
+        count_ = next_ = 0;
+        load_last_ms_ = load_total_ms_ = 0;
+        loads_ = 0;
+    }
+
+    // One client frame. Times are milliseconds; values are clamped to 0..60000.
+    void frame(double dt_ms, double cpu_ms, double sim_ms, double net_ms) {
+        dt_[next_] = float(clamp_ms(dt_ms));
+        cpu_[next_] = float(clamp_ms(cpu_ms));
+        sim_[next_] = float(clamp_ms(sim_ms));
+        net_[next_] = float(clamp_ms(net_ms));
+        next_ = (next_ + 1) % kSamples;
+        if (count_ < kSamples) ++count_;
+    }
+
+    // One completed map load (start of loading screen to world ready).
+    void loading(double ms) {
+        const double v = clamp_ms(ms);
+        load_last_ms_ = v;
+        load_total_ms_ += v;
+        ++loads_;
+    }
+
+    int samples() const { return count_; }
+    double last_loading_ms() const { return load_last_ms_; }
+    double total_loading_ms() const { return load_total_ms_; }
+    int loads() const { return loads_; }
+
+    Summary summary() const {
+        Summary s;
+        s.samples = count_;
+        if (count_ <= 0) return s;
+        std::array<float, kSamples> sorted{};
+        double sum_dt = 0, sum_cpu = 0, sum_sim = 0, sum_net = 0;
+        for (int i = 0; i < count_; ++i) {
+            sorted[i] = dt_[i];
+            sum_dt += dt_[i];
+            sum_cpu += cpu_[i];
+            sum_sim += sim_[i];
+            sum_net += net_[i];
+        }
+        s.span_ms = sum_dt;
+        s.fps = sum_dt > 0 ? double(count_) * 1000.0 / sum_dt : 0;
+        s.avg_ms = sum_dt / double(count_);
+        s.cpu_ms = sum_cpu / double(count_);
+        s.sim_ms = sum_sim / double(count_);
+        s.net_ms = sum_net / double(count_);
+        std::sort(sorted.begin(), sorted.begin() + count_);
+        s.p50_ms = percentile(sorted, count_, 0.50);
+        s.p95_ms = percentile(sorted, count_, 0.95);
+        s.p99_ms = percentile(sorted, count_, 0.99);
+        int worst = count_ / 100;
+        if (worst < 1) worst = 1;
+        double worst_sum = 0;
+        for (int i = count_ - worst; i < count_; ++i) worst_sum += sorted[i];
+        s.low1_fps = worst_sum > 0 ? 1000.0 * double(worst) / worst_sum : 0;
+        s.mem_mb = working_set_mb();
+        return s;
+    }
+
+    static double working_set_mb() {
+#if defined(_WIN32)
+        PROCESS_MEMORY_COUNTERS pmc{};
+        if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc) && pmc.WorkingSetSize > 0)
+            return double(pmc.WorkingSetSize) / (1024.0 * 1024.0);
+#endif
+        return 0.0;
+    }
+
+private:
+    static double clamp_ms(double v) { return v < 0 ? 0 : v > 60000 ? 60000 : v; }
+    // Nearest-rank percentile on an ascending array.
+    static double percentile(const std::array<float, kSamples>& a, int n, double p) {
+        int idx = int(p * double(n - 1) + 0.5);
+        if (idx < 0) idx = 0;
+        if (idx >= n) idx = n - 1;
+        return double(a[idx]);
+    }
+
+    std::array<float, kSamples> dt_{}, cpu_{}, sim_{}, net_{};
+    int count_ = 0, next_ = 0;
+    double load_last_ms_ = 0, load_total_ms_ = 0;
+    int loads_ = 0;
+};
+
+// The client's one telemetry window (header-only, no engine dependency).
+inline Telemetry& telemetry() {
+    static Telemetry t;
+    return t;
+}
 
 }  // namespace lsf::perf
