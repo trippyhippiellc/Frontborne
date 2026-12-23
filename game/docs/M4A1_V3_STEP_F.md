@@ -1,8 +1,9 @@
 # M4A1 V3 step F: weapon load/draw finding, data, kit save and kit message
 
-Date: 2026-12-23. Branch: `main`. Six evidence PNGs are committed at `docs/evidence/m4a1_v3/`
-(see the follow-up section at the end); the full-size 960x540 renders stay in the workspace
-only. Nothing else from the workspace was sent anywhere.
+Date: 2026-12-23. Branch: `main`. Five evidence PNGs (1440x810, 8-bit RGB, full colour) are
+committed at `docs/evidence/m4a1_v3/` (see the composed-model fix section at the end); the
+workspace-only module renders stay in the workspace only. Nothing else from the workspace was
+sent anywhere.
 
 ## A. Where the client loads and draws the weapon
 
@@ -216,8 +217,8 @@ not filtered by the M4A1-only V3 sanitize.
 | V3 kit selftest | `g++ -std=c++20 -O2 -Wall -Wextra -Werror -I game/fork/devcontent game/fork/v3kit_selftest.cpp` -> `3017 checks, 0 failed` |
 | Generator check | `python3 game/tools/gunsmith/gen_gunsmith.py --check` -> OK (50 parts, 17 v3 modules, 14 v3 sockets) |
 | Service tests | `cd game/service && python3 -m unittest test_gunsmith_v3 test_attachments` -> 13 tests, OK |
-| Fork apply | `Apply-Fork.py` on a fresh prepared tree (upstream + repo `Shared`, launcher, fork, devcontent, Home/online/transitions): exit 0, `Fork applied (526 files written)`, all 11 patched files equal this tree |
-| `git apply --check` in patch order | all 11 new patches (2563-2573) pass plain `git apply --check` and apply; 526 of 527 patch files pass sequentially (9 existing patches need `--unidiff-zero`; existing fork-source patch `2234-fork_transitions_Transitions.cpp.patch` fails git apply and is applied by Apply-Fork) |
+| Fork apply | `Apply-Fork.py` on the fork-prepared tree (upstream + repo `Shared`, launcher, fork, devcontent, Home/online/transitions): exit 0, `Fork applied (526 files written)`, all 11 patched files equal this tree |
+| `git apply --check`: bare upstream vs fork-prepared tree | **On a bare upstream `9c3c278` tree (no fork patches) only patches 2563, 2564 and 2567 apply** (`git apply --check`, exit 0). **Patches 2565, 2566, 2568, 2569, 2570, 2571, 2572 and 2573 do NOT apply to a bare upstream tree**: `git apply --check` fails with `patch does not apply` - they need the fork patches first. **Exact order: `Get-Source.ps1` (or `Apply-Fork.py`) first, then patches 2563-2573 in number order.** On the fork-prepared tree all 11 apply; 526 of 527 fork patch files pass plain `git apply` sequentially (9 existing patches need `--unidiff-zero`; existing `2234-fork_transitions_Transitions.cpp.patch` is applied by Apply-Fork) |
 | Syntax-only C++ | `g++ -std=c++23 -fsyntax-only` on Model.cpp, GameWorld.cpp, ModelStage.cpp, Session.cpp, SessionTvas.cpp, Match.cpp, Modes.cpp: exit 0 |
 | V3 packer | `python3 game/tools/m4a1_v3/pack_v3_sff.py --out /tmp/weapon_903.sff` -> 34 files, 17 LMA + 17 DDS, 24.49 MB, read-back OK |
 
@@ -233,14 +234,182 @@ not filtered by the M4A1-only V3 sanitize.
 - Skins: modules always use the baked atlas (GS182 finish).
 - Performance is not measured on the target hardware.
 
-### Evidence PNGs in git
+## Step F follow-up 2 (2026-12-23): composed-model defects fixed
 
-Six 480x270 PNGs (32-colour palette, 4-7 KB each) from the workspace renders:
-`docs/evidence/m4a1_v3/m4a1_v3_base.png` (`m4v3_base_side.png`), `m4a1_v3_fp.png`
-(`m4v3_fp_side.png`), `m4a1_v3_tp.png` (`m4v3_tp_side.png`), `m4a1_v3_icon.png`
-(`m4v3_icon_side.png`), `m4a1_v3_detail_optic.png` (`m4v3_optic_AT101_closeup.png`),
-`m4a1_v3_detail_reticle_cross.png` (`m4v3_reticle_CROSS_reticle.png`). The full-size
-renders stay in the workspace only.
+The 480x270 palette PNGs at `923a1de` were rejected because the composed model read
+wrong and the images were too small to judge. What was wrong, what changed, and the
+checks that now gate the build and the renders:
+
+### 1. Defects found and fixes
+
+1. **Grip tape read as a second magazine / detached grip.** `rear_grip_TAPE` (GS131) is 9
+   separate bands that were wider and longer than the pistol grip they wrap, so they
+   showed behind and below the grip as a ribbed second body. Fix in `m4v3_export.py`
+   (`compute_fit_maps`, `build_object(fit=...)`): each band is re-fitted to the grip body
+   (`Ergonomic_Pistol_Grip`): its X range becomes the grip body X range in the band's Z
+   slice +/- 2.0 mm, and its Y half-extent is scaled to cover all grip vertices in that
+   slice + 1.2 mm. The 9 bands now hug the grip, for example `FB TAPE Wrap` wrap
+   X[-132.0, -94.0] mm on grip X[-130.0, -96.0] mm; all 9 bands are recorded in the
+   manifest `assembly_checks.tape_fit_mm`. The source mesh in `ref/test1.blend` is not
+   edited (SHA-256 unchanged, see the checks table).
+2. **Underbarrel bracket floating below the handguard.** The handguard lower rail bottom
+   is at Y = -27.1 mm (teeth to -31.3 mm); the rail foot of `underbarrel_ANGLE` /
+   `underbarrel_VERT` topped out at -28.5 mm, about 1 mm of hidden overlap. Fix: move
+   `Socket_Underbarrel` up 5.0 mm: (75.1073, -13.3047, 0.0) -> (75.1073, -11.1588, 0.0)
+   in `m4v3_export.py` (`SOCKET_OVERRIDE`), `m4a1_v3_manifest.json`,
+   `game/data/gunsmith_parts_v3.json` and `GunsmithParts.hpp` `kV3Sockets`. The modules
+   keep their local geometry; the rail foot top is now at Y = -23.5 mm, 3.6 mm inside
+   the rail. Both underbarrel variants move with the socket.
+3. **"Thin rod" / "883 mm" / drawn twice.** The mesh log in section 4 shows no mesh
+   870-900 mm long, no mesh longer than 800 mm, and no mesh added twice. The longest
+   single mesh is the base `FB Finish M4_Dark_Steel` submesh `gun:M4V3_base`:
+   X[-322.0, +405.0] mm = 727.0 mm; it holds the buffer tube and the barrel chain as one
+   submesh, each source object once. The full kit is 919.5 mm long (X[-406.2, +513.3] mm).
+   The assembled dev assets `m4v3_fp.lma` / `m4v3_tp.lma` are one 919.6 mm mesh each; they
+   are not packed into `weapon_903.sff` and `load_v3_weapon` does not load them (only the
+   17 `kV3Modules` rows are packed and placed). The old `m4a1_v3_fp.png` / `m4a1_v3_tp.png`
+   were 480x270 side-on thumbnails of those assembled dev assets, not the socket
+   composition; together with the tape and underbarrel defects they read as one long
+   rod with loose parts. The new renders are built from the exported module LMAs placed
+   at `kV3Sockets` (same rule as `sf::load_v3_weapon`), not from the raw blend objects.
+
+### 2. Placement check (code, no rendering)
+
+`game/tools/m4a1_v3/v3_compose_check.py` (new) reads `GunsmithParts.hpp` (`kV3Sockets`,
+`kV3Modules`) and `gunsmith_parts_v3.json`, places all 17 module LMAs at their socket
+(socket + local vertices), and compares the placed bounding-box centre with the exported
+reference `world_bounds_file` (the source module vertices in the composed world after the
+fixes). Mesh pivot offset = local LMA bbox centre relative to its socket. Pass threshold
+0.05 mm; the largest delta here is 0.01 mm. Exit code 1 on a defect. `build_m4a1_v3.cmd`
+runs it and stops the build on failure.
+
+| Module | Slot | Socket | Socket position (file units) | Mesh pivot offset (mm) | Placed bbox centre (file units) | Placed bbox centre (mm) | Reference centre (mm) | Delta (mm) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `base` | receiver | `M4A1_ROOT` | (0.00, 0.00, 0.00) | (41.50, -53.35, 4.40) | (17.81, -22.90, 1.89) | (41.50, -53.35, 4.40) | (41.50, -53.36, 4.40) | (0.00, 0.01, -0.01) |
+| `magazine_LONG` | magazine | `Socket_Magazine` | (2.15, -22.75, 0.00) | (24.70, -83.50, 0.00) | (12.75, -58.58, 0.00) | (29.70, -136.50, 0.00) | (29.70, -136.50, 0.00) | (0.00, 0.00, 0.00) |
+| `magazine_SHORT` | magazine | `Socket_Magazine` | (2.15, -22.75, 0.00) | (7.20, -46.50, 0.00) | (5.23, -42.70, 0.00) | (12.20, -99.50, 0.00) | (12.20, -99.50, 0.00) | (-0.00, 0.00, 0.00) |
+| `muzzle_CAN` | muzzle | `Socket_Muzzle` | (191.42, 0.00, 0.00) | (10.65, 0.00, 0.00) | (195.99, 0.00, 0.00) | (456.65, 0.00, 0.00) | (456.65, 0.00, 0.00) | (0.00, 0.00, 0.00) |
+| `muzzle_VENT` | muzzle | `Socket_Muzzle` | (191.42, 0.00, 0.00) | (-16.35, 0.00, 0.00) | (184.40, 0.00, 0.00) | (429.65, 0.00, 0.00) | (429.64, 0.00, 0.00) | (0.01, 0.00, 0.00) |
+| `optic_AT101` | optic | `Socket_Optic` | (-18.03, 15.02, 0.00) | (0.00, 18.75, 1.25) | (-18.03, 23.07, 0.54) | (-42.00, 53.75, 1.25) | (-42.00, 53.75, 1.25) | (-0.00, -0.00, 0.00) |
+| `optic_AT102` | optic | `Socket_Optic` | (-18.03, 15.02, 0.00) | (0.00, 18.25, 0.00) | (-18.03, 22.85, 0.00) | (-42.00, 53.25, 0.00) | (-42.00, 53.25, 0.00) | (-0.00, -0.00, 0.00) |
+| `optic_AT103` | optic | `Socket_Optic` | (-18.03, 15.02, 0.00) | (-0.00, 15.75, 0.00) | (-18.03, 21.78, 0.00) | (-42.00, 50.75, 0.00) | (-42.00, 50.75, 0.00) | (-0.00, 0.00, 0.00) |
+| `rear_grip_TAPE` | rear_grip | `Socket_RearGrip` | (-44.64, -15.02, 0.00) | (-20.50, -59.63, 0.00) | (-53.43, -40.61, 0.00) | (-124.50, -94.63, 0.00) | (-124.49, -94.63, 0.00) | (-0.01, 0.01, 0.00) |
+| `reticle_CHEVRON` | reticle | `Socket_Reticle` | (-18.03, 24.89, 0.00) | (0.00, 0.00, 0.00) | (-18.03, 24.89, 0.00) | (-42.00, 58.00, 0.00) | (-42.01, 58.01, 0.00) | (0.01, -0.01, 0.00) |
+| `reticle_CIRCLE` | reticle | `Socket_Reticle` | (-18.03, 24.89, 0.00) | (0.00, -0.00, 0.00) | (-18.03, 24.89, 0.00) | (-42.00, 58.00, 0.00) | (-42.01, 57.99, 0.00) | (0.01, 0.01, 0.00) |
+| `reticle_CROSS` | reticle | `Socket_Reticle` | (-18.03, 24.89, 0.00) | (0.00, 0.00, 0.00) | (-18.03, 24.89, 0.00) | (-42.00, 58.00, 0.00) | (-42.01, 58.01, 0.00) | (0.01, -0.01, 0.00) |
+| `reticle_DOT` | reticle | `Socket_Reticle` | (-18.03, 24.89, 0.00) | (0.00, -0.00, 0.00) | (-18.03, 24.89, 0.00) | (-42.00, 58.00, 0.00) | (-42.01, 58.01, 0.00) | (0.01, -0.01, 0.00) |
+| `stock_FIELD` | stock | `Socket_Stock` | (-68.67, 0.43, 0.00) | (-156.29, -24.77, 0.00) | (-135.75, -10.20, 0.00) | (-316.29, -23.77, 0.00) | (-316.30, -23.77, 0.00) | (0.01, 0.00, 0.00) |
+| `stock_LIGHT` | stock | `Socket_Stock` | (-68.67, 0.43, 0.00) | (-140.29, -24.77, 0.00) | (-128.88, -10.20, 0.00) | (-300.29, -23.77, 0.00) | (-300.29, -23.77, 0.00) | (0.00, 0.00, 0.00) |
+| `underbarrel_ANGLE` | underbarrel | `Socket_Underbarrel` | (75.11, -11.16, 0.00) | (-1.67, -18.86, 0.00) | (74.39, -19.25, 0.00) | (173.33, -44.86, 0.00) | (173.33, -44.85, 0.00) | (-0.00, -0.01, 0.00) |
+| `underbarrel_VERT` | underbarrel | `Socket_Underbarrel` | (75.11, -11.16, 0.00) | (-0.21, -38.50, 0.00) | (75.02, -27.68, 0.00) | (174.79, -64.50, 0.00) | (174.78, -64.49, 0.00) | (0.00, -0.01, 0.00) |
+
+### 3. One variant per slot (composed kit log)
+
+`v3_compose_check.py --kit optic=AT103,reticle=CROSS` (the kit used in the renders):
+
+```
+kit: base, muzzle_CAN, magazine_LONG, stock_FIELD, underbarrel_ANGLE, rear_grip_TAPE, optic_AT103, reticle_CROSS
+  slot receiver     -> base
+  slot muzzle       -> muzzle_CAN
+  slot magazine     -> magazine_LONG
+  slot stock        -> stock_FIELD
+  slot underbarrel  -> underbarrel_ANGLE
+  slot rear_grip    -> rear_grip_TAPE
+  slot optic        -> optic_AT103
+  slot reticle      -> reticle_CROSS
+meshes added: 26 (base 8, parts 18); modules: 8
+```
+
+The check exits 1 (build stop) if a slot receives two parts, if a module is selected
+twice, if a mesh (source LMA, node, material) is added twice, if a kit module has no mesh,
+or if the placed centre of any module differs from the reference. The default preview kit
+(optic AT101, reticle DOT) passes the same check with 26 meshes.
+
+### 4. Mesh log: every mesh added, by source LMA and mesh name
+
+| Module | Source LMA | Mesh node (engine mesh) | Material | Tris | X span (mm) | Length (mm) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `base` | `m4v3_base.lma` | `M4V3_base` (`gun:M4V3_base`) | FB Finish M4_Gunmetal | 9728 | [-168.6, 403.0] | 571.6 |
+| `base` | `m4v3_base.lma` | `M4V3_base` (`gun:M4V3_base`) | FB Finish M4_Dark_Steel | 59704 | [-322.0, 405.0] | 727.0 |
+| `base` | `m4v3_base.lma` | `M4V3_base` (`gun:M4V3_base`) | M4_Markings | 2560 | [-117.5, 19.9] | 137.5 |
+| `base` | `m4v3_base.lma` | `M4V3_base` (`gun:M4V3_base`) | FB Finish M4_Anodized_Black | 14728 | [-171.9, 299.0] | 470.9 |
+| `base` | `m4v3_base.lma` | `M4V3_base` (`gun:M4V3_base`) | M4_Recess | 13884 | [-167.0, 290.5] | 457.5 |
+| `base` | `m4v3_base.lma` | `M4V3_base` (`gun:M4V3_base`) | FB Finish M4_Polymer | 6980 | [-161.6, -84.1] | 77.5 |
+| `base` | `m4v3_base.lma` | `M4V3_base` (`gun:M4V3_base`) | M4_Rubber | 1060 | [-163.4, -102.1] | 61.3 |
+| `base` | `m4v3_base.lma` | `M4V3_base` (`gun:M4V3_base`) | M4_Anodized_Black | 2240 | [-90.6, -30.4] | 60.3 |
+| `muzzle_CAN` | `m4v3_muzzle_CAN.lma` | `M4V3_muzzle_CAN` (`gun:M4V3_muzzle_CAN`) | FB Workshop Satin | 1904 | [409.0, 505.0] | 96.0 |
+| `muzzle_CAN` | `m4v3_muzzle_CAN.lma` | `M4V3_muzzle_CAN` (`gun:M4V3_muzzle_CAN`) | FB Workshop Traction | 1772 | [431.5, 513.3] | 81.8 |
+| `muzzle_CAN` | `m4v3_muzzle_CAN.lma` | `M4V3_muzzle_CAN` (`gun:M4V3_muzzle_CAN`) | FB Workshop Carbon | 956 | [400.0, 513.0] | 113.0 |
+| `magazine_LONG` | `m4v3_magazine_LONG.lma` | `M4V3_magazine_LONG` (`gun:M4V3_magazine_LONG`) | FB Workshop Carbon | 8972 | [-17.7, 64.1] | 81.7 |
+| `magazine_LONG` | `m4v3_magazine_LONG.lma` | `M4V3_magazine_LONG` (`gun:M4V3_magazine_LONG`) | FB Workshop Traction | 824 | [-14.2, 85.9] | 100.1 |
+| `magazine_LONG` | `m4v3_magazine_LONG.lma` | `M4V3_magazine_LONG` (`gun:M4V3_magazine_LONG`) | FB Finish New | 812 | [-26.5, 81.3] | 107.8 |
+| `stock_FIELD` | `m4v3_stock_FIELD.lma` | `M4V3_stock_FIELD` (`gun:M4V3_stock_FIELD`) | FB Finish New | 384 | [-398.9, -226.3] | 172.6 |
+| `stock_FIELD` | `m4v3_stock_FIELD.lma` | `M4V3_stock_FIELD` (`gun:M4V3_stock_FIELD`) | FB Workshop Carbon | 2268 | [-406.2, -250.0] | 156.3 |
+| `stock_FIELD` | `m4v3_stock_FIELD.lma` | `M4V3_stock_FIELD` (`gun:M4V3_stock_FIELD`) | FB Workshop Traction | 292 | [-405.0, -277.3] | 127.7 |
+| `underbarrel_ANGLE` | `m4v3_underbarrel_ANGLE.lma` | `M4V3_underbarrel_ANGLE` (`gun:M4V3_underbarrel_ANGLE`) | FB Workshop Satin | 216 | [151.0, 199.0] | 48.0 |
+| `underbarrel_ANGLE` | `m4v3_underbarrel_ANGLE.lma` | `M4V3_underbarrel_ANGLE` (`gun:M4V3_underbarrel_ANGLE`) | FB Workshop Carbon | 972 | [148.0, 201.0] | 53.0 |
+| `underbarrel_ANGLE` | `m4v3_underbarrel_ANGLE.lma` | `M4V3_underbarrel_ANGLE` (`gun:M4V3_underbarrel_ANGLE`) | FB Workshop Traction | 216 | [134.1, 194.7] | 60.6 |
+| `underbarrel_ANGLE` | `m4v3_underbarrel_ANGLE.lma` | `M4V3_underbarrel_ANGLE` (`gun:M4V3_underbarrel_ANGLE`) | FB Finish New | 160 | [124.1, 222.6] | 98.5 |
+| `rear_grip_TAPE` | `m4v3_rear_grip_TAPE.lma` | `M4V3_rear_grip_TAPE` (`gun:M4V3_rear_grip_TAPE`) | FB Workshop Traction | 2556 | [-155.0, -94.0] | 61.0 |
+| `optic_AT103` | `m4v3_optic_AT103.lma` | `M4V3_optic_AT103` (`gun:M4V3_optic_AT103`) | FB3 Graphite | 3440 | [-58.0, -26.0] | 32.0 |
+| `optic_AT103` | `m4v3_optic_AT103.lma` | `M4V3_optic_AT103` (`gun:M4V3_optic_AT103`) | FB3 Rubber | 1144 | [-56.0, -28.0] | 28.0 |
+| `optic_AT103` | `m4v3_optic_AT103.lma` | `M4V3_optic_AT103` (`gun:M4V3_optic_AT103`) | FB3 Edge | 3440 | [-53.8, -30.2] | 23.6 |
+| `reticle_CROSS` | `m4v3_reticle_CROSS.lma` | `M4V3_reticle_CROSS` (`gun:M4V3_reticle_CROSS`) | FB3 Illumination | 684 | [-42.0, -42.0] | 0.1 |
+
+- No mesh is 870-900 mm long and none is longer than 800 mm: the rod check passes.
+- Longest single mesh: `gun:M4V3_base` (`m4v3_base.lma`, `FB Finish M4_Dark_Steel`)
+  727.0 mm, X[-322.0, +405.0] mm. The `Shared/SF/Model.cpp` `add_geometry` makes one engine
+  mesh per LMA submesh, named `"gun:" + node name`; the 8 base submeshes are 8 material
+  parts of the one base node, not 8 copies.
+- Nothing is drawn twice: each module adds its own node once; no `(LMA, node, material)`
+  pair repeats.
+- The assembled dev assets `m4v3_fp.lma` / `m4v3_tp.lma` are one 919.6 mm mesh each; not
+  packed into `weapon_903.sff`, not loaded by `load_v3_weapon`.
+
+### 5. Re-export, new evidence renders, checks run here
+
+`m4v3_export.py` was re-run (exit 0, `source_unchanged True`); the manifest, data JSON and
+header were regenerated; `m4v3_render_composed.py` rendered the five PNGs.
+
+| Check | Result |
+| --- | --- |
+| Placement / slot / mesh check | `python3 game/tools/m4a1_v3/v3_compose_check.py` -> PASS: 17 modules placed, max delta 0.01 mm; one part per slot; no duplicate mesh |
+| Same check, render kit | `--kit optic=AT103,reticle=CROSS` -> PASS, 26 meshes (base 8, parts 18), 8 modules |
+| Export | `m4v3_export.py --src ref/test1.blend --out game/assets/m4a1_v3/out` -> exit 0, `source_unchanged True`, manifest `socket_overrides.Socket_Underbarrel = [75.1073, -11.1588, 0.0]`, `assembly_checks.tape_fit_mm` 9 bands |
+| Reference blend | `ref/test1.blend` SHA-256 `8150e62c30e8f9501cf10faafd741068ea389605084ccfc0b5a6635f67925cf0`, 580564 bytes (unchanged) |
+| Data mapping | `m4v3_gunsmith.py` -> 17 modules, mapped 17, new parts 1, errors 0 |
+| Generator check | `gen_gunsmith.py --check` -> header matches data (14 slots, 72 platforms, 50 parts, 17 v3 modules, 14 v3 sockets) |
+| V3 kit header selftest | `v3kit_selftest`: 3017 checks, 0 failed |
+| Service tests | `python3 -m unittest test_gunsmith_v3 test_attachments` -> 13 tests, OK (budgets 20,000 / 14,000 / 3,000, atlases 2048 / 1024 / 256 unchanged) |
+| Composed renders | 5 PNGs, 1440x810, mode RGB, 8-bit, no palette, dither off (flat background): base 236,761 B; full side 269,215 B; 3/4 356,151 B; FP 417,019 B; detail 513,124 B |
+
+### 6. Evidence PNGs in git
+
+Five 1440x810 PNGs, 8-bit RGB (Pillow mode RGB, no palette, full colour, about 0.24-0.51 MB
+each), rendered from the composed modules by `m4v3_render_composed.py` (new; reads the
+manifest, builds each module mesh from its LMA at its socket with the baked atlas, Cycles
+CPU, 24 samples, denoise, dither off, opens `ref/test1.blend` read-only for lights and World
+only):
+
+| File | View |
+| --- | --- |
+| `docs/evidence/m4a1_v3/m4a1_v3_base.png` | base receiver module GS101 alone, side ortho |
+| `docs/evidence/m4a1_v3/m4a1_v3_full_side.png` | full kit, side ortho, ortho width 0.99 m |
+| `docs/evidence/m4a1_v3/m4a1_v3_full_3q.png` | full kit, three-quarter view, 60 mm lens |
+| `docs/evidence/m4a1_v3/m4a1_v3_full_fp.png` | full kit, first-person framing, 33 mm lens, from the right shoulder behind the stock |
+| `docs/evidence/m4a1_v3/m4a1_v3_detail_grip_mag.png` | full kit, close-up of the pistol grip and magazine, ortho width 0.40 m |
+
+Kit (one module per slot): base GS101, muzzle AT204 (`muzzle_CAN`), magazine AT401
+(`magazine_LONG`), stock GS141 (`stock_FIELD`), underbarrel AT302 (`underbarrel_ANGLE`),
+rear grip GS131 (`rear_grip_TAPE`), optic AT103 (`optic_AT103`), reticle GS174
+(`reticle_CROSS`). AT103 is an open reflex frame, so the orange cross reticle is visible
+in the frame in the side, three-quarter and first-person views; the preview optic AT101 is
+a closed tube and hides the reticle from the side.
+
+The old 480x270 palette PNGs (`m4a1_v3_fp.png`, `m4a1_v3_tp.png`, `m4a1_v3_icon.png`,
+`m4a1_v3_detail_optic.png`, `m4a1_v3_detail_reticle_cross.png`) are deleted in the same
+commit; `m4a1_v3_base.png` is overwritten. The workspace-only module renders
+(`m4v3_*.png`) are not in git.
 
 ### Windows commands
 
@@ -251,9 +420,13 @@ cd game
 powershell -ExecutionPolicy Bypass -File .\Build-Frontborne.ps1
 ```
 
-`Build-Frontborne.ps1` runs `Get-Source.ps1` (fresh upstream + patches up to 2573) and builds
-`bin\Frontborne.exe` and `bin\FrontborneServer.exe` (Release, MSVC C++23). Export the V3
-assets if `game\assets\m4a1_v3\out` is empty, then pack them into the data folder:
+`Build-Frontborne.ps1` runs `Get-Source.ps1`, which unpacks upstream `9c3c278`, applies the
+fork (`Apply-Fork.py`: every patch in `game/fork/patches` in sorted order, i.e. the earlier
+fork patches first and then 2563-2573 in number order) and builds `bin\Frontborne.exe` and
+`bin\FrontborneServer.exe` (Release, MSVC C++23). Export the V3 assets if
+`game\assets\m4a1_v3\out` is empty, then pack them into the data folder. `build_m4a1_v3.cmd`
+runs the export, `m4v3_gunsmith.py`, `gen_gunsmith.py`, the compose check (stops the build
+on a placement defect or two parts in one slot) and the composed render:
 
 ```
 game\tools\m4a1_v3\build_m4a1_v3.cmd "C:\path\to\test1.blend"
