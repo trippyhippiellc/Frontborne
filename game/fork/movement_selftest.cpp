@@ -262,8 +262,8 @@ static void test_slide(const eng::CollisionMesh& flat, const eng::CollisionMesh&
                 double(start_v), double(distance), double(slide_time), double(lowest_eye), double(max_hull));
     check(started && ended && !s.sliding, "Ctrl while sprinting starts a slide that ends by itself");
     check(std::fabs(slide_time - kSlideSeconds) < 0.04f, "slide lasts 0.65 s");
-    check(distance > 360.0f && distance < 430.0f, "slide covers about 4 m (3.6-4.3 m) at M4A1 speed");
-    check(start_v > 850.0f && start_v <= kSlideMaxSpeed, "slide starts with the 1.32x boost (about 890 cm/s), under the 1500 cap");
+    check(distance > 330.0f && distance < 390.0f, "slide covers about 3.6 m (3.3-3.9 m) over 0.70 s at M4A1 speed");
+    check(start_v > 680.0f && start_v <= kSlideMaxSpeed, "slide starts at about 7 m/s (1.13x run, about 700 cm/s), under the 1500 cap");
     check(lowest_eye < kSlideEye + 2.0f && lowest_eye > kSlideEye - 1.0f, "slide brings the eye down to 82 cm");
     check(max_slide_amount > 0.95f, "slide view blend reaches full depth");
     check(hull_ok && std::fabs(max_hull - def.crouch_height) < 0.01f, "slide hull stays the crouch hull (141 cm) throughout: hitbox unchanged");
@@ -347,7 +347,7 @@ static void test_mantle() {
         float height;
         bool allowed;
     };
-    const Case cases[] = {{60.0f, true}, {100.0f, true}, {105.0f, true}, {46.0f, true}, {40.0f, false}, {106.0f, false}, {120.0f, false}, {300.0f, false}};
+    const Case cases[] = {{60.0f, true}, {100.0f, true}, {105.0f, true}, {46.0f, true}, {40.0f, false}, {120.0f, true}, {160.0f, true}, {161.0f, false}, {200.0f, false}, {300.0f, false}};
     for (const Case& tc : cases) {
         const eng::CollisionMesh mesh = ledge_world(tc.height);
         MoveState s;
@@ -361,7 +361,7 @@ static void test_mantle() {
             const std::string what = "mantle climbs a " + std::to_string(int(tc.height)) + " cm ledge (below the 105 cm limit)";
             check(mantled && !overlap && std::fabs(s.origin.y - tc.height) < 0.6f && std::fabs(s.origin.x - 305.75f) < 2.0f && s.on_ground && !s.mantling,
                   what.c_str());
-            check(dur > kMantleSeconds - 0.03f && dur < kMantleSeconds + 0.05f, "mantle takes about 0.28 s");
+            check(dur > kMantleSeconds - 0.03f && dur < kMantleSeconds + 0.05f, "mantle takes about 0.45 s");
         } else if (tc.height <= 45.0f) {
             check(!mantled && std::fabs(s.origin.y - tc.height) < 1.0f && s.origin.x > 290.0f, "a 40 cm step is walked up, not mantled");
         } else {
@@ -615,6 +615,83 @@ static void test_jump_and_landing(const eng::CollisionMesh& flat) {
     check(dip_wide > -2.6f && dip_wide < dip_jump, "the camera dip is capped (about 2.3 cm at the fastest landing)");
 }
 
+static void test_phase0_moves() {
+    std::printf("Phase 0 moves (prone 1.0 m/s and get up, wall jump once per wall, sprint hurdle):\n");
+    const MovementDef def;
+    const float dt = 1.0f / 64.0f, scale = 0.95f;
+    const eng::CollisionMesh flat = flat_world();
+    const eng::CollisionMesh wall = ledge_world(500.0f, 40.0f);
+    const eng::CollisionMesh low = ledge_world(60.0f);
+    {
+        MoveState s = stand_on(flat, def, {0, 0, -2500});
+        MoveCmd c;
+        c.forward = 1.0f;
+        simulate_move(s, c, dt, def, flat, scale);
+        c.buttons = proto::kButtonProne;
+        simulate_move(s, c, dt, def, flat, scale);
+        c.buttons = 0;
+        for (int k = 0; k < 80; ++k) simulate_move(s, c, dt, def, flat, scale);
+        const float eye_prone = eye_height(def, s.duck_amount, s.tuck_amount, s.slide_amount, s.prone_amount);
+        std::printf("    prone: speed %.1f cm/s, eye %.1f cm, hull %.1f cm\n", double(flat_speed(s.velocity)), double(eye_prone),
+                    double(hull_height(def, s.ducked, s.tucked)));
+        check(s.prone && std::fabs(flat_speed(s.velocity) - kProneSpeed) < 2.0f, "prone moves at 1.0 m/s (100 cm/s)");
+        check(std::fabs(eye_prone - kProneEye) < 0.6f, "prone eye settles at 45 cm");
+        check(std::fabs(hull_height(def, s.ducked, s.tucked) - def.crouch_height) < 0.01f, "prone keeps the crouch hull (no smaller hitbox)");
+        c.buttons = proto::kButtonProne;
+        simulate_move(s, c, dt, def, flat, scale);
+        c.buttons = 0;
+        for (int k = 0; k < 80; ++k) simulate_move(s, c, dt, def, flat, scale);
+        const float eye_up = eye_height(def, s.duck_amount, s.tuck_amount, s.slide_amount, s.prone_amount);
+        check(!s.prone && !s.ducked && std::fabs(eye_up - def.stand_eye) < 0.6f, "prone again gets up and the eye returns to standing");
+    }
+    {
+        MoveState s = stand_on(wall, def, {270, 0, 0});
+        s.origin = {280, 90, 0};
+        s.velocity = {0, 0, 0};
+        s.on_ground = false;
+        s.ducked = s.tucked = false;
+        MoveCmd c;
+        c.yaw = 90.0f;
+        c.forward = 1.0f;
+        c.buttons = proto::kButtonJump;
+        const MoveEvents ev = simulate_move(s, c, dt, def, wall, scale);
+        std::printf("    wall jump: jumped %s, velocity (%.0f, %.0f, %.0f), wall_jumped %s\n", ev.wall_jumped ? "yes" : "no",
+                    double(s.velocity.x), double(s.velocity.y), double(s.velocity.z), s.wall_jumped ? "yes" : "no");
+        check(ev.wall_jumped && s.wall_jumped && s.velocity.x < -150.0f && s.velocity.y > 300.0f, "wall jump pushes off the wall and up");
+        c.buttons = 0;
+        simulate_move(s, c, dt, def, wall, scale);
+        c.buttons = proto::kButtonJump;
+        const MoveEvents ev2 = simulate_move(s, c, dt, def, wall, scale);
+        check(!ev2.wall_jumped, "a second wall jump in the same airtime is refused (one per wall)");
+        c.buttons = 0;
+        bool landed = false;
+        for (int k = 0; k < 300 && !landed; ++k) { simulate_move(s, c, dt, def, wall, scale); landed = s.on_ground; }
+        check(landed && !s.wall_jumped, "landing clears the wall jump so the next wall can be used");
+    }
+    {
+        MoveState s = stand_on(low, def, {230, 0, 0});
+        MoveCmd c;
+        c.yaw = 90.0f;
+        c.forward = 1.0f;
+        c.buttons = u16(proto::kButtonSprint | proto::kButtonJump);
+        const MoveEvents ev = simulate_move(s, c, dt, def, low, scale);
+        const bool started = ev.hurdled && s.mantling && s.hurdling;
+        float dur = dt;
+        c.buttons = proto::kButtonSprint;
+        bool overlap = false;
+        while (s.mantling && dur < 2.0f) {
+            simulate_move(s, c, dt, def, low, scale);
+            if (low.box_overlaps(hull_center(def, s.origin, false), hull_half_extents(def, false))) overlap = true;
+            dur += dt;
+        }
+        std::printf("    hurdle: started %s, %.3f s, ends (%.1f, %.1f), overlap %s\n", started ? "yes" : "no", double(dur),
+                    double(s.origin.x), double(s.origin.y), overlap ? "YES" : "no");
+        check(started, "jump while sprinting at low cover starts a hurdle");
+        check(dur > kHurdleSeconds - 0.06f && dur < kHurdleSeconds + 0.08f, "hurdle clears low cover in about 0.28 s");
+        check(!overlap && s.on_ground && std::fabs(s.origin.y - 60.0f) < 0.6f && !s.mantling, "hurdle ends standing on top of the low cover without clipping");
+    }
+}
+
 int main() {
     std::printf("Frontborne movement self-test (Round 17: slide, mantle, tactical sprint, jump feel)\n\n");
     const eng::CollisionMesh flat = flat_world();
@@ -631,6 +708,8 @@ int main() {
     test_authority();
     std::printf("\n");
     test_jump_and_landing(flat);
+    std::printf("\n");
+    test_phase0_moves();
     std::printf("\nResult: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }
