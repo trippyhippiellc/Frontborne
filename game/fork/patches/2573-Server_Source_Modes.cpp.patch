@@ -1,0 +1,11 @@
+--- a/Server/Source/Modes.cpp
++++ b/Server/Source/Modes.cpp
+@@ -2147,7 +2147,7 @@
+         r.weapon = id;
+         r.clip = clip;
+         r.reserve = reserve;
+-        for (size_t i = 0; i < kAttachSlots && slot < kLoadoutSlots; ++i) r.attach[i] = p.attach[slot * kAttachSlots + i];
++        put_v3_rearm(p, slot, r.attach);
+         to_all(encode(r));
+     };
+     switch (item) {

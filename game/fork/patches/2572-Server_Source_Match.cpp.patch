@@ -1,0 +1,128 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -12,6 +12,7 @@
+ #include "Game/Training.hpp"
+ #include "Game/Wear.hpp"
+ #include "Game/VisionScan.hpp"
++#include "Game/V3Kits.hpp"
+ 
+ #include <algorithm>
+ #include <ctime>
+@@ -92,6 +93,68 @@
+ 
+ }  // namespace
+ 
++// ── M4A1 V3 kits (Game/V3Kits.hpp, fork) ─────────────────────────────────────────
++// Protocol 40's attach arrays already carry 14 part ids per loadout cell (kAttachWire =
++// kLoadoutSlots x 14; Rearm: 14). V3Kits.hpp's SpawnWire is the first three cells
++// (primary, sidearm, melee); the other cells are copied through untouched. The V3 kit is
++// the same record as a v3kit::KitMsg: the cell is encoded, read back and put into the
++// array. Only the M4A1 cell (kV3Platform) uses the V3 tables, so other guns' kits are
++// never filtered by the M4A1-only V3 sanitize.
++namespace {
++
++v3kit::Kit v3_cell_kit(const std::array<u16, kAttachWire>& wire, size_t cell) {
++    v3kit::SpawnWire w{};
++    for (size_t i = 0; i < v3kit::kSpawnWire && i < kAttachWire; ++i) w[i] = wire[i];
++    return v3kit::kit_from_spawn(w, cell);
++}
++
++void v3_put_cell_kit(std::array<u16, kAttachWire>& wire, size_t cell, const v3kit::Kit& kit) {
++    v3kit::SpawnWire w{};
++    for (size_t i = 0; i < v3kit::kSpawnWire && i < kAttachWire; ++i) w[i] = wire[i];
++    v3kit::put_kit_in_spawn(w, cell, kit);
++    for (size_t i = 0; i < v3kit::kSpawnWire && i < kAttachWire; ++i) wire[i] = w[i];
++}
++
++}  // namespace
++
++v3kit::KitMsg Match::v3_kit_msg(const Player& p, size_t cell) const {
++    v3kit::KitMsg msg;
++    msg.player = p.id;
++    msg.cell = u8(std::min<size_t>(cell, v3kit::kKitCells - 1));
++    msg.weapon = cell < kLoadoutSlots ? p.loadout[cell] : kNoWeapon;
++    msg.attach = v3_cell_kit(p.attach, msg.cell);
++    return msg;
++}
++
++void Match::put_v3_kits(const Player& p, std::array<u16, kAttachWire>& wire) const {
++    for (size_t cell = 0; cell < v3kit::kKitCells && cell < kLoadoutSlots; ++cell) {
++        const WeaponDef* w = weapon(p.loadout[cell]);
++        if (!w || w->model != v3kit::kV3Platform) continue;
++        const v3kit::KitMsg msg = v3_kit_msg(p, cell);
++        std::uint8_t buf[v3kit::kKitMsgBytes];
++        v3kit::encode_kit_msg(msg, buf);
++        v3kit::KitMsg back;
++        if (v3kit::decode_kit_msg(buf, sizeof(buf), back)) v3_put_cell_kit(wire, back.cell, back.attach);
++    }
++}
++
++void Match::put_v3_rearm(const Player& p, size_t slot, std::array<u16, kAttachSlots>& attach) const {
++    attach.fill(0);
++    if (slot >= kLoadoutSlots) return;
++    const WeaponDef* w = weapon(p.loadout[slot]);
++    if (slot < v3kit::kKitCells && w && w->model == v3kit::kV3Platform) {
++        const v3kit::KitMsg msg = v3_kit_msg(p, slot);
++        std::uint8_t buf[v3kit::kKitMsgBytes];
++        v3kit::encode_kit_msg(msg, buf);
++        v3kit::KitMsg back;
++        if (v3kit::decode_kit_msg(buf, sizeof(buf), back)) {
++            attach = back.attach;
++            return;
++        }
++    }
++    for (size_t i = 0; i < kAttachSlots; ++i) attach[i] = p.attach[slot * kAttachSlots + i];
++}
++
+ void Match::take_account(Player& p, const Account& a) const {
+     const u64 now = server_.reward_now();
+     // A broken gun stays at home: the starter's takes its slot (Game/Wear.hpp).
+@@ -130,6 +193,8 @@
+         sanitize_kit(*w, kit, gunsmith_part_limit(settings_.mode));
+         kit_to_wire(kit, p.attach, s);
+     }
++    // M4A1 V3 kit: the same cell as a v3kit::KitMsg in protocol 40's attach array (V3Kits.hpp).
++    put_v3_kits(p, p.attach);
+     // Camos and the operator look (patches 1060-1099): the chosen camo of each carried gun, kept per cell.
+     p.camo.fill(0);
+     for (size_t s = 0; s < kLoadoutSlots; ++s) {
+@@ -258,6 +323,7 @@
+         mp.force = p.force;
+         mp.loadout = p.loadout;
+         mp.attach = p.attach;
++        put_v3_kits(p, mp.attach);
+         mp.camo = p.camo;
+         mp.look = p.operator_look;
+         mp.xp = p.shown_xp;
+@@ -502,6 +568,7 @@
+     s.force = p.force;
+     s.loadout = p.own_loadout;
+     s.attach = p.attach;
++    put_v3_kits(p, s.attach);
+     s.camo = p.camo;
+     s.look = p.operator_look;
+     s.health = kMaxHealth;
+@@ -926,6 +993,7 @@
+                 r.weapon = next;
+                 r.clip = p.clip[0];
+                 r.reserve = p.reserve[0];
++                put_v3_rearm(p, 0, r.attach);
+                 to_all(encode(r));
+                 p.training_use_at = now + 0.35;
+             }
+@@ -2918,6 +2986,7 @@
+     Rearm r;
+     r.player = p.id;
+     r.slot = u8(slot);
++    put_v3_rearm(p, size_t(slot), r.attach);
+     to_all(encode(r));
+     mode_dirty_ = true;
+ }
+@@ -2949,6 +3018,7 @@
+     r.slot = u8(slot);
+     r.weapon = u16(taken.who);
+     r.clip = p.clip[size_t(slot)], r.reserve = p.reserve[size_t(slot)];
++    put_v3_rearm(p, size_t(slot), r.attach);
+     to_all(encode(r));
+     mode_dirty_ = true;
+ }

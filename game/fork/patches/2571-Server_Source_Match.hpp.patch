@@ -1,0 +1,22 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -16,6 +16,7 @@
+ 
+ #include "Game/Domination.hpp"
+ #include "Game/GunGame.hpp"
++#include "Game/V3Kits.hpp"
+ #include "Game/KillConfirmed.hpp"
+ #include "Game/Modes.hpp"
+ #include "Game/Movement.hpp"
+@@ -347,6 +348,11 @@
+     void take_account(Player& p, const Account& a) const;
+     // The gun in a cell as the attachments he carries make it (a copy of its WeaponDef).
+     WeaponDef effective_weapon(const Player& p, size_t slot) const;
++    // M4A1 V3 kits (Game/V3Kits.hpp, fork): a cell's kit as a v3kit::KitMsg record in the
++    // protocol 40 attach arrays: whole kit cell in Spawn/MatchPlayer, one cell in Rearm.
++    v3kit::KitMsg v3_kit_msg(const Player& p, size_t cell) const;
++    void put_v3_kits(const Player& p, std::array<u16, kAttachWire>& wire) const;
++    void put_v3_rearm(const Player& p, size_t slot, std::array<u16, kAttachSlots>& attach) const;
+     // A soldier's feet as he reports them (or a bot's as moved here): a landing from higher than
+     // kFallSafe hurts, less with parts that take falling damage off (Game/Items.hpp fall_damage).
+     void track_fall(Player& p, const eng::Vec3& feet, bool on_ground, bool on_ladder, double now);
