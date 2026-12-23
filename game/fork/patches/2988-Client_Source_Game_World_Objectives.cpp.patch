@@ -78,7 +78,7 @@
              }
 +            case Objective::CtfFlag: {
 +                const VanU32 ink = Team(o.team) == Team::Red ? ui::col(pal.red) : ui::col(pal.blue);
-+                mark(o.at, ink, "\u0001");
++                mark(o.at, ink, "F");
 +                break;
 +            }
              case Objective::DogTag: {
