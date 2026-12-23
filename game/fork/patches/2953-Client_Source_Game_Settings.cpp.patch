@@ -1,0 +1,16 @@
+--- a/Client/Source/Game/Settings.cpp
++++ b/Client/Source/Game/Settings.cpp
+@@ -274,7 +274,12 @@
+     eng::ConfigFile cfg;
+     std::string err;
+     if (!eng::ConfigFile::parse(*text, cfg, &err)) {
+-        LOG_WARN("settings.cfg: %s", err.c_str());
++        // Keep the damaged file beside the good one and start from defaults, so the next save
++        // never destroys the only copy, and this is not treated as a first run.
++        LOG_WARN("settings.cfg: %s (defaults restored, copy kept as .bad)", err.c_str());
++        const std::filesystem::path bad = file().concat(".bad");
++        if (!eng::fs::write_text_file(bad, *text)) LOG_WARN("settings.cfg: could not write %s", bad.string().c_str());
++        first_run = false;
+         return;
+     }
+     const eng::ConfigSection& r = cfg.root();

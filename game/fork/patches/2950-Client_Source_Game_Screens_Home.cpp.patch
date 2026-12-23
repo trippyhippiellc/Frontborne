@@ -1,0 +1,100 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -253,6 +253,10 @@
+     st.home_br = false;
+     st.home_play = 0;
+     st.home_account = 0;
++    st.home_kit_open = 0;
++    st.home_custom_open = 0;
++    st.home_custom_sel = 0;
++    st.home_custom_camo = 0;
+ }
+ 
+ void start_quick_play(App& app, Mode mode, u8 max_players, u8 bot_skill, u8 view_mode) {
+@@ -478,9 +482,11 @@
+ 
+     text(dl, font_bold(), lay::kFontSmall, x + lay::kPad, y + g.label_squad_y, col(p.text_dim), "SQUAD");
+     if (chip("##br_solo", g.squad[0].x, g.squad[0].y, g.squad[0].w, g.squad[0].h, "SOLO", nullptr, st.home_br_squad == 0)) st.home_br_squad = 0;
+-    if (chip("##br_duo", g.squad[1].x, g.squad[1].y, g.squad[1].w, g.squad[1].h, "DUO", "2", st.home_br_squad == 1)) st.home_br_squad = 1;
+-    if (chip("##br_trio", g.squad[2].x, g.squad[2].y, g.squad[2].w, g.squad[2].h, "TRIO", "3", st.home_br_squad == 2)) st.home_br_squad = 2;
+-    if (chip("##br_squad", g.squad[3].x, g.squad[3].y, g.squad[3].w, g.squad[3].h, "SQUAD", "4", st.home_br_squad == 3)) st.home_br_squad = 3;
++    // Duo, Trio and Squad are not in the game yet: shown, but not selectable.
++    st.home_br_squad = 0;
++    (void)chip("##br_duo", g.squad[1].x, g.squad[1].y, g.squad[1].w, g.squad[1].h, "DUO", "SOON", false, false);
++    (void)chip("##br_trio", g.squad[2].x, g.squad[2].y, g.squad[2].w, g.squad[2].h, "TRIO", "SOON", false, false);
++    (void)chip("##br_squad", g.squad[3].x, g.squad[3].y, g.squad[3].w, g.squad[3].h, "SQUAD", "SOON", false, false);
+ 
+     // Participants and match length come from the map's BR config (br_maps.cfg).
+     const BrConfig brc = br_load_config("");
+@@ -511,7 +517,7 @@
+     text(dl, font_bold(), lay::kFontSmall + 1, q.x + q.w * 0.5f, q.y + 306, col(p.gold_bright),
+          eng::str::format("SOLO  /  %d PLAYERS  /  BOTS FILL", brc.participants).c_str(), Align::Center);
+     if (br_searching && chip("##br_cancel_queue", g.cancel.x, g.cancel.y, g.cancel.w, g.cancel.h, "CANCEL", nullptr, false, true, 0)) s.ranked_queue_cancel();
+-    if (play_button("##br_play", g.play.x, g.play.y, g.play.w, g.play.h, br_searching ? "SEARCHING" : "PLAY", st.home_br_ranked == 0 || br_online)) {
++    if (play_button("##br_play", g.play.x, g.play.y, g.play.w, g.play.h, br_searching ? "SEARCHING" : "PLAY", !br_searching && (st.home_br_ranked == 0 || br_online))) {
+         if (st.home_br_ranked == 1) {
+             const u64 sid = ranked_pick_server(app);
+             s.ranked_queue_join(sid, sid == 0 && s.tv.ranked_dev_bots, "br");
+@@ -1121,16 +1127,6 @@
+     Session& s = app.session();
+ 
+     const Palette& p = pal();
+-    if (VanGui::IsKeyPressed(VanGuiKey_Escape)) {
+-        if (st.home_custom_open) {
+-            st.home_custom_open = 0;
+-            st.home_custom_sel = 0;
+-            st.home_custom_camo = 0;
+-        } else if (st.home_kit_open) st.home_kit_open = 0;
+-        else st.home_account = 0;
+-        back_sound();
+-        return;
+-    }
+     const lay::Rect pn = lay::panel();
+     const float x = pn.x, y = pn.y, w = pn.w, h = pn.h;
+     const u32 tab = st.home_account == 1 ? 0 : st.home_account == 2 ? 1 : 2;
+@@ -1208,7 +1204,7 @@
+                 }
+                 ++shown;
+             }
+-            if (shown == 0) text(dl, font_body(), lay::kFontSmall, x + lay::kPad, y + g.label_ch_y + 24, col(p.text_dim), "Loading challenges...");
++            if (shown == 0) text(dl, font_body(), lay::kFontSmall, x + lay::kPad, y + g.label_ch_y + 24, col(p.text_dim), "No daily challenges right now.");
+         }
+         // 3D soldier viewer.
+         preview_box(app, dl, g.preview.x, g.preview.y, g.preview.w, g.preview.h, soldier_pic(app), soldier_busy(app), "NO SOLDIER MODEL");
+@@ -1420,7 +1416,7 @@
+         text(dl, font_display(), 30, x + 58, fy + 14, col(VanVec4(0.055f, 0.065f, 0.075f, 1.0f)), "PLAY");
+         dl->AddLine(stage(x + 250, fy + 24), stage(x + 262, fy + 31), col(VanVec4(0.055f, 0.065f, 0.075f, 1.0f)), px(2.4f));
+         dl->AddLine(stage(x + 262, fy + 31), stage(x + 250, fy + 38), col(VanVec4(0.055f, 0.065f, 0.075f, 1.0f)), px(2.4f));
+-        text(dl, font_bold(), lay::kFontSmall, x + 32, fy + 78, col(p.text_mute), "5 MODES   /   FIRST & THIRD PERSON   /   BOTS FILL SEATS");
++        text(dl, font_bold(), lay::kFontSmall, x + 32, fy + 78, col(p.text_mute), "7 MODES   /   FIRST & THIRD PERSON   /   BOTS FILL SEATS");
+     } else {
+         icon(dl, ic, x + w - 92.0f, y + 84.0f, 38.0f, col(mix(p.text_dim, p.gold_bright, warm)), 2.6f);
+         text(dl, font_bold(), lay::kFontKicker, x + 32, y + 36, col(mix(p.gold, p.gold_bright, warm)), kicker);
+@@ -1439,6 +1435,27 @@
+     ScreenState& st = app.state();
+     Session& s = app.session();
+     const Palette& p = pal();
++    // Escape / controller B: close the top Home layer, in order. Modal windows and text
++    // fields keep Escape for themselves.
++    const bool home_modal = st.settings_open || st.touch_arrange || st.credits_open || st.clan_open ||
++                            st.emblem_open || st.rewards_open || st.social_open || st.card_open ||
++                            st.staff_open || st.report_open || st.vote_open || st.confirm_quit ||
++                            VanGui::GetIO().WantTextInput;
++    if (!home_modal && VanGui::IsKeyPressed(VanGuiKey_Escape)) {
++        bool closed = true;
++        if (st.home_account != 0 && st.home_custom_open) {
++            st.home_custom_open = 0;
++            st.home_custom_sel = 0;
++            st.home_custom_camo = 0;
++        } else if (st.home_account != 0 && st.home_kit_open) st.home_kit_open = 0;
++        else if (st.home_account != 0) st.home_account = 0;
++        else if (st.home_ranked) st.home_ranked = false;
++        else if (st.home_social != 0) st.home_social = 0;
++        else if (st.home_br) st.home_br = false;
++        else if (st.home_play != 0) st.home_play = 0;
++        else closed = false;
++        if (closed) return;
++    }
+     if (!s.dev_profile() && s.tv.signed_in) {
+         s.request_ranked_profile();
+         s.request_account_profile();

@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/Screens/Transitions.cpp
++++ b/Client/Source/Game/Screens/Transitions.cpp
+@@ -306,6 +306,7 @@
+     if (!st.joining || s.content) return false;
+     if (app.window().input().key_pressed(VK_ESCAPE)) {
+         s.disconnect("cancelled");
++        s.ev_refused = false;
+         st.joining = false;
+         if (st.join_toast) ui::resolve(st.join_toast, false, "Cancelled."), st.join_toast = 0;
+         return false;

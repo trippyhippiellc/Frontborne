@@ -1,0 +1,74 @@
+--- a/Shared/Game/DevContent.cpp
++++ b/Shared/Game/DevContent.cpp
+@@ -269,6 +269,8 @@
+                 s.weapon_override_code[lower(base->code)] = idx;
+                 s.weapon_override_id[base->id] = idx;
+             } else if (!w.code.empty()) {
++                if (s.weapon_by_code.count(lower(w.code)))
++                    LOG_WARN("Dev Console: duplicate dev weapon code '%s'; the later entry wins", w.code.c_str());
+                 s.weapon_by_code[lower(w.code)] = idx;
+             }
+             s.weapons.push_back(std::move(w));
+@@ -290,6 +292,10 @@
+             const std::string replace = o["replace"].str();
+             const std::string force_key = !o["force"].str().empty() ? o["force"].str() : o["art"].str();
+             const ForceDef* base = base_force_by(replace.empty() ? force_key : replace);
++            if (!o["replace"].str().empty() && !base)
++                LOG_WARN("Dev Console: character '%s' replaces unknown force '%s'", o["name"].str().c_str(), replace.c_str());
++            else if (replace.empty() && !force_key.empty() && !base)
++                LOG_WARN("Dev Console: character '%s' names unknown base force '%s'", o["name"].str().c_str(), force_key.c_str());
+             PackForce f;
+             f.pack = "dev";
+             f.code = o["code"].str().empty() ? "x:dev:" + lower(o["name"].str()) : o["code"].str();
+@@ -326,8 +332,24 @@
+ 
+     // ── Props ──────────────────────────────────────────────────────────────────
+     if (root.has("props") && root["props"].is_array()) {
+-        for (const eng::json::Value& o : root["props"].elements())
+-            if (o.is_object()) s.props.push_back(prop_from_json(o));
++        const std::vector<std::string> known_behaviours = prop_behaviours();
++        for (const eng::json::Value& o : root["props"].elements()) {
++            if (!o.is_object()) continue;
++            Prop p = prop_from_json(o);
++            if (std::find(known_behaviours.begin(), known_behaviours.end(), p.behaviour) == known_behaviours.end()) {
++                LOG_WARN("Dev Console: prop %s has unknown behaviour '%s'; using static", p.id.c_str(), p.behaviour.c_str());
++                p.behaviour = "static";
++            }
++            const bool spawns = p.behaviour == "weapon_spawn" || p.behaviour == "pickup";
++            if (spawns) {
++                if (p.weapon.empty()) {
++                    LOG_WARN("Dev Console: prop %s (%s) has no weapon code", p.id.c_str(), p.behaviour.c_str());
++                } else if (!weapon_by_code(p.weapon)) {
++                    LOG_WARN("Dev Console: prop %s (%s) names unknown weapon code '%s'", p.id.c_str(), p.behaviour.c_str(), p.weapon.c_str());
++                }
++            }
++            s.props.push_back(std::move(p));
++        }
+     }
+     s.loaded = true;
+     LOG_INFO("Dev Console: registry %s (%zu weapons, %zu characters, %zu props, layer %s)", registry.string().c_str(),
+@@ -452,9 +474,14 @@
+     if (!bytes) return false;
+     eng::json::Value root;
+     if (!eng::json::parse(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()), root) || !root.is_object()) return false;
++    if (!root.has("props") || !root["props"].is_array()) root["props"] = eng::json::Value::array();
++    eng::json::Value& list = root["props"];
++    std::string existing_name;
++    for (eng::json::Value& e : list.elements_mut())
++        if (e.is_object() && e["id"].str() == p.id && !e["name"].str().empty()) existing_name = e["name"].str();
+     eng::json::Value obj = eng::json::Value::object();
+     obj["id"] = p.id;
+-    obj["name"] = p.id;
++    obj["name"] = existing_name.empty() ? p.id : existing_name;
+     obj["label"] = p.label;
+     obj["type"] = std::string("prop");
+     obj["map"] = p.map;
+@@ -466,8 +493,6 @@
+     obj["z"] = double(p.z);
+     obj["yaw"] = double(p.yaw);
+     obj["scale"] = double(p.scale);
+-    if (!root.has("props") || !root["props"].is_array()) root["props"] = eng::json::Value::array();
+-    eng::json::Value& list = root["props"];
+     bool replaced = false;
+     for (eng::json::Value& e : list.elements_mut()) {
+         if (e.is_object() && e["id"].str() == p.id) {

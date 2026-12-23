@@ -1,0 +1,20 @@
+--- a/Client/Source/Game/Screens/Options.cpp
++++ b/Client/Source/Game/Screens/Options.cpp
+@@ -892,7 +892,7 @@
+ // Every gameplay key in one place (Controls > Keybinds): each action's name and its key, all
+ // Action in two columns. Clicking a key plate waits for the new key; a key in use is swapped with
+ // the action that had it and the swap is said in the line under the heading. RESTORE DEFAULT
+-// KEYBINDS puts the keys alone back, as the game first has them. Controller buttons stay fixed.
++// KEYBINDS puts the keys alone back, as the game first has them. Controller buttons are set on the Controller page.
+ void keybinds_page(App& app, Settings& e, float L0, float L1, float R0, float R1, float y) {
+     ScreenState& st = app.state();
+     const int count = int(Action::Count);
+@@ -903,7 +903,7 @@
+         g_bind_note = "Keybinds restored to their defaults.";
+         g_bind_note_until = app.now() + 3.0;
+     }
+-    note(L0 + 130, y + 2, R1 - 202, "Controller bindings are fixed for now.");
++    note(L0 + 130, y + 2, R1 - 202, "Controller buttons are set on the Controller page.");
+     if (app.now() < g_bind_note_until && !g_bind_note.empty())
+         ui::text_at(L0, y + 21, R1, y + 35, g_bind_note, VAN_COL32(255, 220, 90, 255), ui::Align::Left, true, 11.0f);
+     else

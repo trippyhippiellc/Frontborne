@@ -1,0 +1,41 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -240,6 +240,7 @@
+         }
+         boot_progress_ = p;
+     };
++    try {
+     step(0.05f, "Opening the lobby archives");
+     data_.library(sf::Pack::Lobby);
+     step(0.15f, "Reading the interface");
+@@ -275,6 +276,15 @@
+         notice_ = std::move(clean);
+     }
+     step(1.0f, "Ready");
++    } catch (const std::exception& e) {
++        LOG_ERROR("Boot failed: %s", e.what());
++        std::lock_guard lock(boot_mutex_);
++        boot_status_ = std::string("Boot failed: ") + e.what();
++    } catch (...) {
++        LOG_ERROR("Boot failed: unknown error");
++        std::lock_guard lock(boot_mutex_);
++        boot_status_ = "Boot failed: unknown error";
++    }
+     boot_done_ = true;
+ }
+ 
+@@ -891,8 +901,12 @@
+         st.password.clear(), st.password2.clear();   // never kept once sent (ID-1)
+         const std::string who = s.tv.code_name.empty() ? s.tv.username : s.tv.code_name;
+         if (st.sign_in_toast) ui::resolve(st.sign_in_toast, true, who.empty() ? std::string("Signed in.") : "Signed in as " + who + "."), st.sign_in_toast = 0;
+-        if (settings_.remember && !st.account.empty()) {
+-            settings_.account = st.account;
++        if (settings_.remember) {
++            if (!st.account.empty()) settings_.account = st.account;
++            else if (!s.tv.username.empty()) settings_.account = s.tv.username;
++            save_settings();
++        } else if (!settings_.account.empty()) {
++            settings_.account.clear();
+             save_settings();
+         }
+         if (s.tv.must_change) st.change_password_open = true;   // ID-12: a staff reset's temporary password
