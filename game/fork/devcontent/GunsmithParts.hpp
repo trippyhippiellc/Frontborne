@@ -188,7 +188,7 @@ inline constexpr PartRow kParts[] = {
     {7171, "GS171", "Circle Dot Reticle", 10, 0x400ull, 0x0ull, "gs_reticle_m4_circle_dot", 60, 0, 0xFFF0D070u, true, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
     {7172, "GS172", "Chevron Reticle", 10, 0x400ull, 0x0ull, "gs_reticle_m4_chevron", 60, 0, 0xFF62C7E8u, false, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
     {7173, "GS173", "Mil-Dot Reticle", 10, 0x400ull, 0x0ull, "gs_reticle_m4_mil_dot", 80, 0, 0xFF8FE36Au, false, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
-    {7181, "GS181", "Matte Black Skin", 12, 0x400ull, 0x0ull, "gs_skin_m4_matte_black", 80, 0, 0xFF2E343Eu, false, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
+    {7181, "GS181", "Matte Black Skin", 12, 0x400ull, 0x0ull, "gs_skin_m4_matte_black", 80, 0, 0xFF2E343Eu, true, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
     {7182, "GS182", "Desert Tan Skin", 12, 0x400ull, 0x0ull, "gs_skin_m4_desert_tan", 80, 0, 0xFFC2A878u, false, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
     {7183, "GS183", "Urban Digital Skin", 12, 0x400ull, 0x0ull, "gs_skin_m4_urban_digital", 120, 0, 0xFF6B7380u, false, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
     {7191, "GS191", "Gold Tag Charm", 13, 0x400ull, 0x0ull, "gs_charm_m4_gold_tag", 100, 0, 0xFFE8B84Au, false, true, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, "", "", 0},
