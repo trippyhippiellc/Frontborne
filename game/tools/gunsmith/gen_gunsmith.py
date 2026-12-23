@@ -89,8 +89,11 @@ def validate(data):
                 float(v)
             except (TypeError, ValueError):
                 errs.append(tag + ": stat %s is not a number" % k)
-        if cosmetic.get(p.get("slot"), False) and any(abs(float(ch.get(k, 0))) > 1e-9 for k in STATS):
-            errs.append(tag + ": cosmetic slot part must not change stats")
+        # Phase 0: every part is a trade (helps one stat, costs another). No zero-change parts,
+        # no all-positive parts, and no cosmetic slot exempt from stats.
+        vals = [float(ch.get(k, 0)) for k in STATS]
+        if not any(v > 1e-9 for v in vals) or not any(v < -1e-9 for v in vals):
+            errs.append(tag + ": part must be a trade (needs one positive and one negative stat change)")
         for k in ("price", "unlock_level", "id"):
             if not isinstance(p.get(k, 0), int):
                 errs.append(tag + ": %s must be an integer" % k)
