@@ -1,0 +1,105 @@
+--- a/Client/Source/Game/App.cpp
++++ b/Client/Source/Game/App.cpp
+@@ -33,6 +33,7 @@
+ #include <algorithm>
+ #include <bit>
+ #include <cmath>
++#include <cstdio>
+ #include <cstdlib>
+ 
+ namespace lsf {
+@@ -41,6 +42,34 @@
+ std::filesystem::path cache_directory();
+ ListedServer direct_server(const ServerEntry& e);
+ 
++namespace {
++// Perf telemetry CSV (patches 2600-2602): while FRONTBORNE_PERF_LOG names a file, one row per
++// second of app time with FPS, frame-time percentiles, 1% low, CPU/sim/network millisecond
++// means, last map load time and working set. Off (one null check per frame) when unset.
++FILE* g_perf_csv = nullptr;
++bool g_perf_csv_checked = false;
++double g_perf_csv_next = 0;
++void perf_csv_tick(double now) {
++    if (!g_perf_csv_checked) {
++        g_perf_csv_checked = true;
++        const char* path = std::getenv("FRONTBORNE_PERF_LOG");
++        if (path && *path) {
++            g_perf_csv = std::fopen(path, "w");
++            if (g_perf_csv) {
++                std::fprintf(g_perf_csv, "t_s,fps,avg_ms,p50_ms,p95_ms,p99_ms,low1_fps,cpu_ms,sim_ms,net_ms,loading_ms,mem_mb\n");
++                std::fflush(g_perf_csv);
++            }
++        }
++    }
++    if (!g_perf_csv || now < g_perf_csv_next) return;
++    g_perf_csv_next = now + 1.0;
++    const lsf::perf::Summary s = lsf::perf::telemetry().summary();
++    std::fprintf(g_perf_csv, "%.3f,%.1f,%.3f,%.3f,%.3f,%.3f,%.1f,%.3f,%.3f,%.3f,%.1f,%.1f\n", now, s.fps, s.avg_ms, s.p50_ms, s.p95_ms, s.p99_ms,
++                 s.low1_fps, s.cpu_ms, s.sim_ms, s.net_ms, lsf::perf::telemetry().last_loading_ms(), s.mem_mb);
++    std::fflush(g_perf_csv);
++}
++}  // namespace
++
+ const char* screen_name(Screen s) {
+     switch (s) {
+         case Screen::Boot: return "boot";
+@@ -1146,6 +1175,7 @@
+ 
+ void App::frame() {
+     now_ = eng::time::now();
++    const double frame_cpu_start = now_;
+     dt_ = float(std::clamp(now_ - last_, 0.0, 0.1));
+     last_ = now_;
+     fps_ = fps_ <= 0 ? 60.0f : fps_ + (1.0f / std::max(dt_, 1e-4f) - fps_) * 0.05f;
+@@ -1156,10 +1186,12 @@
+ 
+     // A server left: what its packs added goes here, with nothing of a match or a menu reading (MT-2).
+     if (unmount_pending_) unmount_packs();
++    const double net_start = eng::time::now();
+     session_.poll(now_);
+     // No sound device (the automated runs): mix this frame's worth anyway, into a capture if one is open.
+     if (!mixer_.has_device()) mixer_.pump(dt_);
+     handle_session();
++    double net_ms = (eng::time::now() - net_start) * 1000.0;
+ 
+     // The atlases go onto the card on the main thread once the loader has read them.
+     if (boot_done_ && !atlas_uploaded_) {
+@@ -1168,7 +1200,22 @@
+     }
+ 
+     if (watching_) replay_tick();
+-    if (world_) world_->update(dt_);
++    double sim_ms = 0;
++    if (world_) {
++        const double sim_start = eng::time::now();
++        world_->update(dt_);
++        sim_ms = (eng::time::now() - sim_start) * 1000.0;
++        // Map load time: from the loading screen (world not ready yet) to the world ready.
++        static bool loading_active = false;
++        static double loading_start = 0;
++        if (!world_->ready() && !loading_active) {
++            loading_active = true;
++            loading_start = now_;
++        } else if (world_->ready() && loading_active) {
++            lsf::perf::telemetry().loading((now_ - loading_start) * 1000.0);
++            loading_active = false;
++        }
++    }
+ 
+     ui::set_kit_sharp(state_->settings_open ? state_->edit.sharp_ui : settings_.sharp_ui);   // seen as it is set
+     ui::tick(now_, dt_);
+@@ -1222,8 +1269,14 @@
+         pending_shot_.clear();
+     }
+     device_.present();
++    const double flush_start = eng::time::now();
+     session_.flush(now_);
++    net_ms += (eng::time::now() - flush_start) * 1000.0;
+     window_.input().end_frame();
++    // Frame telemetry (patches 2600-2602): frame time, CPU work before the frame-limit sleep,
++    // simulation and network processing time, then the optional CSV row.
++    lsf::perf::telemetry().frame(double(dt_) * 1000.0, (eng::time::now() - frame_cpu_start) * 1000.0, sim_ms, net_ms);
++    perf_csv_tick(now_);
+ 
+     // The frame limit (vsync off).
+     if (!settings_.vsync && settings_.max_fps > 0) {

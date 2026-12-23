@@ -1,0 +1,37 @@
+--- a/Shared/Engine/Core/Time.hpp
++++ b/Shared/Engine/Core/Time.hpp
+@@ -16,4 +16,34 @@
+     ~TimerResolution();
+ };
+ 
++// Fixed-step schedule for a loop that should run at a set rate (patches 2604-2605). The old
++// loop slept a full step after every tick, so each tick took work + step and the real rate fell
++// below the target whenever a tick did work. This one measures from the previous deadline:
++//   FixedStep s(1.0 / 120.0); s.begin(eng::time::now());
++//   while (run) { tick(now()); const double wait = s.next_wait(now()); if (wait > 0) sleep_precise(wait); }
++// If a tick runs past its deadline, next_wait() moves the deadline up to the current time and
++// returns 0: late steps are dropped, never run in a burst.
++struct FixedStep {
++    double step = 1.0 / 120.0;
++    double deadline = 0;
++    long long late_steps = 0;   // diagnostics: steps that could not catch up
++
++    FixedStep() = default;
++    explicit FixedStep(double step_seconds) : step(step_seconds > 0 ? step_seconds : 1.0 / 120.0) {}
++
++    void begin(double now) { deadline = now; }
++
++    // Call once per tick with the time after the tick. Returns the seconds to wait before the
++    // next tick (0 or less: tick again at once).
++    double next_wait(double now) {
++        deadline += step;
++        if (deadline < now) {
++            ++late_steps;
++            deadline = now;
++            return 0.0;
++        }
++        return deadline - now;
++    }
++};
++
+ }  // namespace eng::time

@@ -1,0 +1,19 @@
+--- a/Server/Source/Server.cpp
++++ b/Server/Source/Server.cpp
+@@ -150,9 +150,15 @@
+     if (!start(options, why)) return false;
+     thread_run_ = true;
+     thread_ = std::thread([this] {
++        // Fixed 120 Hz schedule (patches 2604-2605): wait until the next deadline, not a full
++        // step after the tick, so tick work does not lower the real tick rate. Late ticks do
++        // not run in a burst.
++        eng::time::FixedStep schedule(1.0 / 120.0);
++        schedule.begin(eng::time::now());
+         while (thread_run_) {
+             tick(eng::time::now());
+-            eng::time::sleep_precise(1.0 / 120.0);
++            const double wait = schedule.next_wait(eng::time::now());
++            if (wait > 0) eng::time::sleep_precise(wait);
+         }
+     });
+     return true;

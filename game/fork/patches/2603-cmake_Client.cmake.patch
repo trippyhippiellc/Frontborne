@@ -1,0 +1,12 @@
+--- a/cmake/Client.cmake
++++ b/cmake/Client.cmake
+@@ -46,7 +46,8 @@
+ add_custom_command(OUTPUT "${LSF_ANGLE_PACK}"
+     COMMAND packres "${LSF_ANGLE_PACK}" ${LSF_ANGLE_DLLS}
+     DEPENDS packres ${LSF_ANGLE_DLLS}
+-    COMMENT "Packing ANGLE (OpenGL) for the exe")
++    COMMENT "Packing ANGLE (OpenGL) for the exe"
++    VERBATIM)
+ set(LSF_ICON "${CMAKE_SOURCE_DIR}/Client/PC/legacysf.ico")
+ configure_file(Client/PC/legacysf.rc.in "${CMAKE_BINARY_DIR}/legacysf.rc" @ONLY)
+ target_sources(Frontborne PRIVATE "${CMAKE_BINARY_DIR}/legacysf.rc")

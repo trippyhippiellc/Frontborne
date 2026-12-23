@@ -1,0 +1,11 @@
+--- a/cmake/Shaders.cmake
++++ b/cmake/Shaders.cmake
+@@ -16,6 +16,7 @@
+         COMMAND "${LSF_PYTHON}" "${LSF_ROOT}/Tools/shaders_gen.py" "${out}"
+                 "${LSF_ROOT}/Client/Source/Shaders" "${list}" "${LSF_ROOT}/vendor/ShaderTools"
+         DEPENDS ${files} "${LSF_ROOT}/Tools/shaders_gen.py"
+-        COMMENT "Embedding the shaders (HLSL, DXIL and GLSL ES)")
++        COMMENT "Embedding the shaders (HLSL, DXIL and GLSL ES)"
++        VERBATIM)
+     target_sources(${target} PRIVATE "${out}")
+ endfunction()

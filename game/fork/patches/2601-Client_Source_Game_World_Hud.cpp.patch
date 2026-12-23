@@ -1,0 +1,32 @@
+--- a/Client/Source/Game/World/Hud.cpp
++++ b/Client/Source/Game/World/Hud.cpp
+@@ -1685,20 +1685,27 @@
+     VanDrawList* dl = VanGui::GetBackgroundDrawList();
+     const ui::Palette& pal = ui::pal();
+     const hudv2::Frame L = hudv2::frame(ui::stage_w(), ui::stage_h(), mode_info(settings_.mode).teams, 0);
+-    const float x0 = L.health.x0, y1 = L.health.y0 - 8.0f * L.s, h = 56.0f * L.s, w = 270.0f * L.s;
++    const float x0 = L.health.x0, y1 = L.health.y0 - 8.0f * L.s, h = 88.0f * L.s, w = 270.0f * L.s;
+     const float y0 = y1 - h;
+     dl->AddRectFilledMultiColor(ui::stage(x0, y0), ui::stage(x0 + w, y1), VAN_COL32(24, 33, 45, 222), VAN_COL32(24, 33, 45, 222), VAN_COL32(9, 14, 20, 205),
+                                 VAN_COL32(9, 14, 20, 205));
+     dl->AddRect(ui::stage(x0, y0), ui::stage(x0 + w, y1), ui::col(pal.bevel, 0.75f), 0, 0, ui::px(1.0f));
+     dl->AddRectFilled(ui::stage(x0, y0), ui::stage(x0 + 64.0f * L.s, y0 + 2.0f * L.s), ui::col(pal.gold));
+-    char l1[96], l2[96], l3[96];
++    char l1[96], l2[96], l3[96], l4[128], l5[128];
+     std::snprintf(l1, sizeof l1, "%.0f fps   %.1f ms avg   %.1f ms worst", perf_.fps, perf_.avg_ms, perf_.worst_last_s);
+     std::snprintf(l2, sizeof l2, "ping %d ms   players %d   bots %d", perf_.ping_ms, perf_.players, perf_.bots);
+     std::snprintf(l3, sizeof l3, "tracers %d   impacts %d   tags %d", perf_.tracers, perf_.impacts, perf_.tags);
++    // Telemetry window (patches 2600-2602): 1% low, frame-time percentiles and section times.
++    const perf::Summary ts = perf::telemetry().summary();
++    std::snprintf(l4, sizeof l4, "1%% low %.0f fps   p50 %.1f   p95 %.1f   p99 %.1f ms", ts.low1_fps, ts.p50_ms, ts.p95_ms, ts.p99_ms);
++    std::snprintf(l5, sizeof l5, "cpu %.1f ms   sim %.1f   net %.1f   mem %.0f MB   load %.0f ms", ts.cpu_ms, ts.sim_ms, ts.net_ms, ts.mem_mb,
++                  perf::telemetry().last_loading_ms());
+     const float tx = x0 + 10.0f * L.s;
+     ui::text(dl, ui::font_bold(), hudv2::kFontSmall, tx, y0 + 6.0f * L.s, ui::col(pal.gold_bright), l1, ui::Align::Left, false);
+     ui::text(dl, ui::font_bold(), hudv2::kFontSmall, tx, y0 + 22.0f * L.s, ui::col(pal.text), l2, ui::Align::Left, false);
+     ui::text(dl, ui::font_bold(), hudv2::kFontSmall, tx, y0 + 38.0f * L.s, ui::col(pal.text_dim), l3, ui::Align::Left, false);
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, tx, y0 + 54.0f * L.s, ui::col(pal.text), l4, ui::Align::Left, false);
++    ui::text(dl, ui::font_bold(), hudv2::kFontSmall, tx, y0 + 70.0f * L.s, ui::col(pal.text_dim), l5, ui::Align::Left, false);
+ }
+ 
+ // ── H, B and O ─────────────────────────────────────────────────────────────────
