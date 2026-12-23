@@ -1,0 +1,27 @@
+--- a/Shared/SF/Model.hpp
++++ b/Shared/SF/Model.hpp
+@@ -18,6 +18,8 @@
+ 
+ #include "Engine/Core/Math.hpp"
+ 
++#include <array>
++#include <cstdint>
+ #include <map>
+ #include <optional>
+ #include <span>
+@@ -130,6 +132,15 @@
+ std::string weapon_class_for(std::string_view id);
+ 
+ 
++// ── M4A1 V3 modular kit (fork, step B) ────────────────────────────────────────
++// The 17 V3 modules (kV3Modules in GunsmithParts.hpp, packed in weapon/weapon_903.sff
++// under bhw/sf_a_m4a1_v3/) composed into one view model: the base receiver plus each
++// part the kit selects, every module placed at its kV3Sockets socket. The kit is the
++// 14 slot part ids in gunsmith_data::kSlots order (v3kit::sanitize). `config_key` is
++// the shipped M4A1 .sfc: its first-person eye is reused for the V3 model.
++std::optional<Model> load_v3_weapon(const Data& data, const std::array<std::uint16_t, 14>& kit, const std::string& config_key = {},
++                                    std::string* error = nullptr);
++
+ // ── Characters (data/force) ────────────────────────────────────────────────────
+ 
+ struct ForcePiece {

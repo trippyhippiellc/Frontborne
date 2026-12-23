@@ -1,0 +1,116 @@
+--- a/Shared/SF/Model.cpp
++++ b/Shared/SF/Model.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "Engine/Core/Log.hpp"
+ #include "Engine/Core/Strings.hpp"
++#include "Game/V3Kits.hpp"
+ 
+ #include <algorithm>
+ #include <cctype>
+@@ -811,6 +812,105 @@
+         }
+     return model;
+ }
++
++// ── M4A1 V3 modular kit (fork, step B) ────────────────────────────────────────
++// The V3 modules are separate LMAs (one per Gunsmith part, kV3Modules), each authored at its
++// own origin and each with its own baked atlas. This composes them into one view model the
++// way load_weapon() builds a whole gun: the base receiver (the "base" row) is the root, and
++// every part the kit selects by slot is hung under a root of its own moved to the socket
++// kV3Sockets gives it (placement_for_part). All modules share the base gun's units and view
++// scale (0.233 cm a unit), so a module's offset is its socket in the same units.
++std::optional<Model> load_v3_weapon(const Data& data, const std::array<std::uint16_t, 14>& raw_kit, const std::string& config_key,
++                                    std::string* error) {
++    lsf::v3kit::Kit kit{};
++    for (size_t i = 0; i < lsf::v3kit::kKitSlots && i < raw_kit.size(); ++i) kit[i] = raw_kit[i];
++    kit = lsf::v3kit::sanitize(kit);
++    const std::string folder = "bhw/sf_a_m4a1_v3";
++    // The base receiver first (kV3Modules row "base"), then one module per selected part.
++    struct Piece {
++        std::string lma;
++        Vec3 offset;   // file units, engine frame (0 at the root)
++    };
++    std::vector<Piece> parts;
++    for (size_t i = 0; i < lsf::gunsmith_data::kV3ModuleCount; ++i)
++        if (std::string_view(lsf::gunsmith_data::kV3Modules[i].module) == "base") {
++            parts.push_back({folder + "/" + lsf::gunsmith_data::kV3Modules[i].lma, Vec3{0, 0, 0}});
++            break;
++        }
++    for (size_t slot = 0; slot < lsf::v3kit::kKitSlots; ++slot) {
++        const lsf::v3kit::Placement place = lsf::v3kit::placement_for_part(kit[slot]);
++        if (!place.module) continue;
++        if (std::string_view(place.module->module) == "base") continue;
++        parts.push_back({folder + "/" + place.module->lma, place.at_root ? Vec3{0, 0, 0} : Vec3{place.x, place.y, place.z}});
++    }
++    if (parts.empty()) {
++        if (error) *error = "no V3 module table";
++        return std::nullopt;
++    }
++    const float scale = derive_view_scale(data);
++    Rig rig;
++    std::vector<LmaModel> loaded;
++    loaded.reserve(parts.size());
++    for (size_t i = 0; i < parts.size(); ++i) {
++        auto lma = load_lma(data, Pack::Weapon, parts[i].lma);
++        if (!lma) {
++            if (error) *error = parts[i].lma + ": not in the weapon archives (pack weapon/weapon_903.sff)";
++            return std::nullopt;
++        }
++        if (i > 0) {
++            // Hang this module under a root of its own, moved to its socket. Its own SF_B_root
++            // would merge into the base gun's root otherwise and leave the part at the origin.
++            const std::string root = "v3root_" + std::to_string(i);
++            bool renamed = false;
++            for (LmaNode& n : lma->nodes) {
++                if (lower(n.name) != "sf_b_root") continue;
++                n.name = root;
++                n.position = parts[i].offset;
++                n.rotation[0] = n.rotation[1] = n.rotation[2] = 0.0f;
++                n.rotation[3] = 1.0f;
++                n.scale = {1, 1, 1};
++                renamed = true;
++            }
++            for (LmaNode& n : lma->nodes)
++                if (lower(n.parent) == "sf_b_root" && lower(n.name) != root) n.parent = root;
++            if (!renamed) {
++                LmaNode root_node;
++                root_node.name = root;
++                root_node.position = parts[i].offset;
++                lma->nodes.push_back(root_node);
++            }
++        }
++        rig.collect(*lma);
++        loaded.push_back(std::move(*lma));
++    }
++    std::string why;
++    if (!rig.finish(scale, &why)) {
++        if (error) *error = "V3: " + why;
++        return std::nullopt;
++    }
++    if (rig.size() > 255) {
++        if (error) *error = "V3: more bones than a vertex can index";
++        return std::nullopt;
++    }
++    Model model;
++    model.bones = rig.bones();
++    Materials materials(data, Pack::Weapon, folder + "/");
++    for (const LmaModel& piece : loaded) add_geometry(piece, rig, scale, folder, materials, "gun:", model);
++    if (model.meshes.empty()) {
++        if (error) *error = "V3: no geometry";
++        return std::nullopt;
++    }
++    for (const char* name : {"flame", "cartridge", "sight"})
++        if (const int bone = rig.find(name); bone >= 0) model.sockets.push_back({name, bone, Mat4::identity()});
++    // The first-person place is the shipped M4A1's own .sfc (the V3 modules have none): the
++    // same framing the whole-gun view model has.
++    if (!config_key.empty())
++        if (const auto place = read_view_place(data, config_key)) {
++            model.view_eye = to_engine(*place) * -scale;
++            model.has_view_eye = true;
++        }
++    return model;
++}
+ 
+ // ── Characters ─────────────────────────────────────────────────────────────────
+ 
