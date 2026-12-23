@@ -13,8 +13,53 @@ No third-party modules. It checks each patch against the current file and
 stops with a clear message if the file is not the expected base or was already
 changed.
 """
+import hashlib
 import sys
 from pathlib import Path
+
+
+def patch_stamp(patch_dir):
+    """SHA-256 over every patch name and bytes, in apply order. Used for idempotent re-runs."""
+    h = hashlib.sha256()
+    for patch_file in sorted(patch_dir.glob("*.patch")):
+        h.update(patch_file.name.encode("utf-8"))
+        h.update(b"\0")
+        h.update(patch_file.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def file_sha(path):
+    h = hashlib.sha256()
+    h.update(path.read_bytes())
+    return h.hexdigest()
+
+
+def read_manifest(marker):
+    """Return (applied patch names, {relative path: sha256}) from an earlier run."""
+    applied, files = set(), {}
+    if not marker.is_file():
+        return applied, files
+    try:
+        for line in marker.read_text(encoding="utf-8").splitlines():
+            parts = line.split(" ", 2)
+            if len(parts) == 2 and parts[0] == "patch":
+                applied.add(parts[1])
+            elif len(parts) == 3 and parts[0] == "file":
+                files[parts[2]] = parts[1]
+    except OSError:
+        return set(), {}
+    return applied, files
+
+
+def write_manifest(marker, stamp, patch_files, targets):
+    lines = [f"stamp={stamp}"]
+    lines += [f"patch {p.name}" for p in patch_files]
+    for rel in sorted(targets):
+        path = targets[rel]
+        if path.is_file():
+            lines.append(f"file {file_sha(path)} {rel}")
+    marker.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def parse_patch(text, patch_name):
@@ -109,14 +154,17 @@ def apply_hunk(lines, hunk, patch_name):
                 break
     if found is None:
         # Get-Source.ps1 can run again on an existing tree. Files owned by the fork layer
-        # (launcher/FrontborneLauncher.ps1) are not reset by it, so a hunk that already holds
-        # its new text is left as it is instead of failing the whole setup.
+        # (fork/transitions/Transitions.cpp, launcher/FrontborneLauncher.ps1) are not reset by
+        # it, so a hunk that already holds its new text is left as it is instead of failing the
+        # whole setup.
         if lines[start:start + len(new)] == new:
             return lines
         for off in range(1, 2000):
             for cand in (start - off, start + off):
                 if cand >= 0 and lines[cand:cand + len(new)] == new:
                     return lines
+        # A hunk whose old text is gone but whose new text is already at that place is a
+        # re-run on an existing tree. Other cases fail with the message below.
         raise ValueError(
             f"{patch_name}: hunk at line {hunk['old_start']} does not match the file.\n"
             "The source tree is not the pinned upstream commit or was already patched."
@@ -153,18 +201,40 @@ def main():
         print(f"ERROR: {game_root} is not a prepared Frontborne game tree (run Get-Source.ps1 first).")
         return 2
     print(f"Applying Frontborne fork to {game_root}")
+    stamp = patch_stamp(patch_dir)
+    marker = game_root / "fork" / ".applied"
+    patch_files = sorted(patch_dir.glob("*.patch"))
+    # Idempotent re-run: a file whose SHA-256 still matches the last successful run and whose
+    # patches are listed there is already patched. This holds whether the patch set is the same
+    # (plain re-run) or changed (Get-Source.ps1 re-copied the upstream base, while fork-layer
+    # files such as launcher/FrontborneLauncher.ps1 and fork/ui_layout_selftest.cpp stay as they
+    # were). Any file that was reset or edited has a different hash and is patched normally.
+    prev_applied, prev_files = read_manifest(marker)
     changed = 0
+    skipped = 0
+    targets = {}
     try:
-        for patch_file in sorted(patch_dir.glob("*.patch")):
+        for patch_file in patch_files:
+            text = patch_file.read_text(encoding="utf-8")
+            rel, _ = parse_patch(text, patch_file.name)
+            target = game_root / rel
+            targets[rel] = target
+            if patch_file.name in prev_applied and target.is_file() and prev_files.get(rel) == file_sha(target):
+                print(f"  (already applied) {rel}")
+                skipped += 1
+                continue
             if apply_patch(game_root, patch_file):
                 changed += 1
+            else:
+                skipped += 1
     except Exception as exc:  # clear message, non-zero exit for the build script
         print(f"ERROR: {exc}")
         return 1
     if not (game_root / "Client" / "Source" / "Game" / "Screens" / "Home.cpp").is_file():
         print("ERROR: Home.cpp is missing after applying the fork.")
         return 1
-    print(f"Fork applied ({changed} files written).")
+    write_manifest(marker, stamp, patch_files, targets)
+    print(f"Fork applied ({changed} files written, {skipped} already applied).")
     return 0
 
 
