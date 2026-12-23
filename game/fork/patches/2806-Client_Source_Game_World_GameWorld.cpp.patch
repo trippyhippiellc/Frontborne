@@ -1,0 +1,44 @@
+--- a/Client/Source/Game/World/GameWorld.cpp
++++ b/Client/Source/Game/World/GameWorld.cpp
+@@ -572,6 +572,8 @@
+         if (it == force_models_.end()) continue;
+         p.body.model = it->second;
+     }
++    last_snap_tick_ = 0;
++    have_snap_tick_ = false;
+     ready_ = true;
+     LOG_INFO("Match world ready: %s, %zu textures, %zu carried models", settings_.map.c_str(), renderer_.textures().size(), carried_.size());
+     if (watching_) {
+@@ -857,7 +859,21 @@
+         case Msg::Snapshot: {
+             Snapshot m;
+             if (!decode(data, m)) break;
+-            round_time_ = m.round_time;
++            // Unreliable: a reordered snapshot can arrive after a newer one. Drop any tick that
++            // is not newer than the last applied one (wrap-safe), so nobody slides backwards.
++            if (have_snap_tick_) {
++                const eng::i32 ahead = eng::i32(m.tick - last_snap_tick_);
++                if (ahead <= 0) break;
++            }
++            last_snap_tick_ = m.tick;
++            have_snap_tick_ = true;
++            // The server's clock is the truth, but taking every sample would put latency and
++            // jitter on the HUD clock. Small gaps are left to the local countdown; a drift over
++            // a second (lost bursts, a stall, a late join) snaps it back to the server's time.
++            {
++                const float diff = m.round_time - round_time_;
++                if (round_time_ <= 0.0f || m.round_time <= 0.01f || std::fabs(diff) > 1.0f) round_time_ = m.round_time;
++            }
+             for (const PlayerSnap& s : m.players) {
+                 if (s.id == me_) {
+                     // The server's word on health and life; the position is ours.
+@@ -2829,6 +2845,9 @@
+ void GameWorld::draw_player(PlayerView& p, u32 id, double now, bool casting) {
+     auto gpu = force_gpu_.find(p.look);
+     if (gpu == force_gpu_.end() || !gpu->second || p.body.skin.empty() || p.hidden || p.escaped) return;
++    // A soldier no longer in the server's snapshots (left, dropped, or reconnected under a new
++    // session id) stops being drawn once his last snapshot is old: no ghost stays in the world.
++    if (id != me_ && p.snap_time > 0 && now - p.snap_time > 1.5) return;
+     if (!p.alive && now - p.snap_time > 5.0 && id != me_) return;
+     // The models face +X in their own frame (kBodyFacing): turned onto his aim. A remote hit
+     // adds a short client-only tilt (flinch <= 1, about 2.6 degrees at most); hitboxes untouched.

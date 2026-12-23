@@ -1,0 +1,49 @@
+--- a/Server/Source/Server.cpp
++++ b/Server/Source/Server.cpp
+@@ -644,6 +644,35 @@
+     if (!p.signed_in()) return;
+     Account& a = *p.account;
+ 
++    // Lobby and room commands cost broadcasts, room tables and account writes: hold one soldier
++    // to a small sustained rate so a client cannot churn them at the connection's full rate.
++    // Excess commands are dropped, counted and logged (first one, then every fiftieth).
++    switch (kind) {
++        case Msg::CreateRoom:
++        case Msg::JoinRoom:
++        case Msg::QuickJoin:
++        case Msg::LeaveRoom:
++        case Msg::ChangeRoom:
++        case Msg::SetTeam:
++        case Msg::SetReady:
++        case Msg::SetLoadout:
++        case Msg::KickPlayer:
++        case Msg::StartMatch: {
++            const float dt = float(std::max(0.0, now - p.cmd_at));
++            p.cmd_at = now;
++            p.cmd_tokens = std::min(20.0f, p.cmd_tokens + dt * 8.0f) - 1.0f;
++            if (p.cmd_tokens < 0.0f) {
++                ++p.cmd_dropped;
++                if (p.cmd_dropped == 1 || p.cmd_dropped % 50 == 0)
++                    LOG_WARN("Server: %s (#%llu) lobby/room commands throttled (%u dropped)", a.code_name.c_str(), (unsigned long long)a.id, p.cmd_dropped);
++                return;
++            }
++            break;
++        }
++        default:
++            break;
++    }
++
+     switch (kind) {
+         case Msg::ListChannels:
+             send_channels(p);
+@@ -1521,7 +1550,9 @@
+     send_room_state(r);
+     broadcast_room_summary(r);
+     broadcast_lobby_user(p);
+-    if (r.match && r.phase == RoomPhase::Playing) r.match->join(p.id);
++    // A seat taken while the map is still loading joins the match too, so the load wait and
++    // the first round include him (otherwise his seat had no soldier and no MatchLoad).
++    if (r.match && (r.phase == RoomPhase::Loading || r.phase == RoomPhase::Playing)) r.match->join(p.id);
+     return true;
+ }
+ 

@@ -1,0 +1,139 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -396,11 +396,47 @@
+     Player p = std::move(it->second);
+     players_.erase(it);
+     p.id = new_peer;
+-    players_[new_peer] = std::move(p);
++    // The returning client loads the map again and sends LoadDone once; that runs the late
++    // arrival sync (MatchBegin, RoundStart, the others, his own place) again.
++    p.loaded = false;
++    // Per-soldier references that used the old session id follow the soldier to his new one, so
++    // sight, nemesis tracking, damage credit and bot targets keep working after a reconnect.
++    for (auto& [id, o] : players_) {
++        (void)id;
++        if (auto s = o.sees.find(old_peer); s != o.sees.end()) o.sees[new_peer] = s->second, o.sees.erase(s);
++        if (auto n = o.nemesis.find(old_peer); n != o.nemesis.end()) o.nemesis[new_peer] = o.nemesis[old_peer], o.nemesis.erase(old_peer);
++        if (auto v = o.vs.find(old_peer); v != o.vs.end()) o.vs[new_peer] = o.vs[old_peer], o.vs.erase(old_peer);
++        if (auto d = o.damaged_by.find(old_peer); d != o.damaged_by.end()) o.damaged_by[new_peer] = o.damaged_by[old_peer], o.damaged_by.erase(old_peer);
++        if (o.bot && o.bot->target == old_peer) o.bot->target = new_peer;
++    }
++    Player& back = (players_[new_peer] = std::move(p));
+     if (Peer* peer = server_.peer(new_peer)) peer->last_match = id_;
+     // The returning soldier loads the map again; LoadDone gives him the round, the others and
+     // his score. What he did before the drop stays on the server.
+     server_.send(new_peer, encode(load_message(new_peer)));
++    // A living soldier comes back under his new session id at once for the others (a client
++    // hides a player whose snapshots stop, so the old id goes and this one takes its place).
++    if (back.alive && phase_ == Phase::Live && back.team != Team::Observer) {
++        Spawn s;
++        s.player = new_peer;
++        s.team = u8(back.team);
++        s.index = 0;
++        s.health = u16(std::clamp(back.health, 0, 65535));
++        s.force = back.force;
++        s.loadout = back.loadout;
++        s.attach = back.attach;
++        put_v3_kits(back, s.attach);
++        s.camo = back.camo;
++        s.look = back.operator_look;
++        s.here = true;
++        s.at = back.position;
++        s.yaw = back.yaw;
++        const auto msg = encode(s);
++        for (auto& [id, o] : players_) {
++            if (id == new_peer || o.left || o.bot) continue;
++            server_.send(id, msg, true);
++        }
++    }
+ }
+ 
+ bool Match::has_player(u32 id) { return player(id) != nullptr; }
+@@ -587,6 +623,8 @@
+         }
+     reset_ammo(p);
+     p.last_input_at = 0;
++    p.have_input_tick = false;   // a new life takes inputs from any tick again
++    p.last_input_tick = 0;
+     p.special = SpecialMoveState{};   // a new life: no slide/mantle claim history from the last one
+     if (p.bot) {
+         // Its soldier is the server's to place: where the Spawn's index puts it on the client.
+@@ -2343,8 +2381,41 @@
+                     s.look = other.operator_look;
+                     server_.send(peer_id, encode(s));
+                 }
+-                if (mode_.respawn || phase_ == Phase::RoundOver) me->respawn_at = now + 1.0;
+-                else me->respawn_at = -1;   // rounds: wait for the next one
++                if (me->alive && me->team != Team::Observer) {
++                    // Back from a drop mid-life: the server's soldier stays exactly where he was,
++                    // with the health and the ammunition the server counted. No fresh life, no
++                    // free heal and no refill: only a Spawn here and the Rearm of every cell.
++                    me->respawn_at = -1;
++                    Spawn s;
++                    s.player = peer_id;
++                    s.team = u8(me->team);
++                    s.index = 0;
++                    s.health = u16(std::clamp(me->health, 0, 65535));
++                    s.force = me->force;
++                    s.loadout = me->loadout;
++                    s.attach = me->attach;
++                    put_v3_kits(*me, s.attach);
++                    s.camo = me->camo;
++                    s.look = me->operator_look;
++                    s.here = true;
++                    s.at = me->position;
++                    s.yaw = me->yaw;
++                    server_.send(peer_id, encode(s));
++                    for (size_t c = 0; c < kLoadoutSlots; ++c) {
++                        Rearm r;
++                        r.player = peer_id;
++                        r.slot = u8(c);
++                        r.weapon = me->loadout[c];
++                        r.clip = me->clip[c];
++                        r.reserve = me->reserve[c];
++                        put_v3_rearm(*me, c, r.attach);
++                        server_.send(peer_id, encode(r));
++                    }
++                } else if (mode_.respawn || phase_ == Phase::RoundOver) {
++                    me->respawn_at = now + 1.0;
++                } else {
++                    me->respawn_at = -1;   // rounds: wait for the next one
++                }
+                 send_score();
+                 mode_dirty_ = true;
+             }
+@@ -2366,6 +2437,13 @@
+                 ++me->bad_actions;
+                 break;
+             }
++            // Input is unreliable: a reordered or duplicated datagram can deliver an older tick
++            // after a newer one. Only a newer tick is applied; an old or repeated one is dropped
++            // without counting against the soldier, so the server never walks backwards.
++            if (me->have_input_tick) {
++                const eng::i32 ahead = eng::i32(in.tick - me->last_input_tick);
++                if (ahead <= 0) break;
++            }
+             // A soldier cannot outrun kMaxSpeed (a downed one crawls): an impossible velocity report
+             // is ignored (and the next honest packet carries on).
+             const float move_cap = me->downed ? kBrCrawlSpeed : kMaxSpeed;
+@@ -2402,6 +2480,8 @@
+                 }
+             }
+             me->last_input = now;
++            me->last_input_tick = in.tick;
++            me->have_input_tick = true;
+             // Movement is clamped to what a running soldier could cover since the last packet (with
+             // room for a late packet, a fall and a spawn). A teleport is corrected in place and
+             // counted for review; an honest laggy move fits inside the allowance.
+@@ -2421,9 +2501,9 @@
+                 if (std::fabs(delta.y) > allow_v) delta.y = std::clamp(delta.y, -allow_v, allow_v), bad = true;
+                 if (bad && !first) ++me->teleports;
+                 me->position = me->position + delta;
+-            } else {
+-                me->position = in.position;
+             }
++            // A dead soldier or a spectator does not move his body by input; the server's own
++            // position stands until the next Spawn. (His camera is the client's business.)
+             me->last_input_at = now;
+             me->aims.push_back({now, in.yaw, in.pitch});
+             while (!me->aims.empty() && now - me->aims.front().t > 1.0) me->aims.pop_front();

@@ -1,0 +1,30 @@
+--- a/Shared/Engine/Net/Connection.cpp
++++ b/Shared/Engine/Net/Connection.cpp
+@@ -60,6 +60,7 @@
+     if (!r.ok()) return;
+ 
+     // Packet-level duplicate detection and our acknowledgement state.
++    bool stale_packet = false;
+     if (!have_remote_) {
+         have_remote_ = true;
+         remote_seq_ = seq;
+@@ -81,6 +82,7 @@
+             u32 bit = 1u << (back - 1);
+             if (remote_bits_ & bit) return;   // duplicate
+             remote_bits_ |= bit;
++            stale_packet = true;   // arrived after a newer packet (reordered on the way)
+         }
+     }
+ 
+@@ -104,6 +106,11 @@
+             probed = true;
+             continue;
+         }
++        // A reliable message still matters from a late datagram (it is put back in order by
++        // its id). An unreliable one is only worth the newest: from a datagram older than one
++        // already seen it would undo what the newer packet said (a stale position, a stale
++        // snapshot), so it is dropped.
++        if (!(flags & 1) && stale_packet) continue;
+         any_message = true;
+         if (flags & 1)
+             accept_reliable(id, flags, data);

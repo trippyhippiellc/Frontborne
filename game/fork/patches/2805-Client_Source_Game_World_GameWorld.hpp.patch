@@ -1,0 +1,11 @@
+--- a/Client/Source/Game/World/GameWorld.hpp
++++ b/Client/Source/Game/World/GameWorld.hpp
+@@ -801,6 +801,8 @@
+     int tags_drawn_ = 0;   // teammate tags drawn this frame (shown on the overlay)
+ 
+     // The round and the score.
++    u32 last_snap_tick_ = 0;       // newest Snapshot tick applied (unreliable: older ones are dropped)
++    bool have_snap_tick_ = false;
+     float round_time_ = 0;
+     u8 round_ = 0;
+     u16 red_score_ = 0, blue_score_ = 0;

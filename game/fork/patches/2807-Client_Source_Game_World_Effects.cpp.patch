@@ -1,0 +1,10 @@
+--- a/Client/Source/Game/World/Effects.cpp
++++ b/Client/Source/Game/World/Effects.cpp
+@@ -366,6 +366,7 @@
+     const float weight = cast ? 0.30f : 0.62f;
+     for (auto& [id, p] : players_) {
+         if (p.hidden || !p.body.model) continue;
++        if (id != me_ && p.snap_time > 0 && now - p.snap_time > 1.5) continue;
+         if (!p.alive && now - p.snap_time > 5.0 && id != me_) continue;
+         const Vec3 feet = p.position;
+         const eng::TraceResult ground = collision_->trace_ray(feet + Vec3{0, 20, 0}, feet - Vec3{0, 220, 0});

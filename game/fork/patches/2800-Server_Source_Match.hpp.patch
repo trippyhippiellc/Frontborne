@@ -1,0 +1,12 @@
+--- a/Server/Source/Match.hpp
++++ b/Server/Source/Match.hpp
+@@ -231,6 +231,9 @@
+         };
+         std::vector<Thrown> thrown;
+         double last_input_at = 0;
++        // The newest Input tick accepted (unreliable, may arrive out of order or twice).
++        u32 last_input_tick = 0;
++        bool have_input_tick = false;
+         bool reviewed = false;
+         // Horror Mode's items spent here: taken from the universal record by TVAS, with the report.
+         std::array<u16, kHorrorItems> horror_used{};
