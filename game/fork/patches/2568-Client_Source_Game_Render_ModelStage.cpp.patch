@@ -1,0 +1,79 @@
+--- a/Client/Source/Game/Render/ModelStage.cpp
++++ b/Client/Source/Game/Render/ModelStage.cpp
+@@ -3,7 +3,9 @@
+ #include "Game/App.hpp"
+ #include "Game/Cosmetics.hpp"
+ #include "Game/Items.hpp"
++#include "Game/Net/Session.hpp"
+ #include "Game/Rules.hpp"
++#include "Game/V3Kits.hpp"
+ 
+ #include "Engine/Core/Log.hpp"
+ 
+@@ -29,6 +31,23 @@
+ constexpr int kPhotoW = 256, kPhotoH = 384;
+ constexpr int kLiveW = 512, kLiveH = 768;
+ 
++// M4A1 V3 (fork, step B): the account's saved V3 kit (the same 14 slot codes Home saves) and
++// whether it selects any V3 module part.
++v3kit::Kit account_v3_kit(const Session& s) {
++    v3kit::Kit kit{};
++    auto it = s.account.attach_kits.find(gunsmith_data::kV3WeaponCode);
++    if (it == s.account.attach_kits.end()) return kit;
++    for (size_t i = 0; i < v3kit::kKitSlots && i < it->second.size(); ++i)
++        if (const gunsmith_data::PartRow* p = v3kit::part_by_code(it->second[i])) kit[i] = p->id;
++    return v3kit::sanitize(kit);
++}
++
++bool v3_kit_active(const v3kit::Kit& kit) {
++    for (const std::uint16_t id : kit)
++        if (id != 0 && v3kit::module_for_part(id)) return true;
++    return false;
++}
++
+ }  // namespace
+ 
+ ModelStage::ModelStage(App& app) : app_(app) { thread_ = std::thread([this] { load_thread(); }); }
+@@ -119,7 +138,27 @@
+             const WeaponDef* wd = weapon(wid);
+             if (wd) {
+                 std::string err;
+-                if (!wd->carried.empty())
++                // M4A1 V3 (fork, step B): when the account's kit selects V3 modules, the preview
++                // is the composed V3 model (each module at its socket) instead of the whole gun.
++                if (wd->model == v3kit::kV3Platform) {
++                    v3kit::Kit kit{};
++                    bool have = false;
++                    {
++                        std::lock_guard lock(mutex_);
++                        if (auto it = v3_kits_.find(key); it != v3_kits_.end()) kit = it->second, have = true;
++                    }
++                    if (have && v3_kit_active(kit)) {
++                        std::string config;
++                        const auto weapons = sf::discover_weapons(app_.data());
++                        for (const sf::WeaponSet& s : weapons)
++                            if (s.id == wd->model) { config = s.config; break; }
++                        std::string verr;
++                        if (auto m = sf::load_v3_weapon(app_.data(), kit, config, &verr))
++                            out.model = std::make_shared<sf::Model>(std::move(*m));
++                        else LOG_WARN("Model stage: V3 %s: %s", wd->name.c_str(), verr.c_str());
++                    }
++                }
++                if (!out.model && !wd->carried.empty())
+                     if (auto cm = sf::load_carried(app_.data(), wd->carried, &err))
+                         out.model = std::make_shared<sf::Model>(std::move(cm->model));
+                 if (!out.model) {
+@@ -377,6 +416,13 @@
+ ui::Picture ModelStage::weapon_live(u16 weapon_id, float yaw) {
+     if (!ready()) return {};
+     const std::string id = "w:" + std::to_string(weapon_id);
++    // M4A1 V3 (fork, step B): the preview draws the account's V3 kit when it has V3 modules.
++    if (const WeaponDef* wd = weapon(weapon_id); wd && wd->model == v3kit::kV3Platform) {
++        const v3kit::Kit kit = account_v3_kit(app_.session());
++        std::lock_guard lock(mutex_);
++        if (v3_kit_active(kit)) v3_kits_[id] = kit;
++        else v3_kits_.erase(id);
++    }
+     request(id, 0, {});
+     Soldier* s = soldier(id);
+     if (!s) return {};

@@ -1,0 +1,28 @@
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -16,6 +16,7 @@
+ #include "Game/Net/TvasClient.hpp"
+ #include "Game/Protocol.hpp"
+ #include "Game/Registry.hpp"
++#include "Game/V3Kits.hpp"
+ 
+ #include <deque>
+ #include <filesystem>
+@@ -139,6 +140,8 @@
+     std::vector<std::string> owned_items;           // part and boost item codes
+     std::vector<std::string> owned_attachments;     // Gunsmith part codes (AT101 .. GS192)
+     std::map<std::string, std::array<std::string, kAttachSlots>> attach_kits;   // weapon code -> one part code per slot (Game/Attachments.hpp order)
++    v3kit::Kit v3_kit{};                             // the M4A1 V3 kit (V3Kits.hpp), parsed from attachments[A006]
++    std::string v3_kit_line;                         // the same kit as its m4v3|A006|slot=CODE|... save line ("" none)
+     std::vector<std::string> owned_camos;            // camo codes (CAM01 .. CAM06)
+     std::map<std::string, std::string> camos;        // weapon code -> camo code
+     std::vector<std::string> owned_looks;            // operator look codes (LOOK01 .. LOOK06)
+@@ -259,6 +262,8 @@
+     void save_account_loadout(const std::array<std::string, 6>& codes);
+     // Save one weapon's slots (Game/Attachments.hpp order; "" clears a slot).
+     void save_account_attachments(const std::string& weapon_code, const std::array<std::string, kAttachSlots>& slots);
++    // Save the M4A1 V3 kit (V3Kits.hpp save line / load_text) through the same /v1/loadout attachments.
++    void save_account_v3_kit(const v3kit::Kit& kit);
+     void save_account_camo(const std::string& weapon_code, const std::string& camo_code);
+     void save_account_look(const std::string& look_code);
+     void save_account_gear(int force, const std::vector<std::string>& equipped);

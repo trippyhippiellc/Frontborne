@@ -1,0 +1,60 @@
+--- a/Client/Source/Game/Net/SessionTvas.cpp
++++ b/Client/Source/Game/Net/SessionTvas.cpp
+@@ -419,7 +419,17 @@
+     Json b;
+     Json& kit = b["attachments"][weapon_code];
+     for (size_t i = 0; i < slots.size() && i < kAttachSlots; ++i) kit[attach_slot_id(AttachSlot(i))] = slots[i];
+-    tv_post("/v1/loadout", b, [this, weapon_code, slots](const TvReply& r) {
++    // M4A1 V3 (V3Kits.hpp): the same 14 codes as one m4v3|A006|slot=CODE|... save line; strict
++    // load_text checks them, save_text normalises, and the kit is kept with the account.
++    v3kit::Kit v3{};
++    std::string v3_line;
++    if (weapon_code == gunsmith_data::kV3WeaponCode) {
++        v3_line = std::string(v3kit::kSaveHeader) + "|" + weapon_code;
++        for (size_t i = 0; i < slots.size() && i < kAttachSlots; ++i) v3_line += "|" + std::string(attach_slot_id(AttachSlot(i))) + "=" + slots[i];
++        if (v3kit::load_text(v3_line, v3)) v3_line = v3kit::save_text(v3);
++        else v3 = {}, v3_line.clear();
++    }
++    tv_post("/v1/loadout", b, [this, weapon_code, slots, v3, v3_line](const TvReply& r) {
+         account.message_ok = r.ok();
+         if (r.ok()) {
+             account.message = r.body["text"].str("Loadout saved.");
+@@ -427,6 +437,7 @@
+             for (const std::string& c : slots) any = any || !c.empty();
+             if (any) account.attach_kits[weapon_code] = slots;
+             else account.attach_kits.erase(weapon_code);
++            if (weapon_code == gunsmith_data::kV3WeaponCode) account.v3_kit = v3, account.v3_kit_line = v3_line;
+             if (r.body["me"].is_object()) tv_apply_me(r.body["me"]);
+             changed(r.body);
+         } else {
+@@ -435,6 +446,13 @@
+     });
+ }
+ 
++void Session::save_account_v3_kit(const v3kit::Kit& kit) {
++    std::array<std::string, kAttachSlots> slots{};
++    for (size_t i = 0; i < v3kit::kKitSlots && i < kAttachSlots; ++i)
++        if (const v3kit::PartRow* p = v3kit::part_by_id(kit[i])) slots[i] = p->code;
++    save_account_attachments(gunsmith_data::kV3WeaponCode, slots);
++}
++
+ void Session::save_account_camo(const std::string& weapon_code, const std::string& camo_code) {
+     if (dev_profile_ || !tv.signed_in || weapon_code.empty()) return;
+     Json b;
+@@ -691,6 +709,16 @@
+             account.attach_kits[wcode] = kit;
+         }
+     }
++    // M4A1 V3 (V3Kits.hpp): attachments[A006] as the m4v3|A006|slot=CODE|... save line; a line
++    // that does not parse strictly leaves the V3 kit empty.
++    account.v3_kit = {};
++    account.v3_kit_line.clear();
++    if (auto it = account.attach_kits.find(gunsmith_data::kV3WeaponCode); it != account.attach_kits.end()) {
++        std::string line = std::string(v3kit::kSaveHeader) + "|" + gunsmith_data::kV3WeaponCode;
++        for (size_t i = 0; i < v3kit::kKitSlots && i < kAttachSlots; ++i) line += "|" + std::string(attach_slot_id(AttachSlot(i))) + "=" + it->second[i];
++        if (v3kit::load_text(line, account.v3_kit)) account.v3_kit_line = v3kit::save_text(account.v3_kit);
++        else account.v3_kit = {};
++    }
+     if (me["owned_camos"].is_array()) {
+         account.owned_camos.clear();
+         for (const Json& o : me["owned_camos"].elements())
