@@ -1,0 +1,51 @@
+--- a/Shared/Game/Smoothness.hpp
++++ b/Shared/Game/Smoothness.hpp
+@@ -78,4 +78,48 @@
+     return best;
+ }
+ 
++// Phase 0 spawn rules (shared by the server and the spawn check test):
++//  - never within 12 m of an enemy (20 m in team modes so the two teams stay apart),
++//  - never in an enemy's line of sight,
++//  - never the same point twice in a row for one player,
++//  - choose the point furthest from enemies and from other soldiers when several are valid.
++inline constexpr float kSpawnMinEnemyDistance = 1200.0f;   // cm (12 m)
++inline constexpr float kSpawnTeamSeparation = 2000.0f;     // cm (20 m) between teams
++inline constexpr float kSpawnEyeHeight = 164.0f;           // cm above the feet
++// nearest_enemy / blocked / nearest_other are parallel to candidates. Returns the chosen index
++// (or -1 when candidates is empty). `last_index` is the player's previous spawn index, -1 none.
++inline int pick_spawn_by_rules(const std::vector<float>& nearest_enemy, const std::vector<char>& blocked,
++                                 const std::vector<float>& nearest_other, float min_enemy, int last_index, float tie) {
++    const int n = int(nearest_enemy.size());
++    if (n <= 0) return -1;
++    auto score = [&](int i) {
++        const float enemy = nearest_enemy[size_t(i)];
++        const float other = size_t(i) < nearest_other.size() ? nearest_other[size_t(i)] : 0.0f;
++        return std::min(enemy, 4000.0f) * 4.0f + std::min(other, 2000.0f) + std::clamp(tie, 0.0f, 1.0f) * 30.0f;
++    };
++    int best = -1;
++    float best_score = -1e30f;
++    for (int i = 0; i < n; ++i) {
++        if (i == last_index) continue;
++        if (size_t(i) < blocked.size() && blocked[size_t(i)]) continue;
++        if (nearest_enemy[size_t(i)] < min_enemy) continue;
++        const float sc = score(i);
++        if (sc > best_score) best_score = sc, best = i;
++    }
++    if (best >= 0) return best;
++    // No point satisfies every rule: take the safest one that is not the last point, preferring
++    // one with no enemy line of sight.
++    for (int pass = 0; pass < 2 && best < 0; ++pass) {
++        for (int i = 0; i < n; ++i) {
++            if (i == last_index) continue;
++            if (pass == 0 && size_t(i) < blocked.size() && blocked[size_t(i)]) continue;
++            const float sc = score(i);
++            if (sc > best_score) best_score = sc, best = i;
++        }
++        best_score = -1e30f;
++    }
++    if (best < 0) best = 0;   // a single spawn point: the last-point rule cannot be met
++    return best;
++}
++
+ }  // namespace lsf

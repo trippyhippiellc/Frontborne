@@ -1,0 +1,42 @@
+--- a/Client/Source/Game/Screens/Home.cpp
++++ b/Client/Source/Game/Screens/Home.cpp
+@@ -1144,12 +1144,9 @@
+     dl->AddLine(stage(x + lay::kPad, y + lay::kDividerY), stage(x + w - lay::kPad, y + lay::kDividerY), col(p.bevel, 0.8f), px(1.0f));
+     const bool online = !s.dev_profile() && s.tv.signed_in;
+     const lay::Rect back = lay::back_button();
+-    if (!online) {
+-        text(dl, font_heading(), 26, x + lay::kPad, y + 168, col(p.text), "SIGN IN REQUIRED");
+-        text(dl, font_body(), lay::kFontLabel - 1, x + lay::kPad, y + 214, col(p.text_dim), "Profile, Loadout and Shop need a Frontborne account.");
+-        if (chip("##acct_back_offline", back.x, back.y, back.w, back.h, "BACK", nullptr, false, true, 10)) st.home_account = 0;
+-        return;
+-    }
++    // Phase 0: the offline dev profile uses the same Profile, Loadout and Shop panels from its
++    // local account file. No sign-in wall.
++    (void)online;
+     const AccountProfile& ap = s.account;
+     if (tab == 0) {
+         s.request_account_profile();
+@@ -1337,6 +1334,13 @@
+             }
+         }
+         text(dl, font_bold(), lay::kFontLabel - 1, x + w - lay::kPad, y + g.coins_y, col(p.gold_bright), eng::str::format("%u COINS", unsigned(ap.coins)).c_str(), Align::Right);
++        // Inventory (the Armory screen's Inventory tab) opens from here, offline included.
++        if (chip("##acct_inventory", x + lay::kPad, y + 116, 200, 48, "INVENTORY", nullptr, false, true, 7)) {
++            st.shop_tab = 2;
++            st.inv_tab = 1;
++            if (app.screen() != Screen::Shop && app.screen() != Screen::Recordings) st.shop_return = app.screen();
++            app.go(Screen::Shop);
++        }
+         if (!s.shop_loaded && !s.shop_loading) text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 196, col(p.text_dim), "Loading shop...");
+         else if (!s.shop_error.empty()) text(dl, font_body(), lay::kFontLabel, x + lay::kPad, y + 196, col(p.bad), s.shop_error.c_str());
+         else {
+@@ -1513,7 +1517,8 @@
+             if (s.ranked.known && !s.ranked.label.empty()) sub += "   /   " + s.ranked.label;
+             sub += eng::str::format("   /   %u SP   /   %u COINS", unsigned(s.tv.sp), unsigned(s.account.coins));
+         } else {
+-            sub += s.dev_profile() ? "   /   LOCAL" : "   /   ONLINE";
++            sub += s.dev_profile() ? eng::str::format("   /   LOCAL   /   %u SP   /   %u COINS", unsigned(s.tv.sp), unsigned(s.account.coins))
++                                   : "   /   ONLINE";
+         }
+         dl->PushClipRect(stage(pc.x + 64, pc.y), stage(pc.x + pc.w - 12, pc.y + pc.h), true);
+         text(dl, font_heading(), 22, pc.x + 68, pc.y + 8, col(p.text), (s.tv.code_name.empty() ? "Recruit" : s.tv.code_name).c_str());

@@ -1,0 +1,112 @@
+--- a/Shared/Game/Combat.hpp
++++ b/Shared/Game/Combat.hpp
+@@ -30,9 +30,10 @@
+ 
+ // ── ADS and movement feel ─────────────────────────────────────────────────────
+ 
+-inline constexpr float kAdsSeconds = 0.20f;        // hip to full sight at ads_speed 1.0
++inline constexpr float kAdsSeconds = 0.24f;        // Phase 0: reference AR ADS 240 ms at ads_speed 1.0
+ inline constexpr float kAdsSpreadScale = 0.45f;    // cone removed at full ADS (55 % left)
+-inline constexpr float kAdsMoveScale = 0.28f;      // speed removed at full ADS (72 % left)
++// Phase 0: ADS move is 2.6 m/s on the 6.2 m/s sprint reference: 1 - 2.6/6.2 = 0.5806 removed.
++inline constexpr float kAdsMoveScale = 0.5806f;
+ inline constexpr float kScopedConeScale = 0.025f;  // a scoped sniper rifle is tight, as its point of aim
+ inline constexpr float kAdsMoveCapScale = 0.65f;   // moving bloom cap while aiming
+ inline constexpr float kFirstShotCone = 0.0f;      // degrees: a still, grounded first shot is exact
+@@ -192,14 +193,19 @@
+     float burst;        // seconds of held trigger
+     float rest;         // seconds between bursts
+     float hearing;      // how readily it turns toward a shot
++    float error_floor = 0.25f;   // Phase 0: share of the first-shot error left after settling
+ };
+ 
++// Phase 0 bot levels (design targets):
++//   Novice (Easy):   reaction 0.55-0.8 s, first-shot error ~6 deg, sloppy bursts, ~15-20 % hits.
++//   Decent (Normal): reaction 0.35-0.5 s, error ~3 deg, ~30-40 % hits.
++//   Godly (Hard):    reaction 0.2-0.3 s, error ~1.2 deg, ~55-65 % hits. Never 100 %.
+ inline BotSkillParams bot_skill_params(BotSkill s) {
+     switch (s) {
+-        case BotSkill::Easy: return {0.60f, 200.0f, 3.0f, 0.95f, 0.00f, 0.04f, 0.18f, 0.55f, 0.4f};
+-        case BotSkill::Hard: return {0.22f, 720.0f, 2.0f, 0.60f, 0.80f, 0.38f, 0.45f, 0.24f, 1.0f};
++        case BotSkill::Easy: return {0.68f, 170.0f, 6.0f, 1.25f, 0.00f, 0.02f, 0.16f, 0.72f, 0.35f, 0.32f};
++        case BotSkill::Hard: return {0.25f, 560.0f, 1.2f, 0.75f, 0.55f, 0.24f, 0.30f, 0.36f, 0.95f, 0.90f};
+         case BotSkill::Target: return {1e9f, 120.0f, 0.0f, 1.0f, 0.00f, 0.00f, 0.00f, 1.00f, 0.0f};
+-        default: return {0.34f, 420.0f, 3.4f, 0.85f, 0.50f, 0.18f, 0.32f, 0.34f, 0.8f};
++        default: return {0.42f, 320.0f, 3.0f, 0.95f, 0.25f, 0.10f, 0.24f, 0.50f, 0.70f, 0.45f};
+     }
+ }
+ 
+@@ -245,7 +251,7 @@
+ };
+ 
+ inline BotDuelResult simulate_bot_duel(const WeaponDef& w, BotSkill skill, BotRole role, float dist_cm, proto::HitZone zone,
+-                                       u64 seed = 1, float limit = 8.0f, float target_half_width = 24.0f) {
++                                       u64 seed = 1, float limit = 8.0f, float target_half_width = 24.0f, float health_start = 100.0f) {
+     BotDuelResult out;
+     BotSkillParams k = bot_skill_params(skill);
+     const BotRoleParams rp = bot_role_params(role);
+@@ -258,22 +264,25 @@
+     const float interval = fire_interval(w);
+     const float true_tol = std::atan2(target_half_width, std::max(1.0f, dist_cm)) / eng::kDegToRad;
+     const float aim_tol = std::max(1.0f, std::atan2(30.0f, std::max(1.0f, dist_cm)) / eng::kDegToRad * 1.5f);
++    // (The aim-tolerance gate is widened per shot below by the current error, see err_ang.)
+     const float reaction = k.reaction * (0.75f + 0.5f * float(rng.next() % 1000) / 1000.0f);
+     const float phase = float(rng.next() % 6283) / 1000.0f;
+     float err_yaw = std::cos(phase) * k.error, err_pitch = std::sin(phase) * k.error * 0.6f;
+-    float health = 100.0f;
++    float health = health_start;
+     float ads = 0.0f, recoil = 0.0f, recoil_yaw = 0.0f, bloom = 0.0f, move_bloom = 0.0f;
+     float burst_left = 0.0f, rest_left = 0.0f, next_shot = 0.0f;
+     int burst_shot = 0;
++    int in_mag = int(w.magazine);
+     for (float t = 0.0f; t < limit && health > 0.0f; t += dt) {
+         ads = ads_step(ads, t >= reaction, dt, w.ads_speed);
+         recoil_recover_step(recoil, recoil_yaw, w, dt, ads);
+         bloom_step(w, bloom, move_bloom, false, ads, dt);
+-        const float closing = std::max(0.25f, 1.0f - 0.75f * std::max(0.0f, t - reaction) / std::max(0.05f, k.settle));
+-        // Where the bot's aim still misses by: the shrinking error plus the recoil it has not
+-        // taken back out (the same as Server/Bots.cpp: target + error*closing - recoil*k + recoil).
+-        const float miss_yaw0 = err_yaw * closing + recoil_yaw * (1.0f - k.recoil);
+-        const float miss_pitch0 = err_pitch * closing + recoil * (1.0f - k.recoil);
++        const float closing = std::max(k.error_floor, 1.0f - (1.0f - k.error_floor) * std::max(0.0f, t - reaction) / std::max(0.05f, k.settle));
++        // Phase 0: the first-shot aim error (closing toward error_floor) is an angular scatter
++        // around the target, plus the recoil the bot has not taken back out. Same as Bots.cpp.
++        const float err_ang = k.error * closing;
++        const float miss_yaw0 = recoil_yaw * (1.0f - k.recoil);
++        const float miss_pitch0 = recoil * (1.0f - k.recoil);
+         const float off = std::sqrt(miss_yaw0 * miss_yaw0 + miss_pitch0 * miss_pitch0);
+         if (t < reaction) continue;
+         if (burst_left > 0.0f) {
+@@ -281,13 +290,20 @@
+             if (burst_left <= 0.0f) rest_left = k.rest * (0.6f + 0.8f * float(rng.next() % 1000) / 1000.0f);
+         } else if (rest_left > 0.0f) {
+             rest_left -= dt;
+-        } else if (off < aim_tol && ads >= 0.6f) {
++        } else if (off < std::max(aim_tol, err_ang * 1.05f) && ads >= 0.6f) {
+             burst_shot = 0;
+             burst_left = k.burst * (0.6f + 0.8f * float(rng.next() % 1000) / 1000.0f);
+         }
+-        const bool want_fire = burst_left > 0.0f && ads >= 0.6f && off < aim_tol && t >= next_shot;
++        const bool want_fire = burst_left > 0.0f && ads >= 0.6f && off < std::max(aim_tol, err_ang * 1.05f) && t >= next_shot;
+         if (!want_fire) continue;
+-        if (out.shots >= int(w.magazine)) break;
++        // Reload like a player: the magazine empties, then the weapon is out for its reload_time.
++        if (in_mag <= 0) {
++            in_mag = int(w.magazine);
++            burst_left = 0.0f;
++            next_shot = t + w.reload_time;
++            continue;
++        }
++        --in_mag;
+         ++out.shots;
+         next_shot = t + interval;
+         ConeInput ci;
+@@ -295,7 +311,7 @@
+         ci.bloom = bloom;
+         ci.move_bloom = move_bloom;
+         ci.burst_shot = burst_shot;
+-        const float cone = cone_degrees(w, ci);
++        const float cone = std::sqrt(cone_degrees(w, ci) * cone_degrees(w, ci) + err_ang * err_ang);
+         bloom = bloom_after_shot(w, bloom, ads);
+         const RecoilKick kick = recoil_kick(w, burst_shot, ads);
+         recoil = std::min(w.recoil_up_max, recoil + kick.up * (1.0f - k.recoil));

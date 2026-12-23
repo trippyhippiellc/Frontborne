@@ -1,0 +1,57 @@
+--- a/Server/Source/Bots.cpp
++++ b/Server/Source/Bots.cpp
+@@ -157,19 +157,11 @@
+                 if (nearest > best) best = nearest, pick = s;
+             }
+         }
+-    } else if (p.bot) {
+-        // Round 13: a bot takes the point furthest from the soldiers already standing (the
+-        // player first), so bots spread out and never appear next to the player.
+-        std::vector<Vec3> cand;
+-        cand.reserve(list.size());
+-        for (const sf::LevelSpawn* s : list) cand.push_back(settle_spawn(move_def_, map_->collision, s->position));
+-        std::vector<Vec3> occupied;
+-        for (const auto& [id, o] : players_)
+-            if (&o != &p && !o.left && o.alive) occupied.push_back(o.position);
+-        const float tie = float(((p.id * 2654435761u) >> 8) & 255u) / 255.0f;
+-        const int at = pick_spread_index(cand, occupied, 420.0f, tie);
+-        if (at >= 0) pick = list[size_t(at)];
+     }
++    // Phase 0: the index comes from Match::pick_rule_spawn_index, which already applies the
++    // enemy distance, line-of-sight and no-repeat rules. Use it directly so the server and the
++    // Spawn message agree on the same point.
++    if (!(p.bot && p.bot->skill == BotSkill::Target)) pick = list[size_t(index) % list.size()];
+     return settle_spawn(move_def_, map_->collision, pick->position);
+ }
+ 
+@@ -449,7 +441,13 @@
+     ci.bloom = b.cone;
+     ci.move_bloom = b.move_cone;
+     ci.burst_shot = b.burst_shot;
+-    const float cone = combat::cone_degrees(*w, ci);
++    // Phase 0: the first-shot aim error (shrinking to error_floor) is angular scatter around
++    // the target, the same as Combat.hpp simulate_bot_duel, plus the weapon's cone.
++    const combat::BotSkillParams kf = bot_params(*p.bot);
++    const float closing = std::max(kf.error_floor, 1.0f - (1.0f - kf.error_floor) * float(now - b.seen_since) / std::max(0.05f, kf.settle));
++    const float err_ang = kf.error * closing;
++    const float cone0 = combat::cone_degrees(*w, ci);
++    const float cone = std::sqrt(cone0 * cone0 + err_ang * err_ang);
+     b.cone = combat::bloom_after_shot(*w, b.cone, ci.ads);
+     const float a = float(b.rng.next() % 6283) / 1000.0f, r = std::sqrt(float(b.rng.next() % 1000) / 1000.0f) * cone * eng::kDegToRad;
+     const Vec3 fwd = eng::angles_to_forward(b.yaw + b.recoil_yaw, b.pitch + b.recoil);
+@@ -604,10 +602,12 @@
+         const Vec3 point = enemy->position + Vec3{0, h, 0};
+         const Vec3 to = point - eye;
+         clear = engaging && botm::fire_line_clear(map_->collision.trace_ray(eye, point).fraction) && !smoke_blocks(eye, point, now);
+-        const float closing = std::max(0.25f, 1.0f - 0.75f * float(now - b.seen_since) / k.settle);
++        const float closing = std::max(k.error_floor, 1.0f - (1.0f - k.error_floor) * float(now - b.seen_since) / k.settle);
+         const float true_yaw = eng::forward_to_yaw(to), true_pitch = pitch_to(to);
+-        b.yaw = approach(b.yaw, true_yaw + b.err_yaw * closing - b.recoil_yaw * k.recoil, k.turn * dt);
+-        b.pitch = std::clamp(b.pitch + std::clamp(true_pitch + b.err_pitch * closing - b.recoil * k.recoil - b.pitch, -k.turn * dt, k.turn * dt), -89.0f, 89.0f);
++        // The error is applied as shot scatter in bot_fire; the view tracks the target and
++        // takes back its recoil (same model as simulate_bot_duel).
++        b.yaw = approach(b.yaw, true_yaw - b.recoil_yaw * k.recoil, k.turn * dt);
++        b.pitch = std::clamp(b.pitch + std::clamp(true_pitch - b.recoil * k.recoil - b.pitch, -k.turn * dt, k.turn * dt), -89.0f, 89.0f);
+         if (engaging && now >= b.shoot_from) {
+             const float off_yaw = std::fabs(eng::wrap_degrees(b.yaw + b.recoil_yaw - true_yaw));
+             const float off_pitch = std::fabs(b.pitch + b.recoil - true_pitch);

@@ -1,0 +1,61 @@
+--- a/Server/Source/Match.cpp
++++ b/Server/Source/Match.cpp
+@@ -577,6 +577,44 @@
+     }
+ }
+ 
++u8 Match::pick_rule_spawn_index(Player& p, u8 fallback) {
++    if (!map_ || map_->spawns.empty()) return fallback;
++    if (settings_.mode == Mode::Training && p.bot && p.bot->skill == BotSkill::Target) return fallback;
++    std::vector<const sf::LevelSpawn*> list;
++    if (settings_.mode == Mode::Horror2)
++        for (const sf::LevelSpawn& sp : p.team == Team::Red ? map_->zombie_spawns : map_->human_spawns) list.push_back(&sp);
++    if (list.empty())
++        for (const sf::LevelSpawn& sp : map_->spawns)
++            if (!mode_.teams ? sp.team == sf::Team::Any : (p.team == Team::Red ? sp.team == sf::Team::Red : sp.team == sf::Team::Blue)) list.push_back(&sp);
++    if (list.empty())
++        for (const sf::LevelSpawn& sp : map_->spawns) list.push_back(&sp);
++    if (list.empty()) return fallback;
++    std::vector<eng::Vec3> cand;
++    cand.reserve(list.size());
++    for (const sf::LevelSpawn* sp : list) cand.push_back(settle_spawn(move_def_, map_->collision, sp->position));
++    std::vector<float> nearest_enemy(cand.size(), 1e30f), nearest_other(cand.size(), 1e30f);
++    std::vector<char> blocked(cand.size(), 0);
++    const float min_enemy = mode_.teams ? kSpawnTeamSeparation : kSpawnMinEnemyDistance;
++    for (const auto& [id, o] : players_) {
++        if (id == p.id || o.left || !o.alive || o.team == Team::Observer) continue;
++        const bool enemy = !mode_.teams || o.team != p.team;
++        const eng::Vec3 eye = o.position + eng::Vec3{0, move_def_.stand_eye, 0};
++        for (size_t i = 0; i < cand.size(); ++i) {
++            const float dx = cand[i].x - o.position.x, dz = cand[i].z - o.position.z, dy = cand[i].y - o.position.y;
++            const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
++            nearest_other[i] = std::min(nearest_other[i], dist);
++            if (!enemy) continue;
++            nearest_enemy[i] = std::min(nearest_enemy[i], dist);
++            if (dist < 4000.0f && map_->sight.trace_ray(eye, cand[i] + eng::Vec3{0, kSpawnEyeHeight, 0}).hit()) blocked[i] = 1;
++        }
++    }
++    const float tie = float(((p.id * 2654435761u) >> 8) & 255u) / 255.0f;
++    int at = pick_spawn_by_rules(nearest_enemy, blocked, nearest_other, min_enemy, p.last_spawn, tie);
++    if (at < 0) return fallback;
++    p.last_spawn = at;
++    return u8(at & 0xFF);
++}
++
+ void Match::spawn(Player& p, double now) {
+     if (p.team == Team::Observer) return;
+     p.alive = true;
+@@ -596,11 +634,11 @@
+     if (p.sees.bucket_count() < players_.size() + 1) p.sees.reserve(players_.size() + 1);
+     Spawn s;
+     s.player = p.id;
+-    // Each side's spawn points taken in turn, starting from the seat, so nobody lands on anybody.
++    // Phase 0 spawn rules: per-team points, away from enemies and their sight, no repeat point.
+     s.index = u8((p.slot + p.spawns * 3 + (mode_.respawn ? rng_() % 8 : 0)) & 0xFF);
+     if (settings_.mode == Mode::Training && !p.bot) s.index = 0;   // range: the firing line every time
++    else if (!(p.bot && p.bot->skill == BotSkill::Target)) s.index = pick_rule_spawn_index(p, s.index);
+     ++p.spawns;
+-    if (p.bot && p.bot->skill != BotSkill::Target) s.index = bot_spawn_index(p, s.index);
+     s.force = p.force;
+     s.loadout = p.own_loadout;
+     s.attach = p.attach;

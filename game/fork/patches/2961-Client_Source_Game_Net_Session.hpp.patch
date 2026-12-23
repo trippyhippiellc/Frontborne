@@ -1,0 +1,16 @@
+--- a/Client/Source/Game/Net/Session.hpp
++++ b/Client/Source/Game/Net/Session.hpp
+@@ -698,6 +698,13 @@
+     bool room_invites_ = true;
+     bool dev_profile_ = false;
+     std::string dev_name_;
++    // Phase 0: the offline dev profile keeps its own account file (profile, loadout, shop and
++    // inventory) beside settings.cfg, so it works with no sign-in and survives a restart.
++    bool offline_account_loaded_ = false;
++    void offline_account_init();
++    void offline_account_save();
++    void offline_account_shop();
++    std::filesystem::path offline_account_path() const;
+     double account_profile_asked_ = -1000, account_shop_asked_ = -1000;
+     double ranked_profile_asked_ = -1000, ranked_board_asked_ = -1000;
+     int ranked_board_asked_page_ = 0;

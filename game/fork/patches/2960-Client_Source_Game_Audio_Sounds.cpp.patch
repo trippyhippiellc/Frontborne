@@ -1,0 +1,36 @@
+--- a/Client/Source/Game/Audio/Sounds.cpp
++++ b/Client/Source/Game/Audio/Sounds.cpp
+@@ -413,24 +413,23 @@
+             mixer_->set_volume(music_, 1.0f, 1.2f);
+             return;
+         }
+-        // The pass-2 menu theme loop (60 s, 44.1 kHz), else the client's own BGM, else the
+-        // original short theme (looped the same way).
+-        if (CueState& s = cues_[size_t(Cue::MusicMenu)]; s.pcm) {
++        // Phase 0: the main menu theme is the old one again (the client's own BGM when present,
++        // else the original short menu_theme loop). The pass-2 60 s music_menu loop is no longer
++        // used for the main menu; it stays in the pack for matches only.
++        if (auto pcm = get(kMusic)) {
+             eng::audio::PlayParams p;
+             p.bus = eng::audio::Bus::Music;
+             p.loop = true;
+             p.fade_in = 1.5f;
+-            p.volume = s.volume;
+-            music_ = mixer_->play(s.pcm, p);
+-            return;
+-        }
+-        if (auto pcm = get(kMusic)) {
++            p.volume = 0.85f;
++            music_ = mixer_->play(std::move(pcm), p);
++        } else if (CueState& s = cues_[size_t(Cue::MenuTheme)]; s.pcm) {
+             eng::audio::PlayParams p;
+             p.bus = eng::audio::Bus::Music;
+             p.loop = true;
+             p.fade_in = 1.5f;
+-            p.volume = 0.85f;
+-            music_ = mixer_->play(std::move(pcm), p);
++            p.volume = s.volume;
++            music_ = mixer_->play(s.pcm, p);
+         }
+     } else if (music_) {
+         mixer_->stop(music_, 1.0f);

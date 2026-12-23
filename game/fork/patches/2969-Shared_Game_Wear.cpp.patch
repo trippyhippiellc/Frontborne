@@ -1,0 +1,12 @@
+--- a/Shared/Game/Wear.cpp
++++ b/Shared/Game/Wear.cpp
+@@ -5,7 +5,8 @@
+ 
+ namespace lsf {
+ 
+-bool wears(const WeaponDef& w) { return w.price > 0 && !w.admin_only && !issued(w.id) && (w.slot == Slot::Primary || w.slot == Slot::Secondary); }
++// Phase 0: no gun wear. The wear tables stay in place for saves, but no gun wears in play.
++bool wears(const WeaponDef&) { return false; }
+ 
+ u32 repair_cost(u32 price, u8 durability) {
+     if (durability >= kDurabilityFull) return 0;

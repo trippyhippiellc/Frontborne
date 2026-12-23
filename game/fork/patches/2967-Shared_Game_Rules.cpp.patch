@@ -1,0 +1,68 @@
+--- a/Shared/Game/Rules.cpp
++++ b/Shared/Game/Rules.cpp
+@@ -156,7 +156,7 @@
+         r.team_balance = false;
+         r.time_of_day = TimeOfDay::Day;
+         r.no_snipers = false;
+-        r.bots = u8(std::min<int>(r.bots, 1));
++        r.bots = 0;   // Phase 0: no bots in ranked
+         r.bot_skill = u8(BotSkill::Normal);
+     }
+     // A clan battle: a game type clans meet in, soldiers only, nobody in mid-game, the sides as the clans are.
+@@ -226,10 +226,10 @@
+ 
+ const char* bot_skill_name(BotSkill s) {
+     switch (s) {
+-        case BotSkill::Easy: return "Easy";
+-        case BotSkill::Hard: return "Hard";
++        case BotSkill::Easy: return "Novice";
++        case BotSkill::Hard: return "Godly";
+         case BotSkill::Target: return "Target";
+-        default: return "Normal";
++        default: return "Decent";
+     }
+ }
+ 
+@@ -579,11 +579,11 @@
+     w.grip = grip_for(c);
+     switch (c) {
+         case WeaponClass::Rifle:
+-            // Modern rifle feel (patches 1340-1379): four body shots, 0.25-0.33 s TTK, two head
+-            // shots. First shot exact; recoil a short vertical climb with a slight side drift.
+-            w.damage = 26, w.head_multiplier = 2.5f, w.leg_multiplier = 0.75f;
++            // Phase 0: reference AR TTK 0.65-0.75 s (six body shots at 18 damage, 440 rpm ->
++            // 0.68 s), ADS 240 ms, reload 2.6 s. First shot exact; short climb with side drift.
++            w.damage = 18, w.head_multiplier = 2.5f, w.leg_multiplier = 0.75f;
+             w.range = 9000, w.falloff_start = 3000, w.falloff_min = 0.72f;
+-            w.rpm = 680, w.automatic = true, w.magazine = 30, w.reserve = 90, w.reload_time = 2.4f, w.draw_time = 0.55f;
++            w.rpm = 440, w.automatic = true, w.magazine = 30, w.reserve = 90, w.reload_time = 2.6f, w.draw_time = 0.55f;
+             w.spread_stand = 0.10f, w.spread_crouch = 0.06f, w.spread_move = 1.6f, w.spread_move_rate = 3.2f,
+             w.spread_per_shot = 0.20f, w.spread_max = 2.2f, w.spread_recover = 9;
+             w.run_spread = 1.8f, w.air_spread = 2.2f, w.walk_spread = 1.15f;
+@@ -610,7 +610,7 @@
+             break;
+         case WeaponClass::MachineGun:
+             w.damage = 27, w.head_multiplier = 2.4f, w.leg_multiplier = 0.8f, w.range = 9000, w.falloff_start = 3500, w.falloff_min = 0.72f;
+-            w.rpm = 650, w.magazine = 100, w.reserve = 200, w.reload_time = 5, w.draw_time = 1;
++            w.rpm = 650, w.magazine = 100, w.reserve = 200, w.reload_time = 3.4f, w.draw_time = 1;
+             w.spread_stand = 0.45f, w.spread_crouch = 0.24f, w.spread_move = 2.8f, w.spread_move_rate = 2.4f,
+             w.spread_per_shot = 0.18f, w.spread_max = 3.6f, w.spread_recover = 7;
+             w.run_spread = 1.9f, w.air_spread = 2.2f, w.walk_spread = 1.2f;
+@@ -860,7 +860,7 @@
+             // rifles stay inside 0.25-0.30 s on a held trigger. Head shots are always two hits
+             // for these guns (2.5x), one for a sniper rifle.
+             if (is("ak74") || is("an94") || is("ak47s") || is("g3a3") || is("fn_fal") || is("scar_h")) w.damage = 30, w.rpm = 600, w.recoil_up = 0.40f;
+-            if (is("m4a1")) w.rpm = 720;
++            if (is("m4a1")) w.rpm = 440, w.damage = 18;
+             if (m == "g36c") w.rpm = 720, w.damage = 23;
+             if (m == "m16") w.rpm = 650, w.damage = 26;
+             if (m == "famas") w.rpm = 900, w.damage = 22;
+@@ -966,6 +966,8 @@
+             // The client's own tables: move speed, the cone and how it is carried.
+             if (const SfRow* sf = sf_row(m)) apply_sf_row(w, *sf);
+             if (w.klass == WeaponClass::Knife || w.klass == WeaponClass::Grenade) w.move_speed = std::max(w.move_speed, kLightCarry);
++            // Phase 0: no gun reloads slower than 3.5 s (the 3.4 s design ceiling with margin).
++            if (w.reload_time > 3.5f) w.reload_time = 3.4f;
+             out.push_back(std::move(w));
+         }
+         return out;

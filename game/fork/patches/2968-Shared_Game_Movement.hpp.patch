@@ -1,0 +1,59 @@
+--- a/Shared/Game/Movement.hpp
++++ b/Shared/Game/Movement.hpp
+@@ -44,11 +44,13 @@
+     // (a tenth over 700) was slowed 8 % (2026-10-05): 708, the M4A1 at 673 cm/s, a pistol at 743
+     // and a blade or a grenade in hand at 814 (Rules.hpp kLightCarry). The legs play at the
+     // soldier's speed over them (GameWorld.cpp kRunPace), so the feet still hold the floor.
+-    float run_speed = 708;        // cm/s at WEAPON_SPEED 1 (the M4A1's 0.95: 673)
++    // Phase 0: reference AR sprint 6.2 m/s at move_speed 0.95 -> 652.63 cm/s base.
++    float run_speed = 652.63f;    // cm/s at WEAPON_SPEED 1 (the M4A1's 0.95: 620)
+     float back_multiplier = 0.82f;
+     // Walking (the M4A1's 403) and crouching (329): at 0.45 and 0.38 both felt like wading.
+-    float walk_multiplier = 0.55f;
+-    float crouch_multiplier = 0.45f;
++    // Phase 0: walk 4.6 m/s (460/620), crouch 2.1 m/s (210/620) on the AR sprint.
++    float walk_multiplier = 0.7419f;
++    float crouch_multiplier = 0.3387f;
+     // Ground friction stops a soldier from a run in about a third of a second; below stop_speed it
+     // bites as though he were going that fast. The accel must out-pull that at the slowest pace (a
+     // crouch-walk, ~180 cm/s: 14 x 180 > 5.2 x 200), or crouching would not move at all.
+@@ -143,15 +145,15 @@
+ // Tactical sprint: double-tap Shift (0.30 s window) while running forward. 1.25x the run for up
+ // to 6 s, then a 2.5 s recharge before it can start again. It ends early when the player fires,
+ // aims, stops running forward, crouches, slides or climbs.
+-inline constexpr float kTacSprintSpeedScale = 1.25f;
+-inline constexpr float kTacSprintSeconds = 6.0f;
++inline constexpr float kTacSprintSpeedScale = 1.1613f;   // 7.2 m/s on the 6.2 m/s AR sprint
++inline constexpr float kTacSprintSeconds = 4.0f;
+ inline constexpr float kTacSprintRechargeSeconds = 2.5f;
+ inline constexpr float kTacSprintDoubleTapSeconds = 0.30f;
+ // Slide: press Ctrl while sprinting forward. 0.65 s, starts at 1.32x the base run, eases down to
+ // 0.50x, never above 1500 cm/s. It uses the crouch hull and pose (141 cm); only the eye goes
+ // lower, to 82 cm, so hitboxes stay exact. Firing is allowed with a 1.35x cone (no aiming).
+-inline constexpr float kSlideSeconds = 0.65f;
+-inline constexpr float kSlideStartBoost = 1.32f;
++inline constexpr float kSlideSeconds = 0.70f;
++inline constexpr float kSlideStartBoost = 1.13f;   // ~7 m/s from the 6.2 m/s sprint
+ inline constexpr float kSlideEndScale = 0.50f;
+ inline constexpr float kSlideMaxSpeed = 1500.0f;
+ inline constexpr float kSlideMinSpeed = 480.0f;     // the server's minimum speed for a slide claim
+@@ -162,8 +164,8 @@
+ inline constexpr float kSlideServerGrace = 0.22f;  // packet grace on the server's slide timer
+ // Mantle: a waist-high (105 cm) or lower ledge in front, at least higher than a step (45 cm), while
+ // running forward or jumping into it. The path lifts first, then moves over the top and settles.
+-inline constexpr float kMantleMaxHeight = 105.0f;
+-inline constexpr float kMantleSeconds = 0.28f;
++inline constexpr float kMantleMaxHeight = 160.0f;
++inline constexpr float kMantleSeconds = 0.45f;
+ inline constexpr float kMantleReach = 62.0f;        // how far ahead the hull looks for the face
+ inline constexpr float kMantleStandMargin = 6.0f;   // hull centre past the edge on top
+ inline constexpr float kMantleLiftClearance = 2.0f; // hull bottom clears the ledge by this while crossing
+@@ -261,7 +263,7 @@
+ // since leaving the ground hurt kFallDamage a centimetre past it (a 6 m drop 40, 8.8 m a soldier's
+ // whole 100; a jump's own top is 118 cm, so a jump off a 3 m ledge is still safe). The parts worn take
+ // their share off (Game/Items.hpp fall_damage, -50: half). The original's: gametext 1514-1515.
+-inline constexpr float kFallSafe = 420.0f;
++inline constexpr float kFallSafe = 400.0f;
+ inline constexpr float kFallDamage = 0.22f;
+ int fall_damage(float drop, int parts_fall_pct);
+ 
