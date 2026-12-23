@@ -454,7 +454,39 @@ def skip_check(reason):
     return None, reason
 
 
+def check_phase0_static():
+    """Phase 0 static checks on the fork layer (cloud-safe)."""
+    errs = []
+    launcher = (GAME / "launcher" / "FrontborneLauncher.ps1").read_text(encoding="utf-8", errors="replace")
+    if "This launcher stays open" not in launcher:
+        errs.append("launcher Start-Game still closes the launcher window")
+    start_at = launcher.find("function Start-Game")
+    if start_at < 0:
+        errs.append("launcher Start-Game function missing")
+    else:
+        body = launcher[start_at:start_at + 6000]
+        if "Win.Close()" in body and "stays open" not in body:
+            errs.append("launcher Start-Game still closes the launcher window")
+    for num, name in (("2970", "GunsmithParts.hpp"), ("2971", "Combat.hpp"), ("2972", "Smoothness.hpp")):
+        hits = list((GAME / "fork" / "patches").glob(f"{num}-*{name}.patch"))
+        if not hits:
+            errs.append(f"missing patch {num} for {name}")
+    if not (GAME / "fork" / "phase0_selftest.cpp").is_file():
+        errs.append("missing fork/phase0_selftest.cpp")
+    if errs:
+        return False, "; ".join(errs)
+    return True, "Phase 0 patches 2970-2972 present, phase0_selftest present, launcher stays open"
+
 CHECKS = [
+    ("phase0-static", "phase0", check_phase0_static),
+    ("phase0-selftest", "phase0", lambda: check_cpp_selftest("phase0_selftest", "fork/phase0_selftest.cpp", [
+        "Shared/Game/Rules.cpp", "Shared/Game/DevContent.cpp", "Shared/Game/Registry.cpp", "Shared/Game/Shop.cpp",
+        "Shared/Game/Items.cpp", "Shared/Game/Wear.cpp", "Shared/Game/Movement.cpp",
+        "Shared/Engine/Physics/CollisionMesh.cpp", "Shared/Engine/Core/Config.cpp", "Shared/Engine/Core/Strings.cpp",
+        "Shared/Engine/Core/FileSystem.cpp", "Shared/Engine/Core/Log.cpp", "Shared/Engine/Core/Json.cpp",
+        "Shared/Engine/Core/Time.cpp", "Shared/Engine/Core/Xml.cpp",
+        "Client/Source/Game/Settings.cpp", "Client/Source/Engine/Platform/Input.cpp", "Client/Source/Engine/Platform/Gamepad.cpp",
+    ])),
     ("unit-devconsole", "unit", check_devconsole_unit),
     ("unit-tools-install", "unit", check_tools_install),
     ("unit-service", "unit", check_service_unit),
