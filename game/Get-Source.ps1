@@ -16,9 +16,27 @@ $Root = $PSScriptRoot
 Set-Location -LiteralPath $Root
 
 $ClientCommit = '9c3c278dea08123c8a09a86f727b7e836c855f57'
+$ClientArchiveSha256 = '82bee671b2fd21f49def8a03ee20a8d0bde34f633e603b24e288013480c37124'
 $ZipUrl = "https://github.com/TsyVM/OpenSF-Client/archive/$ClientCommit.zip"
 $ZipRoot = "OpenSF-Client-$ClientCommit"
 $Zip = Join-Path $env:TEMP "Frontborne-OpenSF-$ClientCommit.zip"
+
+# Fingerprint of the whole patch set. A new or changed patch makes the ready marker stale, so
+# Get-Source.ps1 runs the copy and patch steps again and the fix reaches an existing game tree.
+function Get-PatchStamp {
+    $list = @()
+    foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $Root 'fork\patches') -Filter '*.patch' | Sort-Object Name)) {
+        $list += $f.Name
+        $list += (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
+    }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes(($list -join "`n"))
+        return 'stamp=' + (([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-', '').ToLower())
+    } finally {
+        $sha.Dispose()
+    }
+}
 
 function Test-SourceReady {
     $checks = @(
@@ -34,11 +52,16 @@ function Test-SourceReady {
         'audio\menu_theme.wav',
         'audio\music_manifest.json',
         'audio\music\music_menu.wav',
-        'fork\.ready'
+        'fork\patches',
+        'fork\.ready',
+        'fork\.applied'
     )
     foreach ($c in $checks) {
         if (-not (Test-Path -LiteralPath (Join-Path $Root $c))) { return $false }
     }
+    $readyFile = Join-Path $Root 'fork\.ready'
+    $readyText = [System.IO.File]::ReadAllText($readyFile).Trim()
+    if ($readyText -ne (Get-PatchStamp)) { return $false }
     return $true
 }
 
@@ -60,7 +83,9 @@ if (Test-SourceReady) {
     exit 0
 }
 
-# Setup is about to run: drop any old ready marker so a failed run never looks finished.
+# Setup is about to run: drop the ready marker so a failed run never looks finished. The applied
+# manifest (fork\.applied) is kept: Apply-Fork.py uses it to skip fork-layer files that the
+# upstream copy does not reset (launcher, fork self-tests) when the patch set changed.
 Remove-Item -LiteralPath (Join-Path $Root 'fork\.ready') -Force -ErrorAction SilentlyContinue
 
 $pyExe = $null
@@ -84,14 +109,22 @@ if (-not $pyExe) {
 }
 
 Write-Host "Frontborne fork setup: pinned OpenSF base $ClientCommit"
-if (-not (Test-Path -LiteralPath $Zip)) {
+function Test-ZipHash {
+    if (-not (Test-Path -LiteralPath $Zip)) { return $false }
+    if ((Get-Item -LiteralPath $Zip).Length -lt 1000000) { return $false }
+    $hash = (Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash.ToLower()
+    return ($hash -eq $ClientArchiveSha256)
+}
+if (-not (Test-ZipHash)) {
+    if (Test-Path -LiteralPath $Zip) { Remove-Item -LiteralPath $Zip -Force }
     Write-Host 'Downloading the pinned upstream source archive...'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $ProgressPreference = 'SilentlyContinue'
     Invoke-WebRequest -Uri $ZipUrl -OutFile $Zip -UseBasicParsing
 }
-if (-not (Test-Path -LiteralPath $Zip) -or ((Get-Item -LiteralPath $Zip).Length -lt 1000000)) {
-    Write-Host 'ERROR: the source archive download failed or is too small.' -ForegroundColor Red
+if (-not (Test-ZipHash)) {
+    Write-Host 'ERROR: the source archive download failed, is too small, or does not match the pinned SHA-256.' -ForegroundColor Red
+    Write-Host "Expected SHA-256: $ClientArchiveSha256"
     Write-Host "Download it by hand from $ZipUrl and save it as $Zip, then run this script again."
     exit 1
 }
@@ -244,7 +277,8 @@ try {
         throw 'Could not generate the music, ambience and announcer cues (game\audio).'
     }
     # Marker: only a complete setup (base copied, Home.cpp written, all patches applied) counts as ready.
-    [System.IO.File]::WriteAllText((Join-Path $Root 'fork\.ready'), "ready`r`n")
+    # The stamp ties readiness to the current patch set, so new patches re-run setup next time.
+    [System.IO.File]::WriteAllText((Join-Path $Root 'fork\.ready'), (Get-PatchStamp) + "`r`n")
 
     if (-not (Test-SourceReady)) {
         throw 'The source tree is incomplete after setup (a required file is missing).'

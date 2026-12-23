@@ -36,7 +36,10 @@ $RunDir = Join-Path $Root ('baseline-run-' + [Guid]::NewGuid().ToString('N').Sub
 New-Item -ItemType Directory -Path $RunDir -Force | Out-Null
 [System.IO.File]::WriteAllText((Join-Path $RunDir 'server.cfg'), "name = Baseline Server`r`nport = $Port`r`n")
 New-Item -ItemType Junction -Path (Join-Path $RunDir 'data') -Target $DataDir | Out-Null
-$proc = Start-Process -FilePath $ServerExe -ArgumentList @('--dir', $RunDir, '--offline') -PassThru -WindowStyle Hidden
+# Quote arguments with spaces: Start-Process -ArgumentList joins an array with spaces and does
+# not quote elements itself in Windows PowerShell 5.1, which breaks paths such as "My Games".
+$serverArgs = '--dir "' + $RunDir + '" --offline'
+$proc = Start-Process -FilePath $ServerExe -ArgumentList $serverArgs -PassThru -WindowStyle Hidden
 try {
     Start-Sleep -Seconds 3
     if ($proc.HasExited) { throw "FrontborneServer exited at once (code $($proc.ExitCode)). Check logs in $RunDir\logs." }
@@ -45,7 +48,7 @@ try {
 } finally {
     if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
     Start-Sleep -Milliseconds 300
-    cmd /c rmdir (Join-Path $RunDir 'data') 2>$null | Out-Null
+    & cmd /c rmdir (Join-Path $RunDir 'data') 2>$null | Out-Null
     Remove-Item -LiteralPath $RunDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 Write-Host "Harness exit code: $rc"
