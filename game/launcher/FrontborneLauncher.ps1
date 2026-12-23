@@ -526,15 +526,16 @@ function Start-Game([string]$ProfileName, [string]$ServiceUrl, [string]$Token) {
             Show-Message 'Could not start Frontborne.exe. Check bin\Frontborne.exe.' '#F08A76'
             return
         }
-        # Watch the first moment: a crash on start comes back here with the exit code, and the
-        # launcher stays open so the player can try again (or pick offline / guest).
+        # Watch the first moment: a failed or crashing start comes back here with the exit code,
+        # and the launcher stays open (Phase 0) so the player can try again, read the reason, or
+        # pick offline / guest without reopening the launcher.
         if ($proc.WaitForExit(1500)) {
             $code = 0
             try { $code = $proc.ExitCode } catch { $code = -1 }
-            Show-Message ('Frontborne.exe stopped right after start (exit code ' + $code + '). Check bin\settings.cfg and bin\logs, then try again or run Build Frontborne.cmd.') '#F08A76'
+            Show-Message ('Frontborne.exe stopped right after start (exit code ' + $code + '). Check bin\game.log for the reason, then try again or run Build Frontborne.cmd.') '#F08A76'
             return
         }
-        $script:Win.Close()
+        Show-Message 'Frontborne is running. This launcher stays open: press again to start another instance.' '#8FE08A'
     } catch {
         Show-Message ('Could not start Frontborne.exe: ' + $_.Exception.Message) '#F08A76'
     }
