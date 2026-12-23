@@ -43,5 +43,25 @@ if errorlevel 1 (
   echo Gunsmith mapping failed.
   exit /b 1
 )
+python "%REPO%\game\tools\gunsmith\gen_gunsmith.py"
+if errorlevel 1 (
+  echo Gunsmith header generation failed.
+  exit /b 1
+)
+rem Composed-model checks: 17 modules at their sockets, one part per slot, mesh log.
+rem Fails the build on a placement defect or two parts in one slot.
+python "%HERE%v3_compose_check.py" --manifest "%REPO%\game\assets\m4a1_v3\out\m4a1_v3_manifest.json" --data "%REPO%\game\data\gunsmith_parts_v3.json" --header "%REPO%\game\fork\devcontent\GunsmithParts.hpp"
+if errorlevel 1 (
+  echo V3 compose check failed: placement defect or two parts share a slot. Stop.
+  exit /b 1
+)
+rem Render the five evidence PNGs from the composed modules (1440x810 RGB PNG).
+if not "%M4V3_SKIP_RENDER%"=="1" (
+  "%BLENDER%" -b --factory-startup --python-exit-code 1 -P "%HERE%m4v3_render_composed.py" -- --src "%REF%" --manifest "%REPO%\game\assets\m4a1_v3\out\m4a1_v3_manifest.json" --out "%REPO%\docs\evidence\m4a1_v3" --samples 24
+  if errorlevel 1 (
+    echo Composed render failed. Stop.
+    exit /b 1
+  )
+)
 echo M4A1 V3 export done. Output: %REPO%\game\assets\m4a1_v3\out
 exit /b 0

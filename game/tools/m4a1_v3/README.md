@@ -25,6 +25,15 @@ procedural generators. This tool only exports what is inside the reference.
   (folder `bhw/sf_a_m4a1_v3/`) for the client V3 loader (`sf::load_v3_weapon`,
   fork patches 2563-2568). Run with `--data <data folder>`; `--check` verifies the archive.
 - `build_m4a1_v3.cmd` - Windows runner for Austin's workstation. Needs Blender 5.1.1.
+  Runs the export, `m4v3_gunsmith.py`, `gen_gunsmith.py`, `v3_compose_check.py` (stops on a
+  placement defect or two parts in one slot) and `m4v3_render_composed.py`.
+- `v3_compose_check.py` - no Blender: places all 17 `kV3Modules` at their `kV3Sockets` socket,
+  prints the placement table (delta in mm; 0.05 mm threshold), logs every mesh of the
+  composed kit by source LMA and mesh name, fails on a placement defect, two parts in one
+  slot, a module twice or a mesh drawn twice. `--kit slot=VARIANT,...` overrides the kit.
+- `m4v3_render_composed.py` - Blender: renders the five committed evidence PNGs (1440x810,
+  8-bit RGB) from the composed modules at their sockets, not from the raw scene objects.
+  `ref/test1.blend` is opened read-only for lights and World.
 - `setup_blender_linux.sh` - downloads Blender 5.1.1 on Linux and lists/install the
   system libraries it needs. Not needed on Windows.
 - Output: `game/assets/m4a1_v3/out/` (gitignored) and `docs/evidence/m4a1_v3/`.
@@ -50,6 +59,16 @@ blender -b --factory-startup --python-exit-code 1 \
 
 Options: `--only name[,name]` (rebuilds chosen modules and merges the manifest),
 `--samples N`, `--atlas-base N`, `--atlas-variant N`, `--render`.
+
+After the export, regenerate the Gunsmith data/header, run the composed-model check and
+render the five evidence PNGs (from the repository root):
+
+```
+python3 game/tools/m4a1_v3/m4v3_gunsmith.py --manifest game/assets/m4a1_v3/out/m4a1_v3_manifest.json --data game/data --out game/data/gunsmith_parts_v3.json
+python3 game/tools/gunsmith/gen_gunsmith.py
+python3 game/tools/m4a1_v3/v3_compose_check.py --write-table /tmp/v3_placement.md
+blender -b --factory-startup --python-exit-code 1 -P game/tools/m4a1_v3/m4v3_render_composed.py -- --src ref/test1.blend --manifest game/assets/m4a1_v3/out/m4a1_v3_manifest.json --out docs/evidence/m4a1_v3 --samples 24
+```
 
 ## What the export does
 
@@ -115,7 +134,9 @@ are in `game/fork/devcontent/V3Kits.hpp`; its g++ selftest is
 
 Client rendering of the modules, animation and in-engine persistence/multiplayer sync
 are wired as fork patches 2563-2568 (load/draw) and 2569-2573 (Session/Match kit save,
-load and `KitMsg` in Spawn/MatchPlayer/Rearm) against the upstream tree; pack the modules
-with `pack_v3_sff.py` into `<data>/weapon/weapon_903.sff`. No animation clips or hands are
+load and `KitMsg` in Spawn/MatchPlayer/Rearm) after the fork patches: patches 2565, 2566
+and 2568-2573 do not apply to a bare upstream `9c3c278` tree. Apply `Get-Source.ps1` (or
+`Apply-Fork.py`) first, then 2563-2573 in number order. Pack the modules with
+`pack_v3_sff.py` into `<data>/weapon/weapon_903.sff`. No animation clips or hands are
 exported; the composed model is rigid. Windows/D3D11 build and live match are not tested.
 See `game/docs/M4A1_V3_STEP_F.md`.
