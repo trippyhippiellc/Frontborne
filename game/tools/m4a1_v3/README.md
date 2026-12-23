@@ -21,6 +21,9 @@ procedural generators. This tool only exports what is inside the reference.
   Cycles colour bake, DXT1 atlas, LMA write, validation, evidence renders, manifest.
 - `m4v3_gunsmith.py` - reads the manifest and writes `game/data/gunsmith_parts_v3.json`
   (module to 14 Gunsmith slots, real part ids/codes on `main`).
+- `pack_v3_sff.py` - packs the 17 module LMA/DDS pairs into `<data>/weapon/weapon_903.sff`
+  (folder `bhw/sf_a_m4a1_v3/`) for the client V3 loader (`sf::load_v3_weapon`,
+  fork patches 2563-2568). Run with `--data <data folder>`; `--check` verifies the archive.
 - `build_m4a1_v3.cmd` - Windows runner for Austin's workstation. Needs Blender 5.1.1.
 - `setup_blender_linux.sh` - downloads Blender 5.1.1 on Linux and lists/install the
   system libraries it needs. Not needed on Windows.
@@ -111,6 +114,8 @@ are in `game/fork/devcontent/V3Kits.hpp`; its g++ selftest is
 ## Not done here
 
 Client rendering of the modules, animation and in-engine persistence/multiplayer sync
-are not wired: the model loader and draw code is upstream (`TsyVM/OpenSF-Client`).
-The fork-side data, tables and V3 kit helpers are built and tested (g++ selftest, service
-tests). Windows/D3D11 build and live match are not tested. See `game/docs/M4A1_V3_STEP_F.md`.
+are wired as fork patches 2563-2568 (load/draw) and 2569-2573 (Session/Match kit save,
+load and `KitMsg` in Spawn/MatchPlayer/Rearm) against the upstream tree; pack the modules
+with `pack_v3_sff.py` into `<data>/weapon/weapon_903.sff`. No animation clips or hands are
+exported; the composed model is rigid. Windows/D3D11 build and live match are not tested.
+See `game/docs/M4A1_V3_STEP_F.md`.
