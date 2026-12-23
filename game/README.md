@@ -43,7 +43,7 @@ and 26 the room view mode and the aiming flag).
 The exact pins are also in `game\fork\UPSTREAM.txt`.
 
 **How the fork is stored on `main`:** `game\` holds the Frontborne fork layer - `fork\patches`
-(556 small unified diffs against the pinned upstream base), the new
+(559 small unified diffs against the pinned upstream base), the new
 `Client/Source/Game/Screens/Home.cpp`, `fork/devcontent/DevContent.hpp/.cpp` (copied to
 `Shared/Game/` by `Get-Source.ps1`), `devconsole/`, `CMakeLists.txt`, the launcher, build/setup
 scripts and this README. The remaining 4 MB upstream base tree is not copied file-by-file into this
@@ -255,13 +255,13 @@ This is a plain-language summary. It is not a claim that the game is hack proof.
 ## Look and wording
 
 - Frontborne's dark military green and gold look from Home now covers the server list, channels,
-  lobby, waiting room / Make Room, in-match HUD and scoreboard, shop, inventory, character shop,
-  options, credits and the dialogs built on the same window kit. Menus keep the old page layout
-  underneath so every function works as before (This PC, channels, rooms, mode preset, bots,
-  matches, shop data, HOME button and sounds).
+lobby, waiting room / Make Room, in-match HUD and scoreboard, shop, inventory, character shop,
+options, credits and the dialogs built on the same window kit. Menus keep the old page layout
+underneath so every function works as before (This PC, channels, rooms, mode preset, bots,
+matches, shop data, HOME button and sounds).
 - Player-facing Team Vanilla wording is replaced with Frontborne wording on every screen, dialog,
-  launcher text and server chat notice. The Dragonfly / Soldier Front credits stay. The old
-  importer and the OpenSF license notes still name the upstream project.
+launcher text and server chat notice. The Dragonfly / Soldier Front credits stay. The old
+importer and the OpenSF license notes still name the upstream project.
 - The offline dev profile never opens a network request: the account client is switched off and
   the local server uses local tickets. Online mode talks only to the configured Frontborne
   service.
@@ -416,7 +416,7 @@ under `bin\`. The normal game's This PC mode already starts this same core for y
 game/
   service/                      Frontborne online service (Python 3, tests, README)
   devconsole/                   Frontborne Dev Console (Python 3 stdlib tool, tests, Blender scripts)
-  fork/patches/                 556 unified diffs against the pinned upstream base
+  fork/patches/                 559 unified diffs against the pinned upstream base
   fork/devcontent/              DevContent.hpp/.cpp copied to Shared/Game by Get-Source.ps1
   fork/Apply-Fork.py            applies the patches with py -3
   fork/hitbox_selftest.cpp      standalone hitbox check (Round 9, not part of the build)
