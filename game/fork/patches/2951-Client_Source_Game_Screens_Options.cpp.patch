@@ -1,7 +1,7 @@
 --- a/Client/Source/Game/Screens/Options.cpp
 +++ b/Client/Source/Game/Screens/Options.cpp
 @@ -892,7 +892,7 @@
- // Every gameplay key in one place (Controls > Keybinds): each action's name and its key, all
+ // Every gameplay key in one place (Controls > Keybinds): each action's name and its key, all of
  // Action in two columns. Clicking a key plate waits for the new key; a key in use is swapped with
  // the action that had it and the swap is said in the line under the heading. RESTORE DEFAULT
 -// KEYBINDS puts the keys alone back, as the game first has them. Controller buttons stay fixed.
