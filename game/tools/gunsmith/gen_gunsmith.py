@@ -155,6 +155,22 @@ def validate(data):
     return errs
 
 
+def emit_array(a, row_type, name, count_name, rows):
+    """Write one constexpr row array and its count constant.
+
+    C++ has no zero-size array, and MSVC rejects `Row name[] = {};` (error C2466). An empty
+table therefore gets one zero placeholder row and the count stays 0, so no code reads it.
+    """
+    a("inline constexpr %s %s[] = {" % (row_type, name))
+    if rows:
+        for r in rows:
+            a("    " + r)
+    else:
+        a("    {},  // placeholder row: %s is 0, so this row is never read" % count_name)
+    a("};")
+    a("inline constexpr std::size_t %s = %d;" % (count_name, len(rows)))
+
+
 def render(data):
     lines = []
     a = lines.append
@@ -174,23 +190,19 @@ def render(data):
     a("    bool cosmetic;")
     a("    const char* socket;")
     a("};")
-    a("inline constexpr SlotRow kSlots[] = {")
-    for s in data["slots"]:
-        a("    {%s, %s, %s, %s, %s}," % (cstr(s["id"]), cstr(s["name"]), cstr(s["short"]),
-                                         "true" if s.get("cosmetic") else "false", cstr(s.get("socket", ""))))
-    a("};")
-    a("inline constexpr std::size_t kSlotCount = %d;" % len(data["slots"]))
+    emit_array(a, "SlotRow", "kSlots", "kSlotCount", [
+        "{%s, %s, %s, %s, %s}," % (cstr(s["id"]), cstr(s["name"]), cstr(s["short"]),
+                                    "true" if s.get("cosmetic") else "false", cstr(s.get("socket", "")))
+        for s in data["slots"]])
     a("")
     a("struct PlatformRow {")
     a("    const char* id;")
     a("    const char* weapon_code;")
     a("    const char* klass;")
     a("};")
-    a("inline constexpr PlatformRow kPlatforms[] = {")
-    for p in data["platforms"]:
-        a("    {%s, %s, %s}," % (cstr(p["id"]), cstr(p.get("weapon", "")), cstr(p.get("klass", ""))))
-    a("};")
-    a("inline constexpr std::size_t kPlatformCount = %d;" % len(data["platforms"]))
+    emit_array(a, "PlatformRow", "kPlatforms", "kPlatformCount", [
+        "{%s, %s, %s}," % (cstr(p["id"]), cstr(p.get("weapon", "")), cstr(p.get("klass", "")))
+        for p in data["platforms"]])
     a("")
     a("inline constexpr int kPartLimit = %d;" % int(data.get("part_limit", 5)))
     a("")
@@ -198,12 +210,9 @@ def render(data):
     a("    const char* mode;")
     a("    int limit;")
     a("};")
-    a("inline constexpr ModeLimitRow kModeLimits[] = {")
     ml = data.get("mode_part_limits", {})
-    for m, n in ml.items():
-        a("    {%s, %d}," % (cstr(m), int(n)))
-    a("};")
-    a("inline constexpr std::size_t kModeLimitCount = %d;" % len(ml))
+    emit_array(a, "ModeLimitRow", "kModeLimits", "kModeLimitCount", [
+        "{%s, %d}," % (cstr(m), int(n)) for m, n in ml.items()])
     a("")
     # Slot index and platform mask.
     slot_index = {s["id"]: i for i, s in enumerate(data["slots"])}
@@ -227,7 +236,7 @@ def render(data):
     a("    const char* sound;")
     a("    std::uint8_t change_count;")
     a("};")
-    a("inline constexpr PartRow kParts[] = {")
+    part_rows = []
     for p in data["parts"]:
         ch = p.get("changes", {})
         mask_lo = 0
@@ -246,13 +255,12 @@ def render(data):
         change_count = sum(1 for k in STATS if abs(float(ch.get(k, 0))) > 1e-9)
         cosmetic = bool(data["slots"][slot_index[p["slot"]]].get("cosmetic"))
         vals = ", ".join(num(ch.get(k, 0)) for k in STATS)
-        a("    {%d, %s, %s, %d, 0x%Xull, 0x%Xull, %s, %d, %d, 0x%08Xu, %s, %s, %s, %s, %s, %s, %d}," % (
+        part_rows.append("{%d, %s, %s, %d, 0x%Xull, 0x%Xull, %s, %d, %d, 0x%08Xu, %s, %s, %s, %s, %s, %s, %d}," % (
             int(p["id"]), cstr(p["code"]), cstr(p["name"]), slot_index[p["slot"]], mask_lo, mask_hi,
             cstr(p["asset"]), int(p.get("price", 0)), int(p.get("unlock_level", 0)), colour_val,
             "true" if p.get("starter") else "false", "true" if cosmetic else "false",
             vals, num(p.get("zoom", 1.0)), cstr(p.get("reticle", "")), cstr(p.get("sound", "")), change_count))
-    a("};")
-    a("inline constexpr std::size_t kPartCount = %d;" % len(data["parts"]))
+    emit_array(a, "PartRow", "kParts", "kPartCount", part_rows)
     a("")
     v3 = data.get("v3")
     if v3:
@@ -264,12 +272,9 @@ def render(data):
         a("    const char* name;")
         a("    float x, y, z;")
         a("};")
-        a("inline constexpr V3SocketRow kV3Sockets[] = {")
-        for name in sorted(socks):
-            x, y, z = socks[name]
-            a("    {%s, %s, %s, %s}," % (cstr(name), fnum(x), fnum(y), fnum(z)))
-        a("};")
-        a("inline constexpr std::size_t kV3SocketCount = %d;" % len(socks))
+        emit_array(a, "V3SocketRow", "kV3Sockets", "kV3SocketCount", [
+            "{%s, %s, %s, %s}," % (cstr(name), fnum(socks[name][0]), fnum(socks[name][1]), fnum(socks[name][2]))
+            for name in sorted(socks)])
         a("")
         a("// One row per exported V3 module: the LMA/DDS pair to load and where it sits.")
         a("// socket \"M4A1_ROOT\" is the root module (receiver base mesh); other sockets are kV3Sockets rows.")
@@ -286,21 +291,19 @@ def render(data):
         a("    std::uint32_t tris;")
         a("    std::uint16_t atlas_size;")
         a("};")
-        a("inline constexpr V3ModuleRow kV3Modules[] = {")
-        for m in sorted(v3.get("modules", []), key=lambda m: (slot_index[m["slot"]], m["module"])):
-            a("    {%s, %d, %d, %s, %s, %s, %s, %s, %s, %d, %d}," % (
+        emit_array(a, "V3ModuleRow", "kV3Modules", "kV3ModuleCount", [
+            "{%s, %d, %d, %s, %s, %s, %s, %s, %s, %d, %d}," % (
                 cstr(m["module"]), slot_index[m["slot"]], int(m["gunsmith_part_id"]), cstr(m["gunsmith_code"]),
                 cstr(m["gunsmith_asset"]), cstr(m["socket"]), cstr(m["files"]["lma"]), cstr(m["files"]["dds"]),
-                cstr(m["texture_stem"]), int(m["tris"]), int(m["atlas_size"])))
-        a("};")
-        a("inline constexpr std::size_t kV3ModuleCount = %d;" % len(v3.get("modules", [])))
+                cstr(m["texture_stem"]), int(m["tris"]), int(m["atlas_size"]))
+            for m in sorted(v3.get("modules", []), key=lambda m: (slot_index[m["slot"]], m["module"]))])
         a("")
         skin = v3.get("skin") or {}
         skin_code = skin.get("part_code", "")
         a("// V3 kit scope and baked skin (DUNE camo + BLACK finish atlas -> part code below).")
         a("inline constexpr const char* kV3WeaponCode = %s;" % cstr(v3.get("covers_weapon", "")))
         a("inline constexpr const char* kV3SkinPartCode = %s;" % cstr(skin_code))
-        a("inline constexpr std::uint16_t kV3SkinPartId = %d;" % int(by_code[skin_code]["id"]) if skin_code in by_code else 0)
+        a("inline constexpr std::uint16_t kV3SkinPartId = %d;" % (int(by_code[skin_code]["id"]) if skin_code in by_code else 0))
         a("inline constexpr std::uint32_t kV3BudgetFp = %d, kV3BudgetTp = %d, kV3BudgetIcon = %d;" % (
             v3["budgets"]["fp"], v3["budgets"]["tp"], v3["budgets"]["icon"]))
         a("")
