@@ -259,6 +259,28 @@ def main() -> int:
         gen = subprocess.run([sys.executable, "tools/gunsmith/gen_gunsmith.py", "--check"], cwd=str(G),
                              capture_output=True, text=True)
         check(gen.returncode == 0, f"tools/gunsmith/gen_gunsmith.py --check passes ({gen.stdout.strip() or gen.stderr.strip()})")
+    v3_file = G / "data" / "gunsmith_parts_v3.json"
+    if v3_file.is_file():
+        v3 = json.loads(v3_file.read_text(encoding="utf-8"))
+        v3_parts = {p["code"]: p for p in gs_parts}
+        v3_mods = v3.get("modules", [])
+        v3_bad = [m.get("module") for m in v3_mods
+                  if m.get("gunsmith_code") not in v3_parts or v3_parts[m["gunsmith_code"]]["slot"] != m.get("slot")]
+        check(not v3_bad and not v3.get("unmapped_modules"),
+              f"data/gunsmith_parts_v3.json maps every V3 module to a part in the same slot ({v3_bad[:3]})")
+        v3_skin = (v3.get("skin") or {}).get("part_code", "")
+        check(v3_skin in v3_parts and v3_parts[v3_skin]["slot"] == "skin",
+              f"V3 skin maps to a skin part ({v3_skin})")
+        v3_budgets = v3.get("budgets", {})
+        check(v3_budgets == {"fp": 20000, "tp": 14000, "icon": 3000}, "V3 budgets stay fp 20000 / tp 14000 / icon 3000")
+        check(f"kV3ModuleCount = {len(v3_mods)}" in gs_hpp and f"kV3SocketCount = {len(v3.get('sockets', {}))}" in gs_hpp
+              and f'kV3SkinPartCode = "{v3_skin}"' in gs_hpp
+              and "kV3BudgetFp = 20000, kV3BudgetTp = 14000, kV3BudgetIcon = 3000" in gs_hpp,
+              "GunsmithParts.hpp V3 module/socket table, skin and budgets match gunsmith_parts_v3.json")
+        check("GS174" in v3_parts and v3_parts["GS174"]["slot"] == "reticle",
+              "GS174 Cross Reticle part is in the gunsmith parts list")
+        check((G / "fork" / "devcontent" / "V3Kits.hpp").is_file() and "V3Kits.hpp" in read("Get-Source.ps1"),
+              "V3Kits.hpp (kit save format and kit message) is copied by Get-Source.ps1")
     att = G / "fork" / "devcontent" / "Attachments.hpp"
     att_text = att.read_text(encoding="utf-8", errors="ignore") if att.is_file() else ""
     for token in ("compute_gun_stats", "attach_weapon", "sanitize_kit", "roll_br_kit", "attach_effect_text"):
