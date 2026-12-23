@@ -460,3 +460,138 @@ def import_sound(reg: dict, layer_dir, name: str, sound_path, display_name: str 
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────────────
+
+
+# ── Registry validation (content pipeline diagnostics) ─────────────────────────
+# Returns {"ok": bool, "errors": [..], "warnings": [..]}. Errors mean the registry or the
+# dev layer it points at is broken (the game will silently ignore or misload that entry).
+# Warnings mean the entry loads but is incomplete or a later entry may win.
+REGISTRY_SECTIONS = ("weapons", "characters", "props", "items", "textures", "sounds", "assets")
+ASSET_TYPES = ("weapon", "character", "prop", "item", "texture", "sound")
+
+
+def _layer_keys(layer_dir, pack: str) -> set[str]:
+    return {norm_key(n) for n, _b in layer_read(layer_dir, pack)}
+
+
+def validate_registry(reg: dict, layer_dir=None) -> dict:
+    errors: list[str] = []
+    warnings: list[str] = []
+    if not isinstance(reg, dict):
+        return {"ok": False, "errors": ["registry is not a JSON object"], "warnings": []}
+    ver = reg.get("version", 1)
+    if not isinstance(ver, int) or isinstance(ver, bool):
+        errors.append("version must be an integer")
+    elif ver > 1:
+        warnings.append(f"registry version {ver} is newer than this console understands (1); unknown fields are kept")
+    for sec in REGISTRY_SECTIONS:
+        if sec in reg and not isinstance(reg[sec], list):
+            errors.append(f"{sec}: must be a list")
+    if errors and any("must be a list" in e for e in errors):
+        return {"ok": False, "errors": errors, "warnings": warnings}
+
+    layer = Path(layer_dir) if layer_dir else None
+    force_keys = _layer_keys(layer, "force") if layer else None
+    weapon_keys = _layer_keys(layer, "weapon") if layer else None
+    sound_keys = _layer_keys(layer, "sound") if layer else None
+
+    def rows(sec):
+        return [r for r in reg.get(sec, []) if isinstance(r, dict)]
+
+    def seen(sec, field):
+        out: dict[str, int] = {}
+        for i, r in enumerate(rows(sec)):
+            val = str(r.get(field, "") or "").strip().lower()
+            if not val:
+                errors.append(f"{sec}[{i}]: missing {field}")
+                continue
+            if val in out:
+                warnings.append(f"{sec}[{i}]: duplicate {field} '{val}' (also at index {out[val]}); the later entry wins")
+            out[val] = i
+        return out
+
+    weapon_names = seen("weapons", "name")
+    weapon_codes = seen("weapons", "code")
+    for i, w in enumerate(rows("weapons")):
+        name = str(w.get("name", "")).strip().lower()
+        model = str(w.get("model", "")).strip().replace("\\", "/").strip("/").lower()
+        code = str(w.get("code", ""))
+        if not model:
+            errors.append(f"weapons[{i}] ({name or '?'}): missing model folder")
+        elif weapon_keys is not None:
+            gun = f"{model}/sf_a_g_{name}.lma"
+            if gun not in weapon_keys and not any(k.startswith(model + "/") and k.endswith(".lma") for k in weapon_keys):
+                errors.append(f"weapons[{i}] ({name or '?'}): model folder '{model}' is not in the weapon dev layer")
+        if code and not code.startswith("x:dev:") and not w.get("replace"):
+            warnings.append(f"weapons[{i}] ({name or '?'}): code '{code}' is not an x:dev: code and has no replace slot")
+        if not w.get("template") and not w.get("replace"):
+            warnings.append(f"weapons[{i}] ({name or '?'}): no template weapon; stats fall back to defaults")
+
+    char_names = seen("characters", "name")
+    for i, c in enumerate(rows("characters")):
+        name = str(c.get("name", "")).strip().lower()
+        model = str(c.get("model", "")).strip().replace("\\", "/").strip("/").lower()
+        if model and force_keys is not None:
+            if not any(k.startswith(model + "/") for k in force_keys):
+                errors.append(f"characters[{i}] ({name or '?'}): model folder '{model}' is not in the force dev layer")
+        if not c.get("piece"):
+            warnings.append(f"characters[{i}] ({name or '?'}): no piece name; the whole template is used")
+
+    prop_ids = seen("props", "id")
+    for i, p in enumerate(rows("props")):
+        pid = str(p.get("id", ""))
+        beh = str(p.get("behaviour", "static") or "static")
+        model = str(p.get("model", "")).strip().replace("\\", "/").strip("/").lower()
+        if beh not in PROP_BEHAVIOURS:
+            errors.append(f"props[{i}] ({pid or '?'}): unknown behaviour '{beh}' (allowed: {', '.join(PROP_BEHAVIOURS)})")
+        if not model:
+            errors.append(f"props[{i}] ({pid or '?'}): missing model key")
+        else:
+            if model.endswith(".lma") or model.endswith(".fxa"):
+                warnings.append(f"props[{i}] ({pid or '?'}): model key should not have an extension ('{model}')")
+            if force_keys is not None and (model + ".lma") not in force_keys:
+                errors.append(f"props[{i}] ({pid or '?'}): model '{model}.lma' is not in the force dev layer")
+        if beh in ("weapon_spawn", "pickup") and not str(p.get("weapon", "")).strip():
+            warnings.append(f"props[{i}] ({pid or '?'}): behaviour '{beh}' has no weapon code")
+        if str(p.get("map", "")).strip() == "" and str(p.get("id", "")).strip():
+            warnings.append(f"props[{i}] ({pid or '?'}): no map; the prop is saved but never placed")
+        for k in ("x", "y", "z", "yaw", "scale"):
+            if k in p and not isinstance(p[k], (int, float)):
+                try:
+                    float(p[k])
+                except (TypeError, ValueError):
+                    errors.append(f"props[{i}] ({pid or '?'}): {k} is not a number")
+
+    seen("textures", "name")
+    for i, t in enumerate(rows("textures")):
+        key = norm_key(str(t.get("file", "")))
+        if not key:
+            errors.append(f"textures[{i}] ({t.get('name', '?')}): missing file key")
+        elif layer is not None:
+            pack = str(t.get("pack", "weapon") or "weapon")
+            if key not in _layer_keys(layer, pack):
+                errors.append(f"textures[{i}] ({t.get('name', '?')}): '{key}' is not in the '{pack}' dev layer")
+
+    seen("sounds", "name")
+    for i, s in enumerate(rows("sounds")):
+        out = s.get("output") if isinstance(s.get("output"), dict) else {}
+        key = norm_key(str(out.get("file", "") or s.get("file", "")))
+        if not key:
+            errors.append(f"sounds[{i}] ({s.get('name', '?')}): missing output file key")
+        elif sound_keys is not None and key not in sound_keys:
+            errors.append(f"sounds[{i}] ({s.get('name', '?')}): '{key}' is not in the sound dev layer")
+
+    assets = seen("assets", "name")
+    for i, a in enumerate(rows("assets")):
+        atype = str(a.get("type", ""))
+        if atype not in ASSET_TYPES:
+            warnings.append(f"assets[{i}] ({a.get('name', '?')}): unknown type '{atype}'")
+        elif atype == "weapon" and a.get("name") and str(a.get("name")).lower() not in weapon_names:
+            errors.append(f"assets[{i}] ({a.get('name', '?')}): weapon entry does not exist in weapons")
+        elif atype == "character" and a.get("name") and str(a.get("name")).lower() not in char_names:
+            errors.append(f"assets[{i}] ({a.get('name', '?')}): character entry does not exist in characters")
+        elif atype == "prop" and a.get("name") and str(a.get("name")).lower() not in prop_ids:
+            errors.append(f"assets[{i}] ({a.get('name', '?')}): prop entry does not exist in props")
+
+    return {"ok": not errors, "errors": errors, "warnings": warnings,
+            "counts": {s: len(rows(s)) for s in REGISTRY_SECTIONS}}
