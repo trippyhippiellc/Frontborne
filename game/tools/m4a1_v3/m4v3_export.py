@@ -64,6 +64,15 @@ GUNSMITH = {
 }
 PATHS = {"base": "game/assets/m4a1_v3/out"}
 V3NORMALS = {}
+# Composed-model fixes (defect report on main 923a1de):
+# - rear_grip_TAPE (GS131) bands are refitted around the base pistol grip (Ergonomic_Pistol_Grip
+#   and its Grip_* parts) so the wrap sits on the grip and no longer reads as a second magazine.
+# - Socket_Underbarrel moves 5.0 mm up (file y -13.3047 -> -11.1588) so the ANGLE/VERT rail foot
+#   clamps the handguard rail. Module local geometry stays as authored; the assembled preview
+#   assets (default/fp/tp/icon) get the same 5.0 mm lift so they match the composed model.
+UNDERBARREL_LIFT_M = 0.005
+SOCKET_OVERRIDE = {"Socket_Underbarrel": (75.1073, -11.1588, 0.0)}
+GRIP_OBJECT_PREFIXES = ("Ergonomic_Pistol_Grip", "Grip_")
 
 
 def sha256(path):
@@ -90,9 +99,94 @@ def fdir(n_bl):
     return (v.x, v.y, v.z)
 
 
-def build_object(name, sources, pivot_mm, dg, out_dir, mat_list):
+def eval_world_verts(ob, dg):
+    """World-space vertices (metres, Blender axes) of one evaluated object."""
+    oe = ob.evaluated_get(dg)
+    me = oe.to_mesh()
+    try:
+        mw = oe.matrix_world.copy()
+        return [mw @ v.co for v in me.vertices]
+    finally:
+        oe.to_mesh_clear()
+
+
+def compute_fit_maps(base_objs, modules, dg):
+    """World-space fits for the composed model. Returns (tape_fit, assembled_fit, report).
+    tape_fit: band object name -> ('tape', current_cx, target_cx, scale_x, scale_y).
+    assembled_fit: tape rules plus ('lift', +5 mm) for the underbarrel objects."""
+    grip_pts = []
+    for o in base_objs:
+        if o.name.startswith(GRIP_OBJECT_PREFIXES):
+            grip_pts.extend(eval_world_verts(o, dg))
+    body_ob = bpy.data.objects.get("Ergonomic_Pistol_Grip")
+    grip_body = eval_world_verts(body_ob, dg) if body_ob is not None else []
+    tape_fit = {}
+    report = {"underbarrel_lift_mm": UNDERBARREL_LIFT_M * 1000.0, "tape_fit_mm": {}}
+    for o in modules.get("rear_grip_TAPE", {}).get("objects", []):
+        pts = eval_world_verts(o, dg)
+        zs = [p.z for p in pts]
+        z0, z1 = min(zs), max(zs)
+        band = [p for p in grip_pts if z0 - 0.002 <= p.z <= z1 + 0.002]
+        body_band = [p for p in grip_body if z0 - 0.002 <= p.z <= z1 + 0.002]
+        if len(body_band) < 10:
+            zc = 0.5 * (z0 + z1)
+            body_band = [p for p in grip_body if abs(p.z - zc) < 0.01]
+        if not body_band:
+            body_band = band
+        gx0 = min(p.x for p in body_band)
+        gx1 = max(p.x for p in body_band)
+        gy = max(abs(p.y) for p in band) if band else 0.017
+        xs = [p.x for p in pts]
+        ys = [p.y for p in pts]
+        x0, x1 = min(xs), max(xs)
+        tx0 = gx0 - 0.0020
+        tx1 = gx1 + 0.0020
+        sx = (tx1 - tx0) / max(1e-6, x1 - x0)
+        ty = max(abs(min(ys)), abs(max(ys)))
+        sy = (gy + 0.0012) / max(1e-6, ty)
+        tape_fit[o.name] = ("tape", 0.5 * (x0 + x1), 0.5 * (tx0 + tx1), sx, sy)
+        report["tape_fit_mm"][o.name] = {
+            "grip_x_mm": [round(gx0 * 1000, 1), round(gx1 * 1000, 1)],
+            "wrap_x_mm": [round(tx0 * 1000, 1), round(tx1 * 1000, 1)],
+            "scale_x": round(sx, 3), "scale_y": round(sy, 3)}
+    assembled_fit = dict(tape_fit)
+    lifted = []
+    for key in ("underbarrel_ANGLE", "underbarrel_VERT"):
+        for o in modules.get(key, {}).get("objects", []):
+            assembled_fit[o.name] = ("lift", UNDERBARREL_LIFT_M)
+            lifted.append(o.name)
+    report["underbarrel_objects"] = sorted(lifted)
+    return tape_fit, assembled_fit, report
+
+
+def world_bounds_file(objs, fit, dg):
+    """Intended composed-model bbox in file units (x forward, y up, z left), from the
+    object world vertices after the fit rules (tape refit / underbarrel lift)."""
+    lo = [1e18, 1e18, 1e18]
+    hi = [-1e18, -1e18, -1e18]
+    for ob in objs:
+        if ob.type not in ("MESH", "CURVE", "FONT"):
+            continue
+        rule = fit.get(ob.name) if fit else None
+        for p in eval_world_verts(ob, dg):
+            w = p.copy()
+            if rule:
+                if rule[0] == "tape":
+                    w.x = rule[2] + (w.x - rule[1]) * rule[3]
+                    w.y *= rule[4]
+                elif rule[0] == "lift":
+                    w.z += rule[1]
+            f = (w.x * K_FILE, w.z * K_FILE, w.y * K_FILE)
+            for i in range(3):
+                lo[i] = min(lo[i], f[i])
+                hi[i] = max(hi[i], f[i])
+    return [[round(v, 2) for v in lo], [round(v, 2) for v in hi]]
+
+
+def build_object(name, sources, pivot_mm, dg, out_dir, mat_list, fit=None):
     """sources: list of (bpy object, hide_flag_skip). Returns a Blender object in
-    Blender coordinates (file <- Blender via mirror) ready for UV unwrap and bake."""
+    Blender coordinates (file <- Blender via mirror) ready for UV unwrap and bake.
+    fit: optional world-space rules by object name (tape refit, underbarrel lift)."""
     verts = []
     normals = []
     faces = []
@@ -100,6 +194,7 @@ def build_object(name, sources, pivot_mm, dg, out_dir, mat_list):
     for ob in sources:
         if ob.type not in ("MESH", "CURVE", "FONT"):
             continue
+        rule = fit.get(ob.name) if fit else None
         oe = ob.evaluated_get(dg)
         me = oe.to_mesh()  # curves and text are converted to triangles here, in memory
         try:
@@ -121,6 +216,12 @@ def build_object(name, sources, pivot_mm, dg, out_dir, mat_list):
                 for li in tri.loops:
                     vi = me.loops[li].vertex_index
                     w = mw @ me.vertices[vi].co
+                    if rule:
+                        if rule[0] == "tape":
+                            w.x = rule[2] + (w.x - rule[1]) * rule[3]
+                            w.y *= rule[4]
+                        elif rule[0] == "lift":
+                            w.z += rule[1]
                     # mesh is stored relative to the socket pivot, in Blender axes
                     verts.append((w.x - pivot_mm[0], w.y - pivot_mm[1], w.z - pivot_mm[2]))
                 faces.append((base, base + 1, base + 2))
@@ -131,6 +232,12 @@ def build_object(name, sources, pivot_mm, dg, out_dir, mat_list):
                     w = mw @ me.vertices[vi].co
                     nm = cn[li] if cn else tuple(me.vertices[vi].normal)
                     r = mw.to_3x3() @ Vector(nm)
+                    if rule:
+                        if rule[0] == "tape":
+                            r.x /= rule[3]
+                            r.y /= rule[4]
+                        elif rule[0] == "lift":
+                            pass
                     normals.append(fdir(r))  # file-frame direction
         finally:
             oe.to_mesh_clear()
@@ -366,7 +473,9 @@ def main():
     for o in bpy.data.objects:
         if o.type == "EMPTY" and (o.name.startswith("Socket_") or o.get("frontborne_socket")):
             socket_m[o.name] = o.matrix_world.translation - root_w
-    sockets = {k: fpoint(v, Vector((0.0, 0.0, 0.0))) for k, v in socket_m.items()}  # engine file units
+    sockets_blend = {k: fpoint(v, Vector((0.0, 0.0, 0.0))) for k, v in socket_m.items()}  # file frame
+    sockets = dict(sockets_blend)
+    sockets.update(SOCKET_OVERRIDE)  # composed-model fixes (Socket_Underbarrel +5 mm)
     preview = {}
     try:
         preview = json.loads(str(root.get("fb4_preview", "{}")))
@@ -417,6 +526,8 @@ def main():
             manifest["modules"] = {k: v for k, v in prev.get("modules", {}).items() if k not in only}
         except Exception:
             pass
+    tape_fit, assembled_fit, fit_report = compute_fit_maps(base_objs, modules, dg)
+    module_fits = {"rear_grip_TAPE": tape_fit}
     jobs = [("base", None, None, base_objs, root_w, args.atlas_base, extra)]
     for key, mod in sorted(modules.items()):
         sock = VARIANT_SOCKET.get(mod["slot"], "Socket_Receiver")
@@ -427,8 +538,7 @@ def main():
         return modules.get(f"{slot}_{variant}", {}).get("objects", [])
     default_objs = list(base_objs)
     for slot, key in (("muzzle", "muzzle"), ("magazine", "magazine"), ("stock", "stock"),
-                      ("underbarrel", "underbarrel"), ("rear_grip", "rear_grip"),
-                      ("optic", "optic"), ("reticle", "reticle")):
+                      ("underbarrel", "underbarrel"), ("rear_grip", "rear_grip"), ("optic", "optic"), ("reticle", "reticle")):
         default_objs += variant_objs(slot, str(preview.get(key, "")))
     jobs.append(("default", None, None, default_objs, root_w, 2048, extra))
     jobs.append(("fp", None, None, default_objs, root_w, 2048, extra))
@@ -445,7 +555,13 @@ def main():
         tk = time.time()
         stem = f"m4v3_{key}"
         mat_list = []
-        ob = build_object("M4V3_" + key, objs, pivot_w, dg, out, mat_list)
+        if key in ("default", "fp", "tp", "icon"):
+            job_fit = assembled_fit
+        elif key == "base":
+            job_fit = None
+        else:
+            job_fit = module_fits.get(key)
+        ob = build_object("M4V3_" + key, objs, pivot_w, dg, out, mat_list, fit=job_fit)
         src_tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
         if budgets.get(key):
             decimate_to(ob, budgets[key])
@@ -476,6 +592,8 @@ def main():
         png_path = out / (stem + "_atlas.png")
         dds_path, _ = bake_atlas(ob, atlas, png_path, stem, out, samples=args.samples)
         model = lma_from_object(ob, "M4V3_" + key, stem, mat_list, extra_nodes=enodes)
+        wb_fit = assembled_fit if (slot or key == "base") else None
+        world_bounds = world_bounds_file(objs, wb_fit, dg)
         lma_path = out / (stem + ".lma")
         lma_path.write_bytes(fb_lma.write_lma(model))
         profile = "weapon" if key in ("base", "default", "fp", "tp", "icon") else "asset"
@@ -491,7 +609,7 @@ def main():
             "objects": len(objs), "socket": VARIANT_SOCKET.get(slot) if slot else ("M4A1_ROOT" if key not in ("default", "fp", "tp", "icon") else "M4A1_ROOT"),
             "slot": slot, "variant": variant, "gunsmith_code": code, "gunsmith_asset": asset,
             "validate_ok": bool(report["ok"]), "validate_errors": report["errors"][:5],
-            "bounds_file": bounds,
+            "bounds_file": bounds, "world_bounds_file": world_bounds,
             "seconds": round(time.time() - tk, 1),
         }
         manifest["modules"][key] = entry
@@ -556,6 +674,9 @@ def main():
                                  "gunsmith_code": GUNSMITH.get((modules[k]["slot"], modules[k]["variant"]), (None, None))[0],
                                  "gunsmith_asset": GUNSMITH.get((modules[k]["slot"], modules[k]["variant"]), (None, None))[1],
                                  "socket": VARIANT_SOCKET.get(modules[k]["slot"])} for k in sorted(modules)]
+    manifest["socket_overrides"] = {k: [round(c, 4) for c in v] for k, v in SOCKET_OVERRIDE.items()}
+    manifest["sockets_source"] = {k: [round(c, 4) for c in v] for k, v in sockets_blend.items()}
+    manifest["assembly_checks"] = fit_report
     (out / "m4a1_v3_manifest.json").write_text(json.dumps(manifest, indent=1))
     print("DONE source_unchanged", manifest["source_unchanged"], "seconds", manifest["seconds"])
     if not manifest["source_unchanged"]:
